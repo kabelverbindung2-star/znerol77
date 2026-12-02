@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vokabel-Karten</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Kalam:wght@400;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE: ruhig, schulisch, eine Sache auf einmal.
+   IDEA: echter Karteikasten – linierte Karteikarte vorne, gelbe Karte für die Übersetzung.
+   PICTURE: die Karte selbst, groß in der Mitte, mit Zeitbalken.
+   COLOUR and TYPE: Schreibtisch-Blaugrau, weiße/gelbe Karten, roter Kopfstrich; Kalam für das Wort, Atkinson Hyperlegible für alles andere.
+   LAYOUT: Karte oben, Knöpfe darunter, Einstellungen und Liste in einem Bereich darunter. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#dfe6ea,#151c21);--ink:light-dark(#18232b,#e8eef1);--mute:light-dark(#4f5f69,#9fb0ba);
+  --panel:light-dark(#ffffff,#1f2930);--line:light-dark(#c3ced5,#33424c);
+  --card:#fffdf7;--card2:#fff3a6;--rule:#9cc3e0;--red:#d8353b;--cardink:#1b2329;--acc:light-dark(#1f6fb2,#5aa9ea)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;justify-content:space-between;padding:14px max(4vw,16px)}
+h1{font-size:28px;line-height:1.05;margin:0}
+h2{font-size:22px;margin:0 0 8px}
+main{max-width:1100px;margin:0 auto;padding:0 max(4vw,16px) 48px}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button,.filebtn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:700}
+button:hover,.filebtn:hover{border-color:var(--acc)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.filebtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+button.main{background:var(--acc);color:#fff;border-color:var(--acc)}
+button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.stage{position:relative;perspective:1600px;margin:8px auto 0;max-width:900px}
+.card{position:relative;aspect-ratio:5/3;max-height:62vh;margin:0 auto;border-radius:14px;color:var(--cardink);
+  box-shadow:0 2px 0 rgba(0,0,0,.08),0 18px 40px -12px rgba(0,0,0,.45);display:grid;place-items:center;padding:6% 7% 8%;overflow:hidden;
+  background:var(--card) repeating-linear-gradient(transparent 0 calc(3.2em - 1px),var(--rule) calc(3.2em - 1px) 3.2em) 0 4.6em/100% auto no-repeat;transition:transform .45s ease}
+.card::before{content:"";position:absolute;left:0;right:0;top:4.4em;height:2px;background:var(--red)}
+.card.back{background-color:var(--card2);background-image:none}
+.card.back::before{background:#c9a400}
+.card.flip{transform:rotateX(90deg)}
+.side{position:absolute;top:1.1em;left:1.4em;font-size:14px;font-weight:700;color:#55636c}
+.count{position:absolute;top:1.1em;right:1.4em;font-size:14px;font-weight:700;color:#55636c}
+.word{font-family:Kalam,"Comic Sans MS",cursive;font-weight:700;text-align:center;line-height:1.1;font-size:clamp(34px,7vw,84px);overflow-wrap:anywhere;margin-top:.6em}
+.bar{position:absolute;left:0;bottom:0;height:8px;background:var(--red);width:0}
+.card.back .bar{background:#c9a400}
+.ctrl{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin:18px 0 6px}
+.hint{text-align:center;color:var(--mute);font-size:14px;margin:0}
+.state{text-align:center;font-weight:700;min-height:1.5em;margin:6px 0 0}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:20px;margin-top:28px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+label.f{display:grid;gap:4px;margin:0 0 14px;font-weight:700}
+label.f span{font-weight:400;color:var(--mute);font-size:14px}
+select,input[type=number]{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}
+.chk input{width:22px;height:22px;accent-color:var(--acc)}
+textarea{width:100%;min-height:260px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:10px;line-height:1.6;resize:vertical}
+.filebtn input{position:absolute;opacity:0;width:1px;height:1px}
+.filebtn{position:relative}
+.ocr{margin:10px 0;font-size:15px;color:var(--mute);min-height:1.4em}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0 10px;display:none}
+.prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+img.prev{max-width:100%;max-height:220px;border-radius:10px;display:none;margin:8px 0}
+:fullscreen .grid,:fullscreen header{display:none}
+:fullscreen main{max-width:none;height:100vh;display:flex;flex-direction:column;justify-content:center;background:var(--bg)}
+:fullscreen .card{max-height:78vh}
+@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.card{aspect-ratio:4/3}}
+@media(prefers-reduced-motion:reduce){.card{transition:none}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Vokabel-Karten</h1>
+  <p class="hint" style="margin:0">Leertaste: Pause · ← →: blättern · <b>F8</b> oder <b>T</b>: Ton an/aus</p>
+</header>
+<main>
+  <div class="stage">
+    <div class="card" id="card">
+      <div class="side" id="side">Vorderseite</div>
+      <div class="count" id="count">0 / 0</div>
+      <div class="word" id="word">Noch keine Vokabeln</div>
+      <div class="bar" id="bar"></div>
+    </div>
+  </div>
+  <p class="state" id="state"></p>
+  <div class="ctrl">
+    <button id="prev" title="Zurück (←)"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Zurück</button>
+    <button id="play" class="main" title="Pause / Weiter (Leertaste)"><svg class="i" viewBox="0 0 24 24" id="playIcon"><path d="M9 5v14M15 5v14"/></svg><span id="playTxt">Pause</span></button>
+    <button id="next" title="Weiter (→)">Weiter<svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="sound" aria-pressed="false" title="Ton an/aus (F8 oder T)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" style="display:none"/><path id="mute" d="M17 9l5 6M22 9l-5 6"/></svg><span id="soundTxt">Ton aus</span></button>
+    <button id="full" title="Vollbild"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>Vollbild</button>
+  </div>
+
+  <div class="grid">
+    <section class="box">
+      <h2>Einstellungen</h2>
+      <label class="f"><div>Zeit pro Seite: <output id="secOut">10</output> Sekunden</div>
+        <input type="range" id="sec" min="2" max="60" step="1" value="10">
+      </label>
+      <label class="f">Was kommt zuerst?
+        <select id="dir">
+          <option value="ab">Fremdwort zuerst, dann Deutsch</option>
+          <option value="ba">Deutsch zuerst, dann Fremdwort</option>
+        </select>
+      </label>
+      <label class="f">Sprache der Vokabeln <span>für den Ton und die Texterkennung</span>
+        <select id="lang">
+          <option value="en-GB|eng">Englisch</option>
+          <option value="fr-FR|fra">Französisch</option>
+          <option value="es-ES|spa">Spanisch</option>
+          <option value="it-IT|ita">Italienisch</option>
+          <option value="la|lat">Latein</option>
+        </select>
+      </label>
+      <label class="chk"><input type="checkbox" id="shuffle"> Karten mischen</label>
+      <p class="hint" style="text-align:left">Alles wird in diesem Browser gespeichert.</p>
+    </section>
+
+    <section class="box">
+      <h2>Vokabeln</h2>
+      <div class="row">
+        <label class="filebtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto machen
+          <input type="file" id="cam" accept="image/*" capture="environment"></label>
+        <label class="filebtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 3-3 4 4"/></svg>Bild auswählen
+          <input type="file" id="pick" accept="image/*"></label>
+      </div>
+      <div class="prog" id="prog"><i id="progBar"></i></div>
+      <p class="ocr" id="ocr">Fotografiere eine Vokabelliste oder tippe sie ein: eine Vokabel pro Zeile, z.&nbsp;B. <b>ingredients - Zutaten</b></p>
+      <img class="prev" id="prev-img" alt="Fotografierte Vokabelliste">
+      <textarea id="list" spellcheck="false" aria-label="Vokabelliste, eine pro Zeile"></textarea>
+      <div class="row" style="margin-top:10px">
+        <button class="main" id="apply">Übernehmen &amp; starten</button>
+        <span class="hint" id="parsed"></span>
+      </div>
+    </section>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js" defer></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('vok.' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('vok.' + k, JSON.stringify(v)); } catch {} }
+};
+const SAMPLE = 'ingredients - Zutaten\nto boil - kochen\nflour - Mehl\nspoon - Löffel\nrecipe - Rezept\nto stir - umrühren\noven - Ofen\nknife - Messer';
+
+let cards = [], order = [], pos = 0, back = false, paused = false, sound = store.get('sound', false);
+let timer = null, startedAt = 0, remaining = 0;
+
+// ---------- Liste lesen ----------
+function splitLine(line) {
+  const l = line.replace(/\s+$/, '').trim();
+  if (!l) return null;
+  const seps = [/\s*\t+\s*/, /\s+[-–—]+\s+/, /\s*[=|;]\s*/, /\s*:\s+/, /\s{2,}/, /\s*[–—]\s*/, /\s*-\s*$/];
+  for (const s of seps) {
+    const parts = l.split(s).map(p => p.trim()).filter(Boolean);
+    if (parts.length >= 2) return [parts[0], parts[parts.length - 1]];
+  }
+  return null;
+}
+function parse(text) {
+  const out = [], bad = [];
+  text.split(/\r?\n/).forEach(line => {
+    if (!line.trim()) return;
+    const p = splitLine(line);
+    if (p) out.push(p); else bad.push(line.trim());
+  });
+  return { out, bad };
+}
+function showParsed() {
+  const { out, bad } = parse($('list').value);
+  $('parsed').textContent = out.length + ' Vokabeln' + (bad.length ? ' · ' + bad.length + ' Zeile(n) ohne Übersetzung (Trennstrich fehlt?)' : '');
+}
+
+// ---------- Karten ----------
+function speak(text, lang) {
+  if (!sound || !('speechSynthesis' in window)) return;
+  try {
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = lang;
+    const v = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+    if (v) u.voice = v;
+    u.rate = 0.9;
+    speechSynthesis.speak(u);
+  } catch {}
+}
+function current() { return cards[order[pos]]; }
+function render(animate) {
+  const c = current(), card = $('card');
+  if (!c) {
+    $('word').textContent = 'Noch keine Vokabeln';
+    $('count').textContent = '0 / 0';
+    $('side').textContent = 'Vorderseite';
+    card.classList.remove('back');
+    return;
+  }
+  const dirBA = $('dir').value === 'ba';
+  const foreign = $('lang').value.split('|')[0];
+  const text = (back !== dirBA) ? c[1] : c[0];
+  const isForeign = (back === dirBA);
+  const show = () => {
+    card.classList.toggle('back', back);
+    $('word').textContent = text;
+    $('side').textContent = back ? 'Rückseite – Lösung' : 'Vorderseite';
+    $('count').textContent = (pos + 1) + ' / ' + cards.length;
+    card.classList.remove('flip');
+    speak(text, isForeign ? foreign : 'de-DE');
+  };
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    card.classList.add('flip');
+    setTimeout(show, 220);
+  } else show();
+}
+function secs() { return +$('sec').value * 1000; }
+function startTimer(ms) {
+  clearTimeout(timer);
+  remaining = ms; startedAt = performance.now();
+  const bar = $('bar');
+  bar.style.transition = 'none'; bar.style.width = (100 - remaining / secs() * 100) + '%';
+  void bar.offsetWidth;
+  if (paused || !cards.length) return;
+  bar.style.transition = 'width ' + remaining + 'ms linear'; bar.style.width = '100%';
+  timer = setTimeout(step, remaining);
+}
+function step() {
+  if (!cards.length) return;
+  if (!back) back = true;
+  else { back = false; pos++; if (pos >= order.length) { pos = 0; if ($('shuffle').checked) makeOrder(); } }
+  render(true);
+  startTimer(secs());
+}
+function go(delta) {
+  if (!cards.length) return;
+  if (delta > 0) { step(); return; }
+  if (back) back = false; else { pos = (pos - 1 + order.length) % order.length; back = false; }
+  render(true); startTimer(secs());
+}
+function makeOrder() {
+  order = cards.map((_, i) => i);
+  if ($('shuffle').checked) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
+}
+function setPaused(p) {
+  paused = p;
+  $('playTxt').textContent = p ? 'Weiter' : 'Pause';
+  $('playIcon').innerHTML = p ? '<path d="M7 5l12 7-12 7z"/>' : '<path d="M9 5v14M15 5v14"/>';
+  $('state').textContent = p ? 'Angehalten – Leertaste oder „Weiter“ drücken' : '';
+  if (p) {
+    clearTimeout(timer);
+    remaining = Math.max(0, remaining - (performance.now() - startedAt));
+    const bar = $('bar'); const w = getComputedStyle(bar).width;
+    bar.style.transition = 'none'; bar.style.width = w;
+  } else startTimer(remaining || secs());
+}
+function setSound(on) {
+  sound = on; store.set('sound', on);
+  $('sound').setAttribute('aria-pressed', on);
+  $('soundTxt').textContent = on ? 'Ton an' : 'Ton aus';
+  $('wave').style.display = on ? '' : 'none';
+  $('mute').style.display = on ? 'none' : '';
+  if (on) { const c = current(); if (c) speak($('word').textContent, (back === ($('dir').value === 'ba')) ? $('lang').value.split('|')[0] : 'de-DE'); }
+  else if ('speechSynthesis' in window) speechSynthesis.cancel();
+}
+function apply(start) {
+  const { out } = parse($('list').value);
+  store.set('list', $('list').value);
+  cards = out; makeOrder(); pos = 0; back = false;
+  render(false);
+  if (start) setPaused(false); else startTimer(secs());
+  if (start) $('card').scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+// ---------- Texterkennung ----------
+async function ocr(file) {
+  if (!file) return;
+  const img = $('prev-img');
+  img.src = URL.createObjectURL(file); img.style.display = 'block';
+  if (!window.Tesseract) { $('ocr').textContent = 'Die Texterkennung konnte nicht geladen werden (Internet nötig). Bitte die Vokabeln abtippen.'; return; }
+  $('prog').style.display = 'block'; $('progBar').style.width = '0';
+  $('ocr').textContent = 'Lese das Foto … das dauert beim ersten Mal etwas länger.';
+  try {
+    const lang = $('lang').value.split('|')[1] + '+deu';
+    const res = await Tesseract.recognize(file, lang, {
+      logger: m => { if (m.status === 'recognizing text') $('progBar').style.width = Math.round(m.progress * 100) + '%'; }
+    });
+    // Spalten erkennen: eine große Lücke zwischen zwei Wörtern einer Zeile wird zu „ - “
+    const rows = (res.data.lines || []).map(ln => {
+      const ws = (ln.words || []).filter(w => w.text.trim());
+      const h = Math.max(8, ln.bbox.y1 - ln.bbox.y0);
+      let best = -1, gap = 0;
+      for (let i = 1; i < ws.length; i++) { const g = ws[i].bbox.x0 - ws[i - 1].bbox.x1; if (g > gap) { gap = g; best = i; } }
+      const has = splitLine(ws.map(w => w.text).join(' '));
+      return { ws, h, cut: (!has && best > 0 && gap > h * 0.6) ? best : -1 };
+    }).filter(r => r.ws.length);
+    // Zeilen ohne klare Lücke: an der Stelle trennen, wo bei den anderen die zweite Spalte beginnt
+    const xs = rows.filter(r => r.cut > 0).map(r => r.ws[r.cut].bbox.x0).sort((a, b) => a - b);
+    const colX = xs.length >= 2 ? xs[xs.length >> 1] : null;
+    const lines = rows.map(r => {
+      const txt = r.ws.map(w => w.text);
+      let cut = r.cut;
+      if (cut < 0 && colX !== null && !splitLine(txt.join(' '))) cut = r.ws.findIndex((w, i) => i > 0 && Math.abs(w.bbox.x0 - colX) < r.h * 1.5);
+      return cut > 0 ? txt.slice(0, cut).join(' ') + ' - ' + txt.slice(cut).join(' ') : txt.join(' ');
+    }).map(l => l.replace(/[|_]{2,}/g, ' ').trim()).filter(l => l.length > 1);
+    const ta = $('list');
+    ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + lines.join('\n');
+    showParsed();
+    $('ocr').textContent = 'Fertig. Bitte kurz prüfen: Fehler direkt im Textfeld verbessern, Wort und Übersetzung mit „ - “ trennen. Dann „Übernehmen“.';
+  } catch (e) {
+    $('ocr').textContent = 'Das Foto konnte nicht gelesen werden. Bitte die Vokabeln abtippen.';
+  } finally { $('prog').style.display = 'none'; }
+}
+
+// ---------- Ereignisse ----------
+$('prev').onclick = () => go(-1);
+$('next').onclick = () => go(1);
+$('play').onclick = () => setPaused(!paused);
+$('sound').onclick = () => setSound(!sound);
+$('full').onclick = () => { try { document.fullscreenElement ? document.exitFullscreen() : document.querySelector('main').requestFullscreen(); } catch {} };
+$('sec').oninput = () => { $('secOut').textContent = $('sec').value; store.set('sec', +$('sec').value); };
+$('sec').onchange = () => { if (!paused) startTimer(secs()); };
+$('dir').onchange = () => { store.set('dir', $('dir').value); render(false); };
+$('lang').onchange = () => store.set('lang', $('lang').value);
+$('shuffle').onchange = () => { store.set('shuffle', $('shuffle').checked); makeOrder(); pos = 0; back = false; render(false); startTimer(secs()); };
+$('list').oninput = showParsed;
+$('apply').onclick = () => apply(true);
+$('cam').onchange = e => { ocr(e.target.files[0]); e.target.value = ''; };
+$('pick').onchange = e => { ocr(e.target.files[0]); e.target.value = ''; };
+document.addEventListener('keydown', e => {
+  const typing = /TEXTAREA|INPUT|SELECT/.test(e.target.tagName) && e.target.type !== 'range' && e.target.type !== 'checkbox';
+  if (e.key === 'F8') { e.preventDefault(); setSound(!sound); return; }
+  if (typing) return;
+  if (e.key === 't' || e.key === 'T') setSound(!sound);
+  else if (e.key === ' ') { e.preventDefault(); setPaused(!paused); }
+  else if (e.key === 'ArrowRight') go(1);
+  else if (e.key === 'ArrowLeft') go(-1);
+});
+if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => {};
+
+// ---------- Start ----------
+$('sec').value = store.get('sec', 10); $('secOut').textContent = $('sec').value;
+$('dir').value = store.get('dir', 'ab');
+$('lang').value = store.get('lang', 'en-GB|eng');
+$('shuffle').checked = store.get('shuffle', false);
+$('list').value = store.get('list', SAMPLE);
+setSound(store.get('sound', false));
+showParsed();
+apply(false);
+}
+</script>
+</body>
+</html>
