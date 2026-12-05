@@ -5,81 +5,100 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Vokabel-Karten</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Kalam:wght@700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@500;700;800;900&display=swap" rel="stylesheet">
 <style>
-/* VOICE: ruhig, eine Sache auf einmal – beim Lernen nur das Wort.
-   IDEA: Karteikarte – weiß für das Wort, gelb für die Übersetzung.
-   PICTURE: das Wort selbst, riesig auf der ganzen Fläche.
-   COLOUR and TYPE: weiße und gelbe Karte, ein roter Zeitstrich; Kalam für das Wort, Atkinson Hyperlegible für den Rest.
-   LAYOUT: Lernen = nur das Wort; Knöpfe erscheinen erst bei Mausbewegung. Bearbeiten = eigene Seite. */
+/* VOICE: ruhig und freundlich – beim Lernen zählt nur das Wort.
+   IDEA: eine riesige Karteikarte, die den ganzen Bildschirm ausfüllt.
+   PICTURE: das Wort, so groß wie es passt, auf sanftem Farbverlauf.
+   COLOUR and TYPE: Vorderseite tiefes Blauviolett mit weißer Schrift, Rückseite warmes Gelb mit dunkler Schrift; Nunito.
+   LAYOUT: Lernen = nur das Wort, Knöpfe nur bei Mausbewegung. Bearbeiten = eigene, ruhige Seite. */
 :root{color-scheme:light dark;
-  --bg:light-dark(#eef1f3,#151c21);--ink:light-dark(#18232b,#e8eef1);--mute:light-dark(#55636c,#9fb0ba);
-  --panel:light-dark(#ffffff,#1f2930);--line:light-dark(#c3ced5,#33424c);
-  --front:light-dark(#ffffff,#1a2228);--back:light-dark(#fff3a6,#3b3410);--word:light-dark(#141b20,#f4f6f7);
-  --red:#d8353b;--yel:#c9a400;--acc:light-dark(#1f6fb2,#5aa9ea)}
+  --bg:light-dark(#f3f1fa,#14121c);--ink:light-dark(#1d1830,#ecebf3);--mute:light-dark(#625b7a,#a49fba);
+  --panel:light-dark(#ffffff,#1f1c2b);--line:light-dark(#dcd8ea,#363149);--field:light-dark(#f7f6fc,#17151f);
+  --acc:#6b4ce6;--acc2:light-dark(#5236c9,#9a85ff)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
 button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
-button,.filebtn{min-height:44px;padding:8px 16px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;gap:8px;font-weight:700}
+button,.filebtn{min-height:44px;padding:8px 16px;border-radius:12px;border:1px solid var(--line);background:var(--panel);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:800}
 button:hover,.filebtn:hover{border-color:var(--acc)}
 button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible,.filebtn:focus-within{outline:3px solid var(--acc);outline-offset:2px}
 button.main{background:var(--acc);color:#fff;border-color:var(--acc)}
 button[aria-pressed=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 
-/* Lernen: nur das Wort */
-#learn{position:fixed;inset:0;display:grid;place-items:center;background:var(--front);transition:background .35s;padding:4vh 5vw 12vh;cursor:none}
-#learn.back{background:var(--back)}
+/* ---------- Lernen: nur das Wort, ganzer Bildschirm ---------- */
+#learn{position:fixed;inset:0;overflow:hidden;cursor:none;color:#fff;
+  background:radial-gradient(120% 90% at 30% 20%,#5a3fd6 0%,#3a2596 55%,#24175f 100%)}
+#learn::after{content:"";position:absolute;inset:0;opacity:0;transition:opacity .5s ease;
+  background:radial-gradient(120% 90% at 70% 20%,#ffe9a3 0%,#ffd45c 55%,#f6b93b 100%)}
+#learn.back::after{opacity:1}
+#learn.back{color:#2a1d05}
 #learn.awake{cursor:auto}
-.word{font-family:Kalam,"Comic Sans MS",cursive;font-weight:700;color:var(--word);text-align:center;line-height:1.1;font-size:clamp(40px,11vw,160px);overflow-wrap:anywhere;hyphens:auto;transition:opacity .2s}
-.word.fade{opacity:0}
-.lang{position:absolute;top:18px;left:22px;font-size:15px;font-weight:700;color:var(--mute);opacity:.7}
-.bar{position:absolute;left:0;bottom:0;height:6px;background:var(--red);width:0}
-#learn.back .bar{background:var(--yel)}
-.state{position:absolute;top:18px;right:22px;font-weight:700;color:var(--mute)}
-.ctrl{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);display:flex;flex-wrap:wrap;gap:8px;justify-content:center;width:max-content;max-width:94vw;
-  opacity:0;pointer-events:none;transition:opacity .3s}
-#learn.awake .ctrl{opacity:1;pointer-events:auto}
+.wordbox{position:absolute;inset:6vh 5vw 9vh;display:grid;place-items:center;z-index:1}
+.word{font-weight:900;text-align:center;line-height:1.05;letter-spacing:-.01em;overflow-wrap:normal;word-break:normal;
+  text-wrap:balance;max-width:100%;transition:opacity .25s ease,transform .35s cubic-bezier(.2,.8,.2,1)}
+.word.fade{opacity:0;transform:scale(.96) translateY(10px)}
+#learn:not(.back) .word{text-shadow:0 4px 30px rgba(10,0,40,.35)}
+.pill{position:absolute;top:18px;left:22px;z-index:2;padding:4px 12px;border-radius:99px;font-size:15px;font-weight:800;
+  background:rgba(255,255,255,.14);transition:background .5s}
+#learn.back .pill{background:rgba(60,35,0,.12)}
+.state{position:absolute;top:18px;right:22px;z-index:2;padding:4px 12px;border-radius:99px;font-size:15px;font-weight:800;background:rgba(255,255,255,.14)}
+.state:empty{display:none}
+#learn.back .state{background:rgba(60,35,0,.12)}
+.bar{position:absolute;left:0;bottom:0;height:5px;width:0;z-index:2;background:rgba(255,255,255,.75)}
+#learn.back .bar{background:rgba(60,35,0,.45)}
+.ctrl{position:absolute;left:50%;bottom:22px;transform:translate(-50%,10px);z-index:3;display:flex;flex-wrap:wrap;gap:8px;justify-content:center;
+  width:max-content;max-width:94vw;padding:8px;border-radius:18px;background:rgba(20,14,45,.55);backdrop-filter:blur(10px);
+  opacity:0;pointer-events:none;transition:opacity .3s,transform .3s}
+#learn.awake .ctrl{opacity:1;pointer-events:auto;transform:translate(-50%,0)}
+.ctrl button{background:rgba(255,255,255,.12);border-color:transparent;color:#fff}
+.ctrl button:hover{background:rgba(255,255,255,.22)}
+.ctrl button.main,.ctrl button[aria-pressed=true]{background:#fff;color:#2b1c7a}
+.ctrl .num{color:#fff;font-weight:800;align-self:center;padding:0 8px;font-size:15px}
 
-/* Bearbeiten */
-#edit{display:none;max-width:1100px;margin:0 auto;padding:16px max(4vw,16px) 48px}
+/* ---------- Bearbeiten ---------- */
+#edit{display:none;max-width:1120px;margin:0 auto;padding:22px max(4vw,16px) 56px}
 body.editing #learn{display:none}
 body.editing #edit{display:block}
-.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
-h1{font-size:30px;line-height:1.05;margin:0}
-h2{font-size:22px;margin:0 0 10px}
-.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px}
-.box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
-label.f{display:grid;gap:4px;margin:0 0 14px;font-weight:700}
-select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:6px 10px}
+.top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+h1{font-size:34px;line-height:1.05;margin:0;font-weight:900}
+h2{font-size:21px;margin:0 0 12px;font-weight:900}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.45fr);gap:20px}
+.box{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:20px;box-shadow:0 10px 30px -18px rgba(40,20,120,.35)}
+.box+.box{margin-top:20px}
+label.f{display:grid;gap:6px;margin:0 0 16px;font-weight:800}
+label.f small{font-weight:600;color:var(--mute);font-size:14px}
+select{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:6px 10px;width:100%}
 input[type=range]{width:100%;accent-color:var(--acc)}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:700}
+.chk{display:flex;gap:10px;align-items:center;min-height:44px;font-weight:800}
 .chk input{width:22px;height:22px;accent-color:var(--acc)}
-.langs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
-textarea{width:100%;min-height:280px;border-radius:10px;border:1px solid var(--line);background:var(--bg);padding:10px;line-height:1.6;resize:vertical}
+.langs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+textarea{width:100%;min-height:320px;border-radius:12px;border:1px solid var(--line);background:var(--field);padding:12px;line-height:1.65;resize:vertical}
 .filebtn{position:relative}
 .filebtn input{position:absolute;opacity:0;width:1px;height:1px}
 .hint{color:var(--mute);font-size:14px;margin:0}
-.ocr{margin:10px 0;font-size:15px;color:var(--mute);min-height:1.4em}
+.ocr{margin:12px 0;font-size:15px;color:var(--mute);min-height:1.4em}
 .prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden;margin:6px 0 10px;display:none}
 .prog i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
-img.prev{max-width:100%;max-height:220px;border-radius:10px;display:none;margin:8px 0}
-@media(max-width:760px){.grid{grid-template-columns:minmax(0,1fr)}.ctrl button span{display:none}}
-@media(prefers-reduced-motion:reduce){#learn,.word{transition:none}}
+img.prev{max-width:100%;max-height:220px;border-radius:12px;display:none;margin:8px 0}
+.voice{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end}
+@media(max-width:800px){.grid{grid-template-columns:minmax(0,1fr)}.ctrl button span{display:none}}
+@media(prefers-reduced-motion:reduce){#learn::after,.word,.ctrl{transition:none}}
 </style>
 </head>
 <body>
 <section id="learn" aria-live="polite">
-  <div class="lang" id="side">Englisch</div>
+  <div class="pill" id="side">Französisch</div>
   <div class="state" id="state"></div>
-  <div class="word" id="word">Noch keine Vokabeln</div>
+  <div class="wordbox" id="wordbox"><div class="word" id="word">Noch keine Vokabeln</div></div>
   <div class="ctrl">
-    <button id="prev" title="Zurück (←)"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+    <button id="prev" title="Zurück (←)" aria-label="Zurück"><svg class="i" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <button id="play" class="main" title="Pause / Weiter (Leertaste)"><svg class="i" viewBox="0 0 24 24" id="playIcon"><path d="M9 5v14M15 5v14"/></svg><span id="playTxt">Pause</span></button>
-    <button id="next" title="Weiter (→)"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <button id="next" title="Weiter (→)" aria-label="Weiter"><svg class="i" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+    <span class="num" id="num">0/0</span>
     <button id="sound" aria-pressed="false" title="Ton an/aus (F8 oder T)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path id="wave" d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12" style="display:none"/><path id="mute" d="M17 9l5 6M22 9l-5 6"/></svg><span id="soundTxt">Ton aus</span></button>
     <button id="full" title="Vollbild (V)"><svg class="i" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><span>Vollbild</span></button>
     <button id="toEdit" title="Vokabeln und Einstellungen (E)"><svg class="i" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg><span>Bearbeiten</span></button>
@@ -89,29 +108,47 @@ img.prev{max-width:100%;max-height:220px;border-radius:10px;display:none;margin:
 
 <div id="edit">
   <div class="top">
-    <h1>Vokabeln bearbeiten</h1>
+    <h1>Vokabel-Karten</h1>
     <button class="main" id="apply">Fertig – Karten starten</button>
   </div>
   <div class="grid">
-    <section class="box">
-      <h2>Einstellungen</h2>
-      <label class="f"><div>Zeit pro Seite: <output id="secOut">10</output> Sekunden</div>
-        <input type="range" id="sec" min="2" max="60" step="1" value="10">
-      </label>
-      <label class="f">Was kommt zuerst?
-        <select id="dir">
-          <option value="ab">Fremdwort zuerst, dann Deutsch</option>
-          <option value="ba">Deutsch zuerst, dann Fremdwort</option>
-        </select>
-      </label>
-      <label class="chk"><input type="checkbox" id="shuffle"> Karten mischen</label>
-      <p class="hint">Beim Lernen: Leertaste = Pause · ← → = blättern · F8 oder T = Ton · V = Vollbild · E = Bearbeiten. Die Knöpfe erscheinen, wenn du die Maus bewegst oder tippst.</p>
-    </section>
+    <div>
+      <section class="box">
+        <h2>Ablauf</h2>
+        <label class="f"><div>Zeit pro Seite: <output id="secOut">10</output> Sekunden</div>
+          <input type="range" id="sec" min="2" max="60" step="1" value="10">
+        </label>
+        <label class="f">Was kommt zuerst?
+          <select id="dir">
+            <option value="ab">Fremdwort zuerst, dann Deutsch</option>
+            <option value="ba">Deutsch zuerst, dann Fremdwort</option>
+          </select>
+        </label>
+        <label class="chk"><input type="checkbox" id="shuffle"> Karten mischen</label>
+      </section>
+      <section class="box">
+        <h2>Stimme</h2>
+        <div class="voice">
+          <label class="f" style="margin:0 0 12px"><span id="vfLabel">Französisch</span>
+            <select id="vForeign"></select></label>
+          <button id="tryF" style="margin-bottom:12px">Anhören</button>
+        </div>
+        <div class="voice">
+          <label class="f" style="margin:0 0 12px">Deutsch
+            <select id="vGerman"></select></label>
+          <button id="tryG" style="margin-bottom:12px">Anhören</button>
+        </div>
+        <label class="f"><div>Sprechtempo: <output id="rateOut">normal</output></div>
+          <input type="range" id="rate" min="0.6" max="1.2" step="0.05" value="0.9"></label>
+        <p class="hint" id="voiceHint">Die schönsten Stimmen heißen „Natural“ oder „Online“. Die gibt es in Microsoft Edge.</p>
+      </section>
+      <p class="hint" style="margin-top:16px">Beim Lernen: Leertaste = Pause · ← → = blättern · F8 oder T = Ton · V = Vollbild · E = Bearbeiten. Die Knöpfe erscheinen, wenn du die Maus bewegst oder tippst.</p>
+    </div>
 
     <section class="box">
       <h2>Sprache</h2>
       <div class="langs" id="langs" role="group" aria-label="Sprache der Vokabeln"></div>
-      <h2 id="listTitle">Englisch-Vokabeln</h2>
+      <h2 id="listTitle">Französisch-Vokabeln</h2>
       <div class="row">
         <label class="filebtn"><svg class="i" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>Foto machen
           <input type="file" id="cam" accept="image/*" capture="environment"></label>
@@ -177,11 +214,11 @@ function loadList() {
   const old = store.get('list', null); // Liste aus der ersten Version gehört zu Englisch
   $('list').value = store.get('list.' + lang.id, lang.id === 'en' && old !== null ? old : lang.sample);
   $('listTitle').textContent = lang.name + '-Vokabeln';
-  $('ocr').innerHTML = '';
-  $('ocr').append('Fotografiere eine Vokabelliste oder tippe sie ein: eine Vokabel pro Zeile, z. B. ');
+  $('vfLabel').textContent = lang.name;
+  $('ocr').textContent = 'Fotografiere eine Vokabelliste oder tippe sie ein: eine Vokabel pro Zeile, z. B. ';
   const b = document.createElement('b'); b.textContent = lang.ex; $('ocr').append(b);
   $('prev-img').style.display = 'none';
-  showParsed();
+  showParsed(); fillVoices();
 }
 function renderLangs() {
   $('langs').innerHTML = '';
@@ -194,20 +231,73 @@ function renderLangs() {
   });
 }
 
-// ---------- Karten ----------
-function speak(text, code) {
-  if (!sound || !('speechSynthesis' in window)) return;
+// ---------- Stimmen: die natürlichste nehmen ----------
+const hasTTS = 'speechSynthesis' in window;
+function voicesFor(code) {
+  if (!hasTTS) return [];
+  const pre = code.slice(0, 2).toLowerCase();
+  const score = v => {
+    const n = v.name.toLowerCase(); let s = 0;
+    if (/natural|neural|online|premium|enhanced/.test(n)) s += 100;
+    if (/google/.test(n)) s += 50;
+    if (v.lang.replace('_', '-').toLowerCase() === code.toLowerCase()) s += 20;
+    if (/denise|vivienne|eloise|henri|remy|katja|conrad|amala|seraphina|florian|sonia|ryan|libby/.test(n)) s += 10;
+    if (v.localService === false) s += 5;
+    return s;
+  };
+  return speechSynthesis.getVoices().filter(v => v.lang.replace('_', '-').toLowerCase().startsWith(pre)).sort((a, b) => score(b) - score(a));
+}
+function fillOne(sel, code, key) {
+  const list = voicesFor(code), saved = store.get(key, '');
+  sel.innerHTML = '';
+  if (!list.length) { const o = document.createElement('option'); o.textContent = 'Keine Stimme gefunden – Standard'; o.value = ''; sel.append(o); return; }
+  list.forEach((v, i) => {
+    const o = document.createElement('option');
+    o.value = v.name; o.textContent = v.name.replace(/^Microsoft /, '') + (i === 0 ? '  ★ beste' : '');
+    sel.append(o);
+  });
+  sel.value = list.some(v => v.name === saved) ? saved : list[0].name;
+}
+function fillVoices() {
+  fillOne($('vForeign'), lang.tts, 'voice.' + lang.id);
+  fillOne($('vGerman'), 'de-DE', 'voice.de');
+  const all = voicesFor(lang.tts).concat(voicesFor('de-DE'));
+  $('voiceHint').textContent = all.some(v => /natural|neural|online/i.test(v.name))
+    ? 'Natürliche Stimmen gefunden – die beste ist schon ausgewählt (★).'
+    : 'Die schönsten Stimmen heißen „Natural“ oder „Online“. Die gibt es in Microsoft Edge – öffne die Seite am besten dort.';
+}
+function speak(text, foreign, force) {
+  if ((!sound && !force) || !hasTTS) return;
   try {
     speechSynthesis.cancel();
+    const code = foreign ? lang.tts : 'de-DE';
+    const name = (foreign ? $('vForeign') : $('vGerman')).value;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = code;
-    const v = speechSynthesis.getVoices().find(v => v.lang.replace('_', '-').toLowerCase().startsWith(code.slice(0, 2)));
+    const v = speechSynthesis.getVoices().find(v => v.name === name) || voicesFor(code)[0];
     if (v) u.voice = v;
-    u.rate = 0.9;
+    u.rate = +$('rate').value; u.pitch = 1;
     speechSynthesis.speak(u);
   } catch {}
 }
-function face() { // was gerade zu sehen ist
+
+// ---------- Wort so groß wie möglich ----------
+function fit() {
+  const box = $('wordbox'), w = $('word');
+  const W = box.clientWidth, H = box.clientHeight;
+  if (!W || !H) return;
+  let lo = 16, hi = Math.min(H * 0.8, 400);
+  for (let i = 0; i < 18; i++) {
+    const mid = (lo + hi) / 2;
+    w.style.fontSize = mid + 'px';
+    if (w.scrollWidth <= W && w.scrollHeight <= H) lo = mid; else hi = mid;
+  }
+  w.style.fontSize = Math.floor(lo) + 'px';
+}
+const ro = new ResizeObserver(fit); ro.observe($('wordbox'));
+
+// ---------- Karten ----------
+function face() {
   const c = cards[order[pos]];
   if (!c) return null;
   const foreign = back === ($('dir').value === 'ba');
@@ -215,15 +305,17 @@ function face() { // was gerade zu sehen ist
 }
 function render(animate) {
   const f = face(), L = $('learn'), w = $('word');
-  if (!f) { w.textContent = 'Noch keine Vokabeln – drücke E'; $('side').textContent = lang.name; L.classList.remove('back'); return; }
+  if (!f) { w.textContent = 'Drücke E, um Vokabeln einzugeben'; $('side').textContent = lang.name; L.classList.remove('back'); fit(); return; }
   const show = () => {
     L.classList.toggle('back', back);
     w.textContent = f.text;
-    $('side').textContent = (f.foreign ? lang.name : 'Deutsch') + ' · ' + (pos + 1) + '/' + cards.length;
+    $('side').textContent = f.foreign ? lang.name : 'Deutsch';
+    $('num').textContent = (pos + 1) + '/' + cards.length;
+    fit();
     w.classList.remove('fade');
-    speak(f.text, f.foreign ? lang.tts : 'de-DE');
+    speak(f.text, f.foreign);
   };
-  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) { w.classList.add('fade'); setTimeout(show, 200); }
+  if (animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) { w.classList.add('fade'); setTimeout(show, 230); }
   else show();
 }
 function secs() { return +$('sec').value * 1000; }
@@ -253,6 +345,7 @@ function makeOrder() {
   order = cards.map((_, i) => i);
   if ($('shuffle').checked) for (let i = order.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [order[i], order[j]] = [order[j], order[i]]; }
 }
+function flash(t) { $('state').textContent = t; clearTimeout(flash.t); flash.t = setTimeout(() => { $('state').textContent = paused ? 'Pause' : ''; }, 1500); }
 function setPaused(p) {
   paused = p;
   $('playTxt').textContent = p ? 'Weiter' : 'Pause';
@@ -265,17 +358,17 @@ function setPaused(p) {
     bar.style.transition = 'none'; bar.style.width = w;
   } else startTimer(remaining || secs());
 }
-function setSound(on) {
+function setSound(on, quiet) {
   sound = on; store.set('sound', on);
   $('sound').setAttribute('aria-pressed', on);
   $('soundTxt').textContent = on ? 'Ton an' : 'Ton aus';
   $('wave').style.display = on ? '' : 'none';
   $('mute').style.display = on ? 'none' : '';
-  $('state').textContent = paused ? 'Pause' : (on ? 'Ton an' : 'Ton aus');
-  clearTimeout(setSound.t); setSound.t = setTimeout(() => { if (!paused) $('state').textContent = ''; }, 1500);
+  if (quiet) return;
+  flash(on ? 'Ton an' : 'Ton aus');
   const f = face();
-  if (on && f) speak(f.text, f.foreign ? lang.tts : 'de-DE');
-  else if (!on && 'speechSynthesis' in window) speechSynthesis.cancel();
+  if (on && f) speak(f.text, f.foreign);
+  else if (!on && hasTTS) speechSynthesis.cancel();
 }
 function startCards() {
   store.set('list.' + lang.id, $('list').value);
@@ -286,13 +379,14 @@ function startCards() {
 function openEdit() {
   document.body.classList.add('editing');
   clearTimeout(timer);
-  if ('speechSynthesis' in window) speechSynthesis.cancel();
+  if (hasTTS) speechSynthesis.cancel();
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  fillVoices();
 }
 function wake() {
   $('learn').classList.add('awake');
   clearTimeout(wakeT);
-  wakeT = setTimeout(() => { if (!$('learn').matches(':has(.ctrl:hover)')) $('learn').classList.remove('awake'); }, 2500);
+  wakeT = setTimeout(() => { if (!document.querySelector('.ctrl:hover')) $('learn').classList.remove('awake'); }, 2500);
 }
 function toggleFull() { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen(); } catch {} }
 
@@ -346,11 +440,18 @@ $('apply').onclick = startCards;
 $('learn').addEventListener('pointermove', wake);
 $('learn').addEventListener('pointerdown', wake);
 $('sec').oninput = () => { $('secOut').textContent = $('sec').value; store.set('sec', +$('sec').value); };
+const rateName = r => r < 0.75 ? 'langsam' : r < 0.85 ? 'etwas langsamer' : r <= 0.95 ? 'normal' : r <= 1.05 ? 'etwas schneller' : 'schnell';
+$('rate').oninput = () => { $('rateOut').textContent = rateName(+$('rate').value); store.set('rate', +$('rate').value); };
+$('vForeign').onchange = () => store.set('voice.' + lang.id, $('vForeign').value);
+$('vGerman').onchange = () => store.set('voice.de', $('vGerman').value);
+$('tryF').onclick = () => { const c = parse($('list').value).out[0]; speak(c ? c[0] : lang.ex.split(' - ')[0], true, true); };
+$('tryG').onclick = () => { const c = parse($('list').value).out[0]; speak(c ? c[1] : 'der Löffel', false, true); };
 $('dir').onchange = () => store.set('dir', $('dir').value);
 $('shuffle').onchange = () => store.set('shuffle', $('shuffle').checked);
 $('list').oninput = () => { showParsed(); store.set('list.' + lang.id, $('list').value); };
 $('cam').onchange = e => { ocr(e.target.files[0]); e.target.value = ''; };
 $('pick').onchange = e => { ocr(e.target.files[0]); e.target.value = ''; };
+if (hasTTS) speechSynthesis.addEventListener('voiceschanged', fillVoices);
 document.addEventListener('keydown', e => {
   if (e.key === 'F8') { e.preventDefault(); setSound(!sound); return; }
   if (document.body.classList.contains('editing')) return;
@@ -362,13 +463,15 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'ArrowRight') go(1);
   else if (e.key === 'ArrowLeft') go(-1);
 });
+if (document.fonts) document.fonts.ready.then(fit);
 
 // ---------- Start ----------
 $('sec').value = store.get('sec', 10); $('secOut').textContent = $('sec').value;
+$('rate').value = store.get('rate', 0.9); $('rateOut').textContent = rateName(+$('rate').value);
 $('dir').value = store.get('dir', 'ab');
 $('shuffle').checked = store.get('shuffle', false);
 renderLangs(); loadList();
-sound = store.get('sound', false); setSound(sound); $('state').textContent = '';
+setSound(store.get('sound', false), true);
 if (parse($('list').value).out.length) startCards(); else openEdit();
 }
 </script>
