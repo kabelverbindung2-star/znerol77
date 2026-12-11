@@ -1,0 +1,6 @@
+node_modules/
+tools/tts/*.onnx
+pruefung/v*/
+pruefung/grau/
+pruefung/*.mp4
+pruefung/frames/

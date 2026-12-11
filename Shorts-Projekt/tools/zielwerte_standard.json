@@ -1,0 +1,40 @@
+{
+ "_hinweis": "Annahmen für den Stil 'virale Wusstest-du-3D-Cartoon-Shorts', solange keine Vorbilder vorliegen. Luma 0-255, Sättigung 0-1. Legt Videos in vorbilder/, dann werden diese Werte durch gemessene ersetzt.",
+ "helligkeit": [
+  115,
+  175
+ ],
+ "kontrast": [
+  42,
+  75
+ ],
+ "saettigung": [
+  0.45,
+  0.78
+ ],
+ "farbigkeit": [
+  55,
+  120
+ ],
+ "umriss_dichte": [
+  0.012,
+  0.08
+ ],
+ "kamerabewegung_px_pro_frame_median": [
+  0.3,
+  6.0
+ ],
+ "anteil_statisch": [
+  0.0,
+  0.15
+ ],
+ "_licht": "Warm/Kalt wird mit tools/lichttest.py am Grautest gemessen (Ziel: Licht R-B > +12, Schatten R-B < -5), weil der Himmel die Farbbild-Messung verfälscht.",
+ "motivwechsel_abstand_s": [
+  1.2,
+  4.0
+ ],
+ "harte_schnitte": [
+  0,
+  2
+ ]
+}

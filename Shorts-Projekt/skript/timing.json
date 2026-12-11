@@ -1,0 +1,101 @@
+{
+ "total": 37.854,
+ "lines": [
+  {
+   "id": "s1",
+   "szene": "hook",
+   "text": "Neunzehnhundertzweiunddreißig hat Australien einen Krieg verloren.",
+   "sub": "1932 hat Australien einen Krieg verloren.",
+   "start": 0.35,
+   "dur": 3.408
+  },
+  {
+   "id": "s2",
+   "szene": "hook",
+   "text": "Gegen Vögel.",
+   "sub": "Gegen VÖGEL.",
+   "start": 3.938,
+   "dur": 0.864
+  },
+  {
+   "id": "s3",
+   "szene": "feld",
+   "text": "Zwanzigtausend Emus fielen über die Weizenfelder her.",
+   "sub": "20.000 Emus fielen über die Weizenfelder her.",
+   "start": 5.252,
+   "dur": 2.624
+  },
+  {
+   "id": "s4",
+   "szene": "feld",
+   "text": "Die Bauern riefen die Armee.",
+   "sub": "Die Bauern riefen die Armee.",
+   "start": 8.056,
+   "dur": 1.312
+  },
+  {
+   "id": "s5",
+   "szene": "truck",
+   "text": "Major Meredith rückte an. Mit zwei Maschinengewehren. Und zehntausend Schuss.",
+   "sub": "Major Meredith rückte an. Mit 2 Maschinengewehren. Und 10.000 Schuss.",
+   "start": 9.548,
+   "dur": 4.576
+  },
+  {
+   "id": "s6",
+   "szene": "jagd",
+   "text": "Doch die Emus rannten einfach davon.",
+   "sub": "Doch die Emus rannten einfach davon.",
+   "start": 14.304,
+   "dur": 2.0
+  },
+  {
+   "id": "s7",
+   "szene": "jagd",
+   "text": "Dann klemmte das Gewehr.",
+   "sub": "Dann klemmte das Gewehr.",
+   "start": 16.484,
+   "dur": 1.136
+  },
+  {
+   "id": "s8",
+   "szene": "panzer",
+   "text": "Der Major sagte: Diese Vögel stehen Maschinengewehre durch wie Panzer.",
+   "sub": "Der Major: „Diese Vögel stehen MG-Feuer durch wie Panzer.“",
+   "start": 17.97,
+   "dur": 3.552
+  },
+  {
+   "id": "s9",
+   "szene": "bilanz",
+   "text": "Nach fünf Wochen: laut Major neunhundertsechsundachtzig Emus. Für fast zehntausend Schuss.",
+   "sub": "Nach 5 Wochen, laut Major: 986 Emus. Für fast 10.000 Schuss.",
+   "start": 21.702,
+   "dur": 5.048
+  },
+  {
+   "id": "s10",
+   "szene": "twist",
+   "text": "Die Armee zog ab. Und dann?",
+   "sub": "Die Armee zog ab. Und dann?",
+   "start": 27.1,
+   "dur": 1.816
+  },
+  {
+   "id": "s11",
+   "szene": "twist",
+   "text": "Die Bauern bekamen Kopfprämien. Siebenundfünfzigtausend Stück, in nur sechs Monaten.",
+   "sub": "Die Bauern bekamen Kopfprämien: 57.034 in nur 6 Monaten.",
+   "start": 29.096,
+   "dur": 4.664
+  },
+  {
+   "id": "s12",
+   "szene": "ende",
+   "text": "Die Emus besiegten die Armee. Aber nicht die Bauern.",
+   "sub": "Die Emus besiegten die Armee. Aber nicht die Bauern.",
+   "start": 34.11,
+   "dur": 2.664
+  }
+ ]
+}
