@@ -116,8 +116,8 @@ for k in ["feld", "bauern", "truck", "jagd", "panzer", "bilanz", "twist", "praem
     add(sfx, whoosh(0.7), T[k] - 0.35, 0.22)
 add(sfx, boing(), T["vogel"] + 0.05, 0.35)
 for t_ in [0.6, T["feld"] + 0.4, T["truck"] + 2.0, T["bilanz"] + 1.6, T["praemie"] + 1.6, T["end"] - 1.6]: add(sfx, pop(), t_, 0.35)
-add(sfx, engine(4.0), T["truck"] - 0.5, 0.25)
-add(sfx, engine(3.5), T["twist"] + 0.1, 0.2)
+add(sfx, hp(engine(4.0), 120), T["truck"] - 0.5, 0.12)
+add(sfx, hp(engine(3.5), 120), T["twist"] + 0.1, 0.1)
 tt = T["jagd"] + 0.05
 while tt < T["jam"]:
     add(sfx, gunshot(), tt, 0.28 if int(tt * 10) % 7 else 0.18); tt += 0.085 + 0.02 * np.sin(tt * 9)
@@ -134,7 +134,7 @@ save(music, "musik.wav"); save(sfx, "sfx.wav")
 # Endmischung: Musik per Sidechain unter die Stimme geduckt, -14 LUFS (Shorts-Norm)
 subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", f"{ROOT}/audio/stimme.wav", "-i", f"{ROOT}/audio/musik.wav", "-i", f"{ROOT}/audio/sfx.wav",
   "-filter_complex",
-  "[0:a]asplit=2[v][sc];[1:a]volume=0.22[m];[m][sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=350[md];"
-  "[2:a]volume=0.55[s];[v][md][s]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[out]",
+  "[0:a]asplit=3[v][sc][sc2];[1:a]volume=0.42[m];[m][sc]sidechaincompress=threshold=0.02:ratio=10:attack=15:release=350[md];"
+  "[2:a]volume=0.55[s];[s][sc2]sidechaincompress=threshold=0.03:ratio=4:attack=10:release=250[sd];[v][md][sd]amix=inputs=3:normalize=0,loudnorm=I=-14:TP=-1.5:LRA=11[out]",
   "-map", "[out]", "-ar", "48000", "-ac", "2", "-t", str(TOTAL), f"{ROOT}/public/mix.wav"], check=True)
 print("ok", TOTAL)

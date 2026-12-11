@@ -34,7 +34,7 @@ export const Cards: React.FC = () => {
       <Card a={T.feld + 0.4} b={T.bauern - 0.1} top={260} bg="#8a5a32"><div style={{ fontSize: 120 }}>20.000</div><div style={{ fontSize: 54 }}>EMUS</div></Card>
       <Card a={T.truck + 2.0} b={T.jagd - 0.1} top={240} bg="#5d7a2e" rot={3}><div style={{ fontSize: 86 }}>2 MGs</div><div style={{ fontSize: 66 }}>10.000 SCHUSS</div></Card>
       <Card a={T.jam + 0.1} b={T.panzer - 0.1} top={330} bg="#e8452c" rot={-6}><div style={{ fontSize: 140 }}>KLONK!</div></Card>
-      <Card a={T.bilanz + 1.6} b={T.twist - 0.1} top={170} bg="#3b6fd8"><div style={{ fontSize: 110 }}>986 EMUS</div><div style={{ fontSize: 50 }}>≈ 10 SCHUSS PRO EMU</div></Card>
+      <Card a={T.bilanz + 1.6} b={T.twist - 0.1} top={170} bg="#3b6fd8"><div style={{ fontSize: 110 }}>986 EMUS</div><div style={{ fontSize: 50 }}>CA. 10 SCHUSS PRO EMU</div></Card>
       <Card a={T.praemie + 1.6} b={T.ende - 0.1} top={240} bg="#2e9e5b" rot={3}><div style={{ fontSize: 120 }}>57.034</div><div style={{ fontSize: 50 }}>PRÄMIEN IN 6 MONATEN</div></Card>
       <Card a={T.end - 1.6} b={T.end + 1} top={300} bg="#ffd93b" rot={-2}><div style={{ fontSize: 96, color: "#fff" }}>EMUS 1 : 0 ARMEE</div></Card>
     </>

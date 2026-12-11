@@ -69,23 +69,23 @@ export const Person: React.FC<PersonProps> = ({ x, y = 0, z, ry = 0, t, look, e,
           {/* Hut */}
           {look.hat === "slouch" ? (
             <group position={[0, 0.24, 0]} rotation={[-0.08, 0, 0]}>
-              <P g={G.cyl(0.52, 0.52, 0.04, 30)} c={look.hatC} o={5} />
-              <P g={G.cyl(0.24, 0.3, 0.24)} c={look.hatC} p={[0, 0.13, 0]} o={5} />
-              <P g={G.cyl(0.305, 0.305, 0.06)} c="#3b3520" p={[0, 0.04, 0]} o={0} />
-              <group position={[-0.5, 0.02, 0]} rotation={[0, 0, -1.35]}>
-                <P g={G.cyl(0.36, 0.36, 0.04, 24, false, 0, Math.PI)} c={look.hatC} r={[0, Math.PI / 2, 0]} o={5} />
+              <P g={G.cyl(0.52, 0.52, 0.04, 30)} c={look.hatC} o={5} noShadow />
+              <P g={G.cyl(0.24, 0.3, 0.24)} c={look.hatC} p={[0, 0.13, 0]} o={5} noShadow />
+              <P g={G.cyl(0.305, 0.305, 0.06)} c="#3b3520" p={[0, 0.04, 0]} o={0} noShadow />
+              <group position={[0.5, 0.02, 0]} rotation={[0, 0, 1.35]}>
+                <P g={G.cyl(0.36, 0.36, 0.04, 24, false, 0, Math.PI)} c={look.hatC} r={[0, Math.PI / 2, 0]} o={5} noShadow />
               </group>
             </group>
           ) : look.hat === "straw" ? (
             <group position={[0, 0.24, 0]} rotation={[-0.1, 0, 0.05]}>
-              <P g={G.cyl(0.6, 0.6, 0.04, 30)} c={look.hatC} o={5} />
-              <P g={G.cyl(0.26, 0.3, 0.22)} c={look.hatC} p={[0, 0.12, 0]} o={5} />
-              <P g={G.cyl(0.305, 0.305, 0.06)} c="#c0392b" p={[0, 0.04, 0]} o={0} />
+              <P g={G.cyl(0.6, 0.6, 0.04, 30)} c={look.hatC} o={5} noShadow />
+              <P g={G.cyl(0.26, 0.3, 0.22)} c={look.hatC} p={[0, 0.12, 0]} o={5} noShadow />
+              <P g={G.cyl(0.305, 0.305, 0.06)} c="#c0392b" p={[0, 0.04, 0]} o={0} noShadow />
             </group>
           ) : (
             <group position={[0, 0.2, 0]} rotation={[-0.15, 0, 0]}>
-              <P g={G.sphere(0.35, 24, 12)} c={look.hatC} s={[1, 0.6, 1]} o={5} />
-              <P g={G.cyl(0.25, 0.25, 0.04)} c={look.hatC} p={[0, -0.02, 0.32]} s={[1, 1, 0.8]} o={4} />
+              <P g={G.sphere(0.35, 24, 12)} c={look.hatC} s={[1, 0.6, 1]} o={5} noShadow />
+              <P g={G.cyl(0.25, 0.25, 0.04)} c={look.hatC} p={[0, -0.02, 0.32]} s={[1, 1, 0.8]} o={4} noShadow />
             </group>
           )}
         </group>

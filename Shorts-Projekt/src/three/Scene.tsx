@@ -47,30 +47,33 @@ const TZ = 5;
 const GUN_YAW = 1.15;
 
 export const cameraKeys = (): Key[] => [
-  // Hook: Emu im Weizen, langsames Ranfahren, Punch-in bei "Gegen Vögel"
-  { t: 0, p: [1.5, 2.25, 1.3], l: [0.55, 1.85, -3.1], f: 40 },
-  { t: T.vogel - 0.15, p: [1.0, 2.15, -0.2], l: [0.55, 1.95, -3.1], f: 40 },
-  { t: T.vogel + 0.5, p: [0.75, 2.12, -0.9], l: [0.55, 2.0, -3.1], f: 40 },
-  { t: T.feld, p: [0.7, 2.3, -0.6], l: [0.5, 1.9, -3.4], f: 42 },
+  // Hook: Emu im Weizen, Ranfahrt von weiter hinten, Punch-in bei "Gegen Vögel"
+  { t: 0, p: [1.8, 2.35, 3.0], l: [0.55, 1.05, -3.1], f: 40 },
+  { t: T.vogel - 0.1, p: [1.05, 2.25, 0.1], l: [0.55, 1.2, -3.1], f: 40 },
+  { t: T.vogel + 0.3, p: [0.8, 2.25, -0.9], l: [0.55, 1.4, -3.1], f: 40 },
+  { t: T.feld, p: [0.7, 2.2, -0.6], l: [0.5, 1.75, -3.4], f: 42 },
   // Feld: Kran nach oben, ganze Herde
   { t: T.feld + 1.3, p: [-1.5, 8.5, 7.5], l: [0, 0.3, -8], f: 46 },
-  { t: T.bauern - 0.3, p: [1.5, 6.8, 5.8], l: [2.5, 0.6, -7], f: 46 },
-  // Bauer am Zaun
-  { t: T.bauern + 0.7, p: [5.7, 1.85, -4.7], l: [6.95, 1.45, -1.15], f: 42 },
-  { t: T.truck - 0.1, p: [5.55, 1.8, -4.4], l: [6.95, 1.5, -1.15], f: 42 },
+  { t: T.bauern - 0.6, p: [1.5, 6.8, 5.8], l: [2.5, 0.6, -7], f: 46 },
+  // Bauer am Zaun (Zwischenkey: Blick schon auf dem Bauern)
+  { t: T.bauern, p: [4.2, 4.0, -1.5], l: [6.6, 1.4, -1.5], f: 44 },
+  { t: T.bauern + 0.6, p: [5.7, 1.85, -4.7], l: [6.95, 1.45, -1.15], f: 42 },
+  { t: T.truck - 0.35, p: [5.55, 1.8, -4.4], l: [6.95, 1.5, -1.15], f: 42 },
   // LKW kommt
-  { t: T.truck + 0.9, p: [-17, 2.8, 14.5], l: [truckX(T.truck + 0.9), 1.4, TZ], f: 44 },
-  { t: T.truck + 2.2, p: [-5.5, 2.2, 12.5], l: [truckX(T.truck + 2.2) - 0.5, 1.6, TZ], f: 44 },
-  { t: T.jagd - 0.7, p: [-2.2, 1.35, 8.8], l: [-5.7, 2.25, TZ], f: 44 },
-  { t: T.jagd, p: [-2.0, 1.45, 8.4], l: [-5.7, 2.35, TZ], f: 44 },
+  { t: T.truck + 1.1, p: [-17, 2.8, 14.5], l: [truckX(T.truck + 1.1), 1.4, TZ], f: 44 },
+  { t: T.truck + 2.3, p: [-5.5, 2.2, 12.5], l: [truckX(T.truck + 2.3) - 0.5, 1.6, TZ], f: 44 },
+  { t: T.jagd - 0.7, p: [-1.7, 1.5, 9.6], l: [-5.7, 2.2, TZ], f: 44 },
+  { t: T.jagd, p: [-1.5, 1.6, 9.3], l: [-5.7, 2.3, TZ], f: 44 },
   // Jagd: über den LKW aufs Feld
-  { t: T.jagd + 1.0, p: [-9.5, 6.2, 12], l: [0.5, 0.4, -6], f: 46 },
-  { t: T.jam - 0.15, p: [-8.8, 5.6, 11], l: [1.0, 0.4, -6.5], f: 46 },
-  // Ladehemmung: nah an den Major
-  { t: T.jam + 0.5, p: [-7.7, 3.0, 2.6], l: [-5.95, 2.45, 5], f: 44 },
+  { t: T.jagd + 1.2, p: [-9.5, 6.2, 12], l: [0.5, 0.4, -6], f: 46 },
+  { t: T.jam - 0.55, p: [-8.8, 5.6, 11], l: [1.0, 0.4, -6.5], f: 46 },
+  // Ladehemmung: nah an den Major (Zwischenkey: Blick zuerst auf den Major)
+  { t: T.jam + 0.2, p: [-8.6, 4.4, 7.0], l: [-5.95, 2.2, 5], f: 45 },
+  { t: T.jam + 0.65, p: [-7.7, 3.0, 2.6], l: [-5.95, 2.45, 5], f: 44 },
   { t: T.panzer - 0.55, p: [-7.55, 2.95, 2.75], l: [-5.95, 2.45, 5], f: 44 },
   // "Wie Panzer": Untersicht, Emu marschiert auf die Kamera zu
-  { t: T.panzer + 0.65, p: [9.35, 0.4, 4.6], l: [9.0, 1.65, 0.2], f: 46 },
+  { t: T.panzer + 0.2, p: [0.5, 2.6, 4.0], l: [4.5, 1.6, 2.5], f: 46 },
+  { t: T.panzer + 0.95, p: [9.35, 0.4, 4.6], l: [9.0, 1.65, 0.2], f: 46 },
   { t: T.bilanz - 0.3, p: [9.25, 0.45, 4.5], l: [9.0, 1.9, 1.6], f: 46 },
   // Bilanz: Major traurig auf Munitionskisten
   { t: T.bilanz + 0.7, p: [0.2, 1.95, 11.4], l: [-2.6, 1.6, 7.4], f: 42 },
@@ -78,15 +81,15 @@ export const cameraKeys = (): Key[] => [
   // Armee zieht ab (hohe Kamera, damit der LKW die Emus nicht verdeckt)
   { t: T.twist + 0.7, p: [-6, 3.0, 13.5], l: [truckX(T.twist + 0.7), 1.8, TZ], f: 46 },
   { t: T.unddann + 0.3, p: [3.2, 4.6, 11.0], l: [6.6, 1.3, 0.2], f: 46 },
-  { t: T.praemie - 0.1, p: [3.0, 4.4, 10.8], l: [6.6, 1.3, 0.2], f: 46 },
+  { t: T.praemie - 0.3, p: [3.0, 4.4, 10.8], l: [6.6, 1.3, 0.2], f: 46 },
   // Prämie: Bauern marschieren
-  { t: T.praemie + 0.7, p: [-1.8, 1.9, 8.2], l: [-5.6, 1.35, 2.0], f: 44 },
+  { t: T.praemie + 0.5, p: [-1.8, 1.9, 8.2], l: [-5.2, 1.35, 2.0], f: 44 },
   { t: T.praemie + 2.6, p: [1.6, 2.0, 8.2], l: [-0.6, 1.35, 2.0], f: 44 },
   { t: T.ende - 0.4, p: [5.4, 2.0, 7.0], l: [6.6, 1.55, 0.4], f: 44 },
-  // Ende: Face-off, dann Kran in den Sonnenuntergang
+  // Ende: Face-off, dann Kran nach oben – Figuren bleiben im oberen Bildteil
   { t: T.ende + 0.5, p: [3.5, 1.9, 7.0], l: [3.45, 1.65, 1.5], f: 42 },
   { t: T.ende + 1.9, p: [3.5, 1.95, 6.6], l: [3.45, 1.7, 1.5], f: 42 },
-  { t: T.end, p: [2, 9, 19], l: [8, 6, -40], f: 46 },
+  { t: T.end, p: [3.0, 6.5, 15.5], l: [4.5, 0.0, -4], f: 46 },
 ];
 
 // ---------- Herde ----------
@@ -215,10 +218,10 @@ export const Scene: React.FC<{ frame: number; fps: number; grey?: boolean }> = (
   return (
     <>
       <fog attach="fog" args={["#ffc79c", 40, 190]} />
-      <hemisphereLight args={["#6fa8ff", "#6a5ae0", 1.45]} />
+      <hemisphereLight args={["#6fa8ff", "#6a5ae0", 1.65]} />
       <primitive object={lt} />
       <directionalLight
-        color="#ffd9a6" intensity={2.9} position={[cam.l[0] - 7, cam.l[1] + 11, cam.l[2] + 9]} target={lt}
+        color="#ffcc8a" intensity={2.95} position={[cam.l[0] - 7, cam.l[1] + 11, cam.l[2] + 9]} target={lt}
         castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0006} shadow-normalBias={0.02}
         shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={14} shadow-camera-bottom={-14} shadow-camera-near={1} shadow-camera-far={60}
       />
@@ -268,10 +271,10 @@ export const Scene: React.FC<{ frame: number; fps: number; grey?: boolean }> = (
           e={{ mood: "angry", talk: talk(t, T.bauern, T.bauern + 1.3) }}
           armR={[-2.8 + Math.sin(t * 14) * 0.35, 0.3]} armL={[0, 0.3]} />
       ) : null}
-      {t > T.praemie - 0.2 ? (
+      {t > T.praemie - 0.9 ? (
         <group>
           {[FARMER, FARMER2, FARMER3].map((lk, i) => {
-            const walkK = clamp((t - T.praemie) / 3.6);
+            const walkK = clamp((t - T.praemie + 0.8) / 4.2);
             const endX = 2.5 - i * 1.15;
             const x = t > T.ende - 0.4 ? endX : lerp(-8 - i * 1.3, endX, walkK);
             const walking = walkK > 0 && walkK < 1 && t < T.ende - 0.4;

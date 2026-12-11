@@ -1,14 +1,74 @@
 [
- {"id":"s1","szene":"hook","text":"Neunzehnhundertzweiunddreißig hat Australien einen Krieg verloren.","sub":"1932 hat Australien einen Krieg verloren."},
- {"id":"s2","szene":"hook","text":"Gegen Vögel.","sub":"Gegen VÖGEL."},
- {"id":"s3","szene":"feld","text":"Zwanzigtausend Emus fielen über die Weizenfelder her.","sub":"20.000 Emus fielen über die Weizenfelder her."},
- {"id":"s4","szene":"feld","text":"Die Bauern riefen die Armee.","sub":"Die Bauern riefen die Armee."},
- {"id":"s5","szene":"truck","text":"Major Meredith rückte an. Mit zwei Maschinengewehren. Und zehntausend Schuss.","sub":"Major Meredith rückte an. Mit 2 Maschinengewehren. Und 10.000 Schuss."},
- {"id":"s6","szene":"jagd","text":"Doch die Emus rannten einfach davon.","sub":"Doch die Emus rannten einfach davon."},
- {"id":"s7","szene":"jagd","text":"Dann klemmte das Gewehr.","sub":"Dann klemmte das Gewehr."},
- {"id":"s8","szene":"panzer","text":"Der Major sagte: Diese Vögel stehen Maschinengewehre durch wie Panzer.","sub":"Der Major: „Diese Vögel stehen MG-Feuer durch wie Panzer.“"},
- {"id":"s9","szene":"bilanz","text":"Nach fünf Wochen: laut Major neunhundertsechsundachtzig Emus. Für fast zehntausend Schuss.","sub":"Nach 5 Wochen, laut Major: 986 Emus. Für fast 10.000 Schuss."},
- {"id":"s10","szene":"twist","text":"Die Armee zog ab. Und dann?","sub":"Die Armee zog ab. Und dann?"},
- {"id":"s11","szene":"twist","text":"Die Bauern bekamen Kopfprämien. Siebenundfünfzigtausend Stück, in nur sechs Monaten.","sub":"Die Bauern bekamen Kopfprämien: 57.034 in nur 6 Monaten."},
- {"id":"s12","szene":"ende","text":"Die Emus besiegten die Armee. Aber nicht die Bauern.","sub":"Die Emus besiegten die Armee. Aber nicht die Bauern."}
+ {
+  "id": "s1",
+  "szene": "hook",
+  "text": "Neunzehnhundertzweiunddreißig hat Australien einen Krieg verloren.",
+  "sub": "1932 hat Australien einen Krieg verloren."
+ },
+ {
+  "id": "s2",
+  "szene": "hook",
+  "text": "Gegen Vögel.",
+  "sub": "Gegen VÖGEL."
+ },
+ {
+  "id": "s3",
+  "szene": "feld",
+  "text": "Zwanzigtausend Emus fielen über die Weizenfelder her.",
+  "sub": "20.000 Emus fielen über die Weizenfelder her."
+ },
+ {
+  "id": "s4",
+  "szene": "feld",
+  "text": "Die Bauern riefen die Armee.",
+  "sub": "Die Bauern riefen die Armee."
+ },
+ {
+  "id": "s5",
+  "szene": "truck",
+  "text": "Major Meredith rückte an. Mit zwei Maschinengewehren. Und zehntausend Schuss.",
+  "sub": "Major Meredith rückte an. Mit 2 Maschinengewehren. Und 10.000 Schuss."
+ },
+ {
+  "id": "s6",
+  "szene": "jagd",
+  "text": "Doch die Emus rannten einfach davon.",
+  "sub": "Doch die Emus rannten einfach davon."
+ },
+ {
+  "id": "s7",
+  "szene": "jagd",
+  "text": "Dann klemmte das Maschinengewehr.",
+  "sub": "Dann klemmte das MG."
+ },
+ {
+  "id": "s8",
+  "szene": "panzer",
+  "text": "Laut dem Major trotzten diese Vögel Maschinengewehren wie Panzer.",
+  "sub": "Laut Major trotzten sie MG-Feuer wie Panzer."
+ },
+ {
+  "id": "s9",
+  "szene": "bilanz",
+  "text": "Nach gut fünf Wochen: laut Major neunhundertsechsundachtzig Emus. Für fast zehntausend Schuss.",
+  "sub": "Nach gut 5 Wochen, laut Major: 986 Emus. Für fast 10.000 Schuss."
+ },
+ {
+  "id": "s10",
+  "szene": "twist",
+  "text": "Die Armee zog ab. Und dann?",
+  "sub": "Die Armee zog ab. Und dann?"
+ },
+ {
+  "id": "s11",
+  "szene": "twist",
+  "text": "Die Bauern bekamen Kopfprämien. Über siebenundfünfzigtausend, in nur sechs Monaten.",
+  "sub": "Die Bauern bekamen Kopfprämien: über 57.000 in nur 6 Monaten."
+ },
+ {
+  "id": "s12",
+  "szene": "ende",
+  "text": "Die Emus besiegten die Armee. Aber nicht die Bauern.",
+  "sub": "Die Emus besiegten die Armee. Aber nicht die Bauern."
+ }
 ]

@@ -1,0 +1,29 @@
+stream|codec_name=h264|width=1080|height=1920|pix_fmt=yuv420p|r_frame_rate=30/1|
+stream|codec_name=aac|r_frame_rate=0/0
+format|duration=38.144000|size=48693650
+Zielwerte: ANNAHME (keine Vorbilder in 'vorbilder/') – Standard-Zielwerte aus tools/zielwerte_standard.json
+
+Messgröße                                    Ist                Ziel  Status
+helligkeit                               125.395   [115.000, 175.000]  OK
+kontrast                                  49.272   [ 42.000,  75.000]  OK
+saettigung                                 0.618   [  0.450,   0.780]  OK
+farbigkeit                               106.688   [ 55.000, 120.000]  OK
+umriss_dichte                              0.024   [  0.012,   0.080]  OK
+kamerabewegung_px_pro_frame_median         0.827   [  0.300,   6.000]  OK
+anteil_statisch                            0.000   [  0.000,   0.150]  OK
+motivwechsel_abstand_s                     1.814   [  1.200,   4.000]  OK
+harte_schnitte                             0.000   [  0.000,   2.000]  OK
+lichter_warm                              33.106   (nur Info)
+schatten_warm                             43.765   (nur Info)
+warm_kalt_spreizung                      -10.659   (nur Info)
+schaerfe_mitte_zu_rand                   190.041   (nur Info)
+dauer_s                                   38.100   (nur Info)
+motivwechsel                              20.000   (nur Info)
+kamerabewegung_px_pro_frame_p95           12.416   (nur Info)
+bilddifferenz_median                      12.598   (nur Info)
+bilddifferenz_p95                         29.963   (nur Info)
+
+GESAMT: alle Zielwerte erfüllt
+MITTEL  Licht R-B=+20.7 (Ziel > +12, warm)   Schatten R-B=-33.4 (Ziel < -5, kühl)
+    I:         -14.4 LUFS
+    Peak:       -1.5 dBFS

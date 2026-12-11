@@ -42,7 +42,7 @@ export const Truck: React.FC<{ x: number; z: number; ry?: number; t: number; dis
         <P g={G.box(4.8, 0.25, 1.4, 0.05)} c="#2b2a26" p={[0.2, 0.75, 0]} />
         {/* Kotflügel */}
         {[2.0, -1.5].flatMap((wx) => [-1, 1].map((sd) => (
-          <P key={`f${wx}${sd}`} g={G.cyl(0.58, 0.58, 0.36, 20, false, -Math.PI / 2, Math.PI)} c={OLIVE_D} p={[wx, 0.55, sd * 0.85]} r={[Math.PI / 2, 0, 0]} />
+          <P key={`f${wx}${sd}`} g={G.cyl(0.58, 0.58, 0.36, 20, false, Math.PI / 2, Math.PI)} c={OLIVE_D} p={[wx, 0.55, sd * 0.85]} r={[Math.PI / 2, 0, 0]} />
         )))}
         {/* Motorhaube + Kühler */}
         <P g={G.box(1.3, 0.7, 1.15, 0.15)} c={OLIVE} p={[2.25, 1.2, 0]} />
