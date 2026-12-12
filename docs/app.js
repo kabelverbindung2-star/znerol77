@@ -1667,7 +1667,7 @@ const WS_ERR_HOOK = 'window.addEventListener("error",function(e){try{parent.post
 let wsLastErr = '';
 window.addEventListener('message', (e) => {
   if (!e.data || !$('ws-frame') || e.source !== $('ws-frame').contentWindow) return;
-  if (e.data.wsErr) wsLastErr = String(e.data.wsErr).slice(0, 300);
+  if (e.data.wsErr) { wsLastErr = String(e.data.wsErr).slice(0, 300); if (!wsAuto) $('ws-errbar').hidden = false; }
   if (e.data.wsLS && wsP && typeof e.data.wsLS === 'object') { // Spielstand/Highscore des Projekts merken (max. 20 KB)
     const j = JSON.stringify(e.data.wsLS); if (j.length <= 20000) { wsP.ls = JSON.parse(j); wsSave(); }
   }
@@ -1684,7 +1684,7 @@ function wsExtra() {
 function wsRun() {
   const empty = !wsP.html;
   $('ws-empty').hidden = !empty; $('ws-full').hidden = empty; $('ws-share').hidden = empty;
-  wsLastErr = '';
+  wsLastErr = ''; $('ws-errbar').hidden = true;
   $('ws-frame').srcdoc = empty ? `<body style="margin:0;background:${wsP.dark ? '#000' : '#fff'}"></body>` : sandboxDoc(wsP.html, wsExtra());
 }
 $('ws-full').onclick = () => { if (!wsP.html) return; $('code-frame-full').srcdoc = sandboxDoc(wsP.html, wsExtra()); $('code-overlay').hidden = false; };
@@ -1949,6 +1949,7 @@ async function wsAsk(want, opts = {}) {
   wsBusy = false; $('ws-in').disabled = false; wsVerBtn();
   return ok;
 }
+$('ws-errbar').onclick = () => { const err = wsLastErr; $('ws-errbar').hidden = true; if (err) wsAsk(`Im Spiel gibt es diesen Fehler: ${err}. Repariere ihn, ohne sonst etwas kaputt zu machen.`, { label: '🔧 Fehler reparieren' }); };
 /* Projekt als eigene HTML-Datei teilen (läuft dann in jedem Browser, z. B. bei Freunden) */
 $('ws-share').onclick = async () => {
   if (!wsP.html) return;
@@ -2307,7 +2308,7 @@ showCoach();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '25';
+const APP_VERSION = '26';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
