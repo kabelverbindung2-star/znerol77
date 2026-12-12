@@ -358,3 +358,4 @@ html,body{min-height:100dvh}
 .msg-b.pic .cap{padding:6px 7px 2px}
 .msg-b .pic-save{display:block;margin:6px 7px 2px;border:0;background:none;color:var(--blue);font-size:14px;padding:0}
 .msg-b.typing.live{white-space:pre-wrap}
+.chat-note{align-self:center;max-width:90%;margin:8px auto;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:13px;line-height:1.35;text-align:center}

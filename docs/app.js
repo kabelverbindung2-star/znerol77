@@ -1274,29 +1274,54 @@ async function saveChatImage(url, btn) {
 
 // Mit echter KI bleiben nur die Spiele/Gags lokal (6-7, Name, Würfel, Münze, Uhrzeit, Datum, Schnick, Rechnen)
 const KI_LOCAL = ['ich hei', 'wie hei', 'würfel', 'münze', 'uhrzeit', 'welcher tag', 'stein.*schere', '[\\d\\s'];
+// In der Claude-Vorschau sperrt der Browser alle Verbindungen nach außen. Dort: KI, Wikipedia und Bilder aus.
+const PREVIEW = !/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
+const kiActive = () => !PREVIEW && kiOn();
+const NOTE_PREVIEW = 'Das ist nur die Vorschau. Hier sind KI, Wikipedia und Bilder aus. Auf dem iPhone-Link geht alles.';
 async function chatReply(txt, onPart) {
   const pic = imageAsk(txt);
-  if (pic) return imageReply(pic);
+  if (pic) return PREVIEW ? { t: 'Bilder malen geht hier in der Vorschau nicht, nur auf dem iPhone-Link.' } : imageReply(pic);
   for (const [re, fn] of RULES_CHAT) {
     if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei KI/Wikipedia versuchen
-    if (kiOn() && re !== SIXSEVEN && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
+    if (kiActive() && re !== SIXSEVEN && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
     const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; }
   }
-  let kiNote = '';
-  if (kiMode() === 'fast') {
-    try { return await askKI(); }
-    catch { kiNote = navigator.onLine === false ? '' : '(Die schnelle KI antwortet gerade nicht.) '; }
+  const offline = navigator.onLine === false;
+  const looksLikeQ = Q_RE.test(txt) || /\?\s*$/.test(txt);
+  const isQ = looksLikeQ && txt.replace(/[^a-zäöüß]/gi, '').length >= 3;
+  if (PREVIEW) {
+    if (isQ) return { t: 'Gute Frage! ' + NOTE_PREVIEW };
+    return { t: pick(FALLBACK) };
+  }
+  let kiFail = false;
+  if (kiMode() === 'fast' && !offline) {
+    try { return await askKI(); } catch { kiFail = true; }
   } else if (kiMode() === 'private') {
     try { return await askPrivate(onPart); }
-    catch (e) { kiNote = !chatMeta.pk && !wl ? '(Die Privat-KI ist noch nicht geladen: Einstellungen › KI von Chatyashhehi.) ' : '(Die Privat-KI hat gerade nicht geklappt.) '; }
+    catch {
+      return { t: !chatMeta.pk && !wl
+        ? 'Die Privat-KI ist noch nicht geladen. Das geht unter Einstellungen › KI von Chatyashhehi.'
+        : 'Die Privat-KI hat gerade nicht geklappt. Vielleicht ist zu wenig Speicher frei. Schließ ein paar Apps und versuch es nochmal.' };
+    }
   }
-  const looksLikeQ = Q_RE.test(txt) || /\?\s*$/.test(txt);
-  if (kiMode() !== 'private' && looksLikeQ && txt.replace(/[^a-zäöüß]/gi, '').length >= 3) {
-    try { const w = await askWiki(txt); if (w) { if (kiNote) w.t = kiNote + w.t; return w; } }
-    catch { return { t: kiNote + (navigator.onLine === false ? 'Ich bin gerade offline. Für echte Antworten brauche ich Internet.' : 'Ich komme gerade nicht an Wikipedia ran. Versuch es gleich nochmal.') }; }
+  if (offline) return { t: 'Du bist gerade offline 📴 Ohne Internet kann ich nur Spaß: 6-7, Würfel, Münze, Rechnen.' };
+  if (isQ || kiFail) {
+    try {
+      const w = isQ ? await askWiki(txt) : null;
+      if (w) { if (kiFail) w.tag = 'Die KI macht gerade Pause, darum Wikipedia'; return w; }
+    } catch { /* gleich unten */ }
+    if (kiFail) { // dann eben die kleine Offline-Version, wenn sie etwas Passendes weiß
+      for (const [re, fn] of RULES_CHAT) {
+        if (re === Q_GENERIC) break;
+        const m = txt.match(re); if (m) { const r = fn(m, txt); return Object.assign(typeof r === 'string' ? { t: r } : r, { tag: 'Die KI macht gerade Pause' }); }
+      }
+      if (!isQ) return { t: pick(FALLBACK), tag: 'Die KI macht gerade Pause' };
+    }
+    if (kiFail) return { t: 'Die KI macht gerade kurz Pause 😴 Der Gratis-Dienst ist manchmal überlastet. Probier es in einer Minute nochmal.' };
+    if (isQ) return { t: 'Dazu hab ich nichts gefunden. Frag es anders, z. B. „Was ist ein Vulkan?“' };
   }
-  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: kiNote + fn(m, txt) }; }
-  return { t: kiNote + pick(FALLBACK) };
+  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: fn(m, txt) }; }
+  return { t: pick(FALLBACK) };
 }
 function saveChat() { chatLog = chatLog.slice(-60); try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ } }
 function bubble(m) {
@@ -1319,6 +1344,7 @@ function renderChat() {
   const log = $('chat-log'); log.innerHTML = '';
   if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“ oder einfach 6-7.' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
+  if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
   log.scrollTop = log.scrollHeight;
   $('chat-sugg').innerHTML = ['6-7', 'Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
   chatStatus();
@@ -1347,7 +1373,7 @@ function sendChat(txt) {
 $('chat-form').onsubmit = (e) => { e.preventDefault(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
 function chatStatus() {
-  $('chat-status').textContent = { off: 'online · sehr klein', fast: 'schnelle KI · online', private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
+  $('chat-status').textContent = PREVIEW ? 'Vorschau · KI aus' : { off: 'online · sehr klein', fast: 'schnelle KI · online', private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
 }
 /* Einstellungen der KI */
 const KI_DESC = {
@@ -1357,7 +1383,7 @@ const KI_DESC = {
 };
 function renderKiSettings() {
   document.querySelectorAll('#ki-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === kiMode()));
-  $('ki-desc').innerHTML = KI_DESC[kiMode()];
+  $('ki-desc').innerHTML = (PREVIEW ? '<b>Vorschau:</b> hier ist jede KI aus, auf dem iPhone-Link geht sie.<br>' : '') + KI_DESC[kiMode()];
   $('pk-box').hidden = kiMode() !== 'private';
   $('pk-state').textContent = wl ? 'bereit' : chatMeta.pk ? 'geladen' : 'nicht geladen';
   $('pk-load').hidden = !!(chatMeta.pk || wl); $('pk-del').hidden = !(chatMeta.pk || wl);
@@ -1422,7 +1448,7 @@ async function showCoach(force) {
   const box = $('coach'); if (!box || STANDALONE) return;
   const st = coachStats(); const sig = coachSig(st);
   let cache = {}; try { cache = JSON.parse(localStorage.getItem(COACH_KEY) || '{}'); } catch { cache = {}; }
-  const useKI = chatMeta.coachKi && navigator.onLine !== false;
+  const useKI = !PREVIEW && chatMeta.coachKi && navigator.onLine !== false;
   const fromCache = !force && cache.sig === sig && cache.t;
   $('coach-txt').textContent = fromCache ? cache.t : coachTemplate(st);
   $('coach-tag').textContent = fromCache && cache.ki ? '· KI' : '';
