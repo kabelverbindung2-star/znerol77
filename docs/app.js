@@ -635,6 +635,7 @@ function appClosed(app = 'youtube') {
 
 /* ---------------- Einstellungen ---------------- */
 function renderMehr() {
+  renderStorage();
   const v = (k) => (k in S.pending ? S.pending[k] : S.settings[k]);
   $('set-goal').value = v('goal');
   $('set-threshold').value = v('threshold');
@@ -1652,9 +1653,12 @@ if (!PK_MODELS[chatMeta.pkModel]) { chatMeta.pkModel = 'normal'; saveMeta(); }
 const pkModel = () => PK_MODELS[chatMeta.pkModel];
 // Die KI-Bibliothek (wllama, MIT) liegt in der App selbst: kein fremder Server außer einmal Hugging Face für das Modell.
 const WL_DIR = new URL('wllama/', location.href).href;
-let wl = null, wlLoading = null;
+let wl = null, wlLoading = null, loadsStale = false;
+// iOS hält Downloads an, wenn man die App verlässt: ein angefangenes Laden danach neu starten statt ewig zu warten
+document.addEventListener('visibilitychange', () => { if (document.hidden && (wlLoading || (typeof wvLoading !== 'undefined' && wvLoading))) loadsStale = true; });
 async function pkLoad(onProg) {
   if (wl) return wl;
+  if (wlLoading && loadsStale) { wlLoading = null; loadsStale = false; }
   if (wlLoading) return wlLoading;
   wlLoading = (async () => {
     const { Wllama } = await import(WL_DIR + 'index.js');
@@ -2524,6 +2528,7 @@ const VK = { url: 'https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/re
 let wv = null, wvLoading = null;
 async function vkLoad(onProg) {
   if (wv) return wv;
+  if (wvLoading && loadsStale) { wvLoading = null; loadsStale = false; }
   if (wvLoading) return wvLoading;
   wvLoading = (async () => {
     try { if (wl) { await wl.exit(); wl = null; } } catch { /* Speicher frei machen */ }
@@ -2635,11 +2640,12 @@ async function pcSave() {
 async function pcOpen(id) {
   if (!vaultKey) { toast('Erst den geheimen Bereich entsperren.'); return; }
   await pcLoadSet();
-  pc = { id: id || newId(), log: [] };
+  pcReset(); pc = { id: id || newId(), log: [] };
   if (id) { try { const it = await getItem(id); const c = JSON.parse(await unpackText(it.main)); pc.log = c.log || []; } catch { toast('Der Chat lässt sich nicht öffnen.'); pc = null; return; } }
   $('pc').hidden = false; $('pc-status').textContent = ''; pcRender();
 }
-function pcClose() { pcAtt = null; pcAttShow(); $('pc').hidden = true; $('pc-log').innerHTML = ''; $('pc-in').value = ''; pc = null; if (!$('view-tresor').hidden) renderList(); }
+function pcReset() { pcRunId++; pcBusy = false; $('pc-form').classList.remove('busy'); }
+function pcClose() { pcReset(); pcAtt = null; pcAttShow(); $('pc').hidden = true; $('pc-log').innerHTML = ''; $('pc-in').value = ''; pc = null; if (!$('view-tresor').hidden) renderList(); }
 function pcStatus(t) { $('pc-status').textContent = t || ''; }
 function pcPush(m) { if (!pc) return null; pc.log.push(m); const b = pcBubble(m); const log = $('pc-log'); log.appendChild(b); log.scrollTop = log.scrollHeight; return b; }
 async function pcFreeVision() { try { if (wv) { await wv.exit(); } } catch { /* egal */ } wv = null; }
@@ -2672,10 +2678,14 @@ async function pcImage(jpeg, question) {
   const d = await vkDescribe(jpeg, /[a-z]/i.test(question || '') && !/[äöüß]|\b(was|ist|das|der|die|wie|wer)\b/i.test(question) ? question : '', (t) => { if (pc === mine && b) { b.firstChild.textContent = t; $('pc-log').scrollTop = 1e9; } });
   me.desc = d; m.t = d || 'Ich erkenne leider nichts.'; if (b) b.firstChild.textContent = m.t;
 }
+let pcRunId = 0;
 async function pcRun(fn) {
-  if (pcBusy || !pc) return; pcBusy = true; $('pc-form').classList.add('busy');
-  try { await fn(); if (pc) await pcSave(); }
-  catch (e) { if (pc) pcPush({ err: true, t: 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.' }); logErr('Privat-Chat ' + pkModel().name + ': ' + String((e && e.message) || e), 'Privat-Chat'); }
+  if (pcBusy || !pc) return; pcBusy = true; const my = ++pcRunId; $('pc-form').classList.add('busy');
+  try { await fn(); if (my !== pcRunId) return; if (pc) await pcSave(); }
+  catch (e) {
+    if (my !== pcRunId) return; /* dieser Versuch wurde inzwischen abgebrochen */
+    if (pc) pcPush({ err: true, t: 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.' }); logErr('Privat-Chat ' + pkModel().name + ': ' + String((e && e.message) || e), 'Privat-Chat'); }
+  if (my !== pcRunId) return;
   pcBusy = false; $('pc-form').classList.remove('busy'); pcStatus('');
 }
 /* Anhang erst vorbereiten, dann mit Frage zusammen senden */
@@ -3255,6 +3265,28 @@ showCoach();
 // Bei Rückkehr in die App (z. B. nach Mitternacht) neu berechnen
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
+/* Speicher: wie viel die App belegt, KI-Modelle löschen */
+async function kiFilesSize() {
+  let n = 0;
+  const walk = async (dir) => { for await (const [, h] of dir.entries()) { if (h.kind === 'file') { try { n += (await h.getFile()).size; } catch { /* egal */ } } else await walk(h); } };
+  try { const root = await navigator.storage.getDirectory(); for await (const [name, h] of root.entries()) { if (!/gguf|wllama|cache/i.test(name)) continue; if (h.kind === 'file') n += (await h.getFile()).size; else await walk(h); } } catch { /* kein OPFS */ }
+  return n;
+}
+async function renderStorage() {
+  try { const e = await navigator.storage.estimate(); $('st-used').textContent = fmtSize(e.usage) || '0 KB'; } catch { $('st-used').textContent = 'unbekannt'; }
+  const k = await kiFilesSize(); $('st-ki').textContent = k ? fmtSize(k) : 'keine';
+  $('st-delki').disabled = !k && !chatMeta.pk && !chatMeta.vk && !wl && !wv;
+}
+$('st-delki').onclick = async () => {
+  const b = $('st-delki');
+  if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich löschen? Nochmal tippen'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'KI-Modelle löschen'; }, 4000); return; }
+  b.dataset.sure = ''; b.disabled = true; b.textContent = 'Lösche …';
+  try { if (wv) await wv.exit(); } catch { /* egal */ }
+  wv = null; wvLoading = null; wlLoading = null;
+  await pkDelete(); chatMeta.vk = false; saveMeta();
+  b.textContent = 'KI-Modelle löschen'; toast('KI-Modelle gelöscht. Mappe und Chats sind noch da.');
+  renderKiSettings(); renderStorage();
+};
 $('btn-errlog').onclick = (e) => {
   let l = []; try { l = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch { /* egal */ }
   openDetail(e.currentTarget, 'Fehlerprotokoll', l.length
@@ -3264,7 +3296,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '48';
+const APP_VERSION = '50';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -3287,6 +3319,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [50, '🧹', 'Speicher aufräumen', 'Einstellungen › Speicher zeigt, wie viel die App und die KI-Modelle belegen. Mit „KI-Modelle löschen“ machst du Platz, deine Mappe und Chats bleiben.'],
   [46, '🧠', 'Schlauere Privat-KI', 'Einstellungen › KI › Privat: neue Größen „Groß“ (446 MB, deutlich schlauer) und „Riesig“ (696 MB, am schlauesten, aber langsam und kann abstürzen). Zum Wechseln die alte Privat-KI löschen und die neue laden.'],
   [44, '📷', 'Eigene Kamera', 'Die Kamera-Knöpfe in der Mappe und im Privat-Chat öffnen jetzt die Kamera der App. Oben steht, wohin gespeichert wird. Fotos und Videos landen nur in der Mappe, nicht in deiner Fotos-App.'],
   [43, '📄', 'Privat-Chat: Fotos und Dokumente', 'Erst Foto oder Dokument auswählen, dann deine Frage dazuschreiben und zusammen senden. 📷 nimmt direkt mit der Kamera auf und speichert verschlüsselt in der geheimen Mappe (nicht in der Fotos-App). 🖼️ zeigt nur Sachen aus der geheimen Mappe. 📄 = PDF, Textdatei oder Notiz zeigen (die kleine KI liest nur den Anfang).'],
