@@ -1025,7 +1025,7 @@ $('importfile').onchange = async (e) => {
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-/* ---------------- Chatyashhehi (Spaß-KI, komplett offline) ---------------- */
+/* ---------------- Chatyashhehi (Spaß-KI; optional echte Gratis-KI über Pollinations) ---------------- */
 const CHAT_KEY = 'chat67.v1';
 let chatLog = [];
 try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { chatLog = []; }
@@ -1125,24 +1125,88 @@ async function askWiki(q) {
   const src = (sum.content_urls && sum.content_urls.mobile && sum.content_urls.mobile.page) || `${WIKI}/wiki/${encodeURIComponent(sum.title)}`;
   return { t: shortText(sum.extract), src, srcName: `Quelle: Wikipedia, „${sum.title}“` };
 }
+/* Echte KI, gratis: Pollinations (ohne Konto/Schlüssel). Nur wenn in den Einstellungen eingeschaltet. */
+const KI_URL = 'https://text.pollinations.ai/openai';
+const kiOn = () => !!chatMeta.ki;
+function kiSystem() {
+  const l = Math.round(S.level);
+  return [
+    'Du bist Chatyashhehi, eine kleine, witzige Chat-KI in einer privaten iPhone-App eines Jugendlichen.',
+    'Antworte immer auf Deutsch, locker und freundlich, kurz: meistens 1 bis 4 Sätze, nur bei Erklärungen etwas mehr.',
+    'Ein bisschen Jugendsprache ist okay (z. B. „no cap“, „lowkey“), aber nicht übertreiben. Ab und zu, nicht ständig, darfst du den Insider-Gag „6-7“ einbauen.',
+    'Beantworte echte Fragen richtig und verständlich. Wenn du etwas nicht sicher weißt, sag ehrlich, dass du unsicher bist, statt etwas zu erfinden.',
+    'Bleib jugendfrei. Frag nie nach persönlichen Daten wie Adresse, Schule, Telefonnummer oder Passwörtern.',
+    'Bei ernsten Sorgen (z. B. jemandem geht es richtig schlecht) sei lieb und ermutige, mit einer Vertrauensperson zu reden.',
+    `Die App hat ein Gehirn-Maskottchen, das gerade bei ${l} % ist. Jede Minute in YouTube oder Spielen kostet 1 %, jeder neue Tag bringt +50 %.`,
+  ].join(' ');
+}
+function kiHistory() {
+  const msgs = []; let chars = 0;
+  for (let i = chatLog.length - 1; i >= 0 && msgs.length < 10; i--) {
+    const m = chatLog[i]; if (!m || !m.t) continue;
+    chars += m.t.length; if (chars > 6000) break;
+    msgs.unshift({ role: m.me ? 'user' : 'assistant', content: m.t });
+  }
+  while (msgs.length && msgs[0].role !== 'user') msgs.shift();
+  return msgs;
+}
+function kiClean(t) {
+  t = String(t || '').trim();
+  // Gratis-Antworten haben manchmal einen Werbe-Anhang: abschneiden
+  const ad = t.search(/\n\s*(?:-{3,}|\*{3,})?\s*\n?[^\n]*(?:🌸\s*Ad|Sponsor|Powered by Pollinations)/i);
+  if (ad > 0) t = t.slice(0, ad).trim();
+  return t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, '');
+}
+async function kiFetch(body, ms = 30000) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }); }
+  finally { clearTimeout(tm); }
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function askKI() {
+  const messages = [{ role: 'system', content: kiSystem() }, ...kiHistory()];
+  let body = { model: 'openai-fast', messages, private: true };
+  let r = await kiFetch(body);
+  if (r.status === 402 || r.status === 429) { // Gratis-Limit: kurz warten, einmal nochmal
+    const wait = Math.min(30, parseInt(r.headers.get('Retry-After'), 10) || 10);
+    $('chat-status').textContent = 'KI wartet kurz …';
+    await sleep(wait * 1000); r = await kiFetch(body);
+  }
+  if (r.status === 400 || r.status === 404) { body = { messages }; r = await kiFetch(body); } // Modellname nicht (mehr) bekannt
+  if (!r.ok) throw new Error('KI ' + r.status);
+  const raw = await r.text(); let t = raw;
+  try { const j = JSON.parse(raw); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.content || j.text || ''; } catch { /* reiner Text */ }
+  t = kiClean(t);
+  if (!t) throw new Error('KI leer');
+  return { t: t.length > 1500 ? shortText(t, 1500) : t, tag: 'KI · kann sich irren' };
+}
+// Mit echter KI bleiben nur die Spiele/Gags lokal (6-7, Name, Würfel, Münze, Uhrzeit, Datum, Schnick, Rechnen)
+const KI_LOCAL = ['ich hei', 'wie hei', 'würfel', 'münze', 'uhrzeit', 'welcher tag', 'stein.*schere', '[\\d\\s'];
 async function chatReply(txt) {
   for (const [re, fn] of RULES_CHAT) {
     if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei Wikipedia versuchen
+    if (kiOn() && re !== SIXSEVEN && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
     const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; }
+  }
+  let kiNote = '';
+  if (kiOn()) {
+    try { return await askKI(); }
+    catch { kiNote = navigator.onLine === false ? '' : '(Die Gratis-KI antwortet gerade nicht.) '; }
   }
   const looksLikeQ = Q_RE.test(txt) || /\?\s*$/.test(txt);
   if (looksLikeQ && txt.replace(/[^a-zäöüß]/gi, '').length >= 3) {
-    try { const w = await askWiki(txt); if (w) return w; }
+    try { const w = await askWiki(txt); if (w) { if (kiNote) w.t = kiNote + w.t; return w; } }
     catch { return { t: navigator.onLine === false ? 'Ich bin gerade offline. Für echte Antworten brauche ich Internet.' : 'Ich komme gerade nicht an Wikipedia ran. Versuch es gleich nochmal.' }; }
   }
-  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: fn(m, txt) }; }
-  return { t: pick(FALLBACK) };
+  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: kiNote + fn(m, txt) }; }
+  return { t: kiNote + pick(FALLBACK) };
 }
 function saveChat() { chatLog = chatLog.slice(-60); try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ } }
 function bubble(m) {
   const d = document.createElement('div');
   d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '');
   d.textContent = m.t;
+  if (m.tag) { const g = document.createElement('span'); g.className = 'src'; g.textContent = m.tag; d.appendChild(g); }
   if (m.src) { const a = document.createElement('a'); a.href = m.src; a.target = '_blank'; a.rel = 'noopener'; a.className = 'src'; a.textContent = m.srcName || 'Quelle'; d.appendChild(a); }
   return d;
 }
@@ -1162,7 +1226,7 @@ function sendChat(txt) {
   $('chat-status').textContent = 'schreibt …';
   const started = Date.now();
   chatReply(txt).then((r) => setTimeout(() => {
-    typing.remove(); $('chat-status').textContent = 'online · sehr klein';
+    typing.remove(); chatStatus();
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
     if (r.boom) {
       const b = $('boom'); b.hidden = true; void b.offsetWidth; b.hidden = false;
@@ -1173,6 +1237,12 @@ function sendChat(txt) {
 }
 $('chat-form').onsubmit = (e) => { e.preventDefault(); sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
+function chatStatus() { $('chat-status').textContent = kiOn() ? 'online · echte KI' : 'online · sehr klein'; }
+$('set-ki').checked = kiOn(); chatStatus();
+$('set-ki').onchange = () => {
+  chatMeta.ki = $('set-ki').checked; saveMeta(); chatStatus();
+  toast(chatMeta.ki ? 'Echte KI ist an. Nichts Privates schreiben.' : 'Echte KI ist aus. Nur noch Wikipedia und Spaß.');
+};
 $('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
 
 /* ---------------- Navigation & Start ---------------- */
