@@ -245,6 +245,11 @@ function renderGehirn() {
   let sum = 0; const w = new Date();
   for (let i = 0; i < 7; i++) { const r = S.days[dayStr(w)]; sum += r ? r.yt : 0; w.setDate(w.getDate() - 1); }
   $('st-avg').textContent = `${Math.round(sum / 7)} Min`;
+  { let prev = 0, has = false; const w2 = new Date(); w2.setDate(w2.getDate() - 7);
+    for (let i = 0; i < 7; i++) { const r = S.days[dayStr(w2)]; if (r) { prev += r.yt; has = true; } w2.setDate(w2.getDate() - 1); }
+    const diff = Math.round(sum - prev);
+    $('st-week').textContent = !has ? 'noch keine Daten' : diff === 0 ? 'gleich' : diff < 0 ? `${-diff} Min weniger 👍` : `${diff} Min mehr`;
+    $('st-week').style.color = !has || diff === 0 ? '' : diff < 0 ? 'var(--green)' : 'var(--red)'; }
   $('st-best').textContent = `${bestStreak()} ${bestStreak() === 1 ? 'Tag' : 'Tage'}`;
   $('st-resist-all').textContent = Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0);
   // Einrichtung
@@ -2461,7 +2466,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '29';
+const APP_VERSION = '30';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {

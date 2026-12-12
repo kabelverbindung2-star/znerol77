@@ -254,7 +254,7 @@ html,body{min-height:100dvh}
 .bot-ava::after{content:"";position:absolute}
 @keyframes spin{to{filter:hue-rotate(360deg)}}
 .chat-log{flex:1;overflow-y:auto;padding:6px 0;display:flex;flex-direction:column;gap:6px}
-.msg-b{max-width:78%;padding:9px 13px;border-radius:18px;font-size:16px;line-height:1.3;word-wrap:break-word;animation:pop .22s ease}
+.msg-b{max-width:78%;padding:9px 13px;border-radius:18px;font-size:16px;line-height:1.3;word-wrap:break-word;white-space:pre-line;animation:pop .22s ease}
 .msg-b.me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:5px}
 .msg-b.bot{align-self:flex-start;background:var(--card);border-bottom-left-radius:5px}
 .msg-b.big{font-size:44px;font-weight:900;background:linear-gradient(90deg,#ff2d55,#ff9500,#ffd60a,#34c759,#0a84ff,#af52de);-webkit-background-clip:text;background-clip:text;color:transparent;padding:0 6px;animation:wiggle .6s ease 2}
