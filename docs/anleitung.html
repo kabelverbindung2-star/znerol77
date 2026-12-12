@@ -26,6 +26,16 @@
 <p class="muted">Für iPhone mit iOS 18. Dauert ungefähr 15 Minuten. Die Namen der Knöpfe können auf deinem iPhone minimal anders heißen.</p>
 
 <div class="step">
+<h2>Kurz gesagt</h2>
+<ol>
+  <li><a href="#schritt2">Kurzbefehl „Gehirn Freigabe“</a> anlegen (3 Aktionen)</li>
+  <li><a href="#schritt3">Automation „YouTube wird geöffnet“</a> (zeigt die Wartezeit)</li>
+  <li><a href="#schritt4">Automation „YouTube wird geschlossen“</a> (misst die echten Minuten)</li>
+</ol>
+<p class="muted small">Wenn etwas klappt, hakt die App es unter „Gehirn › Einrichtung“ automatisch ab. Tipp: Tippe auf eine graue Adresse, um sie zu kopieren.</p>
+</div>
+
+<div class="step">
 <h2>Wie das Ganze funktioniert</h2>
 <ul>
   <li><b>Gehirn + Wartezeit</b> laufen in <b>Safari</b>. Die Kurzbefehle öffnen immer Safari, darum liegen die Gehirn-Daten dort.</li>
@@ -45,7 +55,7 @@
 <p class="warn">⚠️ Wenn du das Mappe-Symbol löschst, ist alles darin weg. Code vergessen = geheime Sachen weg. Mach ab und zu ein Backup (Mappe › Einstellungen &amp; Backup).</p>
 </div>
 
-<div class="step">
+<div class="step" id="schritt2">
 <h2>2. Kurzbefehl „Gehirn Freigabe“</h2>
 <p>Den braucht die Wartezeit, damit YouTube nach dem Warten aufgeht, ohne dass die Wartezeit sofort wieder startet.</p>
 <ol>
@@ -58,7 +68,7 @@
 </ol>
 </div>
 
-<div class="step">
+<div class="step" id="schritt3">
 <h2>3. Automation: Wartezeit vor YouTube</h2>
 <ol>
   <li>Kurzbefehle › unten <b>Automation</b> › <b>+</b> (oder „Neue Automation“).</li>
@@ -74,7 +84,7 @@
 <div class="box">Ab jetzt: YouTube öffnen → Safari zeigt dein Gehirn und eine Wartezeit → „Weiter zu YouTube“ → Safari fragt „In Kurzbefehle öffnen?“ → <b>Öffnen</b> → YouTube geht auf.</div>
 </div>
 
-<div class="step">
+<div class="step" id="schritt4">
 <h2>4. YouTube-Zeit genau messen <span class="tag">wichtig</span></h2>
 <p>Damit misst die App die echten Minuten vom Öffnen bis zum Schließen. Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −10 %).</p>
 <ol>
@@ -115,7 +125,9 @@
 </main>
 <script>
   const base = location.href.replace(/anleitung\.html.*$/, '');
-  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  const set = (id, v) => { const el = document.getElementById(id); if (!el) return; el.textContent = v;
+    el.style.cursor = 'pointer';
+    el.onclick = () => navigator.clipboard && navigator.clipboard.writeText(v).then(() => { el.textContent = 'Kopiert ✓'; setTimeout(() => (el.textContent = v), 1200); }).catch(() => {}); };
   set('url1', base); set('url2', base + '?e=yt'); set('url3', base + '?e=ytzu');
   set('url5', base);
 </script>

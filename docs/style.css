@@ -202,3 +202,44 @@ svg{fill:none}
 @keyframes spark{0%,100%{transform:scale(.6);opacity:.5}50%{transform:scale(1.15);opacity:1}}
 @keyframes fly{0%{transform:translate(0,0)}25%{transform:translate(-12px,8px)}50%{transform:translate(-4px,-10px)}75%{transform:translate(8px,4px)}100%{transform:translate(0,0)}}
 @keyframes zz{0%,100%{transform:translateY(0);opacity:.3}50%{transform:translateY(-8px);opacity:.8}}
+
+/* Politur */
+html,body{min-height:100dvh}
+.sheet{min-height:100dvh}
+.view{animation:fadein .25s ease}
+@keyframes fadein{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.hero{position:relative}
+.delta{position:absolute;right:18px;top:16px;font-size:22px;font-weight:800;color:#fff;animation:deltaUp 2.2s ease forwards;text-shadow:0 2px 8px rgba(0,0,0,.25)}
+@keyframes deltaUp{0%{opacity:0;transform:translateY(10px)}15%{opacity:1;transform:none}75%{opacity:1}100%{opacity:0;transform:translateY(-20px)}}
+.stats{margin-top:10px}
+.stat-l{display:flex;align-items:center;gap:10px}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--orange);flex:none}
+.dot.ok{background:var(--green)}
+.chart .col.today .d{color:var(--blue);font-weight:700}
+.chart .val{font-size:9px;color:var(--sec);margin-bottom:2px}
+.search{margin-top:8px}
+#act-note{display:block}
+#act-note .btn{margin:0}
+
+/* Wartezeit */
+.cd{background:linear-gradient(180deg,var(--bg),var(--card))}
+.cd-ring-box{width:210px;height:210px;margin:0 auto}
+.cd-mascot{position:absolute;left:18%;top:20%;width:64%;height:auto}
+.breath{position:absolute;inset:18px;border-radius:50%;background:radial-gradient(circle,rgba(10,132,255,.28),rgba(10,132,255,0) 70%);animation:breath 8s ease-in-out infinite}
+@keyframes breath{0%,100%{transform:scale(.75)}50%{transform:scale(1.12)}}
+.cd .cd-count{position:static;display:block;font-size:44px;font-weight:800;margin-top:8px;font-variant-numeric:tabular-nums}
+.cd .cd-count small{font-size:20px;color:var(--sec);font-weight:600}
+.cd-breath{margin:0;color:var(--blue);font-weight:600;font-size:15px;min-height:1.3em}
+.cd-title{margin-top:10px}
+
+/* Begrüßung */
+.onboard{justify-content:flex-end;text-align:center;background:linear-gradient(180deg,#ffb3d0 0%,var(--bg) 55%)}
+.ob-slides{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;margin:0 -16px}
+.ob-slides::-webkit-scrollbar{display:none}
+.ob-slide{flex:0 0 100%;scroll-snap-align:center;display:flex;flex-direction:column;justify-content:center;padding:0 28px}
+.ob-m{max-width:230px}
+.ob-slide h2{font-size:28px;margin:18px 0 8px}
+.ob-slide p{color:var(--sec);font-size:17px;margin:0}
+.ob-dots{display:flex;justify-content:center;gap:8px;margin:14px 0}
+.ob-dots i{width:8px;height:8px;border-radius:50%;background:var(--ter)}
+.ob-dots i.on{background:var(--text)}

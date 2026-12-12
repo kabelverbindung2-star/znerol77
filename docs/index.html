@@ -31,12 +31,21 @@
   <!-- GEHIRN -->
   <section id="view-gehirn" class="view">
     <header class="large"><p id="today-date" class="kicker"></p><h1>Gehirn</h1></header>
-    <div id="hero" class="hero">
+    <div id="hero" class="hero"><div id="delta" class="delta" hidden></div>
       <svg id="brain" class="mascot" viewBox="0 0 200 180" aria-hidden="true"></svg>
       <div id="mood" class="mood"></div>
       <div id="mood-sub" class="mood-sub"></div>
       <div class="hero-row"><div class="bar big"><div id="levelbar"></div></div><div id="level" class="level">100 %</div></div>
       <div id="streak" class="streak"></div>
+    </div>
+
+    <div id="setup-card" hidden>
+      <h2 class="sec-h">Einrichtung</h2>
+      <div class="group list">
+        <a class="cell chev" href="anleitung.html#schritt2"><span id="setup-yt" class="stat-l"></span></a>
+        <a class="cell chev" href="anleitung.html#schritt4"><span id="setup-zu" class="stat-l"></span></a>
+      </div>
+      <p class="foot">Wird automatisch abgehakt, sobald es auf deinem iPhone einmal funktioniert hat.</p>
     </div>
 
     <h2 class="sec-h">Heute</h2>
@@ -52,6 +61,11 @@
     <div class="group pad">
       <div id="chart" class="chart"></div>
       <div class="legend"><span class="lg yt"></span>YouTube-Minuten<span class="lg lv"></span>Gehirn am Abend</div>
+    </div>
+    <div class="group list stats">
+      <div class="cell"><span>Ø YouTube pro Tag (7 Tage)</span><b id="st-avg">–</b></div>
+      <div class="cell"><span>Beste Serie im Ziel</span><b id="st-best">–</b></div>
+      <div class="cell"><span>Insgesamt widerstanden</span><b id="st-resist-all">0</b></div>
     </div>
   </section>
 
@@ -87,7 +101,7 @@
         <label class="btn primary"><svg><use href="#i-camera"/></svg>Foto aufnehmen<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
         <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
       </div>
-      <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button></div>
+      <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button><input id="note-search" class="field search" type="search" placeholder="Notizen durchsuchen"></div>
       <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
       <p id="tresor-info" class="foot"></p>
       <div id="grid" class="grid"></div>
@@ -147,12 +161,15 @@
 </nav>
 
 <!-- Wartezeit -->
-<div id="cooldown" class="sheet" hidden>
+<div id="cooldown" class="sheet cd" hidden>
   <div class="cd-inner">
-    <div class="ring-box small">
+    <div class="ring-box cd-ring-box">
+      <div class="breath"></div>
       <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="cd-ring" cx="60" cy="60" r="52" class="ring-fg"/></svg>
-      <span id="cd-count" class="cd-count">15</span>
+      <svg id="cd-brain" class="mascot cd-mascot" viewBox="0 0 200 180"></svg>
     </div>
+    <div class="cd-count"><span id="cd-count">15</span><small id="cd-unit"> s</small></div>
+    <p id="cd-breath" class="cd-breath">Einatmen …</p>
     <h2 id="cd-title" class="cd-title">Kurz durchatmen</h2>
     <p id="cd-sub" class="txt center"></p>
     <div id="cd-card" class="group pad flash"></div>
@@ -161,8 +178,19 @@
       <button id="cd-go" class="btn tinted" disabled>Weiter zu YouTube</button>
       <button id="cd-emerg" class="btn plain" hidden>Notfall-Freigabe (2 Minuten warten)</button>
     </div>
-    <svg id="cd-brain" class="mascot mini" viewBox="0 0 200 180"></svg>
   </div>
+</div>
+
+<!-- Begrüßung -->
+<div id="onboard" class="sheet onboard" hidden>
+  <div class="ob-slides" id="ob-slides">
+    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m1"></svg><h2>Das ist dein Gehirn</h2><p>Es startet bei 100&nbsp;%. Jede Minute YouTube kostet 1&nbsp;%. Je weniger Prozent, desto matschiger wird es.</p></div>
+    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m2"></svg><h2>Jeden Tag +50 %</h2><p>Über Nacht erholt es sich um 50&nbsp;%, höchstens bis 100&nbsp;%. Vor YouTube gibt es eine kurze Wartezeit. Je matschiger, desto länger.</p></div>
+    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m3"></svg><h2>Einmal einrichten</h2><p>Damit die App YouTube erkennt, brauchst du 3 kleine Kurzbefehle. Die Anleitung zeigt dir jeden Schritt. Dauert etwa 10 Minuten.</p></div>
+  </div>
+  <div class="ob-dots" id="ob-dots"><i class="on"></i><i></i><i></i></div>
+  <button id="ob-next" class="btn primary">Weiter</button>
+  <button id="ob-skip" class="btn plain">Überspringen</button>
 </div>
 
 <!-- Dialog -->

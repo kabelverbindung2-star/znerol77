@@ -39,6 +39,7 @@ try { S = Object.assign(defaultState(), JSON.parse(localStorage.getItem(KEY) || 
 catch { S = defaultState(); }
 S.settings = Object.assign(defaultState().settings, S.settings);
 S.pending = S.pending || {};
+S.seen = S.seen || {};
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* Speicher nicht verfügbar */ } }
 function today() {
   const k = dayStr();
@@ -202,6 +203,7 @@ function renderGehirn() {
   $('goal-txt').textContent = `${Math.round(d.yt)} von ${g} Min`;
   $('goalbar').style.width = (g ? clamp(d.yt / g * 100, 0, 100) : 100) + '%';
   $('goalbar').style.background = d.yt > g ? 'var(--red)' : 'var(--green)';
+  showDelta(l);
   const s = streak();
   $('streak').textContent = s ? `${s} ${s === 1 ? 'Tag' : 'Tage'} in Folge im Ziel` : '';
   $('measure-note').textContent = S.settings.mode === 'genau'
@@ -209,13 +211,56 @@ function renderGehirn() {
     : 'Noch keine genaue Messung: jedes Öffnen zählt pauschal 10 Minuten. Für echte Minuten die Schließen-Automation einrichten (Einstellungen › Kurzbefehle einrichten).';
   const cols = []; const dt = new Date(); dt.setDate(dt.getDate() - 13);
   const maxYt = Math.max(30, ...Object.values(S.days).map((x) => x.yt));
+  const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   for (let i = 0; i < 14; i++) {
     const rec = S.days[dayStr(dt)];
-    const yt = rec ? rec.yt : 0;
-    cols.push(`<div class="col"><div class="yt" style="height:${(yt / maxYt) * 82}%"></div>${rec ? `<div class="lv" style="bottom:${14 + rec.end * 0.8}%"></div>` : ''}<div class="d">${dt.getDate()}.</div></div>`);
+    const yt = rec ? Math.round(rec.yt) : 0;
+    cols.push(`<div class="col${i === 13 ? ' today' : ''}">${yt ? `<div class="val">${yt}</div>` : ''}<div class="yt" style="height:${(yt / maxYt) * 70}%"></div>${rec ? `<div class="lv" style="bottom:${14 + rec.end * 0.78}%"></div>` : ''}<div class="d">${i === 13 ? 'Heute' : WD[dt.getDay()]}</div></div>`);
     dt.setDate(dt.getDate() + 1);
   }
   $('chart').innerHTML = cols.join('');
+  // Statistik
+  let sum = 0; const w = new Date();
+  for (let i = 0; i < 7; i++) { const r = S.days[dayStr(w)]; sum += r ? r.yt : 0; w.setDate(w.getDate() - 1); }
+  $('st-avg').textContent = `${Math.round(sum / 7)} Min`;
+  $('st-best').textContent = `${bestStreak()} ${bestStreak() === 1 ? 'Tag' : 'Tage'}`;
+  $('st-resist-all').textContent = Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0);
+  // Einrichtung
+  const okYt = !!S.seen.yt, okZu = !!S.seen.zu;
+  $('setup-card').hidden = okYt && okZu;
+  $('measure-note').hidden = !(okYt && okZu) && S.settings.mode !== 'genau';
+  $('setup-yt').innerHTML = `<i class="dot${okYt ? ' ok' : ''}"></i>Wartezeit vor YouTube ${okYt ? 'funktioniert' : 'noch nicht eingerichtet'}`;
+  $('setup-zu').innerHTML = `<i class="dot${okZu ? ' ok' : ''}"></i>Echte Minuten messen ${okZu ? 'funktioniert' : 'noch nicht eingerichtet'}`;
+}
+
+function bestStreak() {
+  const keys = Object.keys(S.days).sort(); if (!keys.length) return 0;
+  let best = 0, cur = 0; const d = new Date(keys[0] + 'T12:00:00'); const end = dayStr();
+  while (dayStr(d) < end) { const r = S.days[dayStr(d)]; cur = r && r.yt <= S.settings.goal ? cur + 1 : 0; best = Math.max(best, cur); d.setDate(d.getDate() + 1); }
+  return best;
+}
+let shownLevel = null;
+function showDelta(l) {
+  if (shownLevel !== null && Math.abs(l - shownLevel) >= 0.5) {
+    const el = $('delta'); const diff = l - shownLevel;
+    el.textContent = (diff > 0 ? '+' : '−') + fmtNum(Math.abs(diff)) + ' %';
+    el.hidden = true; void el.offsetWidth; el.hidden = false;
+    clearTimeout(showDelta.t); showDelta.t = setTimeout(() => (el.hidden = true), 2300);
+  }
+  shownLevel = l;
+}
+
+/* ---------------- Begrüßung ---------------- */
+function openOnboarding() {
+  drawBrain($('ob-m1'), 100); drawBrain($('ob-m2'), 35); drawBrain($('ob-m3'), 75);
+  const sl = $('ob-slides'), dots = [...$('ob-dots').children];
+  let idx = 0;
+  const set = (i) => { idx = i; dots.forEach((d, j) => d.classList.toggle('on', j === i)); $('ob-next').textContent = i === 2 ? 'Zur Anleitung' : 'Weiter'; };
+  sl.onscroll = () => set(Math.round(sl.scrollLeft / sl.clientWidth));
+  const done = (toGuide) => { S.onboarded = true; save(); $('onboard').hidden = true; if (toGuide) location.href = 'anleitung.html'; };
+  $('ob-next').onclick = () => { if (idx < 2) sl.scrollTo({ left: (idx + 1) * sl.clientWidth, behavior: 'smooth' }), set(idx + 1); else done(true); };
+  $('ob-skip').onclick = () => done(false);
+  set(0); $('onboard').hidden = false;
 }
 
 /* ---------------- Dialog ---------------- */
@@ -255,13 +300,18 @@ function showCard() {
   const btn = $('cd-card').querySelector('button');
   btn.onclick = () => { btn.hidden = true; $('cd-card').querySelector('.a').hidden = false; };
 }
+let breathT = null;
+function startBreath() {
+  clearInterval(breathT); let inhale = true; $('cd-breath').textContent = 'Einatmen …';
+  breathT = setInterval(() => { inhale = !inhale; $('cd-breath').textContent = inhale ? 'Einatmen …' : 'Ausatmen …'; }, 4000);
+}
 function startCount(sec, onDone) {
-  clearInterval(cdTimer);
+  clearInterval(cdTimer); $('cd-unit').hidden = false;
   let left = sec; $('cd-count').textContent = left; setRing($('cd-ring'), 1, 'var(--blue)');
   cdTimer = setInterval(() => {
     left--; $('cd-count').textContent = Math.max(0, left);
     setRing($('cd-ring'), left / sec);
-    if (left <= 0) { clearInterval(cdTimer); onDone(); }
+    if (left <= 0) { clearInterval(cdTimer); $('cd-breath').textContent = 'Fertig. Du entscheidest.'; clearInterval(breathT); onDone(); }
   }, 1000);
 }
 /* Wurde YouTube beim letzten Mal nicht ordentlich geschlossen gemeldet? Dann Zeit bis jetzt zählen (max. 60 Min). */
@@ -276,7 +326,7 @@ function openCooldown() {
   const d = today(); d.opens++; save();
   const l = S.level, blocked = S.settings.hard || l < S.settings.threshold || l <= 0;
   drawBrain($('cd-brain'), l);
-  $('cooldown').hidden = false;
+  $('cooldown').hidden = false; startBreath();
   $('cd-go').disabled = true; $('cd-go').hidden = blocked;
   $('cd-emerg').hidden = true;
   $('cd-no').textContent = blocked ? 'Okay' : 'Lieber nicht';
@@ -287,7 +337,7 @@ function openCooldown() {
     $('cd-sub').textContent = S.settings.hard
       ? 'Du hast die Komplett-Sperre eingeschaltet.'
       : `Gehirn bei ${fmtPct(l)}, unter deiner Grenze von ${S.settings.threshold} %. Morgen gibt es +50\u00a0%.`;
-    $('cd-count').textContent = '–'; setRing($('cd-ring'), 0);
+    $('cd-count').textContent = 'Stopp'; $('cd-unit').hidden = true; clearInterval(breathT); $('cd-breath').textContent = ''; setRing($('cd-ring'), 0);
     if (!S.settings.hard && l > 0) $('cd-emerg').hidden = false;
     return;
   }
@@ -295,7 +345,7 @@ function openCooldown() {
   $('cd-sub').textContent = `Gehirn bei ${fmtPct(l)}. Jede Minute YouTube kostet 1\u00a0%.` + (S.settings.mode === 'pauschal' ? ' Ohne Schließen-Automation zählt das Öffnen 10 Minuten.' : '');
   startCount(cooldownSeconds(), () => { $('cd-go').disabled = false; });
 }
-function closeCooldown() { clearInterval(cdTimer); $('cooldown').hidden = true; renderGehirn(); }
+function closeCooldown() { clearInterval(cdTimer); clearInterval(breathT); $('cooldown').hidden = true; renderGehirn(); }
 $('cd-go').onclick = () => {
   S.passStart = Date.now();
   if (S.settings.mode === 'pauschal') deductMinutes(RULES.pauschalMin);
@@ -427,7 +477,11 @@ function lockVault() {
   vaultKey = null; renderTresor();
 }
 function touchIdle() { clearTimeout(idleT); if (vaultKey) idleT = setTimeout(lockVault, 3 * 60 * 1000); }
-document.addEventListener('visibilitychange', () => { if (document.hidden) lockVault(); });
+document.addEventListener('visibilitychange', async () => {
+  if (!document.hidden) return;
+  try { if (!$('editor').hidden) await saveEditor(); if (!$('viewer').hidden) await saveViewerNote(); } catch { /* egal */ }
+  lockVault();
+});
 ['click', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchIdle, { passive: true }));
 
 $('btn-mode').onclick = () => { mode = mode === 'open' ? 'sec' : 'open'; renderTresor(); };
@@ -452,7 +506,10 @@ async function renderTresor() {
 async function renderList() {
   urls.forEach((u) => URL.revokeObjectURL(u)); urls.length = 0;
   const sec = mode === 'sec';
-  const list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec).sort((a, b) => b.t - a.t);
+  let list;
+  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec).sort((a, b) => b.t - a.t); }
+  catch { $('tresor-info').textContent = 'Speicher nicht verfügbar. In Safari: privates Surfen ausschalten.'; return; }
+  const q = kind === 'note' ? $('note-search').value.trim().toLowerCase() : '';
   const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'] }[kind];
   $('tresor-info').textContent = list.length ? `${list.length} ${list.length === 1 ? names[0] : names[1]}${sec ? ' – verschlüsselt' : ''}` : `Noch keine ${names[1]}.`;
   const grid = $('grid'), nl = $('notelist'); grid.innerHTML = ''; nl.innerHTML = '';
@@ -461,6 +518,7 @@ async function renderList() {
       if (kind === 'note') {
         const n = JSON.parse(await unpackText(p.main));
         const tmp = document.createElement('div'); tmp.innerHTML = n.html || '';
+        if (q && !((n.title || '') + ' ' + tmp.textContent).toLowerCase().includes(q)) continue;
         const div = document.createElement('div'); div.className = 'notecard'; div.dataset.id = p.id;
         div.innerHTML = `<b>${esc(n.title || 'Ohne Titel')}</b><span>${new Date(p.t).toLocaleDateString('de-DE')} · ${esc((tmp.textContent || '').slice(0, 60))}</span>`;
         nl.appendChild(div);
@@ -578,6 +636,11 @@ async function saveEditor() {
   await putItem(p);
 }
 $('btn-newnote').onclick = () => openEditor(null);
+$('note-search').oninput = () => renderList();
+// Notiz automatisch speichern, damit nichts verloren geht
+let autoT = null;
+$('ed-body').addEventListener('input', () => { clearTimeout(autoT); autoT = setTimeout(saveEditor, 1500); });
+$('ed-title').addEventListener('input', () => { clearTimeout(autoT); autoT = setTimeout(saveEditor, 1500); });
 $('notelist').onclick = (e) => { const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id); };
 $('ed-close').onclick = async () => { await saveEditor(); closeOverlays(); renderList(); };
 $('ed-del').onclick = async () => {
@@ -791,13 +854,15 @@ function handleEvent() {
   const e = p.get('e');
   if (!e) return;
   history.replaceState(null, '', location.pathname + location.hash);
-  if (e === 'yt') openCooldown();
-  else if (e === 'ytzu') ytClosed();
+  if (e === 'yt') { S.seen.yt = Date.now(); save(); openCooldown(); }
+  else if (e === 'ytzu') { S.seen.zu = Date.now(); save(); ytClosed(); }
 }
 
 rollover();
 showTab();
+const hadEvent = location.search.includes('e=');
 handleEvent();
+if (!S.onboarded && !STANDALONE && !hadEvent) openOnboarding();
 // Bei Rückkehr in die App (z. B. nach Mitternacht) neu berechnen
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
