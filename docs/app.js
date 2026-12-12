@@ -1195,16 +1195,19 @@ async function askKI() {
 }
 
 /* Privat-KI (wllama). Wird nur geladen, wenn man es in den Einstellungen will. */
-const PK = { repo: 'LiquidAI/LFM2-350M-GGUF', file: 'LFM2-350M-Q4_K_M.gguf', mb: 240 };
-const WL_BASE = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.0.0/esm/';
+const PK = { url: 'https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_K_M.gguf', mb: 240 };
+// Die KI-Bibliothek (wllama, MIT) liegt in der App selbst: kein fremder Server außer einmal Hugging Face für das Modell.
+const WL_DIR = new URL('wllama/', location.href).href;
 let wl = null, wlLoading = null;
 async function pkLoad(onProg) {
   if (wl) return wl;
   if (wlLoading) return wlLoading;
   wlLoading = (async () => {
-    const [{ Wllama }, cdn] = await Promise.all([import(WL_BASE + 'index.js'), import(WL_BASE + 'wasm-from-cdn.js')]);
-    const w = new Wllama(cdn.default, { suppressNativeLog: true });
-    await w.loadModelFromHF({ repo: PK.repo, file: PK.file }, {
+    const { Wllama } = await import(WL_DIR + 'index.js');
+    const w = new Wllama({ default: WL_DIR + 'wllama.wasm' }, { suppressNativeLog: true });
+    w.setCompat({ wasm: WL_DIR + 'compat.wasm' }); // Safari/iPhone braucht die Compat-Version
+    // Direkter Link: liegt das Modell schon im Speicher, wird gar nichts mehr geladen
+    await w.loadModelFromUrl(PK.url, {
       n_ctx: 2048,
       progressCallback: ({ loaded, total }) => { if (onProg && total) onProg(loaded / total); },
     });
@@ -1392,7 +1395,7 @@ function chatStatus() {
 const KI_DESC = {
   off: '<b>Aus.</b> Nur Spaß-Antworten und Wikipedia. Nichts geht an eine KI.',
   fast: '<b>Schnell und schlauer.</b> Gratis über den freien Dienst Pollinations, ohne Konto. Deine Nachrichten gehen dorthin, also nichts Privates schreiben. Kann mal langsam oder weg sein. Bilder malen geht nur hier.',
-  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone, nichts verlässt das Gerät. Dafür einmal ca. 240 MB laden (am besten im WLAN). Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
+  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (ca. 240 MB, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
 };
 function renderKiSettings() {
   document.querySelectorAll('#ki-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === kiMode()));
@@ -1400,7 +1403,7 @@ function renderKiSettings() {
   $('pk-box').hidden = kiMode() !== 'private';
   $('pk-state').textContent = wl ? 'bereit' : chatMeta.pk ? 'geladen' : 'nicht geladen';
   $('pk-load').hidden = !!(chatMeta.pk || wl); $('pk-del').hidden = !(chatMeta.pk || wl);
-  $('set-coachki').checked = !!chatMeta.coachKi;
+  $('set-coachki').checked = !!chatMeta.coachKi && kiMode() === 'fast'; $('set-coachki').disabled = kiMode() !== 'fast';
   chatStatus();
 }
 $('ki-mode').onclick = (e) => {
@@ -1409,6 +1412,7 @@ $('ki-mode').onclick = (e) => {
   toast({ off: 'KI ist aus.', fast: 'Schnelle KI ist an. Nichts Privates schreiben.', private: 'Privat-KI gewählt.' }[chatMeta.ki]);
 };
 $('pk-load').onclick = async () => {
+  if (PREVIEW) { toast('Geht nur auf dem iPhone-Link, nicht in der Vorschau.'); return; }
   if (!navigator.onLine) { toast('Zum Laden brauchst du Internet.'); return; }
   $('pk-load').disabled = true; $('pk-load').textContent = 'Lade …'; $('pk-prog').hidden = false; $('pk-bar').style.width = '2%';
   $('pk-state').textContent = 'lädt …';
@@ -1461,7 +1465,7 @@ async function showCoach(force) {
   const box = $('coach'); if (!box || STANDALONE) return;
   const st = coachStats(); const sig = coachSig(st);
   let cache = {}; try { cache = JSON.parse(localStorage.getItem(COACH_KEY) || '{}'); } catch { cache = {}; }
-  const useKI = !PREVIEW && chatMeta.coachKi && navigator.onLine !== false;
+  const useKI = !PREVIEW && kiMode() === 'fast' && chatMeta.coachKi && navigator.onLine !== false; // Privat/Aus: nur Vorlagen, nichts geht raus
   const fromCache = !force && cache.sig === sig && cache.t;
   $('coach-txt').textContent = fromCache ? cache.t : coachTemplate(st);
   $('coach-tag').textContent = fromCache && cache.ki ? '· KI' : '';
