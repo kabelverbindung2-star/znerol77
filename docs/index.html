@@ -205,6 +205,8 @@
     <div class="group list">
       <a class="cell btn-cell chev" href="anleitung.html">Kurzbefehle einrichten</a>
       <button id="btn-test-yt" class="cell btn-cell">Wartezeit ausprobieren</button>
+      <button id="btn-update" class="cell btn-cell">App aktualisieren</button>
+      <div class="cell"><span>App-Version</span><b id="app-ver"></b></div>
     </div>
     <p class="foot center">Alles bleibt auf diesem iPhone. Nur Chat-Fragen gehen an Wikipedia oder an die schnelle KI, wenn sie an ist.</p>
   </section>
@@ -310,7 +312,7 @@
     <button id="ws-bg" class="link ws-bgbtn" type="button" aria-label="Hell oder dunkel">🌓</button>
   </div>
   <div class="ws-main">
-    <div id="ws-play" class="ws-pane"><iframe id="ws-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Dein Projekt"></iframe><div id="ws-empty" class="ws-empty">Leere Fläche.<br>Sag der KI unten, was hier entstehen soll, oder male und bau selbst.</div><button id="ws-full" class="ws-fab" type="button" aria-label="Vollbild">⤢</button></div>
+    <div id="ws-play" class="ws-pane"><iframe id="ws-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Dein Projekt"></iframe><div id="ws-empty" class="ws-empty">Leere Fläche.<br>Sag der KI unten, was hier entstehen soll, oder male und bau selbst.</div><button id="ws-full" class="ws-fab" type="button" aria-label="Vollbild">⤢</button><button id="ws-share" class="ws-fab ws-fab2" type="button" aria-label="Als Datei teilen">📤</button></div>
     <div id="ws-draw" class="ws-pane" hidden>
       <canvas id="ws-canvas"></canvas>
       <div class="ws-tools" id="ws-dtools">
@@ -328,11 +330,12 @@
     <label id="ws-senddraw" class="ws-chk" hidden><input type="checkbox" id="ws-withdraw" checked> Meine Zeichnung mitschicken</label>
     <div class="ws-actions"><button id="ws-auto" type="button" class="wbtn">🔁 Weiterbauen</button><button id="ws-undo" type="button" class="wbtn" hidden>↶ Vorherige Version</button></div>
     <div class="chat-sugg" id="ws-chips"></div>
-    <form id="ws-form" class="chat-form"><input id="ws-in" class="field" autocomplete="off" placeholder="Sag der KI, was sie bauen oder ändern soll …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+    <form id="ws-form" class="chat-form"><button id="ws-magic" class="magic" type="button" aria-label="Wunsch verbessern" title="Wunsch verbessern">✨</button><input id="ws-in" class="field" autocomplete="off" placeholder="Sag der KI, was sie bauen oder ändern soll …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
   </div>
 </div>
 
 <div id="code-overlay" class="code-overlay" hidden><iframe id="code-frame-full" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Spiel im Vollbild"></iframe><button id="code-close" class="code-close" type="button" aria-label="Schließen">✕</button></div>
+<button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>
 <div id="toast" class="toast" hidden></div>
 <script src="app.js"></script>
 </body>

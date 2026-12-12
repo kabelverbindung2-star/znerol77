@@ -1190,8 +1190,12 @@ async function kiFetch(body, ms = 30000) {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function fastKI(messages, onWait, opts = {}) {
   const ms = opts.ms || 30000;
-  let body = { model: 'openai-fast', messages, private: true };
-  let r = await kiFetch(body, ms);
+  let body = { model: 'openai-fast', messages, private: true, ...(opts.extra || {}) };
+  let r;
+  try { r = await kiFetch(body, ms); }
+  catch (e) { if (!opts.extra) throw e; body = { model: 'openai-fast', messages, private: true }; r = await kiFetch(body, ms); } // Zeitüberschreitung: einmal schlicht nochmal
+  if (r.status >= 500) { if (onWait) onWait(); await sleep(4000); r = await kiFetch(body, ms); }
+  if (opts.extra && r.status === 400) { body = { model: 'openai-fast', messages, private: true }; r = await kiFetch(body, ms); } // Zusatz-Einstellung nicht erlaubt
   if (r.status === 402 || r.status === 429) { // Gratis-Limit: kurz warten, einmal nochmal
     const wait = Math.min(30, parseInt(r.headers.get('Retry-After'), 10) || 10);
     if (onWait) onWait();
@@ -1200,7 +1204,7 @@ async function fastKI(messages, onWait, opts = {}) {
   if (r.status === 400 || r.status === 404) { body = { messages }; r = await kiFetch(body, ms); } // Modellname nicht (mehr) bekannt
   if (!r.ok) throw new Error('KI ' + r.status);
   const raw = await r.text(); let t = raw;
-  try { const j = JSON.parse(raw); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.content || j.text || ''; } catch { /* reiner Text */ }
+  try { const j = JSON.parse(raw); const m = j.choices && j.choices[0] && j.choices[0].message; t = (m && m.content) || j.content || j.text || ''; if (!t && m && /```|<html/i.test(m.reasoning_content || '')) t = m.reasoning_content; } catch { /* reiner Text */ }
   let finish = '';
   try { const j = JSON.parse(raw); finish = (j.choices && j.choices[0] && j.choices[0].finish_reason) || ''; } catch { /* egal */ }
   if (!opts.raw) t = kiClean(t);
@@ -1559,7 +1563,14 @@ function scriptError(html) {
   return '';
 }
 async function kiCode(messages, onWait, ms) {
-  let { t, finish } = await fastKI(messages, onWait, { raw: true, ms, full: true });
+  const X = { reasoning_effort: 'low' }; // weniger Nachdenken = mehr Platz für den Code
+  let first;
+  try { first = await fastKI(messages, onWait, { raw: true, ms, full: true, extra: X }); }
+  catch (e) { // leer (z. B. nur nachgedacht) oder Fehler: einmal mit kürzerem Auftrag
+    if (!/leer|KI 5|abort/i.test(String(e && (e.message || e.name)))) throw e;
+    first = await fastKI([...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + '\nWICHTIG: Denk nicht lange nach, schreib sofort den Code. Lieber einfacher, dafür vollständig.' }], onWait, { raw: true, ms, full: true, extra: X });
+  }
+  let { t, finish } = first;
   t = collapseRepeats(t);
   for (let i = 0; i < 2 && (finish === 'length' || codeCut(t)); i++) {
     const c = await fastKI([...messages, { role: 'assistant', content: t }, { role: 'user', content: 'Deine Antwort wurde abgeschnitten. Schreib GENAU ab dem letzten Zeichen weiter, ohne Einleitung und ohne etwas zu wiederholen. Schließe am Ende den Codeblock mit ```.' }], onWait, { raw: true, ms, full: true });
@@ -1653,7 +1664,7 @@ function wsExtra() {
 }
 function wsRun() {
   const empty = !wsP.html;
-  $('ws-empty').hidden = !empty; $('ws-full').hidden = empty;
+  $('ws-empty').hidden = !empty; $('ws-full').hidden = empty; $('ws-share').hidden = empty;
   wsLastErr = '';
   $('ws-frame').srcdoc = empty ? `<body style="margin:0;background:${wsP.dark ? '#000' : '#fff'}"></body>` : sandboxDoc(wsP.html, wsExtra());
 }
@@ -1855,18 +1866,41 @@ function wsLogRender() {
 function wsChips() {
   const hasDraw = wsP.strokes.length || wsP.texts.length;
   $('ws-senddraw').hidden = !hasDraw;
-  const chips = wsP.html ? ['Mach es schwerer', 'Füge Töne hinzu', 'Mach es bunter', 'Füge einen Highscore hinzu'] : ['Ein Spiel, bei dem man Sterne fängt', 'Ein Jump-and-Run', 'Ein Quiz über Tiere'];
+  const chips = wsP.html ? ['Mach es schwerer', 'Füge Töne hinzu', 'Mach es bunter', 'Füge Explosionen und Effekte hinzu', 'Füge einen Highscore hinzu', 'Füge einen Startbildschirm hinzu'] : Object.keys(WS_TPL);
   if (hasDraw) chips.unshift(wsP.html ? 'Bau meine Zeichnung ins Spiel ein' : 'Mach aus meiner Zeichnung ein Spiel');
   $('ws-chips').innerHTML = chips.map((c) => `<button type="button">${esc(c)}</button>`).join('');
 }
-$('ws-chips').onclick = (e) => { const b = e.target.closest('button'); if (b) wsAsk(b.textContent); };
+/* Vorlagen: kurze Knöpfe, dahinter ein genauer Auftrag, mit dem die Gratis-KI zuverlässiger baut */
+const WS_TPL = {
+  '☄️ Asteroiden': 'Ein Asteroiden-Spiel auf Canvas: Raumschiff unten, man zieht mit dem Finger nach links und rechts, es schießt automatisch nach oben. Asteroiden fallen von oben und werden mit der Zeit schneller. Treffer gibt Punkte, Zusammenstoß kostet ein Leben (3 Leben). Punkte und Leben oben, Neustart-Knopf am Ende.',
+  '🐍 Schlange': 'Ein Snake-Spiel auf einem Raster (20 x 20) auf Canvas: Steuerung durch Wischen in 4 Richtungen und zusätzlich 4 große Pfeil-Knöpfe unten. Äpfel fressen macht die Schlange länger und gibt Punkte, gegen Wand oder sich selbst = Ende. Neustart-Knopf.',
+  '🐦 Flatter-Vogel': 'Ein Spiel auf Canvas: Ein Vogel fällt nach unten, Antippen lässt ihn hochflattern. Von rechts kommen Röhren mit Lücken, durchfliegen gibt einen Punkt, Berühren = Ende. Bestenliste im Speicher, Neustart-Knopf.',
+  '⭐ Sterne fangen': 'Ein Spiel: Sterne fallen von oben, man schiebt einen Korb unten mit dem Finger und fängt sie. Bomben vermeiden. Wird mit der Zeit schneller, 3 Leben, Punkte oben, Neustart-Knopf.',
+  '🧠 Quiz': 'Ein Quiz mit 10 Fragen über Tiere, Erde und Weltall, je 4 große Antwort-Knöpfe. Richtig wird grün, falsch rot, danach nächste Frage. Am Ende Punktzahl und Nochmal-Knopf.',
+  '🎨 Malprogramm': 'Ein Malprogramm: großes Canvas, Farbpalette mit 8 Farben, 3 Pinselgrößen, Radiergummi, Rückgängig und Alles-löschen. Malen mit dem Finger.',
+  '🧱 Ausbrecher': 'Ein Breakout-Spiel auf Canvas: Schläger unten mit dem Finger verschieben, Ball prallt ab, oben 5 Reihen bunte Steine, die verschwinden. 3 Leben, Punkte, Neustart-Knopf.',
+  '🎹 Klavier': 'Ein Klavier mit 2 Oktaven als große Tasten, die man antippt. Töne mit der Web Audio API. Dazu ein Knopf, der Alle meine Entchen vorspielt.',
+};
+$('ws-chips').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; const t = b.textContent; if (WS_TPL[t]) { wsP.title = t.replace(/^\S+\s/, ''); wsAsk(WS_TPL[t], { label: t }); } else wsAsk(t); };
+/* ✨ Wunsch verbessern: aus einer kurzen Idee wird ein genauer Bauauftrag */
+$('ws-magic').onclick = async () => {
+  const v = $('ws-in').value.trim();
+  if (!v) { toast('Schreib erst kurz deine Idee, z. B. „Autorennen“.'); $('ws-in').focus(); return; }
+  if (PREVIEW) { toast('Geht nur auf dem iPhone-Link.'); return; }
+  const b = $('ws-magic'); b.disabled = true; b.classList.add('busy');
+  try {
+    const t = await fastKI([{ role: 'system', content: 'Du machst aus einer kurzen Spiel- oder App-Idee einen genauen Bauauftrag für einen Programmierer: 2 bis 4 kurze deutsche Sätze. Nenne: was man sieht, Steuerung per Finger auf dem iPhone, Ziel/Punkte, Ende/Neustart. Nur machbar mit einer einzigen HTML-Datei ohne Internet. ' + (wsP.html ? 'Es gibt schon ein Projekt, der Auftrag beschreibt nur die Änderung.' : '') + ' Antworte nur mit dem Auftrag.' }, { role: 'user', content: v }], null, { ms: 30000 });
+    $('ws-in').value = shortText(t.replace(/\s+/g, ' ').trim(), 600); toast('Verbessert. Schau drüber und tippe auf Senden.');
+  } catch { toast('Die Gratis-KI antwortet gerade nicht.'); }
+  b.disabled = false; b.classList.remove('busy');
+};
 $('ws-handle').onclick = () => $('ws-ki').classList.toggle('min');
 $('ws-form').onsubmit = (e) => { e.preventDefault(); const v = $('ws-in').value.trim(); if (v) { $('ws-in').value = ''; wsAsk(v); } };
 let wsBusy = false;
 async function wsAsk(want, opts = {}) {
   if (wsBusy) return false; let ok = false;
   if (wsPane === 'code') wsTakeCode();
-  if (!opts.auto) wsLogAdd({ t: want, me: true });
+  if (!opts.auto) wsLogAdd({ t: opts.label || want, me: true });
   if (PREVIEW) { wsLogAdd({ t: 'In der Vorschau kann ich nichts bauen, das geht nur auf dem iPhone-Link. Malen, Code und Blöcke funktionieren hier aber schon!' }); return false; }
   if (navigator.onLine === false) { wsLogAdd({ t: 'Du bist offline. Ich brauche Internet. Malen, Code und Blöcke gehen aber auch ohne mich.' }); return false; }
   if (wsP.html && wsP.html.length > 12000) { wsLogAdd({ t: 'Das Projekt ist zu groß für die Gratis-KI. Fang ein neues Projekt an oder ändere den Code selbst.' }); if (wsAuto) wsAuto.stop = true; return false; }
@@ -1882,7 +1916,7 @@ async function wsAsk(want, opts = {}) {
     if (!html) throw new Error('kein Code');
     if (wsP.html && html.trim() === wsP.html.trim()) throw new Error('gleich');
     const note = raw.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
-    if (!wsP.html) wsP.title = shortText(want, 40);
+    if (!wsP.html && !opts.label) wsP.title = shortText(want, 40);
     wsPushVersion();
     wsP.html = html; wsSave();
     wait.remove(); wsLogAdd({ t: (opts.prefix || '') + (note ? shortText(note, 220) : 'Fertig! Schau es dir an.') });
@@ -1896,6 +1930,17 @@ async function wsAsk(want, opts = {}) {
   wsBusy = false; $('ws-in').disabled = false; wsVerBtn();
   return ok;
 }
+/* Projekt als eigene HTML-Datei teilen (läuft dann in jedem Browser, z. B. bei Freunden) */
+$('ws-share').onclick = async () => {
+  if (!wsP.html) return;
+  const doc = sandboxDoc(wsP.html, wsExtra().replace(WS_ERR_HOOK, ''));
+  const name = (wsP.title || 'Projekt').replace(/[^\wäöüÄÖÜß -]+/g, '').trim().slice(0, 40) || 'Projekt';
+  const file = new File([doc], name + '.html', { type: 'text/html' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    try { await navigator.share({ files: [file], title: name }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+};
 /* Versionen: jede KI-Änderung merkt sich den Stand davor */
 function wsPushVersion() { if (!wsP.html) return; wsP.versions = (wsP.versions || []).concat([{ html: wsP.html, t: Date.now() }]).slice(-10); }
 function wsVerBtn() { const n = (wsP.versions || []).length; $('ws-undo').hidden = !n; $('ws-undo').textContent = `↶ Vorherige Version (${n})`; }
@@ -2233,4 +2278,29 @@ showCoach();
 // Bei Rückkehr in die App (z. B. nach Mitternacht) neu berechnen
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+/* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
+const APP_VERSION = '23';
+let swReg = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
+async function appUpdate() {
+  try { sessionStorage.setItem('upd.try', $('upd-bar').dataset.v || ''); } catch { /* egal */ }
+  $('upd-bar').hidden = true;
+  try { if (swReg) await swReg.update(); } catch { /* egal */ }
+  try { for (const k of await caches.keys()) await caches.delete(k); } catch { /* egal */ }
+  location.replace(location.pathname + location.hash);
+}
+async function checkVersion() {
+  if (PREVIEW || navigator.onLine === false) return;
+  try {
+    const r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return;
+    const v = (await r.text()).trim();
+    let tried = ''; try { tried = sessionStorage.getItem('upd.try') || ''; } catch { /* egal */ }
+    if (v && /^\d+$/.test(v) && +v > +APP_VERSION && tried !== v) { $('upd-bar').hidden = false; $('upd-bar').dataset.v = v; }
+  } catch { /* offline */ }
+}
+$('upd-bar').onclick = appUpdate;
+$('btn-update').onclick = () => { toast('Lade die neueste Version …'); appUpdate(); };
+$('app-ver').textContent = 'Version ' + APP_VERSION;
+checkVersion();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
