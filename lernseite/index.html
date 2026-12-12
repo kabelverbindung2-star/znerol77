@@ -4,98 +4,170 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Französisch Unité 1 üben</title>
-<meta name="claude:search" content="Lernseite zur Vorbereitung auf einen Französisch-Test zu Unité 1 (Paris): eine Einschätzung, was drankommt, gelöste Übungsblätter, Vokabeln, imparfait, passé composé oder imparfait, die Verben courir, suivre und construire, das Pronomen y und die Inversionsfrage. Man trägt Antworten in Lückenübungen ein und bekommt sofort Rückmeldung, dazu Erklärungen, Schreibhilfen und ein gemischter Probetest. Blau-weiß-rote Seite mit Eiffelturm-Zeichnung, wie ein interaktives Arbeitsheft.">
+<meta name="claude:search" content="Lern-App für einen Französisch-Test zu Unité 1 (Paris): Einschätzung, was drankommt, Vokabel-Karteikarten mit Vorlesestimme, Grammatikübungen mit sofortiger Kontrolle (imparfait, passé composé, courir, suivre, construire, Pronomen y, Inversion), gelöstes Übungsblatt, Schreibfeld mit Checkliste, Probetest mit Timer und Fehlerliste. Blau-weiß-rotes Arbeitsheft mit Paris-Skyline.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0d1430);--ink:light-dark(#141a33,#eef1fb);--soft:light-dark(#eef2fb,#18214a);--line:light-dark(#d5dcef,#2b3768);--blue:#002395;--blue2:light-dark(#002395,#8fa6ff);--red:#e63946;--ok:light-dark(#0b7a3b,#5fd68f);--bad:light-dark(#c1121f,#ff7b84);--warn:light-dark(#9a5b00,#ffc060)}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0b1230);--ink:light-dark(#121933,#eef1fb);--soft:light-dark(#eef2fb,#151e47);--card:light-dark(#ffffff,#1a2452);--line:light-dark(#d6ddef,#2c386b);--blue:#0a2a9c;--blue2:light-dark(#0a2a9c,#93a8ff);--red:#e63946;--ok:light-dark(#0b7a3b,#5fd68f);--bad:light-dark(#c1121f,#ff7b84);--warn:light-dark(#9a5b00,#ffc060);--sh:0 1px 2px rgba(10,20,60,.08),0 6px 20px rgba(10,20,60,.06)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-html{scroll-padding-top:72px}
+html{scroll-padding-top:80px}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 Nunito,system-ui,sans-serif;overflow-x:clip}
-.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.band{padding-block:clamp(24px,4vw,48px);padding-inline:max(4vw,16px)}
 .in{max-width:1100px;margin:0 auto}
 h1,h2,h3{line-height:1.1;margin:0 0 .5em}
-h1{font-size:clamp(34px,6vw,52px);font-weight:800}
-h2{font-size:clamp(26px,4vw,36px);font-weight:800;color:var(--blue2)}
-h3{font-size:20px;font-weight:800;margin-top:1.4em}
-p{max-width:70ch}
-.hero{background:var(--blue);color:#fff}
-.hero .in{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:32px;align-items:center}
-.hero p{opacity:.92}
-.tower{width:100%;max-height:340px}
-.topics{display:grid;gap:10px;margin-top:18px}
-.topics a{display:grid;grid-template-columns:minmax(0,1fr) 72px;gap:12px;align-items:center;color:#fff;text-decoration:none;padding:10px 14px;border-radius:10px;background:rgba(255,255,255,.1);min-height:44px}
-.topics a:hover,.topics a:focus-visible{background:rgba(255,255,255,.2)}
-.bar{height:8px;border-radius:4px;background:rgba(255,255,255,.25);overflow:hidden}
-.bar i{display:block;height:100%;background:#fff;width:0}
-.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:6px;overflow-x:auto;padding:8px max(5vw,16px)}
-.nav a{flex:none;color:var(--ink);text-decoration:none;padding:8px 12px;border-radius:999px;font-weight:600;font-size:15px}
-.nav a:hover,.nav a:focus-visible{background:var(--soft)}
-section:nth-of-type(even){background:var(--soft)}
-.box{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin:14px 0}
-section:nth-of-type(odd) .box{background:var(--soft);border-color:transparent}
-.rule{border-left:4px solid var(--red);padding-left:14px;margin:14px 0}
-.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+h1{font-size:clamp(34px,6vw,52px);font-weight:900}
+h2{font-size:clamp(26px,4vw,36px);font-weight:900;color:var(--blue2)}
+h3{font-size:20px;font-weight:800;margin-top:1.3em}
+p{max-width:72ch}
+a{color:var(--blue2)}
+/* hero */
+.hero{background:var(--blue);color:#fff;position:relative;overflow:hidden}
+.hero .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+.hero p{opacity:.92;margin:.3em 0 1em}
+.sky{width:100%;display:block}
+.stats{display:flex;flex-wrap:wrap;gap:10px;margin:14px 0}
+.stat{background:rgba(255,255,255,.12);border-radius:12px;padding:10px 14px;min-width:120px}
+.stat b{display:block;font-size:28px;font-weight:900;line-height:1}
+.stat span{font-size:14px;opacity:.9}
+.hero .go{background:#fff;color:var(--blue)}
+body:not(.v-prognose) .hero{display:none}
+/* nav */
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:8px max(4vw,16px);scrollbar-width:thin}
+.nav a{flex:none;color:var(--ink);text-decoration:none;padding:9px 14px;border-radius:999px;font-weight:700;font-size:15px;min-height:40px;display:flex;align-items:center;gap:6px}
+.nav a:hover{background:var(--soft)}
+.nav a.on{background:var(--blue2);color:var(--bg)}
+.nav a .dot{width:8px;height:8px;border-radius:50%;background:var(--red)}
+main>section{display:none}
+main>section.on{display:block}
+/* blocks */
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;margin:14px 0;box-shadow:var(--sh)}
+.rule{border-left:5px solid var(--red);background:var(--soft);border-radius:0 12px 12px 0;padding:12px 16px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:16px}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
 th{font-weight:800}
-.ex{list-style:none;padding:0;margin:10px 0;display:grid;gap:10px}
-.ex li{display:grid;gap:6px}
 .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
-input[type=text]{font:inherit;font-size:16px;padding:9px 12px;border-radius:8px;border:2px solid var(--line);background:var(--bg);color:var(--ink);flex:1 1 140px;min-height:44px}
-input:focus-visible,button:focus-visible,select:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input[type=text],textarea{font:inherit;font-size:16px;padding:9px 12px;border-radius:10px;border:2px solid var(--line);background:var(--bg);color:var(--ink);min-height:44px}
+input[type=text]{flex:1 1 150px}
+textarea{width:100%;min-height:240px;line-height:1.6;resize:vertical}
+input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible,.nav a:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 input.ok{border-color:var(--ok)}input.bad{border-color:var(--bad)}input.warn{border-color:var(--warn)}
-button,select{font:inherit;font-size:16px;font-weight:700;min-height:44px;padding:8px 16px;border-radius:8px;border:0;background:var(--blue2);color:var(--bg);cursor:pointer}
+button,select{font:inherit;font-size:16px;font-weight:800;min-height:44px;padding:8px 16px;border-radius:10px;border:0;background:var(--blue2);color:var(--bg);cursor:pointer}
 button.ghost{background:transparent;color:var(--blue2);border:2px solid var(--blue2)}
+button.sm{min-height:40px;padding:6px 12px;font-size:15px}
+button.say{background:transparent;color:var(--blue2);border:2px solid var(--line);width:44px;padding:0;display:inline-grid;place-items:center;flex:none}
+button.say svg{width:20px;height:20px}
+.nosay button.say{display:none}
 select{background:var(--bg);color:var(--ink);border:2px solid var(--line)}
-.fb{font-size:15px;font-weight:600}
+.fb{font-size:15px;font-weight:700;min-height:1em}
 .fb.ok{color:var(--ok)}.fb.bad{color:var(--bad)}.fb.warn{color:var(--warn)}
-.score{font-weight:800;color:var(--red)}
+.score{font-weight:900;color:var(--red)}
 .tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
-.tags span{background:var(--bg);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:15px}
-.voc td.h{color:transparent;cursor:pointer;background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 6px,transparent 6px,transparent 12px)}
-.voc tr{cursor:pointer}
+.tags span{background:var(--soft);border-radius:999px;padding:3px 10px;font-size:15px}
 .small{font-size:14px;opacity:.85}
-details{margin:10px 0}summary{cursor:pointer;font-weight:700;min-height:32px}
-.fix li{margin-bottom:8px}
-s{color:var(--bad)}b.g{color:var(--ok)}
-@media(max-width:760px){.hero .in{grid-template-columns:1fr}.tower{max-height:180px;order:-1}}
-@media(max-width:600px){table{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:700}.stack td:empty{display:none}}
-@media(prefers-reduced-motion:no-preference){.bar i{transition:width .4s}}
-.cards{padding-left:1.4em;display:grid;gap:8px}.cards li{padding:8px 0;border-bottom:1px solid var(--line)}.cards .q{display:block}.cards summary{color:var(--blue2);font-size:15px}.cards .a{font-weight:700;color:var(--ok);margin-top:4px}.n{font-weight:400;color:var(--ink);opacity:.8;font-size:15px}audio{width:100%;margin:8px 0}.t{max-width:75ch;line-height:1.7}.lvl{display:inline-block;padding:2px 10px;border-radius:999px;font-size:14px;font-weight:800;color:#fff;margin-right:6px}.l3{background:var(--red)}.l2{background:#c46a00}.l1{background:#6b7280}
-@media print{.nav,button,select,audio{display:none}details{display:block}details>summary{display:none}details:not([open])>*{display:block}}
+details{margin:8px 0}summary{cursor:pointer;font-weight:800;min-height:32px}
+.ex{list-style:none;padding:0;margin:10px 0;display:grid;gap:12px}
+.ex li{display:grid;gap:6px;padding:12px 14px;background:var(--card);border:1px solid var(--line);border-radius:12px}
+.ex li.done{border-color:var(--ok)}
+/* tabs inside grammar */
+.sub{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 16px}
+.sub button{background:var(--soft);color:var(--ink)}
+.sub button.on{background:var(--red);color:#fff}
+.topic{display:none}.topic.on{display:block}
+/* progress */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin:14px 0}
+.tile{display:block;text-decoration:none;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;box-shadow:var(--sh)}
+.tile b{display:block}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--red);width:0}
+/* flashcard */
+.flash{perspective:1000px;margin:16px auto;max-width:520px}
+.fc{position:relative;height:220px;cursor:pointer}
+.fc>div{position:absolute;inset:0;border-radius:18px;display:grid;place-items:center;text-align:center;padding:20px;font-size:clamp(22px,4vw,30px);font-weight:900;box-shadow:var(--sh);backface-visibility:hidden}
+.fc .f1{background:var(--blue);color:#fff}
+.fc .f2{background:var(--card);border:3px solid var(--red);color:var(--ink);transform:rotateY(180deg)}
+.fc.flip .f1{transform:rotateY(180deg)}.fc.flip .f2{transform:rotateY(360deg)}
+@media(prefers-reduced-motion:no-preference){.fc>div{transition:transform .45s}.bar i{transition:width .4s}}
+.fc small{display:block;font-size:14px;font-weight:600;opacity:.8;margin-top:8px}
+.boxes{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.boxes span{background:var(--soft);border-radius:10px;padding:6px 12px;font-size:15px}
+.voc td:first-child{font-weight:800}
+.voc td.h{color:transparent;cursor:pointer;background:repeating-linear-gradient(45deg,var(--soft),var(--soft) 6px,transparent 6px,transparent 12px);border-radius:6px}
+.voc td:last-child{width:52px}
+/* answer cards (generated) */
+.cards{padding-left:1.4em;display:grid;gap:4px}
+.cards li{padding:10px 0;border-bottom:1px solid var(--line)}
+.cards .q{display:block}
+.cards summary{color:var(--blue2);font-size:15px}
+.cards .a{font-weight:800;color:var(--ok);margin-top:4px}
+.cards .tools{display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap}
+.cards label.kn{display:inline-flex;gap:6px;align-items:center;font-size:15px;min-height:40px;cursor:pointer}
+.cards label.kn input{width:20px;height:20px}
+.cards li.known{opacity:.6}
+.hideknown .cards li.known{display:none}
+.n{font-weight:400;color:var(--ink);opacity:.8;font-size:15px}
+.t{max-width:75ch;line-height:1.75}
+audio{width:100%;margin:8px 0}
+.lvl{display:inline-block;padding:2px 10px;border-radius:999px;font-size:14px;font-weight:800;color:#fff;margin-right:6px}.l3{background:var(--red)}.l2{background:#c46a00}.l1{background:#6b7280}
+.check li{list-style:none;margin:4px 0}.check li::before{content:"○ ";font-weight:900;color:var(--line)}.check li.y::before{content:"● ";color:var(--ok)}
+.timer{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums}
+.note{font-size:44px;font-weight:900;color:var(--red);line-height:1}
+.fix li{margin-bottom:8px}s{color:var(--bad)}b.g{color:var(--ok)}
+.plan li{list-style:none;margin:6px 0}.plan label{display:flex;gap:10px;align-items:flex-start;cursor:pointer;min-height:36px}.plan input{width:22px;height:22px;flex:none;margin-top:2px}
+.trt td{padding:8px 10px}.trt td.fr{font-weight:700}.trt td.de{color:var(--ink);opacity:.85}.trt td:last-child{width:52px}.hidede .de{display:none}
+@media(max-width:600px){.trt thead{display:none}.trt tr{display:grid;grid-template-columns:1fr 52px;border-bottom:1px solid var(--line)}.trt td{border:0}.trt td.fr{grid-column:1}.trt td.de{grid-column:1;grid-row:2;padding-top:0}.trt td:last-child{grid-column:2;grid-row:1/3}}.trt tr:hover td{background:var(--soft)}
+.tipps ol,.tipps ul{padding-left:1.3em}.tipps li{margin:5px 0}.tipps th{white-space:nowrap;color:var(--blue2)}
+@media(max-width:760px){.hero .in{grid-template-columns:1fr}.sky{max-height:200px;order:-1}}
+@media(max-width:600px){table{font-size:14px}}
+@media print{.nav,button,select,audio,.hero{display:none}main>section{display:block}details>*{display:block}}
 </style>
-<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
-<body>
+<body class="v-prognose">
 
 <header class="band hero">
  <div class="in">
   <div>
    <h1>Französisch-Test Unité 1: Paris</h1>
-   <p>Alles vom Lernzettel an einem Ort: kurz erklärt, dann üben. Antwort eintippen, Enter drücken, sofort sehen, ob es stimmt. Die Balken zeigen, wie viel schon richtig ist.</p>
-   <div class="topics" id="topics"></div>
+   <p>Alles vom Lernzettel in einer App: Vokabeln mit Stimme, Grammatik mit sofortiger Kontrolle, Schreibtraining und Probetest. Der Fortschritt wird auf diesem Gerät gespeichert.</p>
+   <div class="stats" id="stats"></div>
+   <div class="row"><button class="go" id="next">Weiterlernen</button></div>
   </div>
-  <svg class="tower" viewBox="0 0 200 320" role="img" aria-label="Eiffelturm">
-   <defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#fff"/><stop offset="1" stop-color="#c9d3f5"/></linearGradient></defs>
-   <path d="M100 6 L104 40 L96 40 Z" fill="#fff"/>
-   <path d="M94 40 H106 L112 110 H88 Z" fill="url(#g)"/>
-   <rect x="82" y="108" width="36" height="8" rx="2" fill="#fff"/>
-   <path d="M86 116 H114 L128 190 H72 Z" fill="url(#g)"/>
-   <path d="M92 130 L108 170 M108 130 L92 170" stroke="#002395" stroke-width="2" opacity=".5"/>
-   <rect x="64" y="188" width="72" height="9" rx="2" fill="#fff"/>
-   <path d="M70 197 H130 L170 300 H136 Q100 236 64 300 H30 Z" fill="url(#g)"/>
-   <path d="M64 300 Q100 236 136 300" fill="none" stroke="#e63946" stroke-width="4"/>
-   <rect x="10" y="300" width="180" height="6" rx="3" fill="#e63946"/>
-   <text x="124" y="102" fill="#fff" font-size="11" font-family="Nunito,sans-serif">1er étage</text>
+  <svg class="sky" viewBox="0 0 420 300" role="img" aria-label="Paris: Eiffelturm, Notre-Dame, Seine und Métro-Schild">
+   <defs>
+    <linearGradient id="tw" x1="0" x2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c7d2fb"/></linearGradient>
+    <linearGradient id="wa" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#3f63e6"/><stop offset="1" stop-color="#14309f"/></linearGradient>
+   </defs>
+   <circle cx="330" cy="70" r="34" fill="#e63946" opacity=".9"/>
+   <g fill="#2a48c4"><rect x="20" y="200" width="60" height="44"/><rect x="90" y="186" width="44" height="58"/><rect x="300" y="196" width="60" height="48"/><rect x="368" y="206" width="40" height="38"/></g>
+   <g fill="url(#tw)">
+    <path d="M230 186h18v-58h-18z M262 186h18v-58h-18z"/>
+    <path d="M226 128l13-16 13 16z M258 128l13-16 13 16z"/>
+    <rect x="226" y="186" width="58" height="58"/>
+    <path d="M244 244v-26a11 11 0 0 1 22 0v26z" fill="#2a48c4"/>
+    <circle cx="255" cy="200" r="8" fill="#2a48c4"/>
+   </g>
+   <g>
+    <path d="M150 8l4 36h-8z" fill="#fff"/>
+    <path d="M144 44h12l7 72h-26z" fill="url(#tw)"/>
+    <rect x="131" y="114" width="38" height="8" rx="2" fill="#fff"/>
+    <path d="M135 122h30l15 64h-60z" fill="url(#tw)"/>
+    <rect x="114" y="184" width="72" height="9" rx="2" fill="#fff"/>
+    <path d="M120 193h60l38 58h-30q-38-52-76 0h-30z" fill="url(#tw)"/>
+    <path d="M142 135l16 40M158 135l-16 40" stroke="#0a2a9c" stroke-width="2" opacity=".45"/>
+   </g>
+   <rect x="0" y="244" width="420" height="56" fill="url(#wa)"/>
+   <path d="M0 262q20-6 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>
+   <path d="M290 244q35-34 70 0" fill="none" stroke="#fff" stroke-width="6"/>
+   <rect x="280" y="238" width="90" height="8" fill="#fff"/>
+   <g transform="translate(372 120)"><rect x="-3" y="0" width="6" height="90" fill="#fff"/><circle r="22" fill="#fff"/><circle r="17" fill="#e63946"/><text y="7" text-anchor="middle" font-family="Nunito,sans-serif" font-weight="900" font-size="22" fill="#fff">M</text></g>
   </svg>
  </div>
 </header>
 
-<nav class="nav" aria-label="Abschnitte">
- <a href="#prognose">Was kommt dran?</a><a href="#vorbereitung">Lehrer-Blatt</a><a href="#vokabeln">Vokabeln</a><a href="#imparfait">imparfait</a><a href="#zeiten">passé composé / imparfait</a><a href="#verben">courir · suivre · construire</a><a href="#y">Pronomen y</a><a href="#inversion">Inversion</a><a href="#schreiben">Schreiben</a><a href="#fehler">Seine Fehler</a><a href="#probetest">Probetest</a>
+<nav class="nav" id="nav" aria-label="Bereiche">
+ <a href="#prognose">Start</a><a href="#vokabeln">Vokabeln</a><a href="#grammatik">Grammatik</a><a href="#vorbereitung">Lehrer-Blatt</a><a href="#hoeren">Hören</a><a href="#tests">Cornelsen</a><a href="#schreiben">Schreiben</a><a href="#probetest">Probetest</a><a href="#fehler">Fehler</a>
 </nav>
 
 <main>
@@ -131,344 +203,469 @@ s{color:var(--bad)}b.g{color:var(--ok)}
   </div>
  </div>
  <div class="rule"><b>Wichtig:</b> Der Test des Lehrers ist sehr wahrscheinlich <b>nicht</b> die Cornelsen-Arbeit. Die Inversionsfrage steht auf seinem Zettel, kommt bei Cornelsen aber gar nicht vor. Auswendig gelernte Antworten helfen also nur, wenn genau dieselben Sätze drankommen. Die Regeln verstehen und an neuen Sätzen üben bringt mehr Punkte.</div>
- <h3>Reihenfolge zum Lernen</h3>
- <ol>
+ <h3>Dein Fortschritt</h3><div class="tiles" id="tiles"></div><h3>Reihenfolge zum Lernen (abhaken)</h3>
+ <ol id="plan" class="plan">
   <li>Vokabeln Volet 1 und 2: jeden Tag 10 Minuten, Deutsch → Französisch</li>
   <li>imparfait-Formen sicher, dann passé composé oder imparfait</li>
   <li>courir / suivre / construire: Tabelle abschreiben, bis sie sitzt</li>
   <li>y und Inversion: das Lehrer-Blatt komplett lösen und vergleichen</li>
   <li>Einen Text schreiben (Stadtführung oder Tagesablauf), Checkliste durchgehen</li>
-  <li>Am Tag davor: Probetest machen und den Abschnitt „Seine Fehler“ nochmal ansehen</li>
+  <li>Am Tag davor: Probetest machen und den Bereich „Fehler“ nochmal ansehen</li>
  </ol>
 </div></section>
-<section class="band" id="vorbereitung"><div class="in"><h2>Vorbereitungsblatt des Lehrers: Lösungen</h2><p>Das ist das Blatt „Préparation interrogation n°2“ aus seinem Ordner, also <b>vom Lehrer selbst</b>. So ähnlich sieht der Test sehr wahrscheinlich aus. Erst selbst lösen, dann „Antwort“ aufklappen.</p><p class="small">Die Lösungen habe ich selbst erstellt, ein offizielles Lösungsblatt gab es dazu nicht.</p><h3>1. Reformule les questions (Inversion)</h3><ol class="cards"><li><span class="q">Est-ce que tu es magique?</span><details><summary>Antwort</summary><div class="a">Es-tu magique?</div></details></li><li><span class="q">Qu'est-ce qu'il fait?</span><details><summary>Antwort</summary><div class="a">Que fait-il?</div></details></li><li><span class="q">Pourquoi est-ce que tu ne travailles pas?</span><details><summary>Antwort</summary><div class="a">Pourquoi ne travailles-tu pas?</div></details></li><li><span class="q">Comment est-ce qu'il ose faire cela?</span><details><summary>Antwort</summary><div class="a">Comment ose-t-il faire cela? <span class=n>(-t-, weil „ose“ auf Vokal endet)</span></div></details></li><li><span class="q">Qu'est-ce qu'elle pense du livre?</span><details><summary>Antwort</summary><div class="a">Que pense-t-elle du livre?</div></details></li></ol><h3>2. Réécris les questions (Inversion)</h3><ol class="cards"><li><span class="q">Vous allez comment?</span><details><summary>Antwort</summary><div class="a">Comment allez-vous?</div></details></li><li><span class="q">Comment est-ce que tu trouves cette robe?</span><details><summary>Antwort</summary><div class="a">Comment trouves-tu cette robe?</div></details></li><li><span class="q">Où est-ce qu'il y a des toilettes, s'il vous plaît?</span><details><summary>Antwort</summary><div class="a">Où y a-t-il des toilettes, s'il vous plaît?</div></details></li><li><span class="q">Pourquoi est-ce que tu pleures?</span><details><summary>Antwort</summary><div class="a">Pourquoi pleures-tu?</div></details></li><li><span class="q">Vous avez des sacs verts?</span><details><summary>Antwort</summary><div class="a">Avez-vous des sacs verts?</div></details></li><li><span class="q">Qu'est-ce que tu fais là, Paul?</span><details><summary>Antwort</summary><div class="a">Que fais-tu là, Paul?</div></details></li></ol><h3>3. Retrouve l'ordre des mots (y)</h3><ol class="cards"><li><span class="q">la · natation · y · va · faire · de · On · pour</span><details><summary>Antwort</summary><div class="a">On y va pour faire de la natation.</div></details></li><li><span class="q">sympas · trouve · y · beaucoup · d' · On · informations</span><details><summary>Antwort</summary><div class="a">On y trouve beaucoup d'informations sympas.</div></details></li><li><span class="q">y · On · glace · une · manger · va · pour</span><details><summary>Antwort</summary><div class="a">On y va pour manger une glace.</div></details></li><li><span class="q">Les · jouent · y · gens · foot · au</span><details><summary>Antwort</summary><div class="a">Les gens y jouent au foot.</div></details></li></ol><h3>4. Fais les phrases et relie-les aux questions (y)</h3><ol class="cards"><li><span class="q">1 au · y · tartines · des · proposent · fromage · Ils</span><details><summary>Antwort</summary><div class="a">Ils y proposent des tartines au fromage. → <b>E</b> (Qu'est-ce qu'on mange dans ce restaurant?)</div></details></li><li><span class="q">2 préfère · à · aller · Non, · je · y · pied</span><details><summary>Antwort</summary><div class="a">Non, je préfère y aller à pied. → <b>A</b> (On prend le métro pour aller au stade?)</div></details></li><li><span class="q">3 célèbres · voir · On · très · y · tableaux · des · peut</span><details><summary>Antwort</summary><div class="a">On peut y voir des tableaux très célèbres. → <b>B</b> (Qu'est-ce qu'on peut faire au Louvre?)</div></details></li><li><span class="q">4 du · y · ses · Il · copains · foot · retrouve</span><details><summary>Antwort</summary><div class="a">Il y retrouve ses copains du foot. → <b>D</b> (Pourquoi est-ce qu'il passe au stade?)</div></details></li><li><span class="q">5 dix · heures · faut · à · Il · être · y</span><details><summary>Antwort</summary><div class="a">Il faut y être à dix heures. → <b>C</b> (Le rendez-vous est à quelle heure?)</div></details></li><li><span class="q">6 est · Non, · allés · hier · y · on</span><details><summary>Antwort</summary><div class="a">Non, on y est allés hier. → <b>F</b> (Vous allez à la piscine dimanche?)</div></details></li></ol><h3>5. Formes à l'imparfait</h3><ol class="cards"><li><span class="q">parler</span><details><summary>Antwort</summary><div class="a">je parlais, tu parlais, il parlait, nous parlions, vous parliez, ils parlaient</div></details></li><li><span class="q">finir</span><details><summary>Antwort</summary><div class="a">je finissais, tu finissais, il finissait, nous finissions, vous finissiez, ils finissaient</div></details></li><li><span class="q">être</span><details><summary>Antwort</summary><div class="a">j'étais, tu étais, il était, nous étions, vous étiez, ils étaient</div></details></li><li><span class="q">avoir</span><details><summary>Antwort</summary><div class="a">j'avais, tu avais, il avait, nous avions, vous aviez, ils avaient</div></details></li></ol><h3>6. Complète par les verbes à l'imparfait</h3><ol class="cards"><li><span class="q">Pendant les vacances, j'___ tous les jours chez mon meilleur copain. On ___ dans la même rue, c'___ pratique. Nous ___ la télé et nous ___ à l'ordinateur. On s'___ bien.</span><details><summary>Antwort</summary><div class="a">j'<b>allais</b> · On <b>habitait</b> · c'<b>était</b> · Nous <b>regardions</b> la télé · nous <b>jouions</b> à l'ordinateur · On s'<b>amusait</b> bien</div></details></li><li><span class="q">Est-ce que vous ___ un peu aussi?</span><details><summary>Antwort</summary><div class="a">Est-ce que vous <b>lisiez</b> un peu aussi?</div></details></li><li><span class="q">Non, pas beaucoup. Les livres, c'___ surtout pour l'école.</span><details><summary>Antwort</summary><div class="a">c'<b>était</b> surtout pour l'école</div></details></li></ol><h3>7. Complète à l'imparfait</h3><ol class="cards"><li><span class="q">Tout le monde ___ (être) là et ___ (attendre) le feu d'artifice.</span><details><summary>Antwort</summary><div class="a"><b>était</b> · <b>attendait</b> <span class=n>(tout le monde = il, also Singular!)</span></div></details></li><li><span class="q">Qu'est-ce que vous ___ (faire) quand vous ___ (avoir) le temps?</span><details><summary>Antwort</summary><div class="a"><b>faisiez</b> · <b>aviez</b></div></details></li><li><span class="q">Quand nous ___ (habiter) en Bretagne, nous ___ (manger) beaucoup de poisson.</span><details><summary>Antwort</summary><div class="a"><b>habitions</b> · <b>mangions</b></div></details></li><li><span class="q">Quand j'___ (être) petit, mon frère Yann et moi ___ (faire) du tennis. J'___ (adorer) ce sport, mais mon frère ___ (détester) ça. Le mercredi, on ___ (aller) au club de tennis. Quand il y ___ (avoir) des matchs, je ___ (gagner) souvent, mais Yann ___ (perdre) presque toujours.</span><details><summary>Antwort</summary><div class="a">j'<b>étais</b> · <b>faisions</b> · J'<b>adorais</b> · <b>détestait</b> · on <b>allait</b> · il y <b>avait</b> · je <b>gagnais</b> · Yann <b>perdait</b></div></details></li></ol><h3>8. courir: présent, imparfait, passé composé</h3><ol class="cards"><li><span class="q">Anouk: Avant, je ___ tous les samedis. Maintenant, je ___ le dimanche.</span><details><summary>Antwort</summary><div class="a">je <b>courais</b> (imparfait, wegen „avant“) · je <b>cours</b></div></details></li><li><span class="q">Marie: … nous ___ tous les mardis et les vendredis.</span><details><summary>Antwort</summary><div class="a">nous <b>courons</b></div></details></li><li><span class="q">Anouk: Pas mal! Vous ___ seuls ou avec des copains?</span><details><summary>Antwort</summary><div class="a">Vous <b>courez</b></div></details></li><li><span class="q">Ben: Le mardi, on ___ tout seuls. Le vendredi, on s'entraîne avec deux amis qui ___ déjà depuis cinq ans.</span><details><summary>Antwort</summary><div class="a">on <b>court</b> · qui <b>courent</b> <span class=n>(deux amis = Plural!)</span></div></details></li><li><span class="q">Marie: Et toi, Anouk? Tu ___ toujours toute seule? On pourrait ___ ensemble, ce soir.</span><details><summary>Antwort</summary><div class="a">Tu <b>cours</b> · On pourrait <b>courir</b> <span class=n>(nach pouvoir: Infinitiv)</span></div></details></li><li><span class="q">Anouk: Ah non, pas ce soir. J'___ déjà ___ hier!</span><details><summary>Antwort</summary><div class="a">J'<b>ai</b> déjà <b>couru</b> hier!</div></details></li></ol><h3>9. suivre</h3><ol class="cards"><li><span class="q">Il la ___ comme un chien. (présent)</span><details><summary>Antwort</summary><div class="a">suit</div></details></li><li><span class="q">Je suis un chien et je ___ un chat. (présent)</span><details><summary>Antwort</summary><div class="a">suis <span class=n>(ich folge einer Katze)</span></div></details></li><li><span class="q">___-moi! (impératif)</span><details><summary>Antwort</summary><div class="a">Suis-moi! oder Suivez-moi!</div></details></li><li><span class="q">Les policiers ___ un bandit. (passé composé)</span><details><summary>Antwort</summary><div class="a">ont suivi</div></details></li><li><span class="q">Nous ___ la voiture. (imparfait)</span><details><summary>Antwort</summary><div class="a">suivions</div></details></li><li><span class="q">Mais pourquoi est-ce que ces deux types nous ___? (présent)</span><details><summary>Antwort</summary><div class="a">suivent</div></details></li></ol><h3>10. construire</h3><ol class="cards"><li><span class="q">Les ouvriers ___ une nouvelle école près de la gare. (présent)</span><details><summary>Antwort</summary><div class="a">construisent</div></details></li><li><span class="q">Quand j'étais petit, mon père et moi, nous ___ des cabanes dans le jardin. (imparfait)</span><details><summary>Antwort</summary><div class="a">construisions</div></details></li><li><span class="q">Tu ___ ce modèle en Lego tout seul? (passé composé)</span><details><summary>Antwort</summary><div class="a">as construit</div></details></li><li><span class="q">___ un bonhomme de neige avec nous! (impératif)</span><details><summary>Antwort</summary><div class="a">Construis! oder Construisez!</div></details></li><li><span class="q">Vous ___ votre maison à la campagne? (présent)</span><details><summary>Antwort</summary><div class="a">construisez</div></details></li><li><span class="q">Autrefois, les gens ___ leurs maisons en bois. (imparfait)</span><details><summary>Antwort</summary><div class="a">construisaient</div></details></li></ol><h3>11. Choisis le verbe et complète</h3><ol class="cards"><li><span class="q">Vous ___ (partir / sortir · imparfait) en Allemagne pendant les vacances?</span><details><summary>Antwort</summary><div class="a">partiez</div></details></li><li><span class="q">Julien, s'il te plaît, ___ (sortir / partir · impératif) de la salle de bain!</span><details><summary>Antwort</summary><div class="a">sors</div></details></li><li><span class="q">Pourquoi est-ce que tu ___ (courir / venir · imparfait) tout le temps?</span><details><summary>Antwort</summary><div class="a">courais</div></details></li><li><span class="q">On ___ (aider / vouloir · passé composé) les enfants qui ___ (dormir / venir · imparfait) dans la rue!</span><details><summary>Antwort</summary><div class="a">a aidé · dormaient</div></details></li><li><span class="q">Tu ___ (courir / venir · imparfait) souvent chez moi.</span><details><summary>Antwort</summary><div class="a">venais</div></details></li><li><span class="q">Ce matin, elle ___ (dormir / partir · passé composé) à sept heures pour le lycée.</span><details><summary>Antwort</summary><div class="a">est partie <span class=n>(être + e, weil elle)</span></div></details></li><li><span class="q">Vous ___ (dormir / venir · présent) encore!</span><details><summary>Antwort</summary><div class="a">dormez</div></details></li><li><span class="q">Est-ce que vous ___ (dire / courir · présent) demain?</span><details><summary>Antwort</summary><div class="a">courez</div></details></li><li><span class="q">Nos grands-parents ___ (courir / venir · passé composé) pour une semaine.</span><details><summary>Antwort</summary><div class="a">sont venus</div></details></li></ol><h3>Extra-Blatt „Exercices“: La belle Isabelle (Inversion)</h3><ol class="cards"><li><span class="q">cela / tu / fais / Pourquoi</span><details><summary>Antwort</summary><div class="a">Pourquoi fais-tu cela?</div></details></li><li><span class="q">Ne / tu / m' / pas / aimes</span><details><summary>Antwort</summary><div class="a">Ne m'aimes-tu pas?</div></details></li><li><span class="q">assez / suis / belle / pas / Ne / je</span><details><summary>Antwort</summary><div class="a">Ne suis-je pas assez belle?</div></details></li><li><span class="q">penses / quoi / À / tu</span><details><summary>Antwort</summary><div class="a">À quoi penses-tu?</div></details></li><li><span class="q">peux / m' / contre / Comment / échanger / animal / tu / un</span><details><summary>Antwort</summary><div class="a">Comment peux-tu m'échanger contre un animal?</div></details></li><li><span class="q">faire / Que / de / tu / cet / veux / tout / or</span><details><summary>Antwort</summary><div class="a">Que veux-tu faire de tout cet or?</div></details></li><li><span class="q">tu / quand / pas / je / Pourquoi / ne / parle / réponds / te</span><details><summary>Antwort</summary><div class="a">Pourquoi ne réponds-tu pas quand je te parle?</div></details></li><li><span class="q">Est-ce que vous aimez la nature?</span><details><summary>Antwort</summary><div class="a">Aimez-vous la nature?</div></details></li><li><span class="q">Est-ce que vous êtes accro à la corrida?</span><details><summary>Antwort</summary><div class="a">Êtes-vous accro à la corrida?</div></details></li><li><span class="q">Qu'est-ce qu'il faut faire pour passer de bonnes vacances?</span><details><summary>Antwort</summary><div class="a">Que faut-il faire pour passer de bonnes vacances?</div></details></li><li><span class="q">Comment est-ce que vous partez en vacances?</span><details><summary>Antwort</summary><div class="a">Comment partez-vous en vacances?</div></details></li></ol></div></section>
+
+
 <section class="band" id="vokabeln"><div class="in">
  <h2>Vokabeln: Unité 1, Volet 1 und 2</h2>
- <p>Tippe auf eine Zeile, um das verdeckte Wort zu sehen. Erst Deutsch→Französisch üben, das ist im Test schwerer.</p>
  <div class="row">
-  <select id="vVolet" aria-label="Volet"><option value="0">Volet 1 + 2</option><option value="1">nur Volet 1</option><option value="2">nur Volet 2</option></select>
-  <select id="vMode" aria-label="Was verdecken"><option value="fr">Französisch verdecken</option><option value="de">Deutsch verdecken</option><option value="none">nichts verdecken</option></select>
-  <button id="vMix" class="ghost">Mischen</button>
+  <select id="vVolet" aria-label="Welche Vokabeln"><option value="0">Volet 1 + 2</option><option value="1">nur Volet 1</option><option value="2">nur Volet 2</option></select>
  </div>
- <div class="scroll"><table class="voc"><thead><tr><th>Französisch</th><th>Deutsch</th></tr></thead><tbody id="vBody"></tbody></table></div>
- <p class="small">Abgeschrieben von den Fotos der Wortliste (S. 168–172). Seite 168 war unscharf, dort fehlen eventuell ein paar Wörter. Laut Vorbereitungsblatt gehören auch die Redemittel „Qu'est-ce qu'on dit?“ auf S. 24 dazu. Die Seite hatte ich nicht, also bitte im Buch nachlernen.</p>
+ <div class="sub" id="vTabs"><button data-t="karten" class="on">Karteikarten</button><button data-t="tippen">Schreib-Quiz</button><button data-t="liste">Liste</button><button data-t="weg">Weg beschreiben</button></div>
 
- <h3>Redemittel: einen Weg mit der Métro beschreiben</h3>
- <div class="box">
-  <p><b>Est-ce que vous pouvez m'indiquer le chemin pour aller à …, s'il vous plaît?</b>: Können Sie mir den Weg nach … zeigen?<br>
-  Tu prends <b>la ligne 7 en direction de</b> La Courneuve.<br>
-  À Palais Royal, tu dois <b>changer</b>.<br>
-  Tu <b>descends à</b> la station La Défense.<br>
-  N'oublie pas d'acheter un <b>ticket</b>!</p>
+ <div class="topic on" data-t="karten">
+  <p>Deutsch lesen, Französisch im Kopf sagen, Karte antippen zum Umdrehen. Gewusste Karten wandern ins nächste Fach und kommen seltener.</p>
+  <div class="flash"><div class="fc" id="fc" tabindex="0" role="button" aria-label="Karte umdrehen"><div class="f1" id="f1"></div><div class="f2" id="f2"></div></div></div>
+  <div class="row" style="justify-content:center"><button class="say" id="fcSay" aria-label="Vorlesen"></button><button class="ghost" id="fcNo">Nochmal</button><button id="fcYes">Gewusst</button></div>
+  <div class="boxes" id="fcBoxes"></div>
+  <div class="row" style="justify-content:center"><select id="fcDir" aria-label="Richtung"><option value="de">Deutsch → Französisch</option><option value="fr">Französisch → Deutsch</option></select><button class="ghost sm" id="fcReset">Fächer zurücksetzen</button></div>
  </div>
- <ul class="ex" data-set="wort"></ul>
+
+ <div class="topic" data-t="tippen">
+  <p>Das deutsche Wort steht da, du tippst das französische. Den Artikel (le, la, l') musst du nicht schreiben, er wird aber gern gesehen.</p>
+  <div class="box">
+   <div class="row" style="justify-content:space-between"><b id="qDe" style="font-size:24px"></b><span class="score" id="qScore"></span></div>
+   <div class="row" style="margin-top:10px"><input type="text" id="qIn" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Französisches Wort"><button id="qOk">Prüfen</button><button class="ghost" id="qSkip">Weiter</button><button class="say" id="qSay" aria-label="Lösung vorlesen"></button></div>
+   <div class="fb" id="qFb" aria-live="polite"></div>
+  </div>
+ </div>
+
+ <div class="topic" data-t="liste">
+  <div class="row"><select id="vMode" aria-label="Was verdecken"><option value="fr">Französisch verdecken</option><option value="de">Deutsch verdecken</option><option value="none">nichts verdecken</option></select><button id="vMix" class="ghost">Mischen</button></div>
+  <p class="small">Verdecktes Feld antippen zum Aufdecken. Mit dem Lautsprecher hörst du die Aussprache.</p>
+  <div class="scroll"><table class="voc"><thead><tr><th>Französisch</th><th>Deutsch</th><th></th></tr></thead><tbody id="vBody"></tbody></table></div>
+  <p class="small">Aus der Wortliste im Buch (S. 168–172). Seite 168 war auf dem Foto unscharf. Die Redemittel „Qu'est-ce qu'on dit?“ (S. 24) bitte im Buch lernen.</p>
+ </div>
+
+ <div class="topic" data-t="weg">
+  <div class="box">
+   <p><b>Est-ce que vous pouvez m'indiquer le chemin pour aller à …, s'il vous plaît?</b>: Können Sie mir den Weg nach … zeigen?</p>
+   <p>Tu prends <b>la ligne 7 en direction de</b> La Courneuve. · À Palais Royal, tu dois <b>changer</b>. · Tu <b>descends à</b> la station La Défense. · N'oublie pas d'acheter un <b>ticket</b>!</p>
+  </div>
+  <ul class="ex" data-set="wort"></ul>
+ </div>
 </div></section>
 
-<section class="band" id="imparfait"><div class="in">
- <h2>Das imparfait</h2>
- <div class="grid2">
-  <div>
-   <div class="rule"><b>So bildest du es:</b> nous-Form im Präsens nehmen, <b>-ons</b> weg, Endung dran.<br>nous <b>fais</b>ons → je <b>fais</b>ais</div>
-   <p>Endungen: <b>-ais, -ais, -ait, -ions, -iez, -aient</b></p>
-   <p><b>Einzige Ausnahme: être</b> → j'<b>ét</b>ais, tu étais, il était, nous étions, vous étiez, ils étaient</p>
-   <p><b>Aufpassen:</b> manger → je mang<b>e</b>ais, nous mangions · commencer → je commen<b>ç</b>ais, nous commencions</p>
+<section class="band" id="grammatik"><div class="in">
+ <h2>Grammatik</h2>
+ <div class="sub" id="gTabs"><button data-t="imp" class="on">imparfait</button><button data-t="pcimp">passé composé / imparfait</button><button data-t="verb">courir · suivre · construire</button><button data-t="y">Pronomen y</button><button data-t="inv">Inversion</button></div>
+
+ <div class="topic on" data-t="imp">
+  <div class="grid2">
+   <div>
+    <div class="rule"><b>Bildung:</b> nous-Form im Präsens, <b>-ons</b> weg, Endung dran.<br>nous <b>fais</b>ons → je <b>fais</b>ais</div>
+    <p>Endungen: <b>-ais, -ais, -ait, -ions, -iez, -aient</b></p>
+    <p><b>Einzige Ausnahme: être</b> → j'<b>ét</b>ais, tu étais, il était, nous étions, vous étiez, ils étaient</p>
+    <p><b>Aufpassen:</b> manger → je mang<b>e</b>ais, aber nous mangions · commencer → je commen<b>ç</b>ais, aber nous commencions</p>
+   </div>
+   <div class="scroll"><table><thead><tr><th></th><th>aller</th><th>faire</th><th>avoir</th></tr></thead><tbody>
+    <tr><td>je/j'</td><td>allais</td><td>faisais</td><td>avais</td></tr><tr><td>tu</td><td>allais</td><td>faisais</td><td>avais</td></tr><tr><td>il/elle/on</td><td>allait</td><td>faisait</td><td>avait</td></tr><tr><td>nous</td><td>allions</td><td>faisions</td><td>avions</td></tr><tr><td>vous</td><td>alliez</td><td>faisiez</td><td>aviez</td></tr><tr><td>ils/elles</td><td>allaient</td><td>faisaient</td><td>avaient</td></tr>
+   </tbody></table></div>
   </div>
-  <div class="scroll"><table class="stack"><thead><tr><th></th><th>aller</th><th>faire</th><th>avoir</th></tr></thead><tbody>
-   <tr><td>je/j'</td><td>allais</td><td>faisais</td><td>avais</td></tr>
-   <tr><td>tu</td><td>allais</td><td>faisais</td><td>avais</td></tr>
-   <tr><td>il/elle/on</td><td>allait</td><td>faisait</td><td>avait</td></tr>
-   <tr><td>nous</td><td>allions</td><td>faisions</td><td>avions</td></tr>
-   <tr><td>vous</td><td>alliez</td><td>faisiez</td><td>aviez</td></tr>
-   <tr><td>ils/elles</td><td>allaient</td><td>faisaient</td><td>avaient</td></tr>
+  <h3>Übung <span class="score" data-score="imp"></span></h3>
+  <ul class="ex" data-set="imp"></ul>
+ </div>
+
+ <div class="topic" data-t="pcimp">
+  <div class="grid2">
+   <div class="box"><h3 style="margin-top:0">passé composé: Was ist passiert?</h3><p>Handlungen nacheinander, etwas passiert plötzlich, das ist der <b>Vordergrund</b>.</p><p>Hier, Adrien <b>a mangé</b>, puis il <b>a fait</b> ses devoirs.</p><div class="tags"><span>d'abord</span><span>ensuite</span><span>puis</span><span>à huit heures</span><span>un jour</span><span>tout à coup</span><span>une heure après</span><span>mardi dernier</span><span>hier</span></div></div>
+   <div class="box"><h3 style="margin-top:0">imparfait: Wie war es?</h3><p>Beschreibung, Wetter, Gefühle, Gewohnheiten, Dinge gleichzeitig, das ist der <b>Hintergrund</b>.</p><p>Il <b>faisait</b> froid. Tous les matins, j'<b>allais</b> à l'école.</p><div class="tags"><span>autrefois</span><span>avant</span><span>d'habitude</span><span>souvent</span><span>toujours</span><span>le lundi</span><span>tous les jours</span></div></div>
+  </div>
+  <div class="rule"><b>Beides in einem Satz:</b> J'<b>étais</b> sur la tour Eiffel quand mon sac <b>est tombé</b>.<br><b>passé composé mit être:</b> aller, venir, partir, sortir, arriver, rentrer, monter, descendre, tomber, rester und alle reflexiven Verben. Das Partizip passt sich an: elle est allé<b>e</b>, nous sommes monté<b>s</b>.</div>
+  <h3>Übung <span class="score" data-score="pcimp"></span></h3>
+  <p class="small">Schreib die ganze Verbform, z. B. „a raté“ oder „était“.</p>
+  <ul class="ex" data-set="pcimp"></ul>
+ </div>
+
+ <div class="topic" data-t="verb">
+  <div class="scroll"><table><thead><tr><th></th><th>courir (rennen)</th><th>suivre (folgen)</th><th>construire (bauen)</th></tr></thead><tbody>
+   <tr><td>je</td><td>cours</td><td>suis</td><td>construis</td></tr><tr><td>tu</td><td>cours</td><td>suis</td><td>construis</td></tr><tr><td>il/elle/on</td><td>court</td><td>suit</td><td>construit</td></tr><tr><td>nous</td><td>courons</td><td>suivons</td><td>construisons</td></tr><tr><td>vous</td><td>courez</td><td>suivez</td><td>construisez</td></tr><tr><td>ils/elles</td><td>courent</td><td>suivent</td><td>construisent</td></tr><tr><td>imparfait</td><td>je courais</td><td>je suivais</td><td>je construisais</td></tr><tr><td>passé composé</td><td>j'ai couru</td><td>j'ai suivi</td><td>j'ai construit</td></tr><tr><td>Imperativ</td><td>Cours! Courez!</td><td>Suis! Suivez!</td><td>Construis! Construisez!</td></tr>
   </tbody></table></div>
+  <div class="rule"><b>Falle:</b> „je suis“ heißt <i>ich bin</i> (être) oder <i>ich folge</i> (suivre). Je suis un chat = ich folge einer Katze.<br><b>courir</b> hat im imparfait nur <b>ein r</b>: je cou<b>r</b>ais. Partizip: <b>couru</b>.</div>
+  <h3>Übung <span class="score" data-score="verb"></span></h3>
+  <ul class="ex" data-set="verb"></ul>
  </div>
- <h3>Übung: Setze die Form im imparfait ein <span class="score" data-score="imp"></span></h3>
- <ul class="ex" data-set="imp"></ul>
+
+ <div class="topic" data-t="y">
+  <div class="grid2">
+   <div><p><b>y</b> ersetzt einen <b>Ort</b> mit <b>à, au, en, dans, chez, sur …</b> und heißt „dort“ oder „dorthin“.</p><p>Je vais <u>au Louvre</u>. → J'<b>y</b> vais.</p></div>
+   <div class="box"><b>Wo steht y?</b><ul><li>vor dem konjugierten Verb: Nous <b>y</b> habitons.</li><li>Verneinung: Elle <b>n'y</b> va <b>pas</b>.</li><li>passé composé: J'<b>y</b> suis allé.</li><li>mit Infinitiv: On peut <b>y</b> manger. Tu vas t'<b>y</b> sentir bien.</li><li>Imperativ: Vas-<b>y</b>! (mit s)</li></ul></div>
+  </div>
+  <h3>Übung: ganzen Satz mit y schreiben <span class="score" data-score="y"></span></h3>
+  <ul class="ex" data-set="y"></ul>
+ </div>
+
+ <div class="topic" data-t="inv">
+  <div class="grid2">
+   <div><div class="rule"><b>Verb und Pronomen tauschen</b>, Bindestrich dazwischen, „est-ce que“ fällt weg.<br>Est-ce que vous faites du sport? → <b>Faites-vous</b> du sport?</div><p><b>-t-</b> einschieben, wenn das Verb auf einen Vokal endet und il/elle/on folgt: Comment <b>va-t-elle</b>? Que <b>mange-t-il</b>?</p></div>
+   <div class="box"><p><b>Name oder Nomen als Subjekt:</b> bleibt vorn, Pronomen dazu: <b>Marc parle-t-il</b> anglais?</p><p><b>Verneinung:</b> Pourquoi <b>ne viens-tu pas</b>?</p><p><b>passé composé:</b> <b>As-tu</b> visité le Louvre?</p><p><b>Qu'est-ce que</b> → <b>Que</b>: Que fais-tu?</p></div>
+  </div>
+  <h3>Übung <span class="score" data-score="inv"></span></h3>
+  <ul class="ex" data-set="inv"></ul>
+ </div>
 </div></section>
 
-<section class="band" id="zeiten"><div class="in">
- <h2>passé composé oder imparfait?</h2>
+<section class="band" id="vorbereitung"><div class="in"><h2>Vorbereitungsblatt des Lehrers: Lösungen</h2><p>Das ist das Blatt „Préparation interrogation n°2“ aus seinem Ordner, also <b>vom Lehrer selbst</b>. So ähnlich sieht der Test sehr wahrscheinlich aus. Erst selbst lösen, dann „Antwort“ aufklappen.</p><p class="small">Die Lösungen habe ich selbst erstellt, ein offizielles Lösungsblatt gab es dazu nicht.</p><h3>1. Reformule les questions (Inversion)</h3><ol class="cards"><li><span class="q">Est-ce que tu es magique?</span><details><summary>Antwort</summary><div class="a">Es-tu magique?</div></details></li><li><span class="q">Qu'est-ce qu'il fait?</span><details><summary>Antwort</summary><div class="a">Que fait-il?</div></details></li><li><span class="q">Pourquoi est-ce que tu ne travailles pas?</span><details><summary>Antwort</summary><div class="a">Pourquoi ne travailles-tu pas?</div></details></li><li><span class="q">Comment est-ce qu'il ose faire cela?</span><details><summary>Antwort</summary><div class="a">Comment ose-t-il faire cela? <span class=n>(-t-, weil „ose“ auf Vokal endet)</span></div></details></li><li><span class="q">Qu'est-ce qu'elle pense du livre?</span><details><summary>Antwort</summary><div class="a">Que pense-t-elle du livre?</div></details></li></ol><h3>2. Réécris les questions (Inversion)</h3><ol class="cards"><li><span class="q">Vous allez comment?</span><details><summary>Antwort</summary><div class="a">Comment allez-vous?</div></details></li><li><span class="q">Comment est-ce que tu trouves cette robe?</span><details><summary>Antwort</summary><div class="a">Comment trouves-tu cette robe?</div></details></li><li><span class="q">Où est-ce qu'il y a des toilettes, s'il vous plaît?</span><details><summary>Antwort</summary><div class="a">Où y a-t-il des toilettes, s'il vous plaît?</div></details></li><li><span class="q">Pourquoi est-ce que tu pleures?</span><details><summary>Antwort</summary><div class="a">Pourquoi pleures-tu?</div></details></li><li><span class="q">Vous avez des sacs verts?</span><details><summary>Antwort</summary><div class="a">Avez-vous des sacs verts?</div></details></li><li><span class="q">Qu'est-ce que tu fais là, Paul?</span><details><summary>Antwort</summary><div class="a">Que fais-tu là, Paul?</div></details></li></ol><h3>3. Retrouve l'ordre des mots (y)</h3><ol class="cards"><li><span class="q">la · natation · y · va · faire · de · On · pour</span><details><summary>Antwort</summary><div class="a">On y va pour faire de la natation.</div></details></li><li><span class="q">sympas · trouve · y · beaucoup · d' · On · informations</span><details><summary>Antwort</summary><div class="a">On y trouve beaucoup d'informations sympas.</div></details></li><li><span class="q">y · On · glace · une · manger · va · pour</span><details><summary>Antwort</summary><div class="a">On y va pour manger une glace.</div></details></li><li><span class="q">Les · jouent · y · gens · foot · au</span><details><summary>Antwort</summary><div class="a">Les gens y jouent au foot.</div></details></li></ol><h3>4. Fais les phrases et relie-les aux questions (y)</h3><ol class="cards"><li><span class="q">1 au · y · tartines · des · proposent · fromage · Ils</span><details><summary>Antwort</summary><div class="a">Ils y proposent des tartines au fromage. → <b>E</b> (Qu'est-ce qu'on mange dans ce restaurant?)</div></details></li><li><span class="q">2 préfère · à · aller · Non, · je · y · pied</span><details><summary>Antwort</summary><div class="a">Non, je préfère y aller à pied. → <b>A</b> (On prend le métro pour aller au stade?)</div></details></li><li><span class="q">3 célèbres · voir · On · très · y · tableaux · des · peut</span><details><summary>Antwort</summary><div class="a">On peut y voir des tableaux très célèbres. → <b>B</b> (Qu'est-ce qu'on peut faire au Louvre?)</div></details></li><li><span class="q">4 du · y · ses · Il · copains · foot · retrouve</span><details><summary>Antwort</summary><div class="a">Il y retrouve ses copains du foot. → <b>D</b> (Pourquoi est-ce qu'il passe au stade?)</div></details></li><li><span class="q">5 dix · heures · faut · à · Il · être · y</span><details><summary>Antwort</summary><div class="a">Il faut y être à dix heures. → <b>C</b> (Le rendez-vous est à quelle heure?)</div></details></li><li><span class="q">6 est · Non, · allés · hier · y · on</span><details><summary>Antwort</summary><div class="a">Non, on y est allés hier. → <b>F</b> (Vous allez à la piscine dimanche?)</div></details></li></ol><h3>5. Formes à l'imparfait</h3><ol class="cards"><li><span class="q">parler</span><details><summary>Antwort</summary><div class="a">je parlais, tu parlais, il parlait, nous parlions, vous parliez, ils parlaient</div></details></li><li><span class="q">finir</span><details><summary>Antwort</summary><div class="a">je finissais, tu finissais, il finissait, nous finissions, vous finissiez, ils finissaient</div></details></li><li><span class="q">être</span><details><summary>Antwort</summary><div class="a">j'étais, tu étais, il était, nous étions, vous étiez, ils étaient</div></details></li><li><span class="q">avoir</span><details><summary>Antwort</summary><div class="a">j'avais, tu avais, il avait, nous avions, vous aviez, ils avaient</div></details></li></ol><h3>6. Complète par les verbes à l'imparfait</h3><ol class="cards"><li><span class="q">Pendant les vacances, j'___ tous les jours chez mon meilleur copain. On ___ dans la même rue, c'___ pratique. Nous ___ la télé et nous ___ à l'ordinateur. On s'___ bien.</span><details><summary>Antwort</summary><div class="a">j'<b>allais</b> · On <b>habitait</b> · c'<b>était</b> · Nous <b>regardions</b> la télé · nous <b>jouions</b> à l'ordinateur · On s'<b>amusait</b> bien</div></details></li><li><span class="q">Est-ce que vous ___ un peu aussi?</span><details><summary>Antwort</summary><div class="a">Est-ce que vous <b>lisiez</b> un peu aussi?</div></details></li><li><span class="q">Non, pas beaucoup. Les livres, c'___ surtout pour l'école.</span><details><summary>Antwort</summary><div class="a">c'<b>était</b> surtout pour l'école</div></details></li></ol><h3>7. Complète à l'imparfait</h3><ol class="cards"><li><span class="q">Tout le monde ___ (être) là et ___ (attendre) le feu d'artifice.</span><details><summary>Antwort</summary><div class="a"><b>était</b> · <b>attendait</b> <span class=n>(tout le monde = il, also Singular!)</span></div></details></li><li><span class="q">Qu'est-ce que vous ___ (faire) quand vous ___ (avoir) le temps?</span><details><summary>Antwort</summary><div class="a"><b>faisiez</b> · <b>aviez</b></div></details></li><li><span class="q">Quand nous ___ (habiter) en Bretagne, nous ___ (manger) beaucoup de poisson.</span><details><summary>Antwort</summary><div class="a"><b>habitions</b> · <b>mangions</b></div></details></li><li><span class="q">Quand j'___ (être) petit, mon frère Yann et moi ___ (faire) du tennis. J'___ (adorer) ce sport, mais mon frère ___ (détester) ça. Le mercredi, on ___ (aller) au club de tennis. Quand il y ___ (avoir) des matchs, je ___ (gagner) souvent, mais Yann ___ (perdre) presque toujours.</span><details><summary>Antwort</summary><div class="a">j'<b>étais</b> · <b>faisions</b> · J'<b>adorais</b> · <b>détestait</b> · on <b>allait</b> · il y <b>avait</b> · je <b>gagnais</b> · Yann <b>perdait</b></div></details></li></ol><h3>8. courir: présent, imparfait, passé composé</h3><ol class="cards"><li><span class="q">Anouk: Avant, je ___ tous les samedis. Maintenant, je ___ le dimanche.</span><details><summary>Antwort</summary><div class="a">je <b>courais</b> (imparfait, wegen „avant“) · je <b>cours</b></div></details></li><li><span class="q">Marie: … nous ___ tous les mardis et les vendredis.</span><details><summary>Antwort</summary><div class="a">nous <b>courons</b></div></details></li><li><span class="q">Anouk: Pas mal! Vous ___ seuls ou avec des copains?</span><details><summary>Antwort</summary><div class="a">Vous <b>courez</b></div></details></li><li><span class="q">Ben: Le mardi, on ___ tout seuls. Le vendredi, on s'entraîne avec deux amis qui ___ déjà depuis cinq ans.</span><details><summary>Antwort</summary><div class="a">on <b>court</b> · qui <b>courent</b> <span class=n>(deux amis = Plural!)</span></div></details></li><li><span class="q">Marie: Et toi, Anouk? Tu ___ toujours toute seule? On pourrait ___ ensemble, ce soir.</span><details><summary>Antwort</summary><div class="a">Tu <b>cours</b> · On pourrait <b>courir</b> <span class=n>(nach pouvoir: Infinitiv)</span></div></details></li><li><span class="q">Anouk: Ah non, pas ce soir. J'___ déjà ___ hier!</span><details><summary>Antwort</summary><div class="a">J'<b>ai</b> déjà <b>couru</b> hier!</div></details></li></ol><h3>9. suivre</h3><ol class="cards"><li><span class="q">Il la ___ comme un chien. (présent)</span><details><summary>Antwort</summary><div class="a">suit</div></details></li><li><span class="q">Je suis un chien et je ___ un chat. (présent)</span><details><summary>Antwort</summary><div class="a">suis <span class=n>(ich folge einer Katze)</span></div></details></li><li><span class="q">___-moi! (impératif)</span><details><summary>Antwort</summary><div class="a">Suis-moi! oder Suivez-moi!</div></details></li><li><span class="q">Les policiers ___ un bandit. (passé composé)</span><details><summary>Antwort</summary><div class="a">ont suivi</div></details></li><li><span class="q">Nous ___ la voiture. (imparfait)</span><details><summary>Antwort</summary><div class="a">suivions</div></details></li><li><span class="q">Mais pourquoi est-ce que ces deux types nous ___? (présent)</span><details><summary>Antwort</summary><div class="a">suivent</div></details></li></ol><h3>10. construire</h3><ol class="cards"><li><span class="q">Les ouvriers ___ une nouvelle école près de la gare. (présent)</span><details><summary>Antwort</summary><div class="a">construisent</div></details></li><li><span class="q">Quand j'étais petit, mon père et moi, nous ___ des cabanes dans le jardin. (imparfait)</span><details><summary>Antwort</summary><div class="a">construisions</div></details></li><li><span class="q">Tu ___ ce modèle en Lego tout seul? (passé composé)</span><details><summary>Antwort</summary><div class="a">as construit</div></details></li><li><span class="q">___ un bonhomme de neige avec nous! (impératif)</span><details><summary>Antwort</summary><div class="a">Construis! oder Construisez!</div></details></li><li><span class="q">Vous ___ votre maison à la campagne? (présent)</span><details><summary>Antwort</summary><div class="a">construisez</div></details></li><li><span class="q">Autrefois, les gens ___ leurs maisons en bois. (imparfait)</span><details><summary>Antwort</summary><div class="a">construisaient</div></details></li></ol><h3>11. Choisis le verbe et complète</h3><ol class="cards"><li><span class="q">Vous ___ (partir / sortir · imparfait) en Allemagne pendant les vacances?</span><details><summary>Antwort</summary><div class="a">partiez</div></details></li><li><span class="q">Julien, s'il te plaît, ___ (sortir / partir · impératif) de la salle de bain!</span><details><summary>Antwort</summary><div class="a">sors</div></details></li><li><span class="q">Pourquoi est-ce que tu ___ (courir / venir · imparfait) tout le temps?</span><details><summary>Antwort</summary><div class="a">courais</div></details></li><li><span class="q">On ___ (aider / vouloir · passé composé) les enfants qui ___ (dormir / venir · imparfait) dans la rue!</span><details><summary>Antwort</summary><div class="a">a aidé · dormaient</div></details></li><li><span class="q">Tu ___ (courir / venir · imparfait) souvent chez moi.</span><details><summary>Antwort</summary><div class="a">venais</div></details></li><li><span class="q">Ce matin, elle ___ (dormir / partir · passé composé) à sept heures pour le lycée.</span><details><summary>Antwort</summary><div class="a">est partie <span class=n>(être + e, weil elle)</span></div></details></li><li><span class="q">Vous ___ (dormir / venir · présent) encore!</span><details><summary>Antwort</summary><div class="a">dormez</div></details></li><li><span class="q">Est-ce que vous ___ (dire / courir · présent) demain?</span><details><summary>Antwort</summary><div class="a">courez</div></details></li><li><span class="q">Nos grands-parents ___ (courir / venir · passé composé) pour une semaine.</span><details><summary>Antwort</summary><div class="a">sont venus</div></details></li></ol><h3>Extra-Blatt „Exercices“: La belle Isabelle (Inversion)</h3><ol class="cards"><li><span class="q">cela / tu / fais / Pourquoi</span><details><summary>Antwort</summary><div class="a">Pourquoi fais-tu cela?</div></details></li><li><span class="q">Ne / tu / m' / pas / aimes</span><details><summary>Antwort</summary><div class="a">Ne m'aimes-tu pas?</div></details></li><li><span class="q">assez / suis / belle / pas / Ne / je</span><details><summary>Antwort</summary><div class="a">Ne suis-je pas assez belle?</div></details></li><li><span class="q">penses / quoi / À / tu</span><details><summary>Antwort</summary><div class="a">À quoi penses-tu?</div></details></li><li><span class="q">peux / m' / contre / Comment / échanger / animal / tu / un</span><details><summary>Antwort</summary><div class="a">Comment peux-tu m'échanger contre un animal?</div></details></li><li><span class="q">faire / Que / de / tu / cet / veux / tout / or</span><details><summary>Antwort</summary><div class="a">Que veux-tu faire de tout cet or?</div></details></li><li><span class="q">tu / quand / pas / je / Pourquoi / ne / parle / réponds / te</span><details><summary>Antwort</summary><div class="a">Pourquoi ne réponds-tu pas quand je te parle?</div></details></li><li><span class="q">Est-ce que vous aimez la nature?</span><details><summary>Antwort</summary><div class="a">Aimez-vous la nature?</div></details></li><li><span class="q">Est-ce que vous êtes accro à la corrida?</span><details><summary>Antwort</summary><div class="a">Êtes-vous accro à la corrida?</div></details></li><li><span class="q">Qu'est-ce qu'il faut faire pour passer de bonnes vacances?</span><details><summary>Antwort</summary><div class="a">Que faut-il faire pour passer de bonnes vacances?</div></details></li><li><span class="q">Comment est-ce que vous partez en vacances?</span><details><summary>Antwort</summary><div class="a">Comment partez-vous en vacances?</div></details></li></ol></div></section>
+<section class="band" id="hoeren"><div class="in"><h2>Hörverstehen</h2><div class="rule">Die Audios und Hörtexte sind nur in der <b>Datei</b> (Franzoesisch_Unite1_Lernpaket.html), weil sie aus dem Cornelsen-Material stammen. Die Tipps unten gelten für jeden Hörtext.</div>
+<div class="box tipps">
+ <h3 style="margin-top:0">So verstehst du Hörtexte besser</h3>
  <div class="grid2">
-  <div class="box"><h3 style="margin-top:0">passé composé: Was ist passiert?</h3>
-   <p>Handlungen nacheinander, etwas setzt plötzlich ein, das ist der <b>Vordergrund</b>.</p>
-   <p>Hier, Adrien <b>a mangé</b>, puis il <b>a fait</b> ses devoirs.</p>
-   <div class="tags"><span>d'abord</span><span>ensuite</span><span>puis</span><span>à huit heures</span><span>un jour</span><span>tout à coup</span><span>une heure après</span><span>mardi dernier</span><span>hier</span></div>
-  </div>
-  <div class="box"><h3 style="margin-top:0">imparfait: Wie war es?</h3>
-   <p>Beschreibung, Wetter, Gefühle, Gewohnheiten, Dinge gleichzeitig, das ist der <b>Hintergrund</b>.</p>
-   <p>Il <b>faisait</b> froid. Tous les matins, j'<b>allais</b> à l'école.</p>
-   <div class="tags"><span>autrefois</span><span>avant</span><span>d'habitude</span><span>souvent</span><span>toujours</span><span>le lundi</span><span>tous les jours</span></div>
-  </div>
+ <div>
+  <p><b>Vor dem Hören (die Lesezeit nutzen!)</b></p>
+  <ol>
+   <li><b>Alle Fragen zuerst lesen</b> und unterstreichen, wonach gefragt ist: Uhrzeit? Preis? Tag? Ort? Zahl?</li>
+   <li><b>Überlegen, welche Wörter kommen könnten.</b> Bei „heures d'ouverture“ erwartest du <i>ouvert, fermé, de … à …, jusqu'à</i>.</li>
+   <li>Die Fragen kommen fast immer <b>in derselben Reihenfolge</b> wie im Hörtext.</li>
+  </ol>
+  <p><b>Während des Hörens</b></p>
+  <ol start="4">
+   <li><b>Nicht jedes Wort verstehen wollen.</b> Achte nur auf die Infos, die du brauchst. Wenn du ein Wort verpasst: weiter, nicht hängen bleiben.</li>
+   <li><b>Nur Stichwörter und Zahlen notieren</b> (9h30, 13,50 €, mardi), keine ganzen Sätze.</li>
+   <li><b>Beim ersten Hören</b> das Einfache eintragen, <b>beim zweiten Hören</b> die Lücken füllen und alles kontrollieren.</li>
+  </ol>
  </div>
- <div class="rule"><b>Beides in einem Satz:</b> J'<b>étais</b> sur la tour Eiffel (Hintergrund) quand mon sac <b>est tombé</b> (das passiert plötzlich).<br>
- <b>passé composé mit être</b>: aller, venir, partir, sortir, arriver, rentrer, monter, descendre, tomber, rester und alle reflexiven Verben. Das Partizip passt sich an: elle est allé<b>e</b>, nous sommes monté<b>s</b>.</div>
- <h3>Übung: Wähle die richtige Zeit <span class="score" data-score="pcimp"></span></h3>
- <p class="small">Schreib die ganze Verbform, z. B. „a raté“ oder „était“.</p>
- <ul class="ex" data-set="pcimp"></ul>
-</div></section>
-
-<section class="band" id="verben"><div class="in">
- <h2>courir, suivre, construire</h2>
- <div class="scroll"><table class="stack"><thead><tr><th></th><th>courir (rennen)</th><th>suivre (folgen)</th><th>construire (bauen)</th></tr></thead><tbody>
-  <tr><td>je</td><td>cours</td><td>suis</td><td>construis</td></tr>
-  <tr><td>tu</td><td>cours</td><td>suis</td><td>construis</td></tr>
-  <tr><td>il/elle/on</td><td>court</td><td>suit</td><td>construit</td></tr>
-  <tr><td>nous</td><td>courons</td><td>suivons</td><td>construisons</td></tr>
-  <tr><td>vous</td><td>courez</td><td>suivez</td><td>construisez</td></tr>
-  <tr><td>ils/elles</td><td>courent</td><td>suivent</td><td>construisent</td></tr>
-  <tr><td>imparfait</td><td>je courais</td><td>je suivais</td><td>je construisais</td></tr>
-  <tr><td>passé composé</td><td>j'ai couru</td><td>j'ai suivi</td><td>j'ai construit</td></tr>
-  <tr><td>Imperativ</td><td>Cours! Courons! Courez!</td><td>Suis! Suivons! Suivez!</td><td>Construis! Construisons! Construisez!</td></tr>
- </tbody></table></div>
- <div class="rule"><b>Falle:</b> „je suis“ kann <i>ich bin</i> (être) oder <i>ich folge</i> (suivre) heißen. Das erkennst du nur am Satz: Je suis un chat = ich folge einer Katze.<br><b>courir</b> hat im imparfait nur <b>ein r</b>: je cou<b>r</b>ais.</div>
- <h3>Übung <span class="score" data-score="verb"></span></h3>
- <ul class="ex" data-set="verb"></ul>
-</div></section>
-
-<section class="band" id="y"><div class="in">
- <h2>Das Pronomen y</h2>
- <div class="grid2">
-  <div>
-   <p><b>y</b> ersetzt einen <b>Ort</b> mit <b>à, au, en, dans, chez, sur …</b> und heißt „dort“ oder „dorthin“.</p>
-   <p>Je vais <u>au Louvre</u>. → J'<b>y</b> vais.</p>
-  </div>
-  <div class="box">
-   <b>Wo steht y?</b>
-   <ul>
-    <li>vor dem konjugierten Verb: Nous <b>y</b> habitons.</li>
-    <li>Verneinung: ne + y + Verb + pas: Elle <b>n'y</b> va <b>pas</b>.</li>
-    <li>passé composé: vor avoir/être: J'<b>y</b> suis allé.</li>
-    <li>mit Infinitiv: vor dem Infinitiv: On peut <b>y</b> manger. Tu vas t'<b>y</b> sentir bien.</li>
-    <li>Imperativ: Vas-<b>y</b>! (mit s!)</li>
-   </ul>
-  </div>
+ <div>
+  <p><b>Fallen beim Ankreuzen</b></p>
+  <ul>
+   <li><b>Es kommen oft mehrere Zahlen vor.</b> Im Bus-Text: Ticket 15 €, für Jugendliche 13,50 €. Lies genau, nach <i>wem</i> gefragt ist.</li>
+   <li><b>Achte auf Wörter, die alles umdrehen:</b> <i>ne … pas, ne … rien, ne … jamais, fermé, sauf, mais, déjà, jusqu'à</i>. „Il ne faut <b>rien</b> payer“ = kostenlos.</li>
+   <li><b>Andere Wörter, gleiche Bedeutung:</b> Im Text heißt es „le premier musée“, in der Antwort „le plus vieux musée“. Im Text „calme“, in der Frage „tranquille“.</li>
+   <li><b>Wenn eine Antwort ein Wort aus dem Text wörtlich enthält, ist sie nicht automatisch richtig.</b> Prüfe den ganzen Satz.</li>
+   <li><b>Nichts leer lassen.</b> Lieber raten als nichts ankreuzen, eine leere Antwort gibt sicher 0 Punkte.</li>
+   <li><b>Vrai/faux mit Begründung:</b> den Satz aus dem Text als Beleg aufschreiben, nicht eigene Worte.</li>
+  </ul>
  </div>
- <h3>Übung: Ersetze den Ort durch y und schreib den ganzen Satz <span class="score" data-score="y"></span></h3>
- <ul class="ex" data-set="y"></ul>
-</div></section>
-
-<section class="band" id="inversion"><div class="in">
- <h2>Die Inversionsfrage</h2>
- <div class="grid2">
-  <div>
-   <div class="rule"><b>Verb und Pronomen tauschen</b> und mit Bindestrich verbinden. „Est-ce que“ fällt weg.<br>Est-ce que vous faites du sport? → <b>Faites-vous</b> du sport?</div>
-   <p><b>-t-</b> einschieben, wenn das Verb auf einen Vokal endet und il/elle/on folgt: Comment <b>va-t-elle</b>? Que <b>mange-t-il</b>? Où <b>change-t-on</b>?</p>
-  </div>
-  <div class="box">
-   <p><b>Name oder Nomen als Subjekt:</b> Es bleibt vorn, dazu kommt das passende Pronomen.<br>Est-ce que Marc parle anglais? → <b>Marc parle-t-il</b> anglais?</p>
-   <p><b>Verneinung:</b> ne + Verb-Pronomen + pas: Pourquoi <b>ne viens-tu pas</b>?</p>
-   <p><b>passé composé:</b> Hilfsverb und Pronomen tauschen: <b>As-tu</b> visité le Louvre?</p>
-   <p><b>Qu'est-ce que</b> → <b>Que</b>: Que fais-tu?</p>
-  </div>
  </div>
- <h3>Übung: Schreib die Frage mit Inversion <span class="score" data-score="inv"></span></h3>
- <ul class="ex" data-set="inv"></ul>
+ <h3>Diese Wörter musst du beim Hören sofort erkennen</h3>
+ <div class="scroll"><table>
+  <tr><th>Zeit</th><td>de 9 heures à 18 heures (von … bis) · jusqu'à (bis) · midi (12 Uhr mittags) · minuit (Mitternacht) · 9 heures 30 / et demie (9:30) · 18 heures 45 (= sept heures moins le quart)</td></tr>
+  <tr><th>Tage</th><td>lundi, mardi, mercredi, jeudi, vendredi, samedi, dimanche · le mardi (dienstags, jeden Dienstag) · tous les jours (jeden Tag) · du mardi au samedi (Di bis Sa)</td></tr>
+  <tr><th>Monate</th><td>janvier, février, mars, avril, mai, juin, juillet, août, septembre, octobre, novembre, décembre</td></tr>
+  <tr><th>Offen / zu</th><td>ouvert (geöffnet) · fermé (geschlossen) · ouvre (öffnet) · ferme (schließt) · reste fermé (bleibt geschlossen)</td></tr>
+  <tr><th>Preis</th><td>coûte (kostet) · gratuit / il ne faut rien payer (kostenlos) · 13 euros 50 (13,50 €) · centimes (Cent) · par minute</td></tr>
+  <tr><th>Weg</th><td>prendre la ligne (Linie nehmen) · descendre à (aussteigen an) · changer (umsteigen) · à gauche / à droite (links / rechts) · devant / derrière (vor / hinter)</td></tr>
+  <tr><th>Schwere Zahlen</th><td>70 soixante-dix · 80 quatre-vingts · 90 quatre-vingt-dix · 150 cent cinquante · 325 trois cent vingt-cinq</td></tr>
+ </table></div>
+ <h3>Bei Lesetexten</h3>
+ <ul>
+  <li>Erst die Überschrift und die Fragen lesen, dann den Text. So weißt du, was du suchst.</li>
+  <li>Unbekannte Wörter aus dem Deutschen oder Englischen erraten: <i>exposition</i> = Ausstellung (exhibition), <i>atelier</i> = Workshop.</li>
+  <li>Bei „Wer sagt was?“ bleibt oft <b>eine Aussage übrig</b>, die niemand gesagt hat. Das ist Absicht.</li>
+ </ul>
+</div>
 </div></section>
+<section class="band" id="tests"><div class="in"><h2>Cornelsen-Musterarbeit</h2><div class="rule">Die Lösungen der Cornelsen-Arbeit (Grammatik, Lesen, Sprachmittlung, Schreiben) sind nur in der <b>Datei</b> (Franzoesisch_Unite1_Lernpaket.html), weil sie aus dem Verlagsmaterial stammen.</div></div></section>
 
 <section class="band" id="schreiben"><div class="in">
- <h2>Schreiben: Stadtführung und Tagesablauf</h2>
- <p>Auf dem Lernzettel stehen zwei mögliche Schreibaufgaben. In der Muster-Klassenarbeit von Cornelsen war es eine E-Mail mit 150–200 Wörtern über eine Woche in Paris und etwas, das in der Métro passiert ist, alles im passé composé und imparfait.</p>
+ <h2>Schreiben</h2>
+ <div class="row"><select id="wTask" aria-label="Aufgabe"><option value="0">Stadtführung durch Paris</option><option value="1">Tagesablauf (gestern)</option><option value="2">E-Mail: eine Woche in Paris (wie Cornelsen)</option></select></div>
+ <p id="wDesc"></p>
  <div class="grid2">
-  <div class="box">
-   <h3 style="margin-top:0">Stadtführung durch Paris</h3>
-   <p>Regardez, devant nous, c'est … · À gauche / À droite, vous voyez … · Ce monument a été construit en … · Autrefois, le Louvre était un palais royal. · On peut y voir la Joconde. · De là-haut, on a une vue magnifique sur Paris. · Maintenant, nous traversons la Seine. · Pour finir, nous passons par les Champs-Élysées.</p>
-   <details><summary>Mustertext ansehen</summary>
-   <p>Bonjour et bienvenue à Paris! Regardez, devant nous, c'est la tour Eiffel. Gustave Eiffel l'a construite pour l'Exposition universelle de 1889. Autrefois, beaucoup de Parisiens la trouvaient moche. Aujourd'hui, tout le monde l'adore. Vous pouvez monter à pied jusqu'au deuxième étage. De là, on a une vue magnifique sur la ville. Maintenant, nous traversons la Seine. À gauche, vous voyez le Louvre. Avant, c'était un palais royal. Aujourd'hui, c'est un musée célèbre. On y voit la Joconde de Léonard de Vinci. Ensuite, nous allons sur l'île de la Cité. Là, il y a la cathédrale Notre-Dame. Pour finir, nous passons par les Champs-Élysées.</p></details>
+  <div>
+   <textarea id="wText" aria-label="Dein Text" placeholder="Schreib hier deinen Text auf Französisch …"></textarea>
+   <div class="row"><span id="wCount" class="score"></span><button class="say" id="wSay" aria-label="Text vorlesen"></button><button class="ghost sm" id="wClear">Leeren</button></div>
+   <p class="small">Der Text wird auf diesem Gerät gespeichert. Die Checkliste prüft nur grob und automatisch: Ob die Formen richtig sind, kann sie nicht erkennen.</p>
   </div>
-  <div class="box">
-   <h3 style="margin-top:0">Tagesablauf</h3>
-   <p>Le matin, je me lève à … · je prends ma douche · je m'habille · je mange une tartine avec de la confiture · je me dépêche · je cours à la station de métro · je prends la ligne … · je change à … · je descends à … · Le soir, je fais mon sac · je me couche à …</p>
-   <details><summary>Mustertext ansehen (Vergangenheit)</summary>
-   <p>Hier, je me suis levé à sept heures. Il faisait froid et j'étais fatigué. D'abord, j'ai pris ma douche, puis je me suis habillé. Dans la cuisine, j'ai mangé une tartine avec de la confiture. À sept heures et demie, je me suis dépêché parce que j'étais en retard. J'ai couru à la station de métro, mais j'ai raté le métro! Alors j'ai attendu dix minutes. À Châtelet, j'ai changé et je suis descendu à la station Bastille. Le soir, j'ai fait mon sac et je me suis couché à dix heures.</p></details>
+  <div>
+   <div class="box"><b>Checkliste</b><ul class="check" id="wCheck"></ul></div>
+   <div class="box"><b>Bausteine</b> (antippen zum Einfügen)<div class="tags" id="wBits"></div></div>
   </div>
  </div>
- <div class="box"><b>Checkliste vor dem Abgeben:</b> Anrede und Schluss da? · Mindestens 5 Verben im passé composé, mindestens 3 im imparfait? · Bei être-Verben passt das Partizip (allé<b>e</b>, monté<b>s</b>)? · Signalwörter benutzt (d'abord, puis, tout à coup, autrefois)? · y mindestens einmal (On y voit …)? · Wörter gezählt?</div>
- <p class="small">Die Mustertexte habe ich selbst geschrieben. Sie sind nicht aus dem Lösungsheft.</p>
-</div></section>
-
-<section class="band" id="fehler"><div class="in">
- <h2>Fehler aus seinen Blättern</h2>
- <p>Das ist auf den Fotos aufgefallen. Die Handschrift war nicht überall lesbar, also kurz mit ihm gegenprüfen.</p>
- <ul class="fix">
-  <li>imparfait, aller, il: <s>allaitent</s> → <b class="g">allait</b></li>
-  <li>imparfait, aller, nous: <s>allons</s> (das ist Präsens) → <b class="g">allions</b></li>
-  <li>courir: <s>J'cours déjà court hier</s> → <b class="g">J'ai déjà couru hier</b>. Das Partizip heißt <b>couru</b>.</li>
-  <li>Inversion: Bei den Wörtern „penses / quoi / À / tu“ steht <s>À qui penses-tu?</s> → <b class="g">À quoi penses-tu?</b> (qui = Person, quoi = Sache)</li>
-  <li>Inversion: <s>Que faut-il fait</s> → <b class="g">Que faut-il faire</b> pour passer de bonnes vacances?</li>
- </ul>
+ <details><summary>Mustertext ansehen</summary><p class="t" id="wModel"></p><button class="say" id="wModelSay" aria-label="Mustertext vorlesen"></button></details>
 </div></section>
 
 <section class="band" id="probetest"><div class="in">
  <h2>Probetest</h2>
- <p>12 zufällige Aufgaben aus allen Bereichen. Erst alles ausfüllen, dann auswerten.</p>
- <div class="row"><button id="pNew">Neuer Probetest</button><button id="pCheck" class="ghost">Auswerten</button><span class="score" id="pScore"></span></div>
+ <p>15 zufällige Aufgaben aus der Grammatik. Mit Timer wie im echten Test: 15 Minuten.</p>
+ <div class="row"><button id="pNew">Neuer Test</button><button class="ghost" id="pCheck">Abgeben</button><span class="timer" id="pTime">15:00</span></div>
+ <div id="pRes"></div>
  <ul class="ex" id="pList"></ul>
- <h3>Außerdem wiederholen (vom Lernzettel)</h3>
- <div class="scroll"><table class="stack"><thead><tr><th>Material</th><th>Seiten</th></tr></thead><tbody>
-  <tr><td>Carnet d'activités</td><td>S. 18, Nr. 1, 2, 3 · S. 19, Nr. 4, 6</td></tr>
-  <tr><td>Grammatikheft</td><td>„Hast du das verstanden?“ zu §10, 11, 13 · Fais le point S. 28, Nr. 1, 2, 3</td></tr>
-  <tr><td>Förderheft</td><td>S. 2, Nr. 1, 2 · S. 3, Nr. 3 · S. 4, Nr. 4 · S. 5, Nr. 6</td></tr>
-  <tr><td>Buch</td><td>S. 28, Nr. 2 · S. 29, Nr. 3, 5</td></tr>
-  <tr><td>Unterricht</td><td>Übungen wiederholen, Texte nochmal lesen (S. 10–11, 14–15)</td></tr>
- </tbody></table></div>
 </div></section>
 
+<section class="band" id="fehler"><div class="in">
+ <h2>Fehler</h2>
+ <h3 style="margin-top:0">Deine falschen Antworten zum Wiederholen <span class="score" id="wrongN"></span></h3>
+ <p class="small">Hier landet automatisch alles, was in den Übungen oder im Probetest falsch war. Wenn du es richtig machst, verschwindet es.</p>
+ <ul class="ex" id="wrongList"></ul>
+ <h3>Aufgefallen in seinen Blättern</h3>
+ <ul class="fix">
+  <li>imparfait, aller, il: <s>allaitent</s> → <b class="g">allait</b></li>
+  <li>imparfait, aller, nous: <s>allons</s> (Präsens) → <b class="g">allions</b></li>
+  <li>courir: <s>J'cours déjà court hier</s> → <b class="g">J'ai déjà couru hier</b></li>
+  <li>courir: <s>deux amis qui court</s> → <b class="g">qui courent</b> (Plural)</li>
+  <li>Inversion: <s>À qui penses-tu?</s> → <b class="g">À quoi penses-tu?</b> (qui = Person, quoi = Sache)</li>
+  <li>Inversion: <s>Que faut-il fait</s> → <b class="g">Que faut-il faire</b></li>
+ </ul>
+ <p class="small">Von den Fotos abgelesen, die Handschrift war nicht überall eindeutig.</p>
+ <div class="row"><button class="ghost sm" id="resetAll">Gesamten Fortschritt löschen</button></div>
+</div></section>
 </main>
 
 <script>
 {
-const V=[
-// Volet 1
-[1,"la place de la Concorde","Platz in Paris"],[1,"les Champs-Élysées m. pl.","Prachtstraße in Paris"],[1,"le jardin des Tuileries","Park in Paris"],[1,"le quai","der Kai"],
-[1,"le jardin","der Garten"],[1,"le Louvre","Museum in Paris"],[1,"y","dort, dorthin"],[1,"le tableau / les tableaux","das Gemälde"],[1,"la Joconde","die Mona Lisa"],[1,"Léonard de Vinci","Leonardo da Vinci"],[1,"avant","früher"],[1,"le palais","der Palast"],[1,"royal / royale / royaux","königlich"],[1,"le pont Neuf","älteste Brücke in Paris"],[1,"vieux / vieil / vieille","alt"],[1,"le fleuve","der Fluss, der Strom"],[1,"traverser qc","etw. durchqueren"],[1,"autrefois","früher"],[1,"il y avait","es gab"],[1,"la boutique","der Laden"],[1,"l'artiste m./f.","der/die Künstler/in"],[1,"le Parisien / la Parisienne","der/die Pariser/in"],[1,"l'île f.","die Insel"],[1,"l'île de la Cité","Insel in der Seine"],[1,"Notre-Dame","Kathedrale von Paris"],[1,"indiquer qc","etw. angeben"],[1,"calculer qc","etw. berechnen"],[1,"la distance","die Entfernung"],[1,"l'île Saint-Louis","Insel in der Seine"],[1,"la glace","das Eis"],
-// Volet 2
-[2,"l'étudiant / l'étudiante","der/die Student/in"],[2,"Belleville","Stadtviertel von Paris"],[2,"animé / animée","belebt"],[2,"le monde","hier: die Menschenmenge"],[2,"même","sogar"],[2,"payer qc","etw. bezahlen"],[2,"le loyer","die Miete"],[2,"avoir de la chance","Glück haben"],[2,"se lever","aufstehen"],[2,"se préparer","sich fertig machen"],[2,"l'université f.","die Universität"],[2,"le ticket","die Fahrkarte"],[2,"le métro","die U-Bahn"],[2,"sur moi","bei mir, dabei"],[2,"la FNAC","Medienkaufhauskette"],[2,"la sortie","der Ausgang; das Ausgehen"],[2,"l'arrondissement m.","der Stadtbezirk"],[2,"le parc des Buttes-Chaumont","Park in Paris"],[2,"se sentir","sich fühlen"],[2,"la Défense","Büroviertel im Westen von Paris"],[2,"le RER","die Pariser S-Bahn"],[2,"courir","rennen"],[2,"rater qn/qc","jdn./etw. verpassen"],[2,"se dépêcher","sich beeilen"],[2,"la ligne","die Linie"],[2,"la station (faux ami!)","die Station (nicht: Bahnhof)"],[2,"changer (à + station)","umsteigen"],[2,"en direction de","in Richtung"],[2,"descendre (à + station)","aussteigen"],[2,"se coucher","schlafen gehen"],[2,"le resto / le restaurant","das Restaurant"],[2,"le PSG","Pariser Fußballverein"],[2,"s'ennuyer","sich langweilen"],[2,"les Galeries Lafayette f. pl.","Kaufhauskette"],[2,"la banlieue","der Vorort, der Stadtrand"],[2,"prendre une/sa douche","duschen"],[2,"la douche","die Dusche"],[2,"s'habiller","sich anziehen"],[2,"chaud / chaude","warm, heiß"],[2,"la tartine","das Butterbrot"],[2,"la confiture","die Marmelade"],[2,"faire son sac","seine Tasche packen"],[2,"le parkour","Parkour"],[2,"la Coulée verte","Pariser Grünanlage"]];
+const V=[[1,"la place de la Concorde","Platz in Paris"],[1,"les Champs-Élysées","Prachtstraße in Paris"],[1,"le jardin des Tuileries","Park in Paris"],[1,"le quai","der Kai"],[1,"le jardin","der Garten"],[1,"le Louvre","Museum in Paris"],[1,"y","dort, dorthin"],[1,"le tableau / les tableaux","das Gemälde"],[1,"la Joconde","die Mona Lisa"],[1,"Léonard de Vinci","Leonardo da Vinci"],[1,"avant","früher"],[1,"le palais","der Palast"],[1,"royal / royale / royaux","königlich"],[1,"le pont Neuf","älteste Brücke in Paris"],[1,"vieux / vieil / vieille","alt"],[1,"le fleuve","der Fluss, der Strom"],[1,"traverser","durchqueren"],[1,"autrefois","früher (auch)"],[1,"il y avait","es gab"],[1,"la boutique","der Laden"],[1,"l'artiste","der/die Künstler/in"],[1,"le Parisien / la Parisienne","der/die Pariser/in"],[1,"l'île","die Insel"],[1,"l'île de la Cité","Insel in der Seine (mit Notre-Dame)"],[1,"Notre-Dame","Kathedrale von Paris"],[1,"indiquer","angeben, zeigen"],[1,"calculer","berechnen"],[1,"la distance","die Entfernung"],[1,"l'île Saint-Louis","Insel in der Seine (hinter Notre-Dame)"],[1,"la glace","das Eis"],
+[2,"l'étudiant / l'étudiante","der/die Student/in"],[2,"Belleville","Stadtviertel von Paris"],[2,"animé / animée","belebt"],[2,"le monde","die Menschenmenge"],[2,"même","sogar"],[2,"payer","bezahlen"],[2,"le loyer","die Miete"],[2,"avoir de la chance","Glück haben"],[2,"se lever","aufstehen"],[2,"se préparer","sich fertig machen"],[2,"l'université","die Universität"],[2,"le ticket","die Fahrkarte"],[2,"le métro","die U-Bahn"],[2,"sur moi","bei mir, dabei"],[2,"la FNAC","Medienkaufhauskette"],[2,"la sortie","der Ausgang; das Ausgehen"],[2,"l'arrondissement","der Stadtbezirk"],[2,"le parc des Buttes-Chaumont","Park in Paris"],[2,"se sentir","sich fühlen"],[2,"la Défense","Büroviertel im Westen von Paris"],[2,"le RER","die Pariser S-Bahn"],[2,"courir","rennen"],[2,"rater","verpassen"],[2,"se dépêcher","sich beeilen"],[2,"la ligne","die Linie"],[2,"la station","die Station (faux ami: nicht Bahnhof)"],[2,"changer","umsteigen"],[2,"en direction de","in Richtung"],[2,"descendre","aussteigen"],[2,"se coucher","schlafen gehen"],[2,"le restaurant / le resto","das Restaurant"],[2,"le PSG","Pariser Fußballverein"],[2,"s'ennuyer","sich langweilen"],[2,"les Galeries Lafayette","Kaufhauskette"],[2,"la banlieue","der Vorort, der Stadtrand"],[2,"prendre sa douche","duschen"],[2,"la douche","die Dusche"],[2,"s'habiller","sich anziehen"],[2,"chaud / chaude","warm, heiß"],[2,"la tartine","das Butterbrot"],[2,"la confiture","die Marmelade"],[2,"faire son sac","seine Tasche packen"],[2,"le parkour","Parkour"],[2,"la Coulée verte","Pariser Grünanlage"]];
 
-// [prompt, answers...]
 const S={
-wort:[
- ["Est-ce que vous pouvez m'___ le chemin? (angeben)","indiquer"],
- ["Tu prends la ligne 7 en ___ de La Courneuve. (Richtung)","direction"],
- ["À Palais Royal, tu dois ___. (umsteigen)","changer"],
- ["Tu ___ à la Défense. (aussteigen, tu)","descends"],
- ["Pour prendre le métro, il faut un ___. (Fahrkarte)","ticket"],
- ["Le ___ de notre appartement est très cher. (Miete)","loyer"],
- ["Max aime les quartiers ___. (belebt, Plural)","animés"],
- ["La Seine est un ___. (Fluss)","fleuve"],
- ["Zut! J'ai ___ le métro. (verpasst)","raté"],
- ["Paris a vingt ___. (Stadtbezirke)","arrondissements"]],
-imp:[
- ["nous / finir → nous ___","finissions"],["je / avoir → j'___","avais"],["ils / être → ils ___","étaient"],["tu / faire → tu ___","faisais"],["vous / aller → vous ___","alliez"],["il / manger → il ___","mangeait"],["nous / commencer → nous ___","commencions"],["elle / prendre → elle ___","prenait"],["je / pouvoir → je ___","pouvais"],["ils / venir → ils ___","venaient"],["on / lire → on ___","lisait"],["nous / manger → nous ___","mangions"],["tu / se lever → tu ___","te levais"],["ils / vouloir → ils ___","voulaient"],["il y ___ (avoir)","avait"],["nous / être → nous ___","étions"]],
-pcimp:[
- ["Hier, il ___ (pleuvoir) quand je suis sorti.","pleuvait"],
- ["D'habitude, nous ___ (prendre) le métro.","prenions"],
- ["Un jour, Max ___ (rater) le bus.","a raté"],
- ["Quand j'étais petit, j'___ (aimer) les glaces.","aimais"],
- ["D'abord, elle ___ (aller) au Louvre, puis elle a visité Notre-Dame.","est allée"],
- ["Le travail des ouvriers ___ (être) dur.","était"],
- ["Mardi dernier, nous ___ (visiter) la tour Eiffel.","avons visité"],
- ["Je regardais la télé quand le téléphone ___ (sonner).","a sonné"],
- ["Tous les samedis, ils ___ (aller) au cinéma.","allaient"],
- ["Tout à coup, Léa ___ (tomber).","est tombée"],
- ["Avant, il y ___ (avoir) une boulangerie ici.","avait"],
- ["À huit heures, je ___ (se lever). (Ich bin ein Junge.)","me suis levé"],
- ["Un homme ___ (prendre) le sac de ma sœur.","a pris"],
- ["Il ___ (faire) froid et nous ___ (être) fatigués. (beide Formen, mit „et“)","faisait et nous étions","faisait et étions"]],
-verb:[
- ["Tous les matins, je ___ au parc. (courir, présent)","cours"],
- ["Hier, nous ___ 5 kilomètres. (courir, passé composé)","avons couru"],
- ["Avant, Max ___ toujours au collège. (courir, imparfait)","courait"],
- ["Les touristes ___ le guide. (suivre, présent)","suivent"],
- ["___-moi! (suivre, Imperativ tu)","suis"],
- ["Nous ___ un cours de français. (suivre, présent)","suivons"],
- ["Les policiers ___ le voleur. (suivre, passé composé)","ont suivi"],
- ["Gustave Eiffel ___ la tour. (construire, passé composé)","a construit"],
- ["Vous ___ une maison? (construire, présent)","construisez"],
- ["Autrefois, on ___ les maisons en bois. (construire, imparfait)","construisait"],
- ["Les ouvriers ___ un pont. (construire, présent)","construisent"],
- ["Il ___ vite! (courir, présent)","court"],
- ["Ils ___ à la station de métro. (courir, présent)","courent"],
- ["Le chien ___ son maître. (suivre, présent)","suit"]],
-y:[
- ["Je vais au Louvre demain.","J'y vais demain."],
- ["Nous habitons à Paris.","Nous y habitons."],
- ["Elle ne va pas à la piscine.","Elle n'y va pas."],
- ["Tu es allé à la tour Eiffel?","Tu y es allé?"],
- ["On peut manger au restaurant.","On peut y manger."],
- ["Il n'est jamais allé en banlieue.","Il n'y est jamais allé."],
- ["Je veux aller à Belleville.","Je veux y aller."],
- ["Les ouvriers travaillaient sur le chantier.","Les ouvriers y travaillaient."],
- ["On voit des tableaux célèbres au Louvre.","On y voit des tableaux célèbres."],
- ["Le samedi, je vais souvent au cinéma avec mes copains.","Le samedi, j'y vais souvent avec mes copains."]],
-inv:[
- ["Est-ce que tu aimes Paris?","Aimes-tu Paris?"],
- ["Où est-ce que vous habitez?","Où habitez-vous?"],
- ["Qu'est-ce qu'il fait?","Que fait-il?"],
- ["Est-ce qu'elle va au Louvre?","Va-t-elle au Louvre?"],
- ["Comment est-ce qu'il trouve la tour?","Comment trouve-t-il la tour?"],
- ["Est-ce que Marc parle anglais?","Marc parle-t-il anglais?"],
- ["Pourquoi est-ce que tu ne viens pas?","Pourquoi ne viens-tu pas?"],
- ["Est-ce que vous avez un ticket?","Avez-vous un ticket?"],
- ["Où est-ce qu'on change?","Où change-t-on?"],
- ["Est-ce que tes parents sont à Paris?","Tes parents sont-ils à Paris?"],
- ["Est-ce que tu as visité le Louvre?","As-tu visité le Louvre?"],
- ["À quoi est-ce que tu penses?","À quoi penses-tu?"]]
+wort:[["Est-ce que vous pouvez m'___ le chemin? (angeben)","indiquer"],["Tu prends la ligne 7 en ___ de La Courneuve. (Richtung)","direction"],["À Palais Royal, tu dois ___. (umsteigen)","changer"],["Tu ___ à la Défense. (aussteigen, tu)","descends"],["Pour prendre le métro, il faut un ___. (Fahrkarte)","ticket"],["Le ___ de notre appartement est très cher. (Miete)","loyer"],["Max aime les quartiers ___. (belebt, Plural)","animés"],["La Seine est un ___. (Fluss)","fleuve"],["Zut! J'ai ___ le métro. (verpasst)","raté"],["Paris a vingt ___. (Stadtbezirke)","arrondissements"]],
+imp:[["nous / finir → nous ___","finissions"],["je / avoir → j'___","avais"],["ils / être → ils ___","étaient"],["tu / faire → tu ___","faisais"],["vous / aller → vous ___","alliez"],["il / manger → il ___","mangeait"],["nous / commencer → nous ___","commencions"],["elle / prendre → elle ___","prenait"],["je / pouvoir → je ___","pouvais"],["ils / venir → ils ___","venaient"],["on / lire → on ___","lisait"],["nous / manger → nous ___","mangions"],["tu / se lever → tu ___","te levais"],["ils / vouloir → ils ___","voulaient"],["il y ___ (avoir)","avait"],["nous / être → nous ___","étions"],["je / parler → je ___","parlais"],["vous / finir → vous ___","finissiez"]],
+pcimp:[["Hier, il ___ (pleuvoir) quand je suis sorti.","pleuvait"],["D'habitude, nous ___ (prendre) le métro.","prenions"],["Un jour, Max ___ (rater) le bus.","a raté"],["Quand j'étais petit, j'___ (aimer) les glaces.","aimais"],["D'abord, elle ___ (aller) au Louvre, puis elle a visité Notre-Dame.","est allée"],["Le travail des ouvriers ___ (être) dur.","était"],["Mardi dernier, nous ___ (visiter) la tour Eiffel.","avons visité"],["Je regardais la télé quand le téléphone ___ (sonner).","a sonné"],["Tous les samedis, ils ___ (aller) au cinéma.","allaient"],["Tout à coup, Léa ___ (tomber).","est tombée"],["Avant, il y ___ (avoir) une boulangerie ici.","avait"],["À huit heures, je ___ (se lever). (Ich bin ein Junge.)","me suis levé"],["Un homme ___ (prendre) le sac de ma sœur.","a pris"],["Nous ___ (attendre) le métro pendant 20 minutes.","avons attendu"],["Le métro ___ (arriver), mais il y avait trop de monde.","est arrivé"]],
+verb:[["Tous les matins, je ___ au parc. (courir, présent)","cours"],["Hier, nous ___ 5 kilomètres. (courir, passé composé)","avons couru"],["Avant, Max ___ toujours au collège. (courir, imparfait)","courait"],["Les touristes ___ le guide. (suivre, présent)","suivent"],["___-moi! (suivre, Imperativ tu)","suis"],["Nous ___ un cours de français. (suivre, présent)","suivons"],["Les policiers ___ le voleur. (suivre, passé composé)","ont suivi"],["Gustave Eiffel ___ la tour. (construire, passé composé)","a construit"],["Vous ___ une maison? (construire, présent)","construisez"],["Autrefois, on ___ les maisons en bois. (construire, imparfait)","construisait"],["Les ouvriers ___ un pont. (construire, présent)","construisent"],["Il ___ vite! (courir, présent)","court"],["Ils ___ à la station de métro. (courir, présent)","courent"],["Le chien ___ son maître. (suivre, présent)","suit"],["J'___ déjà ___ hier. (courir, passé composé; beide Teile mit Leerzeichen)","ai déjà couru","ai couru"]],
+y:[["Je vais au Louvre demain.","J'y vais demain."],["Nous habitons à Paris.","Nous y habitons."],["Elle ne va pas à la piscine.","Elle n'y va pas."],["Tu es allé à la tour Eiffel?","Tu y es allé?"],["On peut manger au restaurant.","On peut y manger."],["Il n'est jamais allé en banlieue.","Il n'y est jamais allé."],["Je veux aller à Belleville.","Je veux y aller."],["Les ouvriers travaillaient sur le chantier.","Les ouvriers y travaillaient."],["On voit des tableaux célèbres au Louvre.","On y voit des tableaux célèbres."],["Le samedi, je vais souvent au cinéma avec mes copains.","Le samedi, j'y vais souvent avec mes copains."]],
+inv:[["Est-ce que tu aimes Paris?","Aimes-tu Paris?"],["Où est-ce que vous habitez?","Où habitez-vous?"],["Qu'est-ce qu'il fait?","Que fait-il?"],["Est-ce qu'elle va au Louvre?","Va-t-elle au Louvre?"],["Comment est-ce qu'il trouve la tour?","Comment trouve-t-il la tour?"],["Est-ce que Marc parle anglais?","Marc parle-t-il anglais?"],["Pourquoi est-ce que tu ne viens pas?","Pourquoi ne viens-tu pas?"],["Est-ce que vous avez un ticket?","Avez-vous un ticket?"],["Où est-ce qu'on change?","Où change-t-on?"],["Est-ce que tes parents sont à Paris?","Tes parents sont-ils à Paris?"],["Est-ce que tu as visité le Louvre?","As-tu visité le Louvre?"],["À quoi est-ce que tu penses?","À quoi penses-tu?"]]
 };
-const T={wort:"Vokabeln",imp:"imparfait",pcimp:"passé composé / imparfait",verb:"courir · suivre · construire",y:"Pronomen y",inv:"Inversion"};
-const A={wort:"vokabeln",imp:"imparfait",pcimp:"zeiten",verb:"verben",y:"y",inv:"inversion"};
+const ST={wort:"Weg beschreiben",imp:"imparfait",pcimp:"passé composé / imparfait",verb:"courir · suivre · construire",y:"Pronomen y",inv:"Inversion"};
+const W=[
+ {t:"Stadtführung durch Paris",d:"Du führst eine Gruppe durch Paris. Stelle mindestens 4 Sehenswürdigkeiten vor und erzähle bei einer, wie es früher war (imparfait). Ca. 120–150 Wörter.",
+  bits:["Bonjour et bienvenue à Paris!","Regardez, devant nous, c'est …","À gauche, vous voyez …","À droite, il y a …","Autrefois, … était …","On peut y voir …","De là-haut, on a une vue magnifique sur Paris.","Maintenant, nous traversons la Seine.","Gustave Eiffel l'a construite pour l'Exposition universelle de 1889.","Pour finir, nous passons par les Champs-Élysées.","Merci et bonne journée!"],
+  model:"Bonjour et bienvenue à Paris! Regardez, devant nous, c'est la tour Eiffel. Gustave Eiffel l'a construite pour l'Exposition universelle de 1889. Autrefois, beaucoup de Parisiens la trouvaient moche. Aujourd'hui, tout le monde l'adore. Vous pouvez monter à pied jusqu'au deuxième étage. De là, on a une vue magnifique sur la ville. Maintenant, nous traversons la Seine. À gauche, vous voyez le Louvre. Avant, c'était un palais royal. Aujourd'hui, c'est un musée célèbre. On y voit la Joconde de Léonard de Vinci. Ensuite, nous allons sur l'île de la Cité. Là, il y a la cathédrale Notre-Dame. Pour finir, nous passons par les Champs-Élysées. Merci et bonne journée!"},
+ {t:"Tagesablauf (gestern)",d:"Erzähle, wie dein Tag gestern war, von morgens bis abends. Mindestens 5 Verben im passé composé, mindestens 3 im imparfait (Wetter, Gefühle). Ca. 100–150 Wörter.",
+  bits:["Hier, je me suis levé(e) à …","Il faisait froid.","J'étais fatigué(e).","D'abord, j'ai pris ma douche.","Puis, je me suis habillé(e).","J'ai mangé une tartine avec de la confiture.","Je me suis dépêché(e).","J'ai couru à la station de métro.","J'ai raté le métro!","À …, j'ai changé.","Je suis descendu(e) à …","Le soir, j'ai fait mon sac.","Je me suis couché(e) à …"],
+  model:"Hier, je me suis levé à sept heures. Il faisait froid et j'étais fatigué. D'abord, j'ai pris ma douche, puis je me suis habillé. Dans la cuisine, j'ai mangé une tartine avec de la confiture. À sept heures et demie, je me suis dépêché parce que j'étais en retard. J'ai couru à la station de métro, mais j'ai raté le métro! Alors j'ai attendu dix minutes. À Châtelet, j'ai changé et je suis descendu à la station Bastille. Le soir, j'ai fait mon sac et je me suis couché à dix heures."},
+ {t:"E-Mail: eine Woche in Paris",d:"Antworte deiner Brieffreundin Mara: Bedanke dich, erzähle, was du in Paris gemacht hast, und was deiner Schwester in der Métro passiert ist (ihr Sack wurde gestohlen). 150–200 Wörter, passé composé und imparfait.",
+  bits:["Salut Mara,","Merci pour ton mail!","Ma semaine à Paris a été super.","Le premier jour, je suis allé(e) …","C'était formidable.","L'après-midi, nous avons visité …","Le lendemain, …","Un jour, nous étions dans le métro.","Tout à coup, un homme a pris le sac de ma sœur.","Alors, nous avons appelé la police.","Il n'y avait plus rien dans le sac.","Je t'embrasse et à bientôt!"],
+  model:"Salut Mara, Merci pour ton mail! Ma semaine à Paris a été super. Le premier jour, je suis allé à la tour Eiffel avec mes parents et ma sœur. Nous sommes tout de suite montés sur la tour. C'était très haut, mais c'était formidable. L'après-midi, nous avons visité le Louvre. Le lendemain, nous avons fait une balade en bateau sur la Seine. Un jour, nous étions dans le métro. Il y avait beaucoup de monde. Tout à coup, un homme a pris le sac de ma sœur et il est parti. Alors, nous avons appelé la police. Le lendemain, la police a téléphoné à mon père: elle a retrouvé le sac à la station de métro. Il n'y avait plus rien dedans, mais ma sœur était quand même contente parce qu'elle aimait bien ce sac. Je t'embrasse et à bientôt!"}];
 
-let done={};try{done=JSON.parse(localStorage.getItem('u1done')||'{}')}catch(e){}
-const save=()=>{try{localStorage.setItem('u1done',JSON.stringify(done))}catch(e){}};
-
+const SPK='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/></svg>';
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------- speicher ----------
+let D={ex:{},known:{},box:{},plan:{},wrong:{},text:{}};
+try{const o=JSON.parse(localStorage.getItem('u1v2')||'null');if(o)D=Object.assign(D,o);else{const old=JSON.parse(localStorage.getItem('u1done')||'{}');D.ex=old}}catch(e){}
+const save=()=>{try{localStorage.setItem('u1v2',JSON.stringify(D))}catch(e){}};
+
+// ---------- stimme ----------
+const synth=window.speechSynthesis;let frVoice=null;
+function pickVoice(){if(!synth)return;const vs=synth.getVoices();frVoice=vs.find(v=>/^fr(-|_)FR/i.test(v.lang))||vs.find(v=>/^fr/i.test(v.lang))||null}
+if(synth){pickVoice();synth.onvoiceschanged=pickVoice}else document.body.classList.add('nosay');
+function say(t,slow){if(!synth)return;try{synth.cancel();const u=new SpeechSynthesisUtterance(String(t).replace(/___/g,'…').replace(/\(.*?\)/g,''));u.lang='fr-FR';if(frVoice)u.voice=frVoice;u.rate=slow?.75:.92;synth.speak(u)}catch(e){}}
+const sayBtn=(txt,label)=>`<button class="say" data-say="${esc(txt)}" aria-label="${label||'Vorlesen'}">${SPK}</button>`;
+$$('button.say').forEach(b=>{if(!b.innerHTML.trim())b.innerHTML=SPK});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-de]');if(b)b.closest('details').classList.toggle('hidede')});
+
+// ---------- prüfen ----------
 const norm=s=>s.toLowerCase().replace(/[’`´]/g,"'").replace(/\s*-\s*/g,'-').replace(/\s*'\s*/g,"'").replace(/\s+([?!.,])/g,'$1').replace(/[.!?]+$/,'').replace(/\s+/g,' ').trim();
 const flat=s=>norm(s).normalize('NFD').replace(/[̀-ͯ]/g,'');
+function judge(val,ans){const v=norm(val);if(!v)return'empty';if(ans.some(a=>norm(a)===v))return'ok';if(ans.some(a=>flat(a)===flat(val)))return'warn';return'bad'}
+const msg=(r,a,show)=>r==='ok'?'Richtig!':r==='warn'?'Fast! Achte auf die Akzente: '+a:r==='bad'?(show?'Richtig wäre: '+a:'Noch nicht richtig. Nochmal versuchen oder „Lösung“ drücken.'):'';
 
-function judge(val,ans){
- const v=norm(val);
- if(!v)return 'empty';
- if(ans.some(a=>norm(a)===v))return 'ok';
- if(ans.some(a=>flat(a)===flat(val)))return 'warn';
- return 'bad';
+function exItem(set,i,prefix){
+ const id=`${prefix||'x'}-${set}-${i}`,it=S[set][i];
+ return `<li data-set="${set}" data-i="${i}"><label for="${id}">${prefix==='p'?`<span class="small">${esc(ST[set])}:</span> `:''}${esc(it[0])}</label><div class="row"><input type="text" id="${id}" autocomplete="off" autocapitalize="off" spellcheck="false"><button class="sm" data-act="chk">Prüfen</button>${prefix==='p'?'':'<button class="ghost sm" data-act="sol">Lösung</button>'}${sayBtn(it[1],'Lösung vorlesen')}</div><div class="fb" aria-live="polite"></div></li>`;
 }
-function item(set,i,q,ans){
- const id=`${set}-${i}`;
- return `<li><label for="${id}">${esc(q)}</label><div class="row"><input type="text" id="${id}" data-set="${set}" data-i="${i}" autocomplete="off" autocapitalize="off" spellcheck="false"><button data-chk="${id}" class="ghost">Prüfen</button><button data-sol="${id}" class="ghost">Lösung</button></div><div class="fb" id="${id}-fb" aria-live="polite"></div></li>`;
+function markDone(li){const s=li.dataset.set,i=li.dataset.i;D.ex[s]=D.ex[s]||{};D.ex[s][i]=1;delete D.wrong[s+'|'+i]}
+function runCheck(li,show){
+ const s=li.dataset.set,i=+li.dataset.i,ans=S[s].slice?S[s][i].slice(1):[];
+ const inp=li.querySelector('input'),fb=li.querySelector('.fb'),r=judge(inp.value,ans);
+ inp.className=r==='empty'?'':r;fb.className='fb '+(r==='empty'?'':r);fb.textContent=msg(r,ans[0],show);
+ if(r==='ok'){markDone(li);li.classList.add('done')}else if(r!=='empty')D.wrong[s+'|'+i]=1;
+ save();refresh();return r;
 }
-function answers(set,i){return S[set][i].slice(1)}
-function check(inp,show){
- const ans=answers(inp.dataset.set,+inp.dataset.i);
- const r=judge(inp.value,ans);const fb=document.getElementById(inp.id+'-fb');
- inp.className=r==='empty'?'':r;
- fb.className='fb '+(r==='empty'?'':r);
- fb.textContent=r==='ok'?'Richtig!':r==='warn'?'Fast! Achte auf die Akzente: '+ans[0]:r==='bad'?(show?'Richtig wäre: '+ans[0]:'Noch nicht richtig. Nochmal versuchen oder „Lösung“ drücken.'):'';
- const set=inp.dataset.set;done[set]=done[set]||{};
- if(r==='ok')done[set][inp.dataset.i]=1;
- save();score();return r;
-}
-function score(){
- for(const k in S){
-  const n=Object.keys(done[k]||{}).length,t=S[k].length;
-  const el=document.querySelector(`[data-score="${k}"]`);if(el)el.textContent=`${n}/${t} richtig`;
- }
- document.getElementById('topics').innerHTML=Object.keys(T).map(k=>{const n=Object.keys(done[k]||{}).length,t=S[k].length;return `<a href="#${A[k]}"><span>${T[k]} · ${n}/${t}</span><span class="bar"><i style="width:${Math.round(n/t*100)}%"></i></span></a>`}).join('')+`<a href="#schreiben"><span>Schreiben: Stadtführung und Tagesablauf</span><span></span></a>`;
-}
-for(const ul of document.querySelectorAll('ul.ex[data-set]')){const s=ul.dataset.set;ul.innerHTML=S[s].map((x,i)=>item(s,i,x[0],x.slice(1))).join('')}
-
+function fillEx(){for(const ul of $$('ul.ex[data-set]')){const s=ul.dataset.set;ul.innerHTML=S[s].map((_,i)=>exItem(s,i)).join('');ul.querySelectorAll('li').forEach(li=>{if(D.ex[s]&&D.ex[s][li.dataset.i])li.classList.add('done')})}}
 document.addEventListener('click',e=>{
- const c=e.target.closest('[data-chk]'),s=e.target.closest('[data-sol]');
- if(c)check(document.getElementById(c.dataset.chk),false);
- if(s){const inp=document.getElementById(s.dataset.sol);const ans=answers(inp.dataset.set,+inp.dataset.i);const fb=document.getElementById(inp.id+'-fb');fb.className='fb';fb.textContent='Lösung: '+ans[0]}
+ const sb=e.target.closest('[data-say]');if(sb){say(sb.dataset.say);return}
+ const b=e.target.closest('[data-act]');if(!b)return;const li=b.closest('li');
+ if(b.dataset.act==='chk')runCheck(li,li.closest('#pList')!=null);
+ if(b.dataset.act==='sol'){const s=li.dataset.set,i=+li.dataset.i,fb=li.querySelector('.fb');fb.className='fb';fb.textContent='Lösung: '+S[s][i][1];D.wrong[s+'|'+i]=1;save();refresh()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('input[data-set]')){e.preventDefault();check(e.target,false)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('ul.ex input')){e.preventDefault();const li=e.target.closest('li');if(li.closest('#pList'))return;runCheck(li,false)}});
 
-// Vokabeln
+// ---------- antwortkarten aus Lehrer-Blatt / Cornelsen / Hören ----------
+function enhanceCards(){
+ $$('section').forEach(sec=>{
+  const lis=sec.querySelectorAll('.cards li');if(!lis.length)return;
+  const bar=document.createElement('div');bar.className='row';bar.innerHTML=`<button class="ghost sm" data-all="open">Alle Antworten zeigen</button><button class="ghost sm" data-all="close">Alle verdecken</button><label class="row small" style="gap:6px"><input type="checkbox" class="hk"> Gewusste ausblenden</label><span class="score" data-known="${sec.id}"></span>`;
+  sec.querySelector('h2').after(bar);
+  lis.forEach((li,n)=>{
+   const id=sec.id+'-'+n,a=li.querySelector('.a');if(!a)return;
+   const c=a.cloneNode(true);c.querySelectorAll('.n').forEach(x=>x.remove());
+   const t=document.createElement('div');t.className='tools';
+   t.innerHTML=`${sayBtn(c.textContent.replace(/→.*$/,''),'Antwort vorlesen')}<label class="kn"><input type="checkbox" data-k="${id}"> kann ich</label>`;
+   li.querySelector('details').after(t);
+   if(D.known[id]){li.classList.add('known');t.querySelector('input').checked=true}
+  });
+ });
+}
+document.addEventListener('change',e=>{
+ const k=e.target.dataset&&e.target.dataset.k;
+ if(k){if(e.target.checked)D.known[k]=1;else delete D.known[k];e.target.closest('li').classList.toggle('known',e.target.checked);save();refresh()}
+ if(e.target.classList.contains('hk'))e.target.closest('section').classList.toggle('hideknown',e.target.checked);
+ if(e.target.dataset&&e.target.dataset.plan!=null){D.plan[e.target.dataset.plan]=e.target.checked?1:0;save()}
+});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-all]');if(!b)return;b.closest('section').querySelectorAll('.cards details').forEach(d=>d.open=b.dataset.all==='open')});
+
+// ---------- audio-player ----------
+$$('audio').forEach(a=>{
+ const r=document.createElement('div');r.className='row';
+ r.innerHTML='<button class="ghost sm" data-a="-5">− 5 s</button><button class="ghost sm" data-a="rate">Tempo 1×</button>';
+ a.after(r);
+ r.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.a==='-5')a.currentTime=Math.max(0,a.currentTime-5);
+  else{const rs=[1,.75,.85,1.15],i=(rs.indexOf(a.playbackRate)+1)%rs.length;a.playbackRate=rs[i];b.textContent='Tempo '+String(rs[i]).replace('.',',')+'×'}});
+});
+
+// ---------- vokabeln ----------
+const vVolet=$('#vVolet');
+const vList=()=>V.map((v,i)=>i).filter(i=>!+vVolet.value||V[i][0]===+vVolet.value);
+function tabs(id){const t=$(id);t.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;t.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));t.parentElement.querySelectorAll(':scope>.topic').forEach(x=>x.classList.toggle('on',x.dataset.t===b.dataset.t))})}
+tabs('#vTabs');tabs('#gTabs');
+
 let order=V.map((_,i)=>i);
-const vBody=document.getElementById('vBody'),vVolet=document.getElementById('vVolet'),vMode=document.getElementById('vMode');
-function drawV(){
- const f=+vVolet.value,m=vMode.value;
- vBody.innerHTML=order.filter(i=>!f||V[i][0]===f).map(i=>`<tr><td class="${m==='fr'?'h':''}">${esc(V[i][1])}</td><td class="${m==='de'?'h':''}">${esc(V[i][2])}</td></tr>`).join('');
-}
-vBody.addEventListener('click',e=>{const tr=e.target.closest('tr');if(tr)tr.querySelectorAll('.h').forEach(td=>td.classList.remove('h'))});
-vVolet.addEventListener('change',drawV);vMode.addEventListener('change',drawV);
-document.getElementById('vMix').addEventListener('click',()=>{order.sort(()=>Math.random()-.5);drawV()});
-drawV();
+function drawList(){const m=$('#vMode').value,ok=new Set(vList());$('#vBody').innerHTML=order.filter(i=>ok.has(i)).map(i=>`<tr><td class="${m==='fr'?'h':''}">${esc(V[i][1])}</td><td class="${m==='de'?'h':''}">${esc(V[i][2])}</td><td>${sayBtn(V[i][1])}</td></tr>`).join('')}
+$('#vBody').addEventListener('click',e=>{const td=e.target.closest('td.h');if(td)td.classList.remove('h')});
+$('#vMode').addEventListener('change',drawList);
+$('#vMix').addEventListener('click',()=>{order.sort(()=>Math.random()-.5);drawList()});
 
-// Probetest
-const pList=document.getElementById('pList'),pScore=document.getElementById('pScore');
-function newTest(){
- const pool=[];for(const k in S)S[k].forEach((x,i)=>pool.push([k,i]));
- pool.sort(()=>Math.random()-.5);
- pList.innerHTML=pool.slice(0,12).map(([k,i],n)=>{const id=`p-${n}`;return `<li><label for="${id}"><span class="small">${esc(T[k])}:</span> ${esc(S[k][i][0])}</label><input type="text" id="${id}" data-k="${k}" data-i="${i}" autocomplete="off" autocapitalize="off" spellcheck="false"><div class="fb" id="${id}-fb"></div></li>`}).join('');
- pScore.textContent='';
+let cur=-1;
+const boxOf=i=>D.box[V[i][1]]||1;
+function nextCard(){
+ const l=vList();const mn=Math.min(...l.map(boxOf));
+ let pool=l.filter(i=>boxOf(i)===mn&&i!==cur);if(!pool.length)pool=l;
+ if(Math.random()<.2){const others=l.filter(i=>i!==cur);if(others.length)pool=others}
+ cur=pool[Math.floor(Math.random()*pool.length)];
+ const de=$('#fcDir').value==='de',v=V[cur];
+ $('#fc').classList.remove('flip');
+ $('#f1').innerHTML=`<div>${esc(de?v[2]:v[1])}<small>Fach ${boxOf(cur)} · antippen</small></div>`;
+ $('#f2').innerHTML=`<div>${esc(de?v[1]:v[2])}</div>`;
+ const c=[1,2,3,4].map(b=>l.filter(i=>boxOf(i)===b).length);
+ $('#fcBoxes').innerHTML=c.map((n,b)=>`<span>Fach ${b+1}: <b>${n}</b></span>`).join('')+`<span>${b4(l)}</span>`;
 }
-document.getElementById('pNew').addEventListener('click',newTest);
-document.getElementById('pCheck').addEventListener('click',()=>{
- let ok=0;const ins=pList.querySelectorAll('input');
- ins.forEach(inp=>{const ans=S[inp.dataset.k][+inp.dataset.i].slice(1);const r=judge(inp.value,ans);const fb=document.getElementById(inp.id+'-fb');inp.className=r==='empty'?'bad':r;fb.className='fb '+(r==='ok'?'ok':r==='warn'?'warn':'bad');fb.textContent=r==='ok'?'Richtig!':'Richtig wäre: '+ans[0];if(r==='ok')ok++});
- pScore.textContent=`${ok} von ${ins.length} richtig`;
+const b4=l=>{const n=l.filter(i=>boxOf(i)>=3).length;return `sicher: <b>${Math.round(n/l.length*100)}%</b>`};
+$('#fc').addEventListener('click',()=>{$('#fc').classList.toggle('flip');if($('#fc').classList.contains('flip')&&$('#fcDir').value==='de')say(V[cur][1])});
+$('#fc').addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#fc').click()}});
+$('#fcSay').addEventListener('click',()=>say(V[cur][1]));
+$('#fcYes').addEventListener('click',()=>{D.box[V[cur][1]]=Math.min(4,boxOf(cur)+1);save();refresh();nextCard()});
+$('#fcNo').addEventListener('click',()=>{D.box[V[cur][1]]=1;save();refresh();nextCard()});
+$('#fcDir').addEventListener('change',nextCard);
+$('#fcReset').addEventListener('click',()=>{D.box={};save();refresh();nextCard()});
+
+// schreib-quiz
+const vn=s=>flat(s.replace(/\(.*?\)/g,'')).replace(/^(le |la |les |l'|un |une )/,'').trim();
+let qi=-1,qOk=0,qN=0;
+function nextQ(){const l=vList();qi=l[Math.floor(Math.random()*l.length)];$('#qDe').textContent=V[qi][2];$('#qIn').value='';$('#qIn').className='';$('#qFb').textContent='';$('#qFb').className='fb'}
+function checkQ(){
+ const val=$('#qIn').value;if(!val.trim())return;
+ const vars=V[qi][1].split('/').map(s=>s.trim());
+ const exact=vars.some(a=>norm(a.replace(/\(.*?\)/g,''))===norm(val)||norm(a).replace(/^(le |la |les |l'|un |une )/,'')===norm(val));
+ const loose=vars.some(a=>vn(a)===vn(val));
+ qN++;const fb=$('#qFb');
+ if(exact){qOk++;fb.className='fb ok';fb.textContent='Richtig! '+V[qi][1];$('#qIn').className='ok';D.box[V[qi][1]]=Math.min(4,boxOf(qi)+1)}
+ else if(loose){qOk++;fb.className='fb warn';fb.textContent='Fast, Akzente beachten: '+V[qi][1];$('#qIn').className='warn'}
+ else{fb.className='fb bad';fb.textContent='Richtig wäre: '+V[qi][1];$('#qIn').className='bad';D.box[V[qi][1]]=1}
+ $('#qScore').textContent=`${qOk}/${qN}`;say(V[qi][1]);save();refresh();setTimeout(nextQ,exact?900:2600);
+}
+$('#qOk').addEventListener('click',checkQ);$('#qSkip').addEventListener('click',nextQ);$('#qSay').addEventListener('click',()=>say(V[qi][1]));
+$('#qIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();checkQ()}});
+vVolet.addEventListener('change',()=>{drawList();nextCard();nextQ()});
+
+// ---------- schreiben ----------
+const wT=$('#wTask'),wX=$('#wText');
+function wLoad(){const w=W[+wT.value];$('#wDesc').textContent=w.d;$('#wModel').textContent=w.model;$('#wBits').innerHTML=w.bits.map(b=>`<button class="ghost sm" data-bit="${esc(b)}">${esc(b)}</button>`).join('');wX.value=D.text[wT.value]||'';wCheck()}
+function wCheck(){
+ const t=wX.value,low=' '+t.toLowerCase().replace(/[’]/g,"'")+' ';
+ const words=(t.match(/[A-Za-zÀ-ÿœŒ'’-]+/g)||[]).length;
+ const pc=(low.match(/\b(ai|as|a|avons|avez|ont|suis|es|est|sommes|êtes|sont)\s+(\w+\s+)?[a-zàâçéèêëîïôûù]+(é|ée|és|ées|i|is|ie|it|u|us|ue|ert|ort|ait|eint|ris|pris)\b/g)||[]).length;
+ const ex=['mais','jamais','français','française','frais','vrais','vrai','anglais','palais','japonais','lait','fait','plait','plaît','souhaite'];
+ const imp=(low.match(/\b[a-zàâçéèêëîïôûù']+(ais|ait|ions|iez|aient)\b/g)||[]).filter(w=>!ex.includes(w.replace(/^.*'/,''))&&!/^(nous|vous|questions|informations|stations|attractions|directions|émotions|ions)$/.test(w)).length;
+ const sig=['d\'abord','puis','ensuite','tout à coup','un jour','autrefois','avant','souvent','d\'habitude','le lendemain','pour finir','enfin'].filter(s=>low.includes(s));
+ const items=[
+  [words>=100,`Mindestens 100 Wörter (jetzt ${words})`],
+  [pc>=5,`Mindestens 5 Verben im passé composé (gefunden: ca. ${pc})`],
+  [imp>=3,`Mindestens 3 Verben im imparfait (gefunden: ca. ${imp})`],
+  [sig.length>=3,`Mindestens 3 Signalwörter (gefunden: ${sig.join(', ')||'keine'})`],
+  [/\by\b|j'y|n'y|s'y|t'y|m'y/.test(low),'Das Pronomen y mindestens einmal'],
+  [/(bonjour|salut|cher|chère|bienvenue)/.test(low),'Begrüßung / Anrede am Anfang'],
+  [/(à bientôt|bisous|à plus|je t'embrasse|merci|au revoir|bonne journée)/.test(low),'Schluss / Verabschiedung']];
+ $('#wCheck').innerHTML=items.map(([y,s])=>`<li class="${y?'y':''}">${esc(s)}</li>`).join('');
+ $('#wCount').textContent=words+' Wörter';
+}
+wT.addEventListener('change',wLoad);
+wX.addEventListener('input',()=>{D.text[wT.value]=wX.value;save();wCheck()});
+$('#wBits').addEventListener('click',e=>{const b=e.target.closest('[data-bit]');if(!b)return;const s=wX.selectionStart??wX.value.length,v=wX.value,ins=(s&&!/\s$/.test(v.slice(0,s))?' ':'')+b.dataset.bit+' ';wX.value=v.slice(0,s)+ins+v.slice(s);wX.focus();wX.selectionStart=wX.selectionEnd=s+ins.length;D.text[wT.value]=wX.value;save();wCheck()});
+$('#wSay').addEventListener('click',()=>say(wX.value));$('#wModelSay').addEventListener('click',()=>say($('#wModel').textContent));
+$('#wClear').addEventListener('click',()=>{if(!wX.value)return;wX.value='';D.text[wT.value]='';save();wCheck()});
+
+// ---------- probetest ----------
+let tLeft=900,tInt=null,tOn=false;
+const fmt=s=>`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;
+function newTest(){
+ const pool=[];for(const k in S)S[k].forEach((_,i)=>pool.push([k,i]));pool.sort(()=>Math.random()-.5);
+ $('#pList').innerHTML=pool.slice(0,15).map(([k,i])=>exItem(k,i,'p')).join('');
+ $('#pRes').innerHTML='';clearInterval(tInt);tLeft=900;tOn=true;$('#pTime').textContent=fmt(tLeft);
+ tInt=setInterval(()=>{tLeft--;$('#pTime').textContent=fmt(Math.max(0,tLeft));if(tLeft<=0){clearInterval(tInt);finish()}},1000);
+}
+function finish(){
+ if(!tOn)return;tOn=false;clearInterval(tInt);let ok=0;const lis=$$('#pList li');
+ lis.forEach(li=>{const s=li.dataset.set,i=+li.dataset.i,ans=S[s][i].slice(1),inp=li.querySelector('input'),r=judge(inp.value,ans),fb=li.querySelector('.fb');
+  inp.className=r==='empty'?'bad':r;fb.className='fb '+(r==='ok'?'ok':r==='warn'?'warn':'bad');fb.textContent=r==='ok'?'Richtig!':'Richtig wäre: '+ans[0];
+  if(r==='ok'){ok++;markDone(li)}else D.wrong[s+'|'+i]=1;inp.disabled=true});
+ const p=ok/lis.length,n=p>=.92?1:p>=.81?2:p>=.67?3:p>=.5?4:p>=.3?5:6;
+ $('#pRes').innerHTML=`<div class="box row" style="gap:20px"><div class="note">${n}</div><div><b>${ok} von ${lis.length} richtig (${Math.round(p*100)} %)</b><br><span class="small">Ungefähre Note nach einem üblichen Schlüssel. Jede Schule rechnet etwas anders. Falsche Antworten stehen jetzt unter „Fehler“.</span></div></div>`;
+ save();refresh();
+}
+$('#pNew').addEventListener('click',newTest);$('#pCheck').addEventListener('click',finish);
+
+// ---------- fehler ----------
+function drawWrong(){
+ const ks=Object.keys(D.wrong).filter(k=>{const[s,i]=k.split('|');return S[s]&&S[s][i]});
+ $('#wrongN').textContent=ks.length?`(${ks.length})`:'';
+ $('#wrongList').innerHTML=ks.length?ks.map(k=>{const[s,i]=k.split('|');return exItem(s,+i,'w').replace('<li ',`<li data-w="1" `)}).join(''):'<li>Noch keine Fehler gesammelt. Mach ein paar Übungen oder den Probetest.</li>';
+}
+$('#resetAll').addEventListener('click',()=>{const b=$('#resetAll');if(b.dataset.sure){D={ex:{},known:{},box:{},plan:{},wrong:{},text:{}};save();location.reload()}else{b.dataset.sure=1;b.textContent='Wirklich alles löschen? Nochmal tippen.'}});
+
+// ---------- fortschritt ----------
+function refresh(){
+ for(const k in S){const n=Object.keys(D.ex[k]||{}).length;$$(`[data-score="${k}"]`).forEach(el=>el.textContent=`${n}/${S[k].length} richtig`)}
+ $$('[data-known]').forEach(el=>{const sec=$('#'+el.dataset.known);const all=sec.querySelectorAll('.cards li').length,kn=sec.querySelectorAll('.cards li.known').length;el.textContent=`${kn}/${all} kann ich`});
+ const exN=Object.values(D.ex).reduce((a,o)=>a+Object.keys(o).length,0),exT=Object.values(S).reduce((a,l)=>a+l.length,0);
+ const vs=V.filter(v=>(D.box[v[1]]||1)>=3).length;
+ const wr=Object.keys(D.wrong).length;
+ $('#stats').innerHTML=`<div class="stat"><b>${Math.round(vs/V.length*100)}%</b><span>Vokabeln sicher</span></div><div class="stat"><b>${exN}/${exT}</b><span>Übungen richtig</span></div><div class="stat"><b>${wr}</b><span>Fehler offen</span></div>`;
+ const t=$('#tiles');if(t){
+  const tl=[['vokabeln','Vokabeln',vs,V.length]].concat(Object.keys(S).filter(k=>k!=='wort').map(k=>['grammatik',ST[k],Object.keys(D.ex[k]||{}).length,S[k].length]));
+  t.innerHTML=tl.map(([h,n,a,b])=>`<a class="tile" href="#${h}"><b>${esc(n)}</b><span class="small">${a}/${b}</span><div class="bar"><i style="width:${Math.round(a/b*100)}%"></i></div></a>`).join('');
+ }
+ const fn=$('#nav a[href="#fehler"]');if(fn)fn.innerHTML=wr?'Fehler <span class="dot"></span>':'Fehler';
+ if(!document.querySelector('#fehler.on'))drawWrong();
+}
+$('#next').addEventListener('click',()=>{
+ const vs=V.filter(v=>(D.box[v[1]]||1)>=3).length/V.length;
+ const g=Object.keys(S).filter(k=>k!=='wort').map(k=>[k,Object.keys(D.ex[k]||{}).length/S[k].length]).sort((a,b)=>a[1]-b[1])[0];
+ if(Object.keys(D.wrong).length>=5)location.hash='fehler';
+ else if(vs<g[1])location.hash='vokabeln';
+ else{location.hash='grammatik';$(`#gTabs [data-t="${g[0]}"]`).click()}
 });
-newTest();score();
+
+// ---------- ansichten ----------
+const views=$$('main>section').map(s=>s.id);
+function show(){
+ let h=location.hash.slice(1);if(!views.includes(h))h='prognose';
+ $$('main>section').forEach(s=>s.classList.toggle('on',s.id===h));
+ $$('#nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+h));
+ document.body.className=document.body.className.replace(/\bv-\S+/g,'').trim()+' v-'+h;
+ if(!synth)document.body.classList.add('nosay');
+ if(h==='fehler')drawWrong();
+ const on=$('#nav a.on');if(on)on.scrollIntoView({block:'nearest',inline:'nearest'});
+ window.scrollTo(0,0);
+}
+window.addEventListener('hashchange',show);
+
+// plan checkboxes
+$$('#plan li').forEach((li,i)=>{const t=li.innerHTML;li.innerHTML=`<label><input type="checkbox" data-plan="${i}" ${D.plan[i]?'checked':''}><span>${t}</span></label>`});
+
+fillEx();enhanceCards();drawList();nextCard();nextQ();wLoad();
+$('#pList').innerHTML='<li>„Neuer Test“ drücken, dann läuft die Zeit.</li>';
+refresh();show();
 }
 </script>
 </body>
