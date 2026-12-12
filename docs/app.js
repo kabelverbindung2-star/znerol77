@@ -1643,8 +1643,11 @@ async function askKI() {
 const PK_MODELS = {
   mini: { name: 'Mini', mb: 105, url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf', note: 'Sehr klein, aber kann fast nur Englisch. Auf Deutsch kommt oft Quatsch.' },
   klein: { name: 'Klein', mb: 183, url: 'https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-UD-IQ2_M.gguf', note: 'Versteht Deutsch, ist aber stark zusammengedrückt und macht dadurch mehr Fehler.' },
-  normal: { name: 'Normal', mb: 220, url: 'https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_0.gguf', note: 'Kann Deutsch am besten von den dreien. Empfohlen.' },
+  normal: { name: 'Normal', mb: 220, url: 'https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_0.gguf', note: 'Kann ordentlich Deutsch und ist recht flott.' },
+  gross: { name: 'Groß', mb: 446, url: 'https://huggingface.co/LiquidAI/LFM2-700M-GGUF/resolve/main/LFM2-700M-Q4_0.gguf', note: 'Deutlich schlauer als Normal, aber etwa halb so schnell. Sollte auf dem iPhone XS laufen. Empfohlen, wenn du WLAN hast.' },
+  riesig: { name: 'Riesig', mb: 696, url: 'https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/resolve/main/LFM2-1.2B-Q4_0.gguf', note: 'Am schlauesten, aber sehr langsam (ein paar Wörter pro Sekunde) und kann auf dem iPhone XS wegen zu wenig Speicher abstürzen. Ausprobieren auf eigenes Risiko.' },
 };
+const PK_SAMPLING = { min_p: 0.1, repeat_penalty: 1.05 }; // von Liquid AI für LFM2 empfohlen, weniger Wiederholungen
 if (!PK_MODELS[chatMeta.pkModel]) { chatMeta.pkModel = 'normal'; saveMeta(); }
 const pkModel = () => PK_MODELS[chatMeta.pkModel];
 // Die KI-Bibliothek (wllama, MIT) liegt in der App selbst: kein fremder Server außer einmal Hugging Face für das Modell.
@@ -1674,7 +1677,7 @@ async function askPrivate(onPart) {
   $('chat-status').textContent = 'Privat-KI denkt …';
   const messages = [{ role: 'system', content: kiSystem(true) }, ...kiHistory(6, 2500)];
   const pp = persona();
-  const it = await w.createChatCompletion({ messages, max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pp.len] || 220, temperature: clamp(+pp.temp || 0.7, 0, 1.5), stream: true });
+  const it = await w.createChatCompletion({ messages, max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pp.len] || 220, temperature: clamp(+pp.temp || 0.7, 0, 1.5), ...PK_SAMPLING, stream: true });
   let t = '';
   for await (const ch of it) {
     const d = ch && ch.choices && ch.choices[0] && ch.choices[0].delta;
@@ -1914,7 +1917,7 @@ function chatStatus() {
 const KI_DESC = {
   off: '<b>Aus.</b> Nur Spaß-Antworten und Wikipedia. Nichts geht an eine KI.',
   fast: '<b>Schnell und schlauer.</b> Gratis über den freien Dienst Pollinations, ohne Konto. Deine Nachrichten gehen dorthin, also nichts Privates schreiben. Kann mal langsam oder weg sein. Bilder malen geht nur hier.',
-  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (105 bis 220 MB, je nach Größe, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
+  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (105 bis 696 MB, je nach Größe, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
 };
 function renderKiSettings() {
   document.querySelectorAll('#ki-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === kiMode()));
@@ -2645,7 +2648,7 @@ async function pcText(txt, extra = {}) {
   pcStatus(`${pcName()} denkt …`);
   const hist = []; let size = 0;
   for (const m of pc.log.filter((x) => !x.err).slice().reverse()) { const c = (m.t || '') + (m.desc ? `\n[Bild: ${m.desc}]` : '') + (m.doc ? `\n[Dokument „${m.docName || ''}“: ${m.doc}]` : ''); if (!c.trim()) continue; size += c.length; if (hist.length >= 8 || size > 3000) break; hist.unshift({ role: m.me ? 'user' : 'assistant', content: c }); }
-  const it = await w.createChatCompletion({ messages: [{ role: 'system', content: pcSystem() }, ...hist], max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pcSet.len] || 200, temperature: clamp(+pcSet.temp || 0.7, 0, 1.5), stream: true });
+  const it = await w.createChatCompletion({ messages: [{ role: 'system', content: pcSystem() }, ...hist], max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pcSet.len] || 200, temperature: clamp(+pcSet.temp || 0.7, 0, 1.5), ...PK_SAMPLING, stream: true });
   const m = { t: '…' }; const b = pcPush(m);
   let t = '';
   for await (const ch of it) { const d = ch && ch.choices && ch.choices[0] && ch.choices[0].delta; if (d && d.content) { t += d.content; if (pc === mine && b) { b.firstChild.textContent = t; $('pc-log').scrollTop = 1e9; } } }
@@ -3256,7 +3259,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '45';
+const APP_VERSION = '46';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -3279,6 +3282,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [46, '🧠', 'Schlauere Privat-KI', 'Einstellungen › KI › Privat: neue Größen „Groß“ (446 MB, deutlich schlauer) und „Riesig“ (696 MB, am schlauesten, aber langsam und kann abstürzen). Zum Wechseln die alte Privat-KI löschen und die neue laden.'],
   [44, '📷', 'Eigene Kamera', 'Die Kamera-Knöpfe in der Mappe und im Privat-Chat öffnen jetzt die Kamera der App. Oben steht, wohin gespeichert wird. Fotos und Videos landen nur in der Mappe, nicht in deiner Fotos-App.'],
   [43, '📄', 'Privat-Chat: Fotos und Dokumente', 'Erst Foto oder Dokument auswählen, dann deine Frage dazuschreiben und zusammen senden. 📷 nimmt direkt mit der Kamera auf und speichert verschlüsselt in der geheimen Mappe (nicht in der Fotos-App). 🖼️ zeigt nur Sachen aus der geheimen Mappe. 📄 = PDF, Textdatei oder Notiz zeigen (die kleine KI liest nur den Anfang).'],
   [40, '🔒', 'Privat-Chat + ruhige geheime Mappe', 'Die geheime Mappe zeigt nur noch deine Sachen, ohne Hinweise. ✕ = raus, danach braucht es wieder den Code. ⋯ = Code ändern. Chats › „Neuer Privat-Chat“: Chatten nur mit der KI auf deinem iPhone, nie online, verschlüsselt. Fotos und Videos (auch aus der Mappe) kannst du ihr zeigen, mit ⚙️ stellst du sie selbst ein.'],
