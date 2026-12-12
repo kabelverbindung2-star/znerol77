@@ -543,3 +543,7 @@ body.vault-full #sec-banner,body.vault-full #tresor-info,body.vault-full #tresor
 #tresor-h{margin-right:auto}#vault-more{margin-right:8px}
 /* Kein versehentliches Neuladen durch Runterziehen, solange die geheime Mappe offen ist */
 html:has(body.vault-full),body.vault-full{overscroll-behavior:none}
+.pc-att{display:flex;align-items:center;gap:10px;background:var(--card);border-radius:14px;padding:6px;margin-bottom:6px}
+.pc-att img,.pc-att video,.pc-att-doc{width:54px;height:54px;border-radius:10px;object-fit:cover;flex:none;background:var(--fill);display:flex;align-items:center;justify-content:center;font-size:28px}
+.pc-att b{flex:1;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pc-att button{border:0;background:var(--fill);color:var(--text);width:30px;height:30px;border-radius:50%;font-size:14px;flex:none}

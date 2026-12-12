@@ -378,7 +378,8 @@
   <div class="nav-bar"><button id="pc-close" class="link" type="button" aria-label="Schließen">✕</button><b id="pc-title">🔒 Privat-KI</b><button id="pc-set" class="link" type="button" aria-label="Einstellen">⚙️</button></div>
     <div id="pc-log" class="chat-log"></div>
   <p id="pc-status" class="pc-status"></p>
-  <form id="pc-form" class="chat-form"><label class="magic att" aria-label="Foto oder Video zeigen">📷<input id="pc-file" type="file" accept="image/*,video/*" hidden></label><button id="pc-mappe" class="magic" type="button" aria-label="Aus der geheimen Mappe">🖼️</button><input id="pc-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+  <div id="pc-att" class="pc-att" hidden></div>
+  <form id="pc-form" class="chat-form"><label class="magic att" aria-label="Foto oder Video aufnehmen">📷<input id="pc-file" type="file" accept="image/*,video/*" capture="environment" hidden></label><button id="pc-mappe" class="magic" type="button" aria-label="Aus der geheimen Mappe">🖼️</button><button id="pc-doc" class="magic" type="button" aria-label="Dokument">📄</button><input id="pc-docfile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden><input id="pc-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
 </div>
 <div id="privacy-cover" class="privacy-cover" hidden><svg><use href="#i-lock"/></svg></div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>

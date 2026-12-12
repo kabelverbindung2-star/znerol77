@@ -2535,13 +2535,13 @@ function pcSystem() {
   const lenTxt = { kurz: 'Antworte sehr kurz: 1 bis 2 Sätze.', mittel: 'Antworte mittellang: etwa 3 bis 6 Sätze.', lang: 'Antworte ausführlich.' }[pcSet.len] || 'Antworte eher kurz.';
   return [`Dein Name ist ${pcSet.name.trim() || 'Privat-KI'}.`, pcSet.text.trim(), lenTxt,
     pcSet.lang.trim() ? `Antworte auf ${pcSet.lang.trim()}.` : 'Antworte auf Deutsch, außer man schreibt dir in einer anderen Sprache.',
-    'Wenn eine Nachricht [Bild: …] enthält, ist das eine englische Beschreibung eines Bildes, das man dir gezeigt hat.',
+    'Wenn eine Nachricht [Bild: …] enthält, ist das eine englische Beschreibung eines Bildes, das man dir gezeigt hat. [Dokument …] ist der Text eines Dokuments, das man dir gibt.',
     'Bleib jugendfrei. Wenn du etwas nicht sicher weißt, sag es ehrlich.'].filter(Boolean).join(' ');
 }
 function pcBubble(m) {
   const d = document.createElement('div'); d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.img ? ' pic' : '');
   if (m.img) { const im = document.createElement('img'); im.src = m.img; im.alt = 'Bild'; d.appendChild(im); if (m.t) { const c = document.createElement('div'); c.className = 'cap'; c.textContent = m.t; d.appendChild(c); } }
-  else d.textContent = m.t;
+  else d.textContent = m.docName ? `📄 ${m.docName}\n${m.t}` : m.t;
   return d;
 }
 function pcRender() {
@@ -2564,20 +2564,20 @@ async function pcOpen(id) {
   if (id) { try { const it = await getItem(id); const c = JSON.parse(await unpackText(it.main)); pc.log = c.log || []; } catch { toast('Der Chat lässt sich nicht öffnen.'); pc = null; return; } }
   $('pc').hidden = false; $('pc-status').textContent = ''; pcRender();
 }
-function pcClose() { $('pc').hidden = true; $('pc-log').innerHTML = ''; $('pc-in').value = ''; pc = null; if (!$('view-tresor').hidden) renderList(); }
+function pcClose() { pcAtt = null; pcAttShow(); $('pc').hidden = true; $('pc-log').innerHTML = ''; $('pc-in').value = ''; pc = null; if (!$('view-tresor').hidden) renderList(); }
 function pcStatus(t) { $('pc-status').textContent = t || ''; }
 function pcPush(m) { if (!pc) return null; pc.log.push(m); const b = pcBubble(m); const log = $('pc-log'); log.appendChild(b); log.scrollTop = log.scrollHeight; return b; }
 async function pcFreeVision() { try { if (wv) { await wv.exit(); } } catch { /* egal */ } wv = null; }
-async function pcText(txt) {
+async function pcText(txt, extra = {}) {
   const mine = pc;
-  pcPush({ t: txt, me: true });
+  pcPush(Object.assign({ t: txt, me: true }, extra));
   await pcFreeVision(); // nur eine KI gleichzeitig im Speicher (iPhone XS hat wenig)
   pcStatus(wl ? `${pcName()} denkt …` : (chatMeta.pk ? 'Privat-KI startet …' : `Lade Privat-KI (einmal ${pkModel().mb} MB) …`));
   const w = await pkLoad((f) => pcStatus(`Lade Privat-KI … ${Math.round(f * 100)} %`));
   if (pc !== mine) return;
   pcStatus(`${pcName()} denkt …`);
   const hist = []; let size = 0;
-  for (const m of pc.log.filter((x) => !x.err).slice().reverse()) { const c = (m.t || '') + (m.desc ? `\n[Bild: ${m.desc}]` : ''); if (!c.trim()) continue; size += c.length; if (hist.length >= 8 || size > 3000) break; hist.unshift({ role: m.me ? 'user' : 'assistant', content: c }); }
+  for (const m of pc.log.filter((x) => !x.err).slice().reverse()) { const c = (m.t || '') + (m.desc ? `\n[Bild: ${m.desc}]` : '') + (m.doc ? `\n[Dokument „${m.docName || ''}“: ${m.doc}]` : ''); if (!c.trim()) continue; size += c.length; if (hist.length >= 8 || size > 3000) break; hist.unshift({ role: m.me ? 'user' : 'assistant', content: c }); }
   const it = await w.createChatCompletion({ messages: [{ role: 'system', content: pcSystem() }, ...hist], max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pcSet.len] || 200, temperature: clamp(+pcSet.temp || 0.7, 0, 1.5), stream: true });
   const m = { t: '…' }; const b = pcPush(m);
   let t = '';
@@ -2603,24 +2603,48 @@ async function pcRun(fn) {
   catch (e) { if (pc) pcPush({ err: true, t: 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.' }); logErr(e && e.message, 'Privat-Chat'); }
   pcBusy = false; $('pc-form').classList.remove('busy'); pcStatus('');
 }
+/* Anhang erst vorbereiten, dann mit Frage zusammen senden */
+let pcAtt = null;
+function pcAttShow() {
+  const box = $('pc-att'); if (box.dataset.url) { URL.revokeObjectURL(box.dataset.url); box.dataset.url = ''; }
+  if (!pcAtt) { box.hidden = true; box.innerHTML = ''; $('pc-in').placeholder = 'Schreib was …'; return; }
+  let prev = '';
+  if (pcAtt.kind === 'doc') prev = '<span class="pc-att-doc">📄</span>';
+  else { const u = URL.createObjectURL(pcAtt.blob); box.dataset.url = u; prev = pcAtt.isVideo ? `<video src="${u}" muted playsinline></video>` : `<img src="${u}" alt="">`; }
+  box.innerHTML = `${prev}<b>${esc(pcAtt.kind === 'doc' ? pcAtt.name : (pcAtt.isVideo ? 'Video' : 'Foto'))}</b><button id="pc-att-x" type="button" aria-label="Anhang entfernen">✕</button>`;
+  box.hidden = false; $('pc-in').placeholder = 'Deine Frage dazu …';
+  $('pc-att-x').onclick = () => { pcAtt = null; pcAttShow(); };
+  $('pc-in').focus();
+}
 $('pc-form').onsubmit = (e) => {
-  e.preventDefault(); const t = $('pc-in').value.trim(); if (!t) return;
+  e.preventDefault(); const t = $('pc-in').value.trim(); if (!t && !pcAtt) return;
   if (PREVIEW) { toast('Geht nur auf dem iPhone-Link.'); return; }
   if (pcBusy) { toast('Warte kurz, die KI ist noch dran.'); return; }
-  $('pc-in').value = ''; pcRun(() => pcText(t));
-};
-async function pcSendBlob(blob, isVideo) {
-  if (PREVIEW) { toast('Geht nur auf dem iPhone-Link.'); return; }
-  if (pcBusy) { toast('Warte kurz, die KI ist noch dran.'); return; }
-  const q = $('pc-in').value.trim(); $('pc-in').value = '';
+  $('pc-in').value = ''; const a = pcAtt; pcAtt = null; pcAttShow();
+  if (!a) { pcRun(() => pcText(t)); return; }
+  if (a.kind === 'doc') {
+    const cut = a.text.length > PC_DOC_MAX;
+    if (cut) toast(`Die kleine KI liest nur den Anfang (${PC_DOC_MAX} Zeichen von ${a.text.length}).`, 4000);
+    pcRun(() => pcText(t || 'Fass dieses Dokument kurz zusammen.', { docName: a.name + (cut ? ' (Anfang)' : ''), doc: a.text.slice(0, PC_DOC_MAX) }));
+    return;
+  }
   pcRun(async () => {
     let jpeg;
-    if (isVideo) jpeg = await frameFromVideo(blob, 0.5);
-    else { const img = await loadImage(blob); jpeg = await toSmallJpeg(img, img.naturalWidth, img.naturalHeight); }
-    await pcImage(jpeg, q);
+    if (a.isVideo) jpeg = await frameFromVideo(a.blob, 0.5);
+    else { const img = await loadImage(a.blob); jpeg = await toSmallJpeg(img, img.naturalWidth, img.naturalHeight); }
+    await pcImage(jpeg, t);
   });
+};
+async function pcSendBlob(blob, isVideo, fresh = false) {
+  if (fresh && vaultKey && mode === 'sec') { // neu aufgenommen: sofort verschlüsselt in die geheime Mappe, nie in die Fotos-App
+    try { pcStatus('Speichere verschlüsselt in der Mappe …'); if (isVideo) await saveMedia(blob, 'video'); else { const im = await loadImage(blob); await saveImage('photo', im, im.naturalWidth, im.naturalHeight); } }
+    catch (e) { toast('Speichern ging nicht: ' + (e && e.message ? e.message : '')); }
+    pcStatus('');
+  }
+  if (!pc) return;
+  pcAtt = { kind: 'img', blob, isVideo }; pcAttShow();
 }
-$('pc-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && pc) pcSendBlob(f, (f.type || '').startsWith('video/')); };
+$('pc-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && pc) pcSendBlob(f, (f.type || '').startsWith('video/'), true); };
 $('pc-mappe').onclick = async (e) => {
   const list = (await allItems()).filter((x) => x.sec && x.kind === 'photo').sort((a, b) => b.t - a.t).slice(0, 60);
   if (!list.length) { toast('In deiner geheimen Mappe sind noch keine Fotos oder Videos.'); return; }
@@ -2632,6 +2656,50 @@ $('pc-mappe').onclick = async (e) => {
     const it = list.find((x) => x.id === b.dataset.pp); closeDetail(); setTimeout(() => tmp.forEach((u) => URL.revokeObjectURL(u)), 1000);
     try { pcSendBlob(new Blob([await unpack(it.main)], { type: it.mime || 'image/jpeg' }), it.media === 'video'); } catch { toast('Das lässt sich nicht öffnen.'); }
   };
+};
+/* Dokumente: Text wird auf dem iPhone herausgelesen (PDF mit pdf.js aus der App selbst), nie online */
+const PC_DOC_MAX = 1500; // mehr schafft die kleine KI nicht auf einmal
+let pdfjsP = null;
+async function pdfText(buf) {
+  if (!pdfjsP) pdfjsP = import(new URL('vendor/pdfjs/pdf.min.mjs', location.href).href).then((m) => { m.GlobalWorkerOptions.workerSrc = new URL('vendor/pdfjs/pdf.worker.min.mjs', location.href).href; return m; });
+  const lib = await pdfjsP;
+  const doc = await lib.getDocument({ data: new Uint8Array(buf), isEvalSupported: false }).promise;
+  let out = '';
+  for (let i = 1; i <= Math.min(doc.numPages, 30) && out.length < 20000; i++) { const pg = await doc.getPage(i); const tc = await pg.getTextContent(); out += tc.items.map((x) => x.str + (x.hasEOL ? '\n' : ' ')).join('') + '\n\n'; }
+  try { await doc.destroy(); } catch { /* egal */ }
+  return out.replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 20000);
+}
+function pcSendDoc(name, text) {
+  text = (text || '').trim(); if (!text) { toast('In dem Dokument ist kein lesbarer Text (z. B. nur eingescannte Bilder).', 4000); return; }
+  if (!pc) return; pcAtt = { kind: 'doc', name, text }; pcAttShow();
+}
+$('pc-doc').onclick = async (e) => {
+  const notes = (await allItems()).filter((x) => x.sec && x.kind === 'note').sort((a, b) => b.t - a.t).slice(0, 40);
+  const rows = [];
+  for (const n of notes) { try { const c = JSON.parse(await unpackText(n.main)); rows.push([n.id, c.title || 'Ohne Titel']); } catch { /* egal */ } }
+  openDetail(e.currentTarget, 'Dokument zeigen', `<div class="group list"><button id="pcd-file" class="cell btn-cell" type="button">📄 PDF oder Textdatei auswählen</button>${rows.map(([id, t]) => `<button type="button" class="cell btn-cell" data-pn="${esc(id)}">📝 ${esc(t)}</button>`).join('')}</div>`);
+  $('pcd-file').onclick = () => { closeDetail(); pickUntil = Date.now() + 120000; $('pc-docfile').click(); };
+  $('detail-body').onclick = async (ev) => {
+    const b = ev.target.closest('[data-pn]'); if (!b) return; closeDetail();
+    try { const c = JSON.parse(await unpackText((await getItem(b.dataset.pn)).main)); const tmp = document.createElement('div'); tmp.innerHTML = (c.html || '').replace(/<(br|\/p|\/div|\/li|\/tr)>/gi, '\n$&'); pcSendDoc(c.title || 'Notiz', tmp.textContent); }
+    catch { toast('Die Notiz lässt sich nicht öffnen.'); }
+  };
+};
+$('pc-docfile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = ''; pickUntil = Date.now() + 3000; if (!f || !pc) return;
+  if (f.size > 30 * 1024 * 1024) { toast('Die Datei ist zu groß (höchstens 30 MB).'); return; }
+  try {
+    pcStatus('Lese das Dokument …');
+    const buf = await f.arrayBuffer();
+    const isPdf = /pdf$/i.test(f.type) || /\.pdf$/i.test(f.name);
+    const text = isPdf ? await pdfText(buf) : td.decode(buf).slice(0, 20000);
+    const name = f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Dokument';
+    if (vaultKey && mode === 'sec' && text.trim()) { // als verschlüsselte Notiz in der geheimen Mappe ablegen
+      const html = text.split(/\n{2,}/).map((p) => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`).join('');
+      await putItem({ id: newId(), t: Date.now(), kind: 'note', sec: true, folder: 'main', main: await packText(true, JSON.stringify({ title: '📄 ' + name, html })) });
+    }
+    pcStatus(''); pcSendDoc(name, text);
+  } catch (err) { pcStatus(''); toast('Das Dokument lässt sich nicht lesen.'); logErr(err && err.message, 'Dokument'); }
 };
 $('pc-close').onclick = async () => { if (pc && !pcBusy) { try { await pcSave(); } catch { /* egal */ } } pcClose(); };
 $('pc-set').onclick = (e) => {
@@ -3120,7 +3188,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '41';
+const APP_VERSION = '43';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -3143,6 +3211,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [43, '📄', 'Privat-Chat: Fotos und Dokumente', 'Erst Foto oder Dokument auswählen, dann deine Frage dazuschreiben und zusammen senden. 📷 nimmt direkt mit der Kamera auf und speichert verschlüsselt in der geheimen Mappe (nicht in der Fotos-App). 🖼️ zeigt nur Sachen aus der geheimen Mappe. 📄 = PDF, Textdatei oder Notiz zeigen (die kleine KI liest nur den Anfang).'],
   [40, '🔒', 'Privat-Chat + ruhige geheime Mappe', 'Die geheime Mappe zeigt nur noch deine Sachen, ohne Hinweise. ✕ = raus, danach braucht es wieder den Code. ⋯ = Code ändern. Chats › „Neuer Privat-Chat“: Chatten nur mit der KI auf deinem iPhone, nie online, verschlüsselt. Fotos und Videos (auch aus der Mappe) kannst du ihr zeigen, mit ⚙️ stellst du sie selbst ein.'],
   [38, '🔒', 'Geheime Mappe im Vollbild', 'Im geheimen Bereich siehst du nur noch diese Mappe, ohne Tabs und andere Mappen. Oben ✕ = raus und sofort gesperrt. Im Bild-Studio kannst du Bilder einzeln (🗑) oder alle löschen.'],
   [37, '🔎', 'Bild-Erklärer', 'Eine kleine KI direkt auf dem iPhone beschreibt Bilder und Videos (in der Mappe „🔎 Erklären“ oder im Chat 📷). Einmal ~280 MB laden, danach komplett privat. Antwortet auf Englisch, nicht sehr schlau.'],
