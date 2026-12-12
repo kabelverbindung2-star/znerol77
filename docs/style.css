@@ -541,3 +541,5 @@ body.vault-full #tresor-h{color:#8e5cf7}
 /* Geheime Mappe: ruhig, keine kleinen Hinweise */
 body.vault-full #sec-banner,body.vault-full #tresor-info,body.vault-full #tresor-safari,body.vault-full #empty-s,body.vault-full #empty-m,body.vault-full #chat-hint{display:none!important}
 #tresor-h{margin-right:auto}#vault-more{margin-right:8px}
+/* Kein versehentliches Neuladen durch Runterziehen, solange die geheime Mappe offen ist */
+html:has(body.vault-full),body.vault-full{overscroll-behavior:none}

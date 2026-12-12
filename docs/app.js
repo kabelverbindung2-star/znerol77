@@ -774,6 +774,16 @@ document.addEventListener('click', (e) => { if (e.target.closest('label') && e.t
 document.addEventListener('change', (e) => { if (e.target.type === 'file') pickUntil = Date.now() + 3000; }, true);
 ['click', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchIdle, { passive: true }));
 
+/* Runterziehen = Neuladen (Safari) würde die geheime Mappe sperren: oben am Rand abfangen. Der Schlüssel wird absichtlich NIE gespeichert. */
+let ptrY = 0;
+document.addEventListener('touchstart', (e) => { ptrY = e.touches[0].clientY; }, { passive: true });
+document.addEventListener('touchmove', (e) => {
+  if (!document.body.classList.contains('vault-full') && $('pc').hidden) return;
+  if (e.touches.length !== 1 || e.touches[0].clientY <= ptrY) return; // nur nach unten ziehen
+  for (let el = e.target; el && el !== document.body; el = el.parentElement) { if (el.scrollTop > 0) return; } // innen scrollen geht weiter
+  if ((document.scrollingElement || document.documentElement).scrollTop > 0) return;
+  if (e.cancelable) e.preventDefault();
+}, { passive: false });
 $('btn-mode').onclick = () => { mode = mode === 'open' ? 'sec' : 'open'; renderTresor(); };
 $('vault-more').onclick = (e) => { openDetail(e.currentTarget, 'Geheime Mappe', '<div class="group list"><button id="vm-pin" class="cell btn-cell" type="button">Code ändern</button></div>'); $('vm-pin').onclick = () => { closeDetail(); $('btn-changepin').click(); }; };
 $('vault-x').onclick = () => { if (pc) pcClose(); closeOverlays(); vaultKey = null; mode = 'open'; $('pin').value = ''; renderTresor(); toast('Geheime Mappe gesperrt'); };
@@ -3110,7 +3120,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '40';
+const APP_VERSION = '41';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
