@@ -2466,7 +2466,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '30';
+const APP_VERSION = '31';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2487,7 +2487,24 @@ async function checkVersion() {
   } catch { /* offline */ }
 }
 $('upd-bar').onclick = appUpdate;
+/* Was ist neu: einmal nach einem Update zeigen */
+const WHATS_NEW = [
+  ['🎯', 'Tagesmission', 'Jeden Tag eine kleine Aufgabe im Gehirn-Tab. Gibt Abzeichen, ändert keine Prozente.'],
+  ['🎧', 'Fokus-Zeit', 'Handy weglegen, Timer läuft weiter, auch wenn die App zu ist.'],
+  ['🧪', 'Werkstatt', '8 Vorlagen, ✨ macht aus deiner Idee einen genauen Auftrag, roter Knopf repariert Fehler, Versionsliste, Rekorde bleiben gespeichert, 📤 teilt dein Spiel.'],
+  ['🧩', 'Neue Blöcke', 'Bonus-Leben, Wird immer schneller, Rekord speichern.'],
+  ['💬', 'Chat', 'Nachfrage-Knöpfe nach KI-Antworten, Kopieren, Listen werden richtig angezeigt, „Mach ein …spiel“ geht in die Werkstatt.'],
+  ['📁', 'Mappe', 'Notizen anheften, Fotos teilen, Doppeltippen zum Zoomen.'],
+  ['✨', 'Updates', 'Neue Versionen kommen jetzt sofort: einfach auf die blaue Leiste tippen.'],
+];
+function whatsNew() {
+  const seen = +(S.seenVer || 0);
+  if (!S.onboarded || seen >= +APP_VERSION || PREVIEW || location.search.includes('e=')) { if (!seen) { S.seenVer = +APP_VERSION; save(); } return; }
+  S.seenVer = +APP_VERSION; save();
+  setTimeout(() => openDetail(null, 'Neu in der App', `<div class="group list">${WHATS_NEW.map(([i, t, d]) => `<div class="cell new-row"><span class="new-ic">${i}</span><div class="new-tx"><b>${esc(t)}</b><small>${esc(d)}</small></div></div>`).join('')}</div>`), 700);
+}
 $('btn-update').onclick = () => { toast('Lade die neueste Version …'); appUpdate(); };
 $('app-ver').textContent = 'Version ' + APP_VERSION;
 checkVersion();
+whatsNew();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
