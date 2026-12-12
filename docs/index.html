@@ -88,7 +88,7 @@
 
   <!-- MAPPE -->
   <section id="view-tresor" class="view" hidden>
-    <header class="large row-h"><h1 id="tresor-h">Mappe</h1><button id="vault-x" class="vault-x" type="button" aria-label="Geheime Mappe verlassen" hidden>✕</button><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
+    <header class="large row-h"><h1 id="tresor-h">Mappe</h1><button id="vault-more" class="vault-x" type="button" aria-label="Mehr" hidden>⋯</button><button id="vault-x" class="vault-x" type="button" aria-label="Geheime Mappe verlassen" hidden>✕</button><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
     <div class="seg" id="kinds">
       <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Malen</button><button data-k="audio">Audio</button><button data-k="chat">Chats</button>
     </div>
@@ -126,7 +126,7 @@
         <label class="btn tinted">Aus Dateien<input id="audiopick" type="file" accept="audio/*" multiple hidden></label>
       </div>
       <p id="rec-state" class="rec-state" hidden></p>
-      <div id="act-chat" class="actions" hidden><p class="foot">Im Chat oben auf 💾 tippen, um einen Chat hier zu speichern. Antippen = weiterchatten. Löschen = sofort für immer weg.</p></div>
+      <div id="act-chat" class="actions col" hidden><button id="pc-new" class="btn primary" type="button" hidden>🔒 Neuer Privat-Chat</button><p id="chat-hint" class="foot"></p></div>
       <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
       <p id="tresor-info" class="foot"></p>
       <div id="empty" class="empty" hidden><svg id="empty-m" class="mascot" viewBox="0 0 200 180"></svg><b id="empty-t"></b><span id="empty-s"></span></div>
@@ -373,6 +373,12 @@
   <div class="nav-bar"><button id="is-close" class="link" type="button">Fertig</button><span id="is-cap"></span><span></span></div>
   <div class="is-big"><img id="is-img" alt=""></div>
   <div class="is-acts"><button id="is-save" class="btn primary" type="button">In Mappe speichern</button><div class="is-acts2"><button id="is-again" class="btn tinted" type="button">🎲 Ähnlich nochmal</button><button id="is-edit" class="btn tinted" type="button">✏️ Ändern</button><button id="is-share" class="btn tinted" type="button">📤 Teilen</button><button id="is-del" class="btn tinted danger" type="button">🗑 Löschen</button></div></div>
+</div>
+<div id="pc" class="pc-ov" hidden>
+  <div class="nav-bar"><button id="pc-close" class="link" type="button" aria-label="Schließen">✕</button><b id="pc-title">🔒 Privat-KI</b><button id="pc-set" class="link" type="button" aria-label="Einstellen">⚙️</button></div>
+    <div id="pc-log" class="chat-log"></div>
+  <p id="pc-status" class="pc-status"></p>
+  <form id="pc-form" class="chat-form"><label class="magic att" aria-label="Foto oder Video zeigen">📷<input id="pc-file" type="file" accept="image/*,video/*" hidden></label><button id="pc-mappe" class="magic" type="button" aria-label="Aus der geheimen Mappe">🖼️</button><input id="pc-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
 </div>
 <div id="privacy-cover" class="privacy-cover" hidden><svg><use href="#i-lock"/></svg></div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>

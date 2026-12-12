@@ -526,3 +526,18 @@ body.vault-full #view-tresor{padding-bottom:calc(24px + env(safe-area-inset-bott
 body.vault-full #tresor-h{color:#8e5cf7}
 .is-gridhead{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:14px;color:var(--sec)}
 .is-gridhead .danger,.btn.danger{color:#ff3b30}
+/* Privat-Chat (geheime Mappe) */
+.pc-ov{position:fixed;inset:0;z-index:70;background:var(--bg);display:flex;flex-direction:column;padding:var(--safe-t) 14px calc(10px + env(safe-area-inset-bottom))}
+.pc-ov .nav-bar b{font-size:17px}.pc-ov .nav-bar .link{font-size:20px;min-width:44px}
+.pc-note{margin:0 0 4px;text-align:center;font-size:12px;color:#8e5cf7}
+.pc-status{min-height:1.2em;margin:2px 0;font-size:13px;color:var(--sec);text-align:center}
+.pc-ov .msg-b.me{background:#8e5cf7}
+.pc-ov .chat-form.busy .send{opacity:.4}
+.pc-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+.pc-pick button{position:relative;border:0;padding:0;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--fill)}
+.pc-pick img{width:100%;height:100%;object-fit:cover;display:block}
+.pc-pick button.vid::after{content:'▶';position:absolute;right:6px;bottom:4px;color:#fff;font-size:13px;text-shadow:0 1px 3px #000}
+.actions.col{flex-direction:column;align-items:stretch}
+/* Geheime Mappe: ruhig, keine kleinen Hinweise */
+body.vault-full #sec-banner,body.vault-full #tresor-info,body.vault-full #tresor-safari,body.vault-full #empty-s,body.vault-full #empty-m,body.vault-full #chat-hint{display:none!important}
+#tresor-h{margin-right:auto}#vault-more{margin-right:8px}
