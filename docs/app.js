@@ -1783,10 +1783,10 @@ async function chatReply(txt, onPart) {
     try { return await askKI(); } catch { kiFail = true; }
   } else if (kiMode() === 'private') {
     try { return await askPrivate(onPart); }
-    catch {
-      return { t: !chatMeta.pk && !wl
-        ? 'Die Privat-KI ist noch nicht geladen. Das geht unter Einstellungen › KI von Chatyashhehi.'
-        : 'Die Privat-KI hat gerade nicht geklappt. Vielleicht ist zu wenig Speicher frei. Schließ ein paar Apps und versuch es nochmal.' };
+    catch (e) {
+      if (!chatMeta.pk && !wl) return { t: `Die Privat-KI (${pkModel().name}) ist noch nicht geladen. Das geht unter Einstellungen › KI von Chatyashhehi › „${pkModel().name} laden“.` };
+      const why = shortText(String((e && e.message) || e || 'unbekannt'), 120); logErr('Privat-KI ' + pkModel().name + ': ' + why, 'Privat-KI');
+      return { t: `Die Privat-KI (${pkModel().name}) hat gerade nicht geklappt (${why}). Vielleicht ist zu wenig Speicher frei: Schließ andere Apps und versuch es nochmal. Wenn es immer wieder passiert, wechsle unter Einstellungen › KI auf „Normal“.` };
     }
   }
   if (offline) return { t: 'Du bist gerade offline 📴 Ohne Internet kann ich nur Spaß: Würfel, Münze, Witze, Rechnen.' };
@@ -1952,7 +1952,8 @@ $('pk-load').onclick = async () => {
     await pkLoad((f) => { $('pk-bar').style.width = Math.max(2, Math.round(f * 100)) + '%'; $('pk-state').textContent = Math.round(f * 100) + ' %'; });
     toast('Privat-KI ist bereit.');
   } catch (e) {
-    toast('Laden hat nicht geklappt' + (/memory|speicher|oom/i.test(String(e && e.message)) ? ': zu wenig Speicher.' : '.'), 4000);
+    logErr('Laden ' + pkModel().name + ': ' + String((e && e.message) || e), 'Privat-KI');
+    toast('Laden hat nicht geklappt' + (/memory|speicher|oom|alloc/i.test(String(e && e.message)) ? ': zu wenig Speicher. Nimm lieber „Normal“.' : ': ' + shortText(String((e && e.message) || ''), 80)), 6000);
   }
   $('pk-load').disabled = false; $('pk-prog').hidden = true;
   renderKiSettings();
@@ -2674,7 +2675,7 @@ async function pcImage(jpeg, question) {
 async function pcRun(fn) {
   if (pcBusy || !pc) return; pcBusy = true; $('pc-form').classList.add('busy');
   try { await fn(); if (pc) await pcSave(); }
-  catch (e) { if (pc) pcPush({ err: true, t: 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.' }); logErr(e && e.message, 'Privat-Chat'); }
+  catch (e) { if (pc) pcPush({ err: true, t: 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.' }); logErr('Privat-Chat ' + pkModel().name + ': ' + String((e && e.message) || e), 'Privat-Chat'); }
   pcBusy = false; $('pc-form').classList.remove('busy'); pcStatus('');
 }
 /* Anhang erst vorbereiten, dann mit Frage zusammen senden */
@@ -3263,7 +3264,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
