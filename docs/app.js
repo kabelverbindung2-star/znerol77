@@ -753,6 +753,7 @@ function lockVault() {
   if (!vaultKey) return;
   if (current && current.sec) closeOverlays();
   if (pc) pcClose();
+  if (!$('camov').hidden && mode === 'sec') camClose();
   vaultKey = null; renderTresor();
 }
 function touchIdle() { clearTimeout(idleT); if (vaultKey) idleT = setTimeout(lockVault, 3 * 60 * 1000); }
@@ -1007,6 +1008,54 @@ $('rec-btn').onclick = async () => {
   };
   mr.start(1000);
 };
+/* Eigene Kamera der App: Bilder gehen direkt in die Mappe, nie in die Fotos-App. Ohne Kamera-Erlaubnis: iOS-Kamera als Ersatz. */
+let camS = null, camFacing = 'environment', camMode = 'photo', camRec = null, camCb = null, camFallback = null, camTick = null;
+function camStop() { try { if (camRec && camRec.state !== 'inactive') { camRec.ondataavailable = null; camRec.onstop = null; camRec.stop(); } } catch { /* egal */ } camRec = null; clearInterval(camTick); if (camS) camS.getTracks().forEach((t) => t.stop()); camS = null; $('cam-v').srcObject = null; }
+function camClose() { camStop(); $('camov').hidden = true; camCb = null; $('cam-shot').classList.remove('rec'); $('cam-time').textContent = ''; }
+async function camStart() {
+  camStop();
+  camS = await navigator.mediaDevices.getUserMedia({ video: { facingMode: camFacing, width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: camMode === 'video' });
+  const v = $('cam-v'); v.srcObject = camS; v.classList.toggle('mirror', camFacing === 'user'); try { await v.play(); } catch { /* egal */ }
+  const tr = camS.getVideoTracks()[0]; const cap = tr && tr.getCapabilities ? tr.getCapabilities() : {};
+  $('cam-torch').hidden = !cap.torch; $('cam-torch').classList.remove('on');
+}
+async function openCamera(dest, cb, fallback) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { fallback(); return; }
+  camCb = cb; camFallback = fallback; camMode = 'photo';
+  $('cam-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.m === 'photo'));
+  $('cam-dest').textContent = dest; $('camov').hidden = false; pickUntil = 0;
+  try { await camStart(); }
+  catch (e) { camClose(); toast('Die App darf die Kamera nicht benutzen. Ich öffne die iPhone-Kamera (speichert trotzdem nur hier).', 4500); fallback(); }
+}
+$('cam-x').onclick = camClose;
+$('cam-flip').onclick = async () => { if (camRec) return; camFacing = camFacing === 'environment' ? 'user' : 'environment'; try { await camStart(); } catch { toast('Wechseln ging nicht.'); } };
+$('cam-torch').onclick = async () => { const tr = camS && camS.getVideoTracks()[0]; if (!tr) return; const on = !$('cam-torch').classList.contains('on'); try { await tr.applyConstraints({ advanced: [{ torch: on }] }); $('cam-torch').classList.toggle('on', on); } catch { toast('Licht geht hier nicht.'); } };
+$('cam-mode').onclick = async (e) => { const b = e.target.closest('button'); if (!b || camRec || b.dataset.m === camMode) return; camMode = b.dataset.m; $('cam-mode').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); try { await camStart(); } catch { toast('Für Videos braucht die App auch das Mikrofon.'); } };
+$('cam-shot').onclick = () => {
+  const v = $('cam-v'); if (!camS || !v.videoWidth) return;
+  if (camMode === 'photo') {
+    const c = document.createElement('canvas'); c.width = v.videoWidth; c.height = v.videoHeight; const g = c.getContext('2d');
+    if (camFacing === 'user') { g.translate(c.width, 0); g.scale(-1, 1); }
+    g.drawImage(v, 0, 0);
+    $('cam-flash').hidden = false; setTimeout(() => ($('cam-flash').hidden = true), 150);
+    c.toBlob((blob) => { const cb = camCb; camClose(); if (cb && blob) cb(blob, false); }, 'image/jpeg', 0.92);
+    return;
+  }
+  if (!window.MediaRecorder) { toast('Video geht hier nicht.'); return; }
+  if (camRec) { camRec.stop(); return; }
+  const type = ['video/mp4', 'video/webm;codecs=vp8,opus', 'video/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(camS, type ? { mimeType: type } : undefined); const chunks = []; const t0 = Date.now();
+  mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  mr.onstop = () => { const blob = new Blob(chunks, { type: mr.mimeType || type || 'video/mp4' }); const cb = camCb; camRec = null; camClose(); if (cb && blob.size) cb(blob, true); };
+  mr.start(1000); camRec = mr; $('cam-shot').classList.add('rec');
+  camTick = setInterval(() => { const s = Math.round((Date.now() - t0) / 1000); $('cam-time').textContent = fmtDur(s) || '0:00'; if (s >= 300) mr.stop(); }, 500);
+};
+document.addEventListener('visibilitychange', () => { if (document.hidden && !$('camov').hidden) camClose(); });
+const camDest = () => (mode === 'sec' ? '🔒 speichert verschlüsselt in: Geheime Mappe' : `speichert in: ${folderName(saveFolderId())}`);
+$('cam-btn').onclick = () => openCamera(camDest(), (blob, isVid) => {
+  const f = new File([blob], isVid ? 'video.' + (/webm/.test(blob.type) ? 'webm' : 'mp4') : 'foto.jpg', { type: blob.type });
+  addFiles([f]);
+}, () => { pickUntil = Date.now() + 120000; $('cam').click(); });
 $('cam').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 $('filepick').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 
@@ -2644,6 +2693,7 @@ async function pcSendBlob(blob, isVideo, fresh = false) {
   if (!pc) return;
   pcAtt = { kind: 'img', blob, isVideo }; pcAttShow();
 }
+$('pc-cam').onclick = () => openCamera('🔒 Privat-Chat · speichert verschlüsselt in: Geheime Mappe', (blob, isVid) => { if (pc) pcSendBlob(blob, isVid, true); }, () => { pickUntil = Date.now() + 120000; $('pc-file').click(); });
 $('pc-file').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f && pc) pcSendBlob(f, (f.type || '').startsWith('video/'), true); };
 $('pc-mappe').onclick = async (e) => {
   const list = (await allItems()).filter((x) => x.sec && x.kind === 'photo').sort((a, b) => b.t - a.t).slice(0, 60);
@@ -3188,7 +3238,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -3211,6 +3261,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [44, '📷', 'Eigene Kamera', 'Die Kamera-Knöpfe in der Mappe und im Privat-Chat öffnen jetzt die Kamera der App. Oben steht, wohin gespeichert wird. Fotos und Videos landen nur in der Mappe, nicht in deiner Fotos-App.'],
   [43, '📄', 'Privat-Chat: Fotos und Dokumente', 'Erst Foto oder Dokument auswählen, dann deine Frage dazuschreiben und zusammen senden. 📷 nimmt direkt mit der Kamera auf und speichert verschlüsselt in der geheimen Mappe (nicht in der Fotos-App). 🖼️ zeigt nur Sachen aus der geheimen Mappe. 📄 = PDF, Textdatei oder Notiz zeigen (die kleine KI liest nur den Anfang).'],
   [40, '🔒', 'Privat-Chat + ruhige geheime Mappe', 'Die geheime Mappe zeigt nur noch deine Sachen, ohne Hinweise. ✕ = raus, danach braucht es wieder den Code. ⋯ = Code ändern. Chats › „Neuer Privat-Chat“: Chatten nur mit der KI auf deinem iPhone, nie online, verschlüsselt. Fotos und Videos (auch aus der Mappe) kannst du ihr zeigen, mit ⚙️ stellst du sie selbst ein.'],
   [38, '🔒', 'Geheime Mappe im Vollbild', 'Im geheimen Bereich siehst du nur noch diese Mappe, ohne Tabs und andere Mappen. Oben ✕ = raus und sofort gesperrt. Im Bild-Studio kannst du Bilder einzeln (🗑) oder alle löschen.'],

@@ -116,8 +116,7 @@
 
     <div id="tresor-open" hidden>
       <div id="act-photo" class="actions">
-        <label class="btn primary"><svg><use href="#i-camera"/></svg>Foto<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
-        <label class="btn primary">🎥 Video<input id="camvid" type="file" accept="video/*" capture="environment" hidden></label>
+        <button id="cam-btn" class="btn primary" type="button"><svg><use href="#i-camera"/></svg>Kamera</button><input id="cam" type="file" accept="image/*" capture="environment" hidden><input id="camvid" type="file" accept="video/*" capture="environment" hidden>
         <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*,video/*" multiple hidden></label>
       </div>
       <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button><input id="note-search" class="field search" type="search" placeholder="Notizen durchsuchen"></div>
@@ -379,7 +378,13 @@
     <div id="pc-log" class="chat-log"></div>
   <p id="pc-status" class="pc-status"></p>
   <div id="pc-att" class="pc-att" hidden></div>
-  <form id="pc-form" class="chat-form"><label class="magic att" aria-label="Foto oder Video aufnehmen">📷<input id="pc-file" type="file" accept="image/*,video/*" capture="environment" hidden></label><button id="pc-mappe" class="magic" type="button" aria-label="Aus der geheimen Mappe">🖼️</button><button id="pc-doc" class="magic" type="button" aria-label="Dokument">📄</button><input id="pc-docfile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden><input id="pc-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+  <form id="pc-form" class="chat-form"><button id="pc-cam" class="magic" type="button" aria-label="Kamera">📷</button><input id="pc-file" type="file" accept="image/*,video/*" capture="environment" hidden><button id="pc-mappe" class="magic" type="button" aria-label="Aus der geheimen Mappe">🖼️</button><button id="pc-doc" class="magic" type="button" aria-label="Dokument">📄</button><input id="pc-docfile" type="file" accept=".pdf,.txt,.md,application/pdf,text/plain" hidden><input id="pc-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+</div>
+<div id="camov" class="cam-ov" hidden>
+  <div class="cam-top"><button id="cam-x" class="cam-ic" type="button" aria-label="Schließen">✕</button><div class="cam-lbl"><b>📷 Mappe-Kamera</b><span id="cam-dest"></span></div><button id="cam-torch" class="cam-ic" type="button" aria-label="Licht" hidden>⚡</button></div>
+  <div class="cam-view"><video id="cam-v" playsinline muted autoplay></video><div id="cam-flash" class="cam-flash" hidden></div></div>
+  <div class="cam-bot"><div class="cam-mode" id="cam-mode"><button data-m="photo" class="on" type="button">FOTO</button><button data-m="video" type="button">VIDEO</button></div>
+  <div class="cam-row"><span id="cam-time" class="cam-time"></span><button id="cam-shot" class="cam-shot" type="button" aria-label="Auslösen"></button><button id="cam-flip" class="cam-ic" type="button" aria-label="Kamera wechseln">🔄</button></div></div>
 </div>
 <div id="privacy-cover" class="privacy-cover" hidden><svg><use href="#i-lock"/></svg></div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>
