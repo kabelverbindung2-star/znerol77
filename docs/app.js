@@ -41,6 +41,10 @@ catch { S = defaultState(); }
 S.settings = Object.assign(defaultState().settings, S.settings);
 S.pending = S.pending || {};
 S.seen = S.seen || {};
+S.apps = S.apps || [{ id: 'youtube', name: 'YouTube' }];
+S.pass = S.pass || {}; S.genau = S.genau || {};
+if (S.passStart) { S.pass.youtube = S.passStart; delete S.passStart; }
+if (S.settings.mode === 'genau') S.genau.youtube = true;
 function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* Speicher nicht verfügbar */ } }
 function today() {
   const k = dayStr();
@@ -57,6 +61,8 @@ function rollover() {
       const before = S.level;
       S.level = clamp(S.level + RULES.daily * n, 0, 100);
       if (S.level > before) setTimeout(() => toast(`Neuer Tag: +${fmtNum(S.level - before)} %`), 600);
+      const rm = S.pending.removeApps || []; delete S.pending.removeApps;
+      S.apps = S.apps.filter((a) => !rm.includes(a.id));
       Object.assign(S.settings, S.pending); S.pending = {};
     }
     S.lastDay = t;
@@ -69,9 +75,9 @@ function changeLevel(delta) {
   today().end = S.level;
   save();
 }
-/* 1 Minute YouTube = −1 % */
-function deductMinutes(min) {
-  today().yt += min;
+/* 1 Minute App (YouTube, Spiele …) = −1 % */
+function deductMinutes(min, app = 'youtube') {
+  const d = today(); d.yt += min; d.apps = d.apps || {}; d.apps[app] = (d.apps[app] || 0) + min;
   const pen = min * RULES.perMin;
   changeLevel(-pen);
   return pen;
@@ -208,9 +214,11 @@ function renderGehirn() {
   renderBadges();
   const s = streak();
   $('streak').textContent = s ? `${s} ${s === 1 ? 'Tag' : 'Tage'} in Folge im Ziel` : '';
-  $('measure-note').textContent = S.settings.mode === 'genau'
-    ? 'Gemessen wird automatisch: vom Öffnen bis zum Schließen von YouTube.'
-    : 'Noch keine genaue Messung: jedes Öffnen zählt pauschal 10 Minuten. Für echte Minuten die Schließen-Automation einrichten (Einstellungen › Kurzbefehle einrichten).';
+  const notExact = S.apps.filter((a) => !S.genau[a.id]).map((a) => a.name);
+  $('measure-note').textContent = !notExact.length
+    ? 'Gemessen wird automatisch: vom Öffnen bis zum Schließen der App.'
+    : `Noch keine genaue Messung für ${notExact.join(', ')}: dort zählt jedes Öffnen pauschal 10 Minuten.`;
+  $('st-apps').innerHTML = S.apps.map((a) => `<div class="cell"><span>${esc(a.name)}</span><b>${Math.round((d.apps && d.apps[a.id]) || 0)} Min</b></div>`).join('');
   const cols = []; const dt = new Date(); dt.setDate(dt.getDate() - 13);
   const maxYt = Math.max(30, ...Object.values(S.days).map((x) => x.yt));
   const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
@@ -230,8 +238,8 @@ function renderGehirn() {
   // Einrichtung
   const okYt = !!S.seen.yt, okZu = !!S.seen.zu;
   $('setup-card').hidden = okYt && okZu;
-  $('measure-note').hidden = !(okYt && okZu) && S.settings.mode !== 'genau';
-  $('setup-yt').innerHTML = `<i class="dot${okYt ? ' ok' : ''}"></i>Wartezeit vor YouTube ${okYt ? 'funktioniert' : 'noch nicht eingerichtet'}`;
+  $('measure-note').hidden = !(okYt && okZu) && !Object.keys(S.genau).length;
+  $('setup-yt').innerHTML = `<i class="dot${okYt ? ' ok' : ''}"></i>Wartezeit vor Apps ${okYt ? 'funktioniert' : 'noch nicht eingerichtet'}`;
   $('setup-zu').innerHTML = `<i class="dot${okZu ? ' ok' : ''}"></i>Echte Minuten messen ${okZu ? 'funktioniert' : 'noch nicht eingerichtet'}`;
 }
 
@@ -278,7 +286,7 @@ const BADGES = [
   ['resist10', '🦾', 'Eisern', '10-mal widerstanden.', () => totalResist() >= 10],
   ['s3', '🔥', '3er-Serie', '3 Tage hintereinander im Tagesziel.', () => bestStreak() >= 3],
   ['s7', '🏆', 'Wochen-Held', '7 Tage hintereinander im Tagesziel.', () => bestStreak() >= 7],
-  ['zero', '🌱', 'YouTube-frei', 'Ein ganzer Tag ohne YouTube.', () => Object.entries(S.days).some(([k, r]) => k < dayStr() && r.yt === 0 && r.opens >= 0)],
+  ['zero', '🌱', 'App-frei', 'Ein ganzer Tag ohne gezählte Apps.', () => Object.entries(S.days).some(([k, r]) => k < dayStr() && r.yt === 0 && r.opens >= 0)],
   ['six', '🤙', '6-7 Fan', '7-mal 6-7 im Chat geschrieben.', () => (S.fun && S.fun.six) >= 7],
 ];
 function totalResist() { return Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0); }
@@ -367,26 +375,35 @@ function startCount(sec, onDone) {
     if (left <= 0) { clearInterval(cdTimer); $('cd-breath').textContent = 'Fertig. Du entscheidest.'; clearInterval(breathT); onDone(); }
   }, 1000);
 }
-/* Wurde YouTube beim letzten Mal nicht ordentlich geschlossen gemeldet? Dann Zeit bis jetzt zählen (max. 60 Min). */
-function settleOpenSession() {
-  if (S.settings.mode !== 'genau' || !S.passStart) return;
-  const min = clamp(Math.round((Date.now() - S.passStart) / 60000), 0, RULES.maxUnclosed);
-  S.passStart = null;
-  if (min > 0) deductMinutes(min);
+/* Apps, die gezählt werden (eigene Liste) */
+function appName(id) { const a = S.apps.find((x) => x.id === id); return a ? a.name : id; }
+function slug(n) { return n.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '').slice(0, 24) || 'app'; }
+let cdApp = 'youtube';
+/* Wurde eine App beim letzten Mal nicht ordentlich geschlossen gemeldet? Dann Zeit bis jetzt zählen (max. 60 Min). */
+function settleOpenSessions() {
+  for (const [id, ts] of Object.entries(S.pass)) {
+    if (!S.genau[id]) continue;
+    const min = clamp(Math.round((Date.now() - ts) / 60000), 0, RULES.maxUnclosed);
+    delete S.pass[id];
+    if (min > 0) deductMinutes(min, id);
+  }
 }
-function openCooldown() {
-  settleOpenSession();
+function openCooldown(app = 'youtube') {
+  cdApp = app;
+  settleOpenSessions();
   const d = today(); d.opens++; save();
+  const name = appName(app);
   const l = S.level, blocked = S.settings.hard || l < S.settings.threshold || l <= 0;
   drawBrain($('cd-brain'), l);
   $('cooldown').hidden = false; startBreath();
+  $('cd-go').textContent = `Weiter zu ${name}`;
   $('cd-go').disabled = true; $('cd-go').hidden = blocked;
   $('cd-emerg').hidden = true;
   $('cd-no').textContent = blocked ? 'Okay' : 'Lieber nicht';
   showCard();
   if (blocked) {
     clearInterval(cdTimer);
-    $('cd-title').textContent = S.settings.hard ? 'YouTube ist gesperrt' : 'Dein Gehirn braucht Pause';
+    $('cd-title').textContent = S.settings.hard ? `${name} ist gesperrt` : 'Dein Gehirn braucht Pause';
     $('cd-sub').textContent = S.settings.hard
       ? 'Du hast die Komplett-Sperre eingeschaltet.'
       : `Gehirn bei ${fmtPct(l)}, unter deiner Grenze von ${S.settings.threshold} %. Morgen gibt es +50\u00a0%.`;
@@ -395,15 +412,15 @@ function openCooldown() {
     return;
   }
   $('cd-title').textContent = 'Kurz durchatmen';
-  $('cd-sub').textContent = `Gehirn bei ${fmtPct(l)}. Jede Minute YouTube kostet 1\u00a0%.` + (S.settings.mode === 'pauschal' ? ' Ohne Schließen-Automation zählt das Öffnen 10 Minuten.' : '');
+  $('cd-sub').textContent = `Gehirn bei ${fmtPct(l)}. Jede Minute ${name} kostet 1\u00a0%.` + (!S.genau[app] ? ' Ohne Schließen-Automation zählt das Öffnen 10 Minuten.' : '');
   startCount(cooldownSeconds(), () => { $('cd-go').disabled = false; });
 }
 function closeCooldown() { clearInterval(cdTimer); clearInterval(breathT); $('cooldown').hidden = true; renderGehirn(); }
 $('cd-go').onclick = () => {
-  S.passStart = Date.now();
-  if (S.settings.mode === 'pauschal') deductMinutes(RULES.pauschalMin);
+  S.pass[cdApp] = Date.now();
+  if (!S.genau[cdApp]) deductMinutes(RULES.pauschalMin, cdApp);
   save(); closeCooldown();
-  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT_NAME);
+  location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT_NAME + ' ' + appName(cdApp));
 };
 $('cd-no').onclick = () => { today().resist++; save(); closeCooldown(); };
 $('cd-emerg').onclick = () => {
@@ -413,19 +430,17 @@ $('cd-emerg').onclick = () => {
   startCount(120, () => { $('cd-go').hidden = false; $('cd-go').disabled = false; });
 };
 
-/* YouTube wurde geschlossen: echte Minuten zählen */
-function ytClosed() {
-  if (!S.passStart) return;
-  const min = clamp(Math.round((Date.now() - S.passStart) / 60000), 0, 600);
-  const wasPauschal = S.settings.mode === 'pauschal';
-  S.passStart = null;
-  S.settings.mode = 'genau';
+/* App wurde geschlossen: echte Minuten zählen */
+function appClosed(app = 'youtube') {
+  const ts = S.pass[app]; if (!ts) return;
+  const min = clamp(Math.round((Date.now() - ts) / 60000), 0, 600);
+  const wasPauschal = !S.genau[app];
+  delete S.pass[app]; S.genau[app] = true;
   // Beim ersten Mal war schon pauschal abgezogen: nur die Differenz verrechnen
   const delta = wasPauschal ? min - RULES.pauschalMin : min;
-  if (delta >= 0) deductMinutes(delta);
-  else { today().yt += delta; changeLevel(-delta * RULES.perMin); }
+  deductMinutes(delta, app);
   save(); renderGehirn();
-  toast(`${min} Min YouTube · Gehirn jetzt ${fmtPct(S.level)}`, 4000);
+  toast(`${min} Min ${appName(app)} · Gehirn jetzt ${fmtPct(S.level)}`, 4000);
 }
 
 /* ---------------- Einstellungen ---------------- */
@@ -435,6 +450,7 @@ function renderMehr() {
   $('set-threshold').value = v('threshold');
   $('set-cooldown').value = v('cooldown');
   $('set-hard').checked = v('hard');
+  renderApps();
   $('card-list').innerHTML = S.cards.map((c, i) => `<div class="cell"><span>${esc(c.q)} <b>· ${esc(c.a)}</b></span><button class="del" data-i="${i}">Löschen</button></div>`).join('');
   $('card-list').hidden = !S.cards.length;
 }
@@ -457,13 +473,28 @@ bindNum('set-goal', 'goal', 0, 600, true);
 bindNum('set-threshold', 'threshold', 0, 100, false);
 bindNum('set-cooldown', 'cooldown', 3, 300, false);
 $('set-hard').onchange = () => setSetting('hard', $('set-hard').checked, $('set-hard').checked);
+function renderApps() {
+  $('app-list').innerHTML = S.apps.map((a) => `<div class="cell"><span>${esc(a.name)}</span>${S.apps.length > 1 ? `<button class="del" data-app="${esc(a.id)}">Entfernen</button>` : '<b>Standard</b>'}</div>`).join('');
+}
+$('btn-addapp').onclick = () => {
+  const n = $('app-new').value.trim(); if (!n) return toast('Namen der App eintragen');
+  const id = slug(n);
+  if (S.apps.some((a) => a.id === id)) return toast('Die App ist schon drin');
+  S.apps.push({ id, name: n.slice(0, 30) }); save(); $('app-new').value = ''; renderApps();
+  toast(`${n} hinzugefügt. Jetzt die Kurzbefehle einrichten.`, 3500);
+};
+$('app-list').onclick = async (e) => {
+  const id = e.target.dataset.app; if (!id) return;
+  const v = await ask({ title: `${appName(id)} entfernen?`, text: 'Die App wird dann ab morgen nicht mehr gezählt. Tippe JA.', placeholder: 'JA' });
+  if (v && v.trim().toUpperCase() === 'JA') { S.pending.removeApps = [...(S.pending.removeApps || []), id]; save(); toast('Wird ab morgen entfernt'); }
+};
 $('btn-addcard').onclick = () => {
   const q = $('card-q').value.trim(), a = $('card-a').value.trim();
   if (!q || !a) return toast('Frage und Antwort ausfüllen');
   S.cards.push({ q, a }); save(); $('card-q').value = $('card-a').value = ''; renderMehr();
 };
 $('card-list').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { S.cards.splice(+i, 1); save(); renderMehr(); } };
-$('btn-test-yt').onclick = () => openCooldown();
+$('btn-test-yt').onclick = () => openCooldown(S.apps[0] ? S.apps[0].id : 'youtube');
 
 /* ---------------- Mappe: Fotos, Notizen, Malen (offen oder geheim) ---------------- */
 const META_KEY = 'tresor.meta';
@@ -905,7 +936,7 @@ $('importfile').onchange = async (e) => {
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
-/* ---------------- Chat 6-7 (Spaß-KI, komplett offline) ---------------- */
+/* ---------------- Chatyashhehi (Spaß-KI, komplett offline) ---------------- */
 const CHAT_KEY = 'chat67.v1';
 let chatLog = [];
 try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { chatLog = []; }
@@ -923,6 +954,7 @@ let chatMeta = {};
 try { chatMeta = JSON.parse(localStorage.getItem('chat67.meta') || '{}'); } catch { chatMeta = {}; }
 const saveMeta = () => { try { localStorage.setItem('chat67.meta', JSON.stringify(chatMeta)); } catch { /* egal */ } };
 const nm = () => (chatMeta.name ? ', ' + chatMeta.name : '');
+const Q_GENERIC = /\?\s*$/;
 const RULES_CHAT = [
   [SIXSEVEN, () => {
     S.fun = S.fun || {}; S.fun.six = (S.fun.six || 0) + 1; save(); checkBadges();
@@ -939,7 +971,7 @@ const RULES_CHAT = [
   [/dumm|doof|blöd|bloed|schlecht/i, () => pick(['Ich bin nicht dumm, ich bin nur klein.', 'Selber! 😤', 'Autsch. Meine 6,7 Kilobyte sind verletzt.'])],
   [/müde|muede|schlafen|gute nacht/i, () => pick([`Gute Nacht${nm()}! Morgen gibt's +50 % fürs Gehirn.`, 'Schlaf ist Gehirn-Futter. Ab ins Bett!'])],
   [/stein.*schere|schere.*papier|schnick/i, () => pick(['✊ Stein!', '✌️ Schere!', '✋ Papier!'])],
-  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick([`Yo${nm()}! Ich bin Chat 6-7. Sehr klein, sehr schlau. Naja, eher klein.`, `Hallo${nm()}! Was geht?`, 'Moin! Frag mich was. Oder schreib 6-7.'])],
+  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick([`Yo${nm()}! Ich bin Chatyashhehi. Sehr klein, sehr schlau. Naja, eher klein.`, `Hallo${nm()}! Was geht?`, 'Moin! Frag mich was. Oder schreib 6-7.'])],
   [/gehirn|hirn|prozent|level/i, () => {
     const l = Math.round(S.level);
     return l >= 80 ? `Dein Gehirn ist bei ${l} %. Genie-Modus! 🧠✨` : l >= 50 ? `Dein Gehirn ist bei ${l} %. Geht noch, aber pass auf.` : `Dein Gehirn ist bei ${l} %. Es riecht schon ein bisschen nach Matsch …`;
@@ -947,7 +979,7 @@ const RULES_CHAT = [
   [/wie geht.*(dir|s)|alles gut|was geht/i, () => pick(['Mir geht\'s 6-7 von 10.', 'Gut! Ich bin nur 6,7 Kilobyte groß, da hat man keine Sorgen.', 'Läuft. Und bei dir?'])],
   [/youtube|shorts|tiktok|reels/i, () => pick(['YouTube? Dein Gehirn guckt gerade ganz böse.', 'Jede Minute kostet 1 %. Nur so als Erinnerung 👀', 'Wie wär\'s stattdessen mit 6-7 Liegestützen?'])],
   [/witz|joke|lustig|lach/i, () => pick(JOKES)],
-  [/wer bist du|was bist du|dein name|wie heißt du/i, () => 'Ich bin Chat 6-7, die kleinste KI der Welt. Ich wohne in deiner App und kann fast nichts. Außer 6-7.'],
+  [/wer bist du|was bist du|dein name|wie heißt du/i, () => 'Ich bin Chatyashhehi, die kleinste KI der Welt. Ich wohne in deiner App. Ich kann Fragen über Wikipedia beantworten, rechnen, würfeln und natürlich 6-7.'],
   [/danke|thx|merci/i, () => pick(['Gern! 6-7 Punkte für dich.', 'Kein Ding.', 'Immer wieder gerne.'])],
   [/langweilig|boring|was soll ich machen/i, () => pick(['Geh raus, mach ein Foto für deine Mappe.', 'Mal was in der Mappe! Zeichnen macht schlau.', 'Mach 67 Hampelmänner. Ich zähl mit. Nicht.'])],
   [/hausaufgabe|schule|lernen|mathe/i, () => pick(['Ich bin zu klein für Hausaufgaben. Aber du schaffst das!', 'Lernen macht dein Gehirn stärker als jede Wartezeit.'])],
@@ -960,22 +992,74 @@ const RULES_CHAT = [
       return `${txt.trim()} = ${Math.round(r * 1000) / 1000}. Aber eigentlich ist alles 6-7.`;
     } catch { return 'Rechnen ist nicht so meins.'; }
   }],
-  [/\?$/, () => pick(['Gute Frage. Die Antwort ist wahrscheinlich 6-7.', 'Hmm … ja. Oder nein. Oder 6-7.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich in 6-7 Minuten nochmal.'])],
+  [Q_GENERIC, () => pick(['Gute Frage. Die Antwort ist wahrscheinlich 6-7.', 'Hmm … ja. Oder nein. Oder 6-7.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich in 6-7 Minuten nochmal.'])],
 ];
 const FALLBACK = ['Sheesh.', 'No cap?', 'Lowkey interessant.', 'Okay.', 'Interessant. Erzähl mehr.', 'Ich hab nur „6-7“ verstanden.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
-function chatReply(txt) {
-  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; } }
+/* Echte Fragen: Wikipedia (kostenlos, ohne Konto). Die Frage geht dabei an de.wikipedia.org. */
+const WIKI = 'https://de.wikipedia.org';
+const Q_RE = /^(?:was|wer|wo|wann|wie|warum|wieso|weshalb|welche[rsmn]?|erkl[äa]r(?:e)?(?: mir)?|was bedeutet|was hei(?:ß|ss)t|definiere|kennst du|wei(?:ß|ss)t du was)\b/i;
+function wikiTopic(q) {
+  let t = q.replace(/[?!.]+$/g, '').trim();
+  t = t.replace(/^(?:kannst du mir sagen,?\s*|sag mal,?\s*|weißt du,?\s*)/i, '');
+  const m = t.match(/^(?:was|wer)\s+(?:ist|sind|war|waren)\s+(?:eigentlich\s+)?(?:(?:ein|eine|einer|der|die|das|den)\s+)?(.+)$/i)
+    || t.match(/^(?:was bedeutet|was hei(?:ß|ss)t|erkl[äa]r(?:e)?(?: mir)?|definiere|kennst du)\s+(?:(?:ein|eine|der|die|das|den)\s+)?(.+)$/i)
+    || t.match(/^wo\s+(?:liegt|ist|befindet sich)\s+(?:(?:der|die|das)\s+)?(.+)$/i);
+  return m ? m[1].trim() : t;
+}
+async function wikiFetch(url) {
+  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), 8000);
+  try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(tm); }
+}
+function shortText(x, max = 420) {
+  if (x.length <= max) return x;
+  const cut = x.slice(0, max); const i = cut.lastIndexOf('. ');
+  return (i > 120 ? cut.slice(0, i + 1) : cut + ' …');
+}
+async function wikiSummary(title) {
+  const sum = await wikiFetch(`${WIKI}/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/ /g, '_'))}`);
+  return sum && sum.extract && sum.type !== 'disambiguation' ? sum : null;
+}
+async function askWiki(q) {
+  const topic = wikiTopic(q);
+  const tried = new Set();
+  const tryTitle = async (t) => { if (!t || tried.has(t)) return null; tried.add(t); return wikiSummary(t); };
+  // 1. passender Artikeltitel
+  const os = await wikiFetch(`${WIKI}/w/api.php?action=opensearch&search=${encodeURIComponent(topic)}&limit=1&namespace=0&format=json&origin=*`);
+  let sum = await tryTitle(os && os[1] && os[1][0]);
+  // 2. Volltextsuche (hilft bei mehrdeutigen Begriffen)
+  if (!sum) {
+    const sr = await wikiFetch(`${WIKI}/w/api.php?action=query&list=search&srsearch=${encodeURIComponent(topic)}&srlimit=4&format=json&origin=*`);
+    for (const hit of (sr && sr.query && sr.query.search) || []) { sum = await tryTitle(hit.title); if (sum) break; }
+  }
+  if (!sum) return null;
+  const src = (sum.content_urls && sum.content_urls.mobile && sum.content_urls.mobile.page) || `${WIKI}/wiki/${encodeURIComponent(sum.title)}`;
+  return { t: shortText(sum.extract), src, srcName: `Quelle: Wikipedia, „${sum.title}“` };
+}
+async function chatReply(txt) {
+  for (const [re, fn] of RULES_CHAT) {
+    if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei Wikipedia versuchen
+    const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; }
+  }
+  const looksLikeQ = Q_RE.test(txt) || /\?\s*$/.test(txt);
+  if (looksLikeQ && txt.replace(/[^a-zäöüß]/gi, '').length >= 3) {
+    try { const w = await askWiki(txt); if (w) return w; }
+    catch { return { t: navigator.onLine === false ? 'Ich bin gerade offline. Für echte Antworten brauche ich Internet.' : 'Ich komme gerade nicht an Wikipedia ran. Versuch es gleich nochmal.' }; }
+  }
+  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: fn(m, txt) }; }
   return { t: pick(FALLBACK) };
 }
 function saveChat() { chatLog = chatLog.slice(-60); try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ } }
 function bubble(m) {
   const d = document.createElement('div');
   d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '');
-  d.textContent = m.t; return d;
+  d.textContent = m.t;
+  if (m.src) { const a = document.createElement('a'); a.href = m.src; a.target = '_blank'; a.rel = 'noopener'; a.className = 'src'; a.textContent = m.srcName || 'Quelle'; d.appendChild(a); }
+  return d;
 }
 function renderChat() {
   const log = $('chat-log'); log.innerHTML = '';
-  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chat 6-7 🤏 Die kleinste KI der Welt. Schreib mir was!' });
+  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“ oder „Wer war Einstein?“. Oder schreib 6-7.' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   log.scrollTop = log.scrollHeight;
   $('chat-sugg').innerHTML = ['6-7', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Kopf oder Zahl', 'Schnick Schnack Schnuck', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
@@ -987,8 +1071,8 @@ function sendChat(txt) {
   const typing = document.createElement('div'); typing.className = 'msg-b bot typing'; typing.innerHTML = '<span></span><span></span><span></span>';
   log.appendChild(typing); log.scrollTop = log.scrollHeight;
   $('chat-status').textContent = 'schreibt …';
-  const r = chatReply(txt);
-  setTimeout(() => {
+  const started = Date.now();
+  chatReply(txt).then((r) => setTimeout(() => {
     typing.remove(); $('chat-status').textContent = 'online · sehr klein';
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
     if (r.boom) {
@@ -996,7 +1080,7 @@ function sendChat(txt) {
       $('view-chat').classList.remove('shake'); void $('view-chat').offsetWidth; $('view-chat').classList.add('shake');
       setTimeout(() => (b.hidden = true), 1250);
     }
-  }, r.big ? 350 : 500 + Math.random() * 700);
+  }, Math.max(0, (r.big ? 350 : 600 + Math.random() * 500) - (Date.now() - started))));
 }
 $('chat-form').onsubmit = (e) => { e.preventDefault(); sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
@@ -1025,8 +1109,10 @@ function handleEvent() {
   const e = p.get('e');
   if (!e) return;
   history.replaceState(null, '', location.pathname + location.hash);
-  if (e === 'yt') { S.seen.yt = Date.now(); save(); openCooldown(); }
-  else if (e === 'ytzu') { S.seen.zu = Date.now(); save(); ytClosed(); }
+  const app = (p.get('app') || 'youtube').toLowerCase();
+  if (!S.apps.some((a) => a.id === app)) { S.apps.push({ id: app, name: app[0].toUpperCase() + app.slice(1) }); }
+  if (e === 'yt' || e === 'auf') { S.seen.yt = Date.now(); save(); openCooldown(app); }
+  else if (e === 'ytzu' || e === 'zu') { S.seen.zu = Date.now(); save(); appClosed(app); }
 }
 
 rollover();

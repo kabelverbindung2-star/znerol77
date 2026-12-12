@@ -17,6 +17,11 @@
   h1{font-size:34px;margin:6px 0}
   .muted{color:var(--sec)}.small{font-size:13px}
   .step{border-radius:12px}
+  .cp{cursor:pointer}
+  .pick{display:flex;flex-wrap:wrap;gap:8px}
+  .pick button{border:0;background:var(--fill);color:var(--text);border-radius:16px;padding:8px 14px;font:inherit;font-size:15px}
+  .pick button.on{background:var(--blue);color:#fff}
+
 </style>
 </head>
 <body>
@@ -25,12 +30,18 @@
 <h1>So richtest du alles ein</h1>
 <p class="muted">Für iPhone mit iOS 18. Dauert ungefähr 15 Minuten. Die Namen der Knöpfe können auf deinem iPhone minimal anders heißen.</p>
 
+<div class="step picker">
+<h2>Für welche App?</h2>
+<p class="muted small">Mach Schritt 2 bis 4 für jede App, die gezählt werden soll. Wähle hier die App, dann passen sich alle Namen und Adressen unten an. Neue Apps fügst du in der App unter Einstellungen › Gezählte Apps hinzu.</p>
+<div id="app-pick" class="pick"></div>
+</div>
+
 <div class="step">
 <h2>Kurz gesagt</h2>
 <ol>
-  <li><a href="#schritt2">Kurzbefehl „Gehirn Freigabe“</a> anlegen (3 Aktionen)</li>
-  <li><a href="#schritt3">Automation „YouTube wird geöffnet“</a> (zeigt die Wartezeit)</li>
-  <li><a href="#schritt4">Automation „YouTube wird geschlossen“</a> (misst die echten Minuten)</li>
+  <li><a href="#schritt2">Kurzbefehl „Gehirn Freigabe <b class="an">YouTube</b>“</a> anlegen (3 Aktionen)</li>
+  <li><a href="#schritt3">Automation „<b class="an">YouTube</b> wird geöffnet“</a> (zeigt die Wartezeit)</li>
+  <li><a href="#schritt4">Automation „<b class="an">YouTube</b> wird geschlossen“</a> (misst die echten Minuten)</li>
 </ol>
 <p class="muted small">Wenn etwas klappt, hakt die App es unter „Gehirn › Einrichtung“ automatisch ab. Tipp: Tippe auf eine graue Adresse, um sie zu kopieren.</p>
 </div>
@@ -56,50 +67,51 @@
 </div>
 
 <div class="step" id="schritt2">
-<h2>2. Kurzbefehl „Gehirn Freigabe“</h2>
-<p>Den braucht die Wartezeit, damit YouTube nach dem Warten aufgeht, ohne dass die Wartezeit sofort wieder startet.</p>
+<h2>2. Kurzbefehl „Gehirn Freigabe <span class="an">YouTube</span>“</h2>
+<p>Den braucht die Wartezeit, damit <span class="an">YouTube</span> nach dem Warten aufgeht, ohne dass die Wartezeit sofort wieder startet.</p>
 <ol>
   <li>App <b>Kurzbefehle</b> öffnen › unten <b>Kurzbefehle</b> › oben <b>+</b>.</li>
-  <li>Oben den Namen antippen und genau so nennen: <code>Gehirn Freigabe</code></li>
+  <li>Oben den Namen antippen und genau so nennen: <code class="cp" data-v="name"></code></li>
   <li>Aktion <b>Text</b> hinzufügen, hineinschreiben: <code>frei</code></li>
-  <li>Aktion <b>Datei sichern</b> hinzufügen. Auf den Pfeil › <b>„Fragen, wo gesichert werden soll“ ausschalten</b>, Unterpfad: <code>gehirn.txt</code>, <b>Überschreiben</b> einschalten.</li>
-  <li>Aktion <b>App öffnen</b> hinzufügen › <b>YouTube</b> wählen.</li>
+  <li>Aktion <b>Datei sichern</b> hinzufügen. Auf den Pfeil › <b>„Fragen, wo gesichert werden soll“ ausschalten</b>, Unterpfad: <code class="cp" data-v="file"></code>, <b>Überschreiben</b> einschalten.</li>
+  <li>Aktion <b>App öffnen</b> hinzufügen › <b class="an">YouTube</b> wählen.</li>
   <li><b>Fertig</b>.</li>
 </ol>
+<p class="muted small">Für die nächste App: lange auf den Kurzbefehl drücken › <b>Duplizieren</b>, dann Name, Datei und App ändern.</p>
 </div>
 
 <div class="step" id="schritt3">
-<h2>3. Automation: Wartezeit vor YouTube</h2>
+<h2>3. Automation: Wartezeit vor <span class="an">YouTube</span></h2>
 <ol>
   <li>Kurzbefehle › unten <b>Automation</b> › <b>+</b> (oder „Neue Automation“).</li>
-  <li><b>App</b> wählen › bei App <b>YouTube</b> auswählen › <b>Wird geöffnet</b> angehakt lassen.</li>
+  <li><b>App</b> wählen › bei App <b class="an">YouTube</b> auswählen › <b>Wird geöffnet</b> angehakt lassen.</li>
   <li><b>Sofort ausführen</b> wählen (und „Bei Ausführung mitteilen“ aus) › <b>Weiter</b> › <b>Neuer leerer Kurzbefehl</b>.</li>
-  <li>Aktion <b>Datei abrufen</b> (heißt auch „Datei aus Ordner abrufen“): Ordner <b>Kurzbefehle</b>, Pfad <code>gehirn.txt</code>, <b>„Fehler, wenn nicht gefunden“ ausschalten</b>.</li>
+  <li>Aktion <b>Datei abrufen</b> (heißt auch „Datei aus Ordner abrufen“): Ordner <b>Kurzbefehle</b>, Pfad <code class="cp" data-v="file"></code>, <b>„Fehler, wenn nicht gefunden“ ausschalten</b>.</li>
   <li>Aktion <b>Text aus Eingabe abrufen</b> hinzufügen.</li>
   <li>Aktion <b>Wenn</b> hinzufügen: <i>Wenn Text</i> <b>ist</b> <code>frei</code></li>
-  <li>Direkt unter „Wenn“: Aktion <b>Text</b> mit <code>läuft</code>, dann <b>Datei sichern</b> (wie in Schritt 2: nicht fragen, <code>gehirn.txt</code>, überschreiben).</li>
-  <li>Unter <b>Sonst</b>: Aktion <b>URL öffnen</b> mit:<br><code id="url2"></code></li>
+  <li>Direkt unter „Wenn“: Aktion <b>Text</b> mit <code>läuft</code>, dann <b>Datei sichern</b> (wie in Schritt 2: nicht fragen, <code class="cp" data-v="file"></code>, überschreiben).</li>
+  <li>Unter <b>Sonst</b>: Aktion <b>URL öffnen</b> mit:<br><code class="cp" data-v="auf"></code></li>
   <li><b>Fertig</b>.</li>
 </ol>
-<div class="box">Ab jetzt: YouTube öffnen → Safari zeigt dein Gehirn und eine Wartezeit → „Weiter zu YouTube“ → Safari fragt „In Kurzbefehle öffnen?“ → <b>Öffnen</b> → YouTube geht auf.</div>
+<div class="box">Ab jetzt: <span class="an">YouTube</span> öffnen → Safari zeigt dein Gehirn und eine Wartezeit → „Weiter“ → Safari fragt „In Kurzbefehle öffnen?“ → <b>Öffnen</b> → <span class="an">YouTube</span> geht auf.</div>
 </div>
 
 <div class="step" id="schritt4">
-<h2>4. YouTube-Zeit genau messen <span class="tag">wichtig</span></h2>
-<p>Damit misst die App die echten Minuten vom Öffnen bis zum Schließen. Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −10 %).</p>
+<h2>4. Zeit genau messen <span class="tag">wichtig</span></h2>
+<p>Damit misst die App die echten Minuten vom Öffnen bis zum Schließen von <span class="an">YouTube</span>. Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −10 %).</p>
 <ol>
-  <li>Neue Automation › <b>App</b> › YouTube › nur <b>Wird geschlossen</b> anhaken (Wird geöffnet aus) › <b>Sofort ausführen</b>.</li>
-  <li><b>Datei abrufen</b> (<code>gehirn.txt</code>, Fehler aus) › <b>Text aus Eingabe abrufen</b>.</li>
+  <li>Neue Automation › <b>App</b> › <b class="an">YouTube</b> › nur <b>Wird geschlossen</b> anhaken (Wird geöffnet aus) › <b>Sofort ausführen</b>.</li>
+  <li><b>Datei abrufen</b> (<code class="cp" data-v="file"></code>, Fehler aus) › <b>Text aus Eingabe abrufen</b>.</li>
   <li><b>Wenn</b> Text <b>ist</b> <code>läuft</code>:</li>
-  <li>darunter: <b>Text</b> <code>zu</code> › <b>Datei sichern</b> (wie oben) › <b>URL öffnen</b> mit:<br><code id="url3"></code></li>
+  <li>darunter: <b>Text</b> <code>zu</code> › <b>Datei sichern</b> (wie oben) › <b>URL öffnen</b> mit:<br><code class="cp" data-v="zu"></code></li>
 </ol>
-<p class="muted small">Die App schaltet dann von selbst auf „genau“ um.</p>
+<p class="muted small">Die App schaltet dann für diese App von selbst auf „genau“ um.</p>
 </div>
 
 <div class="step">
-<h2>5. YouTube ganz sperren <span class="tag">optional</span></h2>
-<p><b>Variante A, in der App:</b> Einstellungen › „YouTube komplett sperren“ einschalten. Oder automatisch: Unter der Grenze (Standard 20 %) gibt es keinen „Weiter“-Knopf mehr.</p>
-<p><b>Variante B, ganz hart:</b> Neue Automation › App › YouTube › Wird geöffnet › Sofort ausführen › Aktion <b>Zum Home-Bildschirm wechseln</b>. Dann fliegt man sofort raus. Schalte dafür die Automation aus Schritt 3 aus. Zum Entsperren die Automation wieder ausschalten.</p>
+<h2>5. Apps ganz sperren <span class="tag">optional</span></h2>
+<p><b>Variante A, in der App:</b> Einstellungen › „Alle Apps komplett sperren“ einschalten. Oder automatisch: Unter der Grenze (Standard 20 %) gibt es keinen „Weiter“-Knopf mehr.</p>
+<p><b>Variante B, ganz hart:</b> Neue Automation › App › deine App(s) › Wird geöffnet › Sofort ausführen › Aktion <b>Zum Home-Bildschirm wechseln</b>. Dann fliegt man sofort raus. Schalte dafür die Automation aus Schritt 3 aus. Zum Entsperren die Automation wieder ausschalten.</p>
 <p class="muted small">Ehrlich gesagt: Du kannst Automationen jederzeit selbst ausschalten. Die Sperre ist eine Bremse für dich, kein Tresor.</p>
 </div>
 
@@ -124,12 +136,23 @@
 </div>
 </main>
 <script>
+{
   const base = location.href.replace(/anleitung\.html.*$/, '');
-  const set = (id, v) => { const el = document.getElementById(id); if (!el) return; el.textContent = v;
-    el.style.cursor = 'pointer';
-    el.onclick = () => navigator.clipboard && navigator.clipboard.writeText(v).then(() => { el.textContent = 'Kopiert ✓'; setTimeout(() => (el.textContent = v), 1200); }).catch(() => {}); };
-  set('url1', base); set('url2', base + '?e=yt'); set('url3', base + '?e=ytzu');
-  set('url5', base);
+  let apps = [{ id: 'youtube', name: 'YouTube' }];
+  try { const st = JSON.parse(localStorage.getItem('gehirn.v1') || 'null'); if (st && st.apps && st.apps.length) apps = st.apps; } catch (e) { /* egal */ }
+  const copy = (el, v) => { el.textContent = v; el.onclick = () => navigator.clipboard && navigator.clipboard.writeText(v).then(() => { el.textContent = 'Kopiert ✓'; setTimeout(() => (el.textContent = v), 1200); }).catch(() => {}); };
+  function show(a) {
+    document.querySelectorAll('.an').forEach((el) => (el.textContent = a.name));
+    const vals = { name: 'Gehirn Freigabe ' + a.name, file: 'gehirn-' + a.id + '.txt', auf: base + '?e=auf&app=' + a.id, zu: base + '?e=zu&app=' + a.id };
+    document.querySelectorAll('.cp').forEach((el) => copy(el, vals[el.dataset.v]));
+    document.querySelectorAll('#app-pick button').forEach((b) => b.classList.toggle('on', b.dataset.id === a.id));
+  }
+  const pk = document.getElementById('app-pick');
+  pk.innerHTML = apps.map((a) => '<button data-id="' + a.id.replace(/[^a-z0-9]/g, '') + '"></button>').join('');
+  [...pk.children].forEach((b, i) => { b.textContent = apps[i].name; b.onclick = () => show(apps[i]); });
+  copy(document.getElementById('url1'), base); copy(document.getElementById('url5'), base);
+  show(apps[0]);
+}
 </script>
 </body>
 </html>

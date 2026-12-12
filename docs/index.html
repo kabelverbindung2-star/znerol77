@@ -53,7 +53,8 @@
 
     <h2 class="sec-h">Heute</h2>
     <div class="group list">
-      <div class="cell"><span>YouTube</span><b id="st-yt">0 Min</b></div>
+      <div id="st-apps"></div>
+      <div class="cell"><span>Gesamt</span><b id="st-yt">0 Min</b></div>
       <div class="cell"><span>Geöffnet</span><b id="st-opens">0</b></div>
       <div class="cell"><span>Widerstanden</span><b id="st-resist">0</b></div>
       <div class="cell col"><div class="cell-row"><span>Tagesziel</span><b id="goal-txt"></b></div><div class="bar"><div id="goalbar"></div></div></div>
@@ -63,10 +64,10 @@
     <h2 class="sec-h">Letzte 14 Tage</h2>
     <div class="group pad">
       <div id="chart" class="chart"></div>
-      <div class="legend"><span class="lg yt"></span>YouTube-Minuten<span class="lg lv"></span>Gehirn am Abend</div>
+      <div class="legend"><span class="lg yt"></span>App-Minuten<span class="lg lv"></span>Gehirn am Abend</div>
     </div>
     <div class="group list stats">
-      <div class="cell"><span>Ø YouTube pro Tag (7 Tage)</span><b id="st-avg">–</b></div>
+      <div class="cell"><span>Ø Minuten pro Tag (7 Tage)</span><b id="st-avg">–</b></div>
       <div class="cell"><span>Beste Serie im Ziel</span><b id="st-best">–</b></div>
       <div class="cell"><span>Insgesamt widerstanden</span><b id="st-resist-all">0</b></div>
     </div>
@@ -123,7 +124,7 @@
 
   <!-- CHAT 6-7 -->
   <section id="view-chat" class="view chat-view" hidden>
-    <header class="chat-head"><div class="bot-ava">6-7</div><div><b>Chat 6-7</b><span id="chat-status">online · sehr klein</span></div><button id="chat-clear" class="link">Leeren</button></header>
+    <header class="chat-head"><div class="bot-ava">6-7</div><div><b>Chatyashhehi</b><span id="chat-status">online · sehr klein</span></div><button id="chat-clear" class="link">Leeren</button></header>
     <div id="chat-log" class="chat-log"></div>
     <div id="chat-sugg" class="chat-sugg"></div>
     <form id="chat-form" class="chat-form"><input id="chat-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
@@ -133,12 +134,20 @@
   <!-- EINSTELLUNGEN -->
   <section id="view-mehr" class="view" hidden>
     <header class="large"><h1>Einstellungen</h1></header>
-    <h2 class="sec-h">YouTube</h2>
+    <h2 class="sec-h">Gezählte Apps</h2>
+    <div id="app-list" class="group list"></div>
+    <div class="group pad add-app">
+      <input id="app-new" class="field" placeholder="App hinzufügen, z. B. Brawl Stars">
+      <button id="btn-addapp" class="btn tinted">Hinzufügen</button>
+    </div>
+    <p class="foot">Für jede App brauchst du eigene Kurzbefehle. Die Anleitung zeigt dir genau, was du wo eintragen musst.</p>
+
+    <h2 class="sec-h">Regeln für alle Apps</h2>
     <div class="group list">
       <label class="cell"><span>Tagesziel (Minuten)</span><input id="set-goal" class="num" type="number" min="0" max="600"></label>
       <label class="cell"><span>Sperre unter (Gehirn %)</span><input id="set-threshold" class="num" type="number" min="0" max="100"></label>
       <label class="cell"><span>Wartezeit (Sekunden)</span><input id="set-cooldown" class="num" type="number" min="3" max="300"></label>
-      <label class="cell"><span>YouTube komplett sperren</span><input id="set-hard" type="checkbox" class="toggle"></label>
+      <label class="cell"><span>Alle Apps komplett sperren</span><input id="set-hard" type="checkbox" class="toggle"></label>
     </div>
     <p class="foot">Je leerer dein Gehirn, desto länger die Wartezeit. Strenger stellen geht sofort, lockern erst ab morgen.</p>
 
@@ -153,7 +162,7 @@
     <h2 class="sec-h">Regeln</h2>
     <div class="group list">
       <div class="cell"><span>Start</span><b>100 %</b></div>
-      <div class="cell"><span>1 Minute YouTube</span><b>−1 %</b></div>
+      <div class="cell"><span>1 Minute in einer App</span><b>−1 %</b></div>
       <div class="cell"><span>Neuer Tag</span><b>+50 %</b></div>
       <div class="cell"><span>Höchstens</span><b>100 %</b></div>
     </div>
@@ -170,7 +179,7 @@
 <nav class="tabs">
   <a href="#gehirn" data-tab="gehirn"><svg><use href="#i-brain"/></svg><span>Gehirn</span></a>
   <a href="#tresor" data-tab="tresor"><svg><use href="#i-folder"/></svg><span>Mappe</span></a>
-  <a href="#chat" data-tab="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Chat 6-7</span></a>
+  <a href="#chat" data-tab="chat"><svg viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg><span>Chatyashhehi</span></a>
   <a href="#mehr" data-tab="mehr"><svg><use href="#i-gear"/></svg><span>Einstellungen</span></a>
 </nav>
 
@@ -198,9 +207,9 @@
 <!-- Begrüßung -->
 <div id="onboard" class="sheet onboard" hidden>
   <div class="ob-slides" id="ob-slides">
-    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m1"></svg><h2>Das ist dein Gehirn</h2><p>Es startet bei 100&nbsp;%. Jede Minute YouTube kostet 1&nbsp;%. Je weniger Prozent, desto matschiger wird es.</p></div>
+    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m1"></svg><h2>Das ist dein Gehirn</h2><p>Es startet bei 100&nbsp;%. Jede Minute YouTube oder Spiel kostet 1&nbsp;%. Je weniger Prozent, desto matschiger wird es.</p></div>
     <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m2"></svg><h2>Jeden Tag +50 %</h2><p>Über Nacht erholt es sich um 50&nbsp;%, höchstens bis 100&nbsp;%. Vor YouTube gibt es eine kurze Wartezeit. Je matschiger, desto länger.</p></div>
-    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m3"></svg><h2>Einmal einrichten</h2><p>Damit die App YouTube erkennt, brauchst du 3 kleine Kurzbefehle. Die Anleitung zeigt dir jeden Schritt. Dauert etwa 10 Minuten.</p></div>
+    <div class="ob-slide"><svg class="mascot ob-m" viewBox="0 0 200 180" id="ob-m3"></svg><h2>Einmal einrichten</h2><p>Damit die App YouTube und deine Spiele erkennt, brauchst du pro App 3 kleine Kurzbefehle. Die Anleitung zeigt dir jeden Schritt. Dauert etwa 10 Minuten.</p></div>
   </div>
   <div class="ob-dots" id="ob-dots"><i class="on"></i><i></i><i></i></div>
   <button id="ob-next" class="btn primary">Weiter</button>
