@@ -1919,16 +1919,19 @@ const KI_DESC = {
   fast: '<b>Schnell und schlauer.</b> Gratis über den freien Dienst Pollinations, ohne Konto. Deine Nachrichten gehen dorthin, also nichts Privates schreiben. Kann mal langsam oder weg sein. Bilder malen geht nur hier.',
   private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (105 bis 696 MB, je nach Größe, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
 };
+let pkWant = null;
 function renderKiSettings() {
   document.querySelectorAll('#ki-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === kiMode()));
   $('ki-desc').innerHTML = (PREVIEW ? '<b>Vorschau:</b> hier ist jede KI aus, auf dem iPhone-Link geht sie.<br>' : '') + KI_DESC[kiMode()];
   $('pk-box').hidden = kiMode() !== 'private';
   const has = !!(chatMeta.pk || wl), M = pkModel();
-  $('pk-load').hidden = has; $('pk-del').hidden = !has;
-  $('pk-pick').hidden = has;
-  document.querySelectorAll('#pk-size button').forEach((b) => b.classList.toggle('on', b.dataset.s === chatMeta.pkModel));
-  $('pk-note').textContent = `${M.name}: ca. ${M.mb} MB. ${M.note}`;
-  if (!$('pk-load').disabled) $('pk-load').textContent = `${M.name} laden (ca. ${M.mb} MB)`;
+  if (!has || !PK_MODELS[pkWant]) pkWant = chatMeta.pkModel;
+  const W = PK_MODELS[pkWant], sw = has && pkWant !== chatMeta.pkModel;
+  $('pk-load').hidden = has && !sw; $('pk-del').hidden = !has;
+  $('pk-pick').hidden = false;
+  document.querySelectorAll('#pk-size button').forEach((b) => b.classList.toggle('on', b.dataset.s === pkWant));
+  $('pk-note').textContent = `${W.name}: ca. ${W.mb} MB. ${W.note}` + (sw ? ` Gerade geladen ist ${M.name}; beim Wechseln wird ${M.name} gelöscht.` : '');
+  if (!$('pk-load').disabled) $('pk-load').textContent = sw ? `Zu ${W.name} wechseln (lädt ca. ${W.mb} MB)` : `${W.name} laden (ca. ${W.mb} MB)`;
   $('pk-state').textContent = wl ? `${M.name} · bereit` : chatMeta.pk ? `${M.name} · geladen` : 'nicht geladen';
   $('set-nosave').checked = !!chatMeta.noSave;
   $('set-coachki').checked = !!chatMeta.coachKi && kiMode() === 'fast'; $('set-coachki').disabled = kiMode() !== 'fast';
@@ -1945,6 +1948,7 @@ $('pk-load').onclick = async () => {
   $('pk-load').disabled = true; $('pk-load').textContent = 'Lade …'; $('pk-prog').hidden = false; $('pk-bar').style.width = '2%';
   $('pk-state').textContent = 'lädt …';
   try {
+    if (pkWant && pkWant !== chatMeta.pkModel) { if (chatMeta.pk || wl) { $('pk-state').textContent = 'lösche alte …'; await pkDelete(); } chatMeta.pkModel = pkWant; saveMeta(); }
     await pkLoad((f) => { $('pk-bar').style.width = Math.max(2, Math.round(f * 100)) + '%'; $('pk-state').textContent = Math.round(f * 100) + ' %'; });
     toast('Privat-KI ist bereit.');
   } catch (e) {
@@ -1953,7 +1957,7 @@ $('pk-load').onclick = async () => {
   $('pk-load').disabled = false; $('pk-prog').hidden = true;
   renderKiSettings();
 };
-$('pk-size').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; chatMeta.pkModel = b.dataset.s; saveMeta(); renderKiSettings(); };
+$('pk-size').onclick = (e) => { const b = e.target.closest('button'); if (!b || $('pk-load').disabled) return; pkWant = b.dataset.s; if (!(chatMeta.pk || wl)) { chatMeta.pkModel = pkWant; saveMeta(); } renderKiSettings(); };
 $('pk-del').onclick = async () => { await pkDelete(); toast('Privat-KI gelöscht.'); renderKiSettings(); };
 $('set-nosave').onchange = () => {
   chatMeta.noSave = $('set-nosave').checked; saveMeta(); saveChat();
@@ -3259,7 +3263,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
