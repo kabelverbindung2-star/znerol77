@@ -748,18 +748,29 @@ async function keyFromPin(pin, meta) {
   catch { return null; }
 }
 
-function closeOverlays() { ['viewer', 'editor', 'paint'].forEach((id) => ($(id).hidden = true)); $('viewer-img').src = ''; current = null; }
+function closeOverlays() { ['viewer', 'editor', 'paint'].forEach((id) => ($(id).hidden = true)); $('viewer-img').src = ''; for (const m of ['viewer-vid', 'viewer-audio']) { $(m).pause(); $(m).removeAttribute('src'); $(m).load(); } current = null; }
 function lockVault() {
   if (!vaultKey) return;
   if (current && current.sec) closeOverlays();
   vaultKey = null; renderTresor();
 }
 function touchIdle() { clearTimeout(idleT); if (vaultKey) idleT = setTimeout(lockVault, 3 * 60 * 1000); }
-document.addEventListener('visibilitychange', async () => {
-  if (!document.hidden) return;
+/* Sofort sperren, sobald man die App verlässt. Beim Foto-/Datei-Auswählen nicht (sonst ginge das Speichern schief). */
+let pickUntil = 0;
+async function leaveLock() {
+  if (!vaultKey && !(chatSavedSec)) return;
+  if (Date.now() < pickUntil) return;
   try { if (!$('editor').hidden) await saveEditor(); if (!$('viewer').hidden) await saveViewerNote(); } catch { /* egal */ }
   lockVault();
-});
+  if (chatSavedSec) { chatLog = []; chatSavedId = null; chatSavedSec = false; try { renderChat(); } catch { /* egal */ } }
+}
+function privacyCover(on) { $('privacy-cover').hidden = !on; }
+document.addEventListener('visibilitychange', () => { if (document.hidden) { if (vaultKey || chatSavedSec) privacyCover(true); leaveLock(); } else privacyCover(false); });
+window.addEventListener('pagehide', () => { leaveLock(); });
+window.addEventListener('blur', () => { if ((vaultKey || chatSavedSec) && Date.now() >= pickUntil) privacyCover(true); });
+window.addEventListener('focus', () => privacyCover(false));
+document.addEventListener('click', (e) => { if (e.target.closest('label') && e.target.closest('label').querySelector('input[type=file]')) pickUntil = Date.now() + 120000; }, true);
+document.addEventListener('change', (e) => { if (e.target.type === 'file') pickUntil = Date.now() + 3000; }, true);
 ['click', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchIdle, { passive: true }));
 
 $('btn-mode').onclick = () => { mode = mode === 'open' ? 'sec' : 'open'; renderTresor(); };
@@ -826,7 +837,7 @@ async function renderTresor() {
   $('sec-banner').hidden = !(sec && vaultKey);
   $('btn-changepin').hidden = !vaultKey;
   $('tresor-safari').hidden = STANDALONE;
-  for (const k of ['photo', 'note', 'drawing', 'chat']) $('act-' + k).hidden = k !== kind;
+  for (const k of ['photo', 'note', 'drawing', 'chat', 'audio']) $('act-' + k).hidden = k !== kind;
   if (open) await renderList();
 }
 async function renderList() {
@@ -837,19 +848,24 @@ async function renderList() {
   try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec && (curFolder === 'all' || (x.folder || 'main') === curFolder)).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
   catch { $('tresor-info').textContent = 'Speicher nicht verfügbar. In Safari: privates Surfen ausschalten.'; return; }
   const q = kind === 'note' ? $('note-search').value.trim().toLowerCase() : '';
-  const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'], chat: ['Chat', 'Chats'] }[kind];
+  const names = { audio: ['Aufnahme', 'Aufnahmen'], photo: ['Foto/Video', 'Fotos/Videos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'], chat: ['Chat', 'Chats'] }[kind];
   $('tresor-info').textContent = list.length ? `${list.length} ${list.length === 1 ? names[0] : names[1]}${sec ? ' – verschlüsselt' : ''}` : `Noch keine ${names[1]}.`;
   const grid = $('grid'), nl = $('notelist'); grid.innerHTML = ''; nl.innerHTML = '';
   viewOrder = list.map((x) => x.id);
   const E = { photo: ['Noch keine Fotos', 'Tippe auf „Foto aufnehmen“. Die Fotos landen nur hier, nicht in deiner Fotos-App.'],
     note: ['Noch keine Notizen', 'Schreib deine erste Notiz. Mit Listen, Häkchen und Tabellen.'],
     drawing: ['Noch keine Zeichnungen', 'Mal was! Oder öffne ein Foto und tippe auf „Bemalen“.'],
+    audio: ['Noch keine Aufnahmen', 'Tippe auf „Aufnahme starten“. Sprachnotizen und Töne landen nur hier.'],
     chat: ['Noch keine Chats', 'Tippe im Chat oben auf 💾, dann landet der Chat hier.'] }[kind];
   $('empty').hidden = !!list.length;
   if (!list.length) { drawBrain($('empty-m'), sec ? 75 : 95); $('empty-t').textContent = E[0]; $('empty-s').textContent = E[1]; $('tresor-info').textContent = ''; }
   for (const p of list) {
     try {
-      if (kind === 'chat') {
+      if (kind === 'audio') {
+        const div = document.createElement('div'); div.className = 'notecard'; div.dataset.media = p.id;
+        div.innerHTML = `<b>🎙️ ${esc(p.title || 'Aufnahme')}</b><span>${new Date(p.t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${fmtDur(p.dur)} · ${fmtSize(p.size)}</span>`;
+        nl.appendChild(div);
+      } else if (kind === 'chat') {
         const c = JSON.parse(await unpackText(p.main));
         const div = document.createElement('div'); div.className = 'notecard'; div.dataset.chat = p.id;
         div.innerHTML = `<b>💬 ${esc(c.title || 'Chat')}</b><span>${new Date(p.t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${(c.log || []).length} Nachrichten</span><button type="button" class="chat-del" data-chatdel="${p.id}">Löschen</button>`;
@@ -863,7 +879,9 @@ async function renderList() {
         nl.appendChild(div);
       } else {
         const u = URL.createObjectURL(new Blob([await unpack(p.thumb)], { type: 'image/jpeg' })); urls.push(u);
-        const img = document.createElement('img'); img.src = u; img.dataset.id = p.id; grid.appendChild(img);
+        const img = document.createElement('img'); img.src = u; img.dataset.id = p.id;
+        if (p.media === 'video') { const c = document.createElement('div'); c.className = 'gvid'; c.dataset.id = p.id; c.appendChild(img); const bd = document.createElement('span'); bd.textContent = '▶ ' + fmtDur(p.dur); c.appendChild(bd); grid.appendChild(c); }
+        else grid.appendChild(img);
       }
     } catch { /* beschädigt */ }
   }
@@ -900,15 +918,77 @@ async function saveImage(k, src, w, h, existing) {
   await putItem(item);
   return item;
 }
+const MEDIA_MAX = 150 * 1024 * 1024; // mehr schafft ein iPhone XS beim Verschlüsseln kaum
+const fmtDur = (s) => (s ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, '0')}` : '');
+const fmtSize = (b) => (b ? (b > 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`) : '');
+function videoInfo(file) { // Dauer + Vorschaubild aus dem Video holen
+  return new Promise((res) => {
+    const v = document.createElement('video'); const u = URL.createObjectURL(file); let done = false;
+    const fin = (thumb) => { if (done) return; done = true; URL.revokeObjectURL(u); res({ dur: isFinite(v.duration) ? v.duration : 0, thumb }); };
+    v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = u;
+    v.onloadeddata = () => { try { v.currentTime = Math.min(0.5, (v.duration || 1) / 3); } catch { fin(null); } };
+    v.onseeked = async () => { try { fin(await thumbOf(v, v.videoWidth, v.videoHeight)); } catch { fin(null); } };
+    v.onerror = () => fin(null); setTimeout(() => fin(null), 8000);
+  });
+}
+function placeholderThumb(icon) {
+  const c = document.createElement('canvas'); c.width = c.height = 300; const g = c.getContext('2d');
+  g.fillStyle = '#2c2c2e'; g.fillRect(0, 0, 300, 300); g.font = '120px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(icon, 150, 160);
+  return new Promise((r) => c.toBlob(r, 'image/jpeg', 0.8));
+}
+async function saveMedia(file, media, extra = {}) {
+  if (file.size > MEDIA_MAX) throw new Error(`zu groß (${fmtSize(file.size)}, höchstens 150 MB). Nimm lieber kurze Clips auf.`);
+  const sec = mode === 'sec';
+  let dur = extra.dur || 0, th = null;
+  if (media === 'video') { const vi = await videoInfo(file); dur = vi.dur; th = vi.thumb; }
+  if (!th) th = await placeholderThumb(media === 'video' ? '🎬' : '🎙️');
+  const item = { id: newId(), t: Date.now(), kind: media === 'audio' ? 'audio' : 'photo', media, mime: file.type || (media === 'video' ? 'video/mp4' : 'audio/mp4'), dur, size: file.size, sec, folder: saveFolderId(), title: extra.title || '' };
+  item.main = await pack(sec, await file.arrayBuffer()); item.thumb = await pack(sec, await th.arrayBuffer());
+  await putItem(item); return item;
+}
 async function addFiles(files) {
-  let n = 0;
+  let n = 0, v = 0;
   for (const f of files) {
-    try { const img = await loadImage(f); await saveImage('photo', img, img.naturalWidth, img.naturalHeight); n++; }
-    catch (e) { toast('Fehler: ' + e.message); }
+    try {
+      if ((f.type || '').startsWith('video/')) { toast('Video wird gespeichert …', 8000); await saveMedia(f, 'video'); v++; }
+      else { const img = await loadImage(f); await saveImage('photo', img, img.naturalWidth, img.naturalHeight); n++; }
+    } catch (e) { toast('Fehler: ' + e.message, 4000); }
   }
-  if (n) toast(`${n} Foto${n === 1 ? '' : 's'} gespeichert`);
+  if (n || v) toast([n ? `${n} Foto${n === 1 ? '' : 's'}` : '', v ? `${v} Video${v === 1 ? '' : 's'}` : ''].filter(Boolean).join(' und ') + ' gespeichert');
   renderList();
 }
+$('camvid').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
+$('audiopick').onchange = async (e) => {
+  const fs = [...e.target.files]; e.target.value = '';
+  for (const f of fs) { try { const d = await audioDur(f); await saveMedia(f, 'audio', { dur: d, title: f.name.replace(/\.[^.]+$/, '') }); } catch (er) { toast('Fehler: ' + er.message, 4000); } }
+  renderList();
+};
+function audioDur(file) { return new Promise((res) => { const a = document.createElement('audio'); const u = URL.createObjectURL(file); a.preload = 'metadata'; a.src = u; a.onloadedmetadata = () => { res(isFinite(a.duration) ? a.duration : 0); URL.revokeObjectURL(u); }; a.onerror = () => res(0); setTimeout(() => res(0), 5000); }); }
+/* Audio aufnehmen (Mikrofon). Läuft nur, solange die App offen ist. */
+let rec = null;
+$('rec-btn').onclick = async () => {
+  if (rec) { rec.mr.stop(); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('Aufnehmen geht in diesem Browser nicht. Nimm Safari.', 4000); return; }
+  let stream; try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); } catch { toast('Kein Zugriff aufs Mikrofon. Erlaube es in den iPhone-Einstellungen › Safari › Mikrofon.', 5000); return; }
+  const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+  const mr = new MediaRecorder(stream, type ? { mimeType: type } : undefined); const chunks = []; const t0 = Date.now();
+  rec = { mr, t0 }; pickUntil = Date.now() + 3600000; // während der Aufnahme nicht sperren
+  mr.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+  const tick = setInterval(() => { $('rec-state').textContent = `● Aufnahme läuft: ${fmtDur((Date.now() - t0) / 1000)}`; }, 500);
+  $('rec-state').hidden = false; $('rec-btn').textContent = '■ Aufnahme stoppen'; $('rec-btn').classList.add('rec-on');
+  mr.onstop = async () => {
+    clearInterval(tick); stream.getTracks().forEach((tr) => tr.stop()); pickUntil = 0;
+    const dur = (Date.now() - t0) / 1000; rec = null;
+    $('rec-state').hidden = true; $('rec-btn').textContent = '🎙️ Aufnahme starten'; $('rec-btn').classList.remove('rec-on');
+    const blob = new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' });
+    if (!blob.size) { toast('Die Aufnahme ist leer.'); return; }
+    const name = await ask({ title: 'Aufnahme speichern', text: `${fmtDur(dur)} Minuten. Gib ihr einen Namen (oder leer lassen).`, placeholder: 'z. B. Idee für Song' });
+    if (name === null) { toast('Aufnahme verworfen'); return; }
+    try { await saveMedia(new File([blob], 'aufnahme', { type: blob.type }), 'audio', { dur, title: name.trim() || 'Aufnahme ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) }); toast('Aufnahme gespeichert'); renderList(); }
+    catch (er) { toast('Fehler: ' + er.message, 4000); }
+  };
+  mr.start(1000);
+};
 $('cam').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 $('filepick').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 
@@ -918,15 +998,22 @@ async function openViewer(id) {
   const i = viewOrder.indexOf(id);
   $('viewer-pos').textContent = viewOrder.length > 1 && i >= 0 ? `${i + 1} / ${viewOrder.length}` : '';
   current = p; $('viewer-wrap').classList.remove('zoom');
-  const u = URL.createObjectURL(new Blob([await unpack(p.main)], { type: 'image/jpeg' })); urls.push(u);
-  $('viewer-img').src = u;
+  const media = p.media || 'image';
+  const u = URL.createObjectURL(new Blob([await unpack(p.main)], { type: p.mime || 'image/jpeg' })); urls.push(u);
+  $('viewer-img').hidden = media !== 'image'; $('viewer-vid').hidden = media !== 'video'; $('viewer-aud').hidden = media !== 'audio';
+  $('viewer-vid').pause(); $('viewer-audio').pause();
+  if (media === 'image') $('viewer-img').src = u;
+  if (media === 'video') $('viewer-vid').src = u;
+  if (media === 'audio') $('viewer-audio').src = u;
+  $('viewer-paint').hidden = media !== 'image';
   $('viewer-note').value = await unpackText(p.note);
   $('viewer-move').textContent = p.sec ? 'Nach offen' : 'Geheim machen';
   $('viewer').hidden = false;
 }
 $('viewer-share').onclick = async () => {
   if (!current) return;
-  const file = new File([await unpack(current.main)], `foto-${new Date(current.t).toISOString().slice(0, 10)}.jpg`, { type: 'image/jpeg' });
+  const ext = { video: (current.mime || '').includes('mp4') ? 'mp4' : 'mov', audio: (current.mime || '').includes('webm') ? 'webm' : 'm4a' }[current.media] || 'jpg';
+  const file = new File([await unpack(current.main)], `${current.media || 'foto'}-${new Date(current.t).toISOString().slice(0, 10)}.${ext}`, { type: current.mime || 'image/jpeg' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* abgebrochen */ } return; }
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
 };
@@ -951,7 +1038,7 @@ $('viewer-wrap').addEventListener('touchend', async (e) => {
   if (i < 0 || j < 0 || j >= viewOrder.length) return;
   await saveViewerNote(); openViewer(viewOrder[j]);
 });
-$('grid').onclick = (e) => { const id = e.target.dataset && e.target.dataset.id; if (id) openViewer(id); };
+$('grid').onclick = (e) => { const el = e.target.closest('[data-id]'); if (el) openViewer(el.dataset.id); };
 async function saveViewerNote() {
   if (!current) return;
   const txt = $('viewer-note').value;
@@ -1019,6 +1106,7 @@ $('notelist').onclick = async (e) => {
     await delItem(id); if (chatSavedId === id) chatSavedId = null; renderList(); toast('Chat endgültig gelöscht'); return;
   }
   const ch = e.target.closest('[data-chat]'); if (ch) { openSavedChat(ch.dataset.chat); return; }
+  const md = e.target.closest('[data-media]'); if (md) { viewOrder = [...$('notelist').querySelectorAll('[data-media]')].map((x) => x.dataset.media); openViewer(md.dataset.media); return; }
   const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id);
 };
 $('ed-close').onclick = async () => { await saveEditor(); closeOverlays(); renderList(); };
@@ -1784,9 +1872,9 @@ $('set-nosave').onchange = () => {
 };
 $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked; saveMeta(); };
 renderKiSettings();
-$('chat-clear').onclick = () => { chatLog = []; chatSavedId = null; saveChat(); renderChat(); };
+$('chat-clear').onclick = () => { chatLog = []; chatSavedId = null; chatSavedSec = false; saveChat(); renderChat(); };
 /* Chats in der Mappe: speichern, später weiterchatten. Gespeicherte Chats aktualisieren sich danach selbst. */
-let chatSavedId = null;
+let chatSavedId = null, chatSavedSec = false;
 function chatPayload() { const log = chatLog.filter((m) => m && m.t && !m.anim).slice(-60).map((m) => ({ t: m.t, me: !!m.me, tag: m.tag || undefined })); const first = log.find((m) => m.me); return { title: first ? shortText(first.t, 40) : 'Chat', log }; }
 async function storeChat(item) { item.t = Date.now(); item.main = await packText(item.sec, JSON.stringify(chatPayload())); await putItem(item); }
 $('chat-savebtn').onclick = async (e) => {
@@ -1796,14 +1884,14 @@ $('chat-savebtn').onclick = async (e) => {
   let sec = false;
   if (vaultKey) sec = !!(await ask({ title: 'Geheim speichern?', text: 'Der geheime Bereich ist gerade offen. Tippe JA, um den Chat verschlüsselt im geheimen Bereich zu speichern. Leer lassen = offen.', placeholder: 'JA oder leer' }) || '').trim().toUpperCase().startsWith('J');
   const item = { id: newId(), t: Date.now(), kind: 'chat', sec, folder: fid };
-  try { await storeChat(item); chatSavedId = item.id; toast(`Chat in „${folderName(fid)}“ gespeichert. Ab jetzt speichert er sich selbst weiter.`, 3500); }
+  try { await storeChat(item); chatSavedId = item.id; chatSavedSec = sec; toast(`Chat in „${folderName(fid)}“ gespeichert. Ab jetzt speichert er sich selbst weiter.`, 3500); }
   catch { toast('Speichern ging nicht.'); }
 };
 async function openSavedChat(id) {
   try {
     const it = await getItem(id); if (!it) return;
     const c = JSON.parse(await unpackText(it.main));
-    chatLog = (c.log || []).map((m) => ({ t: m.t, me: m.me, tag: m.tag })); chatSavedId = id;
+    chatLog = (c.log || []).map((m) => ({ t: m.t, me: m.me, tag: m.tag })); chatSavedId = id; chatSavedSec = !!it.sec;
     location.hash = '#chat'; setTimeout(() => { document.querySelector('#chat-seg button[data-v="chat"]').click(); renderChat(); toast('Weiterchatten: Änderungen werden im gespeicherten Chat gesichert.'); }, 50);
   } catch { toast('Der Chat lässt sich nicht öffnen (geheimen Bereich entsperren?).'); }
 }
@@ -2750,7 +2838,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '35';
+const APP_VERSION = '36';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2773,6 +2861,8 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [36, '🎥', 'Videos und Audio', 'Mappe › Fotos: Videos aufnehmen oder auswählen. Mappe › Audio: Sprachaufnahmen. Alles geht auch im geheimen Bereich (verschlüsselt).'],
+  [36, '🔒', 'Sofort gesperrt', 'Verlässt du die App, ist der geheime Bereich sofort zu und der Inhalt verdeckt. Zurück nur mit Code.'],
   [35, '🎭', 'KI-Charakter', 'Einstellungen › KI-Charakter: Name, Emoji, eigene Anweisung, Länge, Sprache, Kreativität. Alles leer, bis du es einstellst.'],
   [35, '📁', 'Mehrere Mappen', 'In der Mappe oben: eigene Mappen anlegen, umbenennen, löschen. Beim Speichern wählst du die Mappe.'],
   [35, '🗑️', 'Löschen ist endgültig', 'Kein Papierkorb, keine versteckten Kopien, die Backup-Knöpfe sind weg. „Code ändern“ findest du jetzt im lila Geheim-Balken.'],

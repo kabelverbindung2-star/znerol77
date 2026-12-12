@@ -90,7 +90,7 @@
   <section id="view-tresor" class="view" hidden>
     <header class="large row-h"><h1>Mappe</h1><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
     <div class="seg" id="kinds">
-      <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Zeichnungen</button><button data-k="chat">Chats</button>
+      <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Malen</button><button data-k="audio">Audio</button><button data-k="chat">Chats</button>
     </div>
     <div class="folder-row"><div id="folders" class="is-chips folders"></div><button id="folder-more" class="link folder-more" type="button" aria-label="Mappe bearbeiten" hidden>⋯</button></div>
     <div id="sec-banner" class="banner" hidden><svg><use href="#i-lock"/></svg><span>Verschlüsselt</span><button id="btn-changepin" class="link">Code ändern</button><button id="btn-lock" class="link">Sperren</button></div>
@@ -116,10 +116,16 @@
 
     <div id="tresor-open" hidden>
       <div id="act-photo" class="actions">
-        <label class="btn primary"><svg><use href="#i-camera"/></svg>Foto aufnehmen<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
-        <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
+        <label class="btn primary"><svg><use href="#i-camera"/></svg>Foto<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn primary">🎥 Video<input id="camvid" type="file" accept="video/*" capture="environment" hidden></label>
+        <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*,video/*" multiple hidden></label>
       </div>
       <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button><input id="note-search" class="field search" type="search" placeholder="Notizen durchsuchen"></div>
+      <div id="act-audio" class="actions" hidden>
+        <button id="rec-btn" class="btn primary" type="button">🎙️ Aufnahme starten</button>
+        <label class="btn tinted">Aus Dateien<input id="audiopick" type="file" accept="audio/*" multiple hidden></label>
+      </div>
+      <p id="rec-state" class="rec-state" hidden></p>
       <div id="act-chat" class="actions" hidden><p class="foot">Im Chat oben auf 💾 tippen, um einen Chat hier zu speichern. Antippen = weiterchatten. Löschen = sofort für immer weg.</p></div>
       <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
       <p id="tresor-info" class="foot"></p>
@@ -281,7 +287,7 @@
 <!-- Foto ansehen -->
 <div id="viewer" class="sheet dark" hidden>
   <div class="nav-bar"><button id="viewer-close" class="link">Fertig</button><span></span><button id="viewer-move" class="link"></button></div>
-  <div class="viewer-img" id="viewer-wrap"><img id="viewer-img" alt=""><span id="viewer-pos" class="viewer-pos"></span></div>
+  <div class="viewer-img" id="viewer-wrap"><img id="viewer-img" alt=""><video id="viewer-vid" controls playsinline hidden></video><div id="viewer-aud" class="viewer-aud" hidden><div class="aud-ic">🎙️</div><audio id="viewer-audio" controls></audio></div><span id="viewer-pos" class="viewer-pos"></span></div>
   <textarea id="viewer-note" class="field" rows="2" placeholder="Notiz hinzufügen …"></textarea>
   <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-folder" class="link">📁 Mappe</button><button id="viewer-share" class="link">Teilen</button><button id="viewer-del" class="link danger">Löschen</button></div>
 </div>
@@ -366,6 +372,7 @@
   <div class="is-big"><img id="is-img" alt=""></div>
   <div class="is-acts"><button id="is-save" class="btn primary" type="button">In Mappe speichern</button><div class="is-acts2"><button id="is-again" class="btn tinted" type="button">🎲 Ähnlich nochmal</button><button id="is-edit" class="btn tinted" type="button">✏️ Ändern</button><button id="is-share" class="btn tinted" type="button">📤 Teilen</button></div></div>
 </div>
+<div id="privacy-cover" class="privacy-cover" hidden><svg><use href="#i-lock"/></svg></div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>
 <div id="toast" class="toast" hidden></div>
 <script src="app.js"></script>
