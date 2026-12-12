@@ -31,16 +31,12 @@
   <!-- GEHIRN -->
   <section id="view-gehirn" class="view">
     <header class="large"><p id="today-date" class="kicker"></p><h1>Gehirn</h1></header>
-    <div class="group hero">
-      <div class="ring-box">
-        <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="ring-fg" cx="60" cy="60" r="52" class="ring-fg"/></svg>
-        <svg id="brain" class="face" viewBox="0 0 200 170" aria-hidden="true"></svg>
-      </div>
-      <div class="hero-txt">
-        <div id="level" class="level">100 %</div>
-        <div id="mood" class="mood"></div>
-        <div id="streak" class="streak"></div>
-      </div>
+    <div id="hero" class="hero">
+      <svg id="brain" class="mascot" viewBox="0 0 200 180" aria-hidden="true"></svg>
+      <div id="mood" class="mood"></div>
+      <div id="mood-sub" class="mood-sub"></div>
+      <div class="hero-row"><div class="bar big"><div id="levelbar"></div></div><div id="level" class="level">100 %</div></div>
+      <div id="streak" class="streak"></div>
     </div>
 
     <h2 class="sec-h">Heute</h2>
@@ -165,7 +161,7 @@
       <button id="cd-go" class="btn tinted" disabled>Weiter zu YouTube</button>
       <button id="cd-emerg" class="btn plain" hidden>Notfall-Freigabe (2 Minuten warten)</button>
     </div>
-    <svg id="cd-brain" class="face mini-face" viewBox="0 0 200 170"></svg>
+    <svg id="cd-brain" class="mascot mini" viewBox="0 0 200 180"></svg>
   </div>
 </div>
 

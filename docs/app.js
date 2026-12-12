@@ -75,36 +75,99 @@ function deductMinutes(min) {
   return pen;
 }
 
-/* ---------------- Gehirn zeichnen (schlicht) ---------------- */
+/* ---------------- Gehirn-Maskottchen ---------------- */
+function lerpColor(a, b, t) {
+  const h = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const A = h(a), B = h(b);
+  return '#' + A.map((v, i) => Math.round(v + (B[i] - v) * t).toString(16).padStart(2, '0')).join('');
+}
+/* Farbverlauf: gesund rosa → müde beige → matschig grün */
+function brainFill(l) {
+  const stops = [[0, '#7f9b4a'], [25, '#a8bd62'], [50, '#e9c29a'], [75, '#ff9cbf'], [100, '#ff7eb3']];
+  for (let i = 1; i < stops.length; i++) {
+    if (l <= stops[i][0]) {
+      const [l0, c0] = stops[i - 1], [l1, c1] = stops[i];
+      return lerpColor(c0, c1, (l - l0) / (l1 - l0));
+    }
+  }
+  return stops[stops.length - 1][1];
+}
+function stage(l) { return l >= 80 ? 4 : l >= 60 ? 3 : l >= 40 ? 2 : l >= 20 ? 1 : 0; }
 function drawBrain(svg, l) {
-  const ink = 'var(--face-ink)';
-  const smile = (l - 50) / 50;
-  const my = 108;
-  const eyeR = l < 20 ? 5 : 7;
-  const tear = l < 30 ? `<path d="M72 96 q-4 8 0 11 q4 -3 0 -11z" fill="#64b5f6"/>` : '';
-  const brows = l < 45 ? `<path d="M64 76 l16 -6 M136 76 l-16 -6" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>` : '';
-  svg.innerHTML = `
-    <g fill="var(--face)">
-      <circle cx="62" cy="70" r="38"/><circle cx="100" cy="52" r="42"/><circle cx="140" cy="70" r="38"/>
-      <circle cx="56" cy="104" r="34"/><circle cx="100" cy="108" r="40"/><circle cx="146" cy="104" r="34"/>
+  const st = stage(l);
+  const fill = brainFill(l), dark = lerpColor(fill, '#000000', 0.28), ink = '#2b1d2e';
+  const id = svg.id || 'b';
+  // Körper: Hirnlappen (bei Matsch nach unten "geschmolzen")
+  const melt = st <= 1 ? (st === 0 ? 1 : 0.5) : 0;
+  const body = `
+    <g fill="${fill}" stroke="${dark}" stroke-width="3">
+      <path d="M40 112 C18 104 18 70 42 62 C40 36 70 24 88 36 C98 20 126 22 134 38 C158 30 182 52 172 76 C192 90 186 122 162 128
+               C${160 - melt * 6} ${150 + melt * 18} ${120} ${150 + melt * 14} 104 ${144 + melt * 10}
+               C${88} ${156 + melt * 16} ${52} ${152 + melt * 14} ${48 - melt * 4} 130 C40 128 38 120 40 112 Z"/>
     </g>
-    <g fill="none" stroke="${ink}" stroke-opacity=".18" stroke-width="3" stroke-linecap="round">
-      <path d="M100 22 q-8 20 0 40"/><path d="M42 50 q12 0 18 10"/><path d="M158 50 q-12 0 -18 10"/>
+    <g fill="none" stroke="${dark}" stroke-width="3" stroke-linecap="round" opacity=".55">
+      <path d="M100 34 C94 52 108 60 100 78"/>
+      <path d="M58 64 C70 62 76 72 72 82"/><path d="M142 60 C132 62 128 72 134 80"/>
+      <path d="M44 100 C54 96 62 102 60 112"/><path d="M160 98 C150 96 144 104 148 112"/>
     </g>
-    ${brows}
-    <circle cx="80" cy="90" r="${eyeR}" fill="${ink}"/><circle cx="120" cy="90" r="${eyeR}" fill="${ink}"/>
-    <path d="M82 ${my} Q100 ${my + smile * 22} 118 ${my}" stroke="${ink}" stroke-width="5" fill="none" stroke-linecap="round"/>
-    ${tear}`;
+    ${melt ? `<g fill="${fill}" stroke="${dark}" stroke-width="3">
+      <path d="M70 ${150 + melt * 12} q4 ${16 * melt} 8 0" /><path d="M128 ${150 + melt * 10} q4 ${22 * melt} 8 0"/>
+    </g>` : ''}`;
+  // Augen
+  let eyes;
+  if (st === 0) {
+    eyes = `<g stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round">
+      <path d="M70 92 q8 -10 14 0 q-6 8 -10 2"/><path d="M116 92 q8 -10 14 0 q-6 8 -10 2"/></g>`;
+  } else if (st === 1) {
+    eyes = `<g class="blink"><ellipse cx="78" cy="94" rx="9" ry="6" fill="${ink}"/><ellipse cx="122" cy="94" rx="9" ry="6" fill="${ink}"/></g>
+      <path d="M66 86 h24 M110 86 h24" stroke="${fill}" stroke-width="9"/>
+      <path d="M66 87 h24 M110 87 h24" stroke="${ink}" stroke-width="3" stroke-linecap="round"/>`;
+  } else if (st === 2) {
+    eyes = `<g class="blink"><circle cx="78" cy="94" r="9" fill="#fff" stroke="${ink}" stroke-width="2"/><circle cx="122" cy="94" r="9" fill="#fff" stroke="${ink}" stroke-width="2"/>
+      <circle cx="79" cy="97" r="5" fill="${ink}"/><circle cx="121" cy="97" r="5" fill="${ink}"/></g>
+      <path d="M68 88 q10 -4 20 0 M112 88 q10 -4 20 0" stroke="${ink}" stroke-width="3" fill="none" stroke-linecap="round"/>`;
+  } else {
+    eyes = `<g class="blink"><circle cx="78" cy="92" r="11" fill="#fff" stroke="${ink}" stroke-width="2"/><circle cx="122" cy="92" r="11" fill="#fff" stroke="${ink}" stroke-width="2"/>
+      <circle cx="80" cy="93" r="6.5" fill="${ink}"/><circle cx="124" cy="93" r="6.5" fill="${ink}"/>
+      <circle cx="82.5" cy="90" r="2.2" fill="#fff"/><circle cx="126.5" cy="90" r="2.2" fill="#fff"/></g>`;
+  }
+  // Mund
+  const mouths = [
+    `<path d="M84 122 q8 -8 16 0 q8 8 16 0" stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round"/>
+     <path d="M108 124 q2 14 0 22" stroke="#bfe3a0" stroke-width="5" stroke-linecap="round" class="drool"/>`,
+    `<path d="M86 124 q14 -10 28 0" stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round"/>
+     <path d="M110 122 q2 10 0 16" stroke="#d6efc0" stroke-width="4" stroke-linecap="round" class="drool"/>`,
+    `<path d="M88 120 h24" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>`,
+    `<path d="M86 116 q14 12 28 0" stroke="${ink}" stroke-width="4" fill="none" stroke-linecap="round"/>`,
+    `<path d="M84 112 q16 22 32 0 z" fill="${ink}"/><path d="M92 120 q8 6 16 0" fill="#ff5c8a"/>`,
+  ];
+  // Extras je nach Zustand
+  let extra = '';
+  if (st >= 3) extra += `<circle cx="60" cy="110" r="8" fill="#ff4f8b" opacity=".35"/><circle cx="140" cy="110" r="8" fill="#ff4f8b" opacity=".35"/>`;
+  if (st === 4) extra += `<g class="spark" fill="#ffd60a"><path d="M178 34 l4 10 10 4 -10 4 -4 10 -4 -10 -10 -4 10 -4z"/><path d="M26 40 l3 7 7 3 -7 3 -3 7 -3 -7 -7 -3 7 -3z"/></g>`;
+  if (st === 2) extra += `<path d="M150 70 q6 10 0 14 q-6 -4 0 -14z" fill="#7cc4ff" class="sweat"/>`;
+  if (st <= 1) extra += `<g class="fly"><circle cx="172" cy="56" r="3.5" fill="${ink}"/><ellipse cx="170" cy="52" rx="3" ry="2" fill="#fff" opacity=".8"/></g>
+    <g class="fly f2"><circle cx="30" cy="70" r="3" fill="${ink}"/><ellipse cx="28" cy="66" rx="3" ry="2" fill="#fff" opacity=".8"/></g>`;
+  if (st === 0) extra += `<g fill="#6b8a3a" opacity=".6"><circle cx="64" cy="76" r="5"/><circle cx="138" cy="118" r="6"/><circle cx="116" cy="54" r="4"/></g>
+    <text x="150" y="40" font-size="16" font-weight="700" fill="${ink}" opacity=".6" class="zz">z</text>`;
+  svg.innerHTML = `<g class="bodywrap st${st}">${body}${eyes}${mouths[st]}${extra}</g>`;
+  svg.dataset.stage = st;
 }
-function moodText(l) {
-  if (l >= 90) return 'Topfit';
-  if (l >= 70) return 'Gut drauf';
-  if (l >= 50) return 'Etwas müde';
-  if (l >= 30) return 'Erschöpft';
-  if (l >= 10) return 'Sehr erschöpft';
-  return 'Leer. Zeit für eine Pause';
-}
+const MOODS = [
+  ['Totaler Matsch', 'Dein Gehirn ist zu Brei geworden. Pause!'],
+  ['Matschhirn', 'Es fängt an zu gammeln …'],
+  ['Etwas weich', 'Müde und ein bisschen matschig.'],
+  ['Hellwach', 'Läuft gut. Bleib dran.'],
+  ['Genie-Modus', 'Frisch, schlau und gut gelaunt.'],
+];
+function moodText(l) { return MOODS[stage(l)][0]; }
+function moodSub(l) { return MOODS[stage(l)][1]; }
 function levelColor(l) { return l >= 60 ? 'var(--green)' : l >= 30 ? 'var(--orange)' : 'var(--red)'; }
+function heroBg(l) {
+  const st = stage(l);
+  return ['linear-gradient(160deg,#4a5d2a,#2e3a1a)', 'linear-gradient(160deg,#8aa14a,#56662c)', 'linear-gradient(160deg,#f3c98b,#d99a5b)',
+    'linear-gradient(160deg,#ffb3d0,#ff7aa8)', 'linear-gradient(160deg,#ff8ac0,#a35cff)'][st];
+}
 const CIRC = 2 * Math.PI * 52;
 function setRing(el, frac, color) {
   el.style.strokeDasharray = CIRC;
@@ -127,9 +190,11 @@ function renderGehirn() {
   const l = S.level, d = today();
   $('today-date').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   drawBrain($('brain'), l);
-  setRing($('ring-fg'), l / 100, levelColor(l));
+  $('hero').style.background = heroBg(l);
+  $('levelbar').style.width = l + '%';
   $('level').textContent = fmtPct(l);
   $('mood').textContent = moodText(l);
+  $('mood-sub').textContent = moodSub(l);
   $('st-yt').textContent = `${Math.round(d.yt)} Min`;
   $('st-opens').textContent = d.opens;
   $('st-resist').textContent = d.resist;
