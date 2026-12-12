@@ -272,7 +272,7 @@ let speechT;
 $('brain').addEventListener('click', () => {
   const svg = $('brain'); svg.classList.remove('squish'); void svg.getBoundingClientRect(); svg.classList.add('squish');
   S.fun = S.fun || {}; S.fun.taps = (S.fun.taps || 0) + 1; save();
-  const line = S.fun.taps % 67 === 0 ? '6-7!!! 🎉' : pick(TALK[stage(S.level)]);
+  const line = pick(TALK[stage(S.level)]);
   const sp = $('speech'); sp.textContent = line; sp.hidden = true; void sp.offsetWidth; sp.hidden = false;
   clearTimeout(speechT); speechT = setTimeout(() => (sp.hidden = true), 2400);
   checkBadges();
@@ -287,7 +287,7 @@ const BADGES = [
   ['s3', '🔥', '3er-Serie', '3 Tage hintereinander im Tagesziel.', () => bestStreak() >= 3],
   ['s7', '🏆', 'Wochen-Held', '7 Tage hintereinander im Tagesziel.', () => bestStreak() >= 7],
   ['zero', '🌱', 'App-frei', 'Ein ganzer Tag ohne gezählte Apps.', () => Object.entries(S.days).some(([k, r]) => k < dayStr() && r.yt === 0 && r.opens >= 0)],
-  ['six', '🤙', '6-7 Fan', '7-mal 6-7 im Chat geschrieben.', () => (S.fun && S.fun.six) >= 7],
+  ['chat', '💬', 'Plaudertasche', '20 Nachrichten an Chatyashhehi geschrieben.', () => (S.fun && S.fun.msgs) >= 20],
 ];
 function totalResist() { return Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0); }
 function checkBadges() {
@@ -1029,7 +1029,6 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 const CHAT_KEY = 'chat67.v1';
 let chatLog = [];
 try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { chatLog = []; }
-const SIXSEVEN = /(^|[^0-9])6\s*[-–—.,/x ]?\s*7([^0-9]|$)|sechs\s*-?\s*sieben|six\s*-?\s*seven|sixseven/i;
 const JOKES = [
   'Warum ging das Gehirn zum Arzt? Es hatte zu viele Shorts im Kopf.',
   'Was macht ein Gehirn im Fitnessstudio? Gedanken-Liegestütze.',
@@ -1044,45 +1043,44 @@ try { chatMeta = JSON.parse(localStorage.getItem('chat67.meta') || '{}'); } catc
 const saveMeta = () => { try { localStorage.setItem('chat67.meta', JSON.stringify(chatMeta)); } catch { /* egal */ } };
 const nm = () => (chatMeta.name ? ', ' + chatMeta.name : '');
 const Q_GENERIC = /\?\s*$/;
+// 6-7 ist raus: alte Gag-Nachrichten und das alte Abzeichen wegräumen
+chatLog = chatLog.filter((m) => !m.big && !/6-7|COMBO/.test(m.t || ''));
+if (S.badges && S.badges.six) { delete S.badges.six; save(); }
 const RULES_CHAT = [
-  [SIXSEVEN, () => {
-    S.fun = S.fun || {}; S.fun.six = (S.fun.six || 0) + 1; save(); checkBadges();
-    return S.fun.six % 7 === 0 ? { t: `6-7 COMBO x${S.fun.six}!!!`, big: true, boom: true } : { t: '6-7', big: true, boom: true };
-  }],
   [/(?:ich hei(?:ß|ss)e|mein name ist|nenn mich)\s+([a-zäöüß-]{2,20})/i, (m) => { chatMeta.name = m[1][0].toUpperCase() + m[1].slice(1); saveMeta(); return `Nice, ${chatMeta.name}! Merk ich mir. Glaub ich.`; }],
   [/wie hei(ß|ss)e ich|wer bin ich/i, () => (chatMeta.name ? `Du bist ${chatMeta.name}! Siehst du, ich merk mir Sachen.` : 'Keine Ahnung! Sag „Ich heiße …“.')],
-  [/würfel|wuerfel|dice/i, () => { const n = 1 + Math.floor(Math.random() * 6); return `🎲 Du hast eine ${n} gewürfelt.${n === 6 ? ' Fast 6-7!' : ''}`; }],
+  [/würfel|wuerfel|dice/i, () => { const n = 1 + Math.floor(Math.random() * 6); return `🎲 Du hast eine ${n} gewürfelt.${n === 6 ? ' Jackpot!' : ''}`; }],
   [/münze|muenze|kopf oder zahl|coin/i, () => `🪙 ${Math.random() < 0.5 ? 'Kopf' : 'Zahl'}!`],
   [/uhrzeit|wie spät|wie spaet/i, () => `Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`],
   [/welcher tag|datum|heute ist/i, () => `Heute ist ${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}.`],
-  [/traurig|schlecht drauf|keinen bock|stress/i, () => pick([`Oh nein${nm()}. Geh kurz raus an die frische Luft, das hilft wirklich.`, 'Das wird wieder. Ich glaub an dich! 6-7 Mal.', 'Willst du einen Witz? Schreib „Witz“.'])],
+  [/traurig|schlecht drauf|keinen bock|stress/i, () => pick([`Oh nein${nm()}. Geh kurz raus an die frische Luft, das hilft wirklich.`, 'Das wird wieder. Ich glaub an dich!', 'Willst du einen Witz? Schreib „Witz“.'])],
   [/liebe dich|bist toll|bist cool|bester/i, () => pick(['Hör auf, ich werd rot. 😳', 'Du bist auch toll!', 'Ich weiß. 😎'])],
-  [/dumm|doof|blöd|bloed|schlecht/i, () => pick(['Ich bin nicht dumm, ich bin nur klein.', 'Selber! 😤', 'Autsch. Meine 6,7 Kilobyte sind verletzt.'])],
+  [/dumm|doof|blöd|bloed|schlecht/i, () => pick(['Ich bin nicht dumm, ich bin nur klein.', 'Selber! 😤', 'Autsch. Meine Kilobytes sind verletzt.'])],
   [/müde|muede|schlafen|gute nacht/i, () => pick([`Gute Nacht${nm()}! Morgen gibt's +50 % fürs Gehirn.`, 'Schlaf ist Gehirn-Futter. Ab ins Bett!'])],
   [/stein.*schere|schere.*papier|schnick/i, () => pick(['✊ Stein!', '✌️ Schere!', '✋ Papier!'])],
-  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick([`Yo${nm()}! Ich bin Chatyashhehi. Sehr klein, sehr schlau. Naja, eher klein.`, `Hallo${nm()}! Was geht?`, 'Moin! Frag mich was. Oder schreib 6-7.'])],
+  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick([`Yo${nm()}! Ich bin Chatyashhehi. Sehr klein, sehr schlau. Naja, eher klein.`, `Hallo${nm()}! Was geht?`, 'Moin! Frag mich was.'])],
   [/gehirn|hirn|prozent|level/i, () => {
     const l = Math.round(S.level);
     return l >= 80 ? `Dein Gehirn ist bei ${l} %. Genie-Modus! 🧠✨` : l >= 50 ? `Dein Gehirn ist bei ${l} %. Geht noch, aber pass auf.` : `Dein Gehirn ist bei ${l} %. Es riecht schon ein bisschen nach Matsch …`;
   }],
-  [/wie geht.*(dir|s)|alles gut|was geht/i, () => pick(['Mir geht\'s 6-7 von 10.', 'Gut! Ich bin nur 6,7 Kilobyte groß, da hat man keine Sorgen.', 'Läuft. Und bei dir?'])],
-  [/youtube|shorts|tiktok|reels/i, () => pick(['YouTube? Dein Gehirn guckt gerade ganz böse.', 'Jede Minute kostet 1 %. Nur so als Erinnerung 👀', 'Wie wär\'s stattdessen mit 6-7 Liegestützen?'])],
+  [/wie geht.*(dir|s)|alles gut|was geht/i, () => pick(['Mir geht\'s gut, danke!', 'Gut! Ich bin nur ein paar Kilobyte groß, da hat man keine Sorgen.', 'Läuft. Und bei dir?'])],
+  [/youtube|shorts|tiktok|reels/i, () => pick(['YouTube? Dein Gehirn guckt gerade ganz böse.', 'Jede Minute kostet 1 %. Nur so als Erinnerung 👀', 'Wie wär\'s stattdessen mit 10 Liegestützen?'])],
   [/witz|joke|lustig|lach/i, () => pick(JOKES)],
-  [/wer bist du|was bist du|dein name|wie heißt du/i, () => 'Ich bin Chatyashhehi, die kleinste KI der Welt. Ich wohne in deiner App. Ich kann Fragen über Wikipedia beantworten, rechnen, würfeln und natürlich 6-7.'],
-  [/danke|thx|merci/i, () => pick(['Gern! 6-7 Punkte für dich.', 'Kein Ding.', 'Immer wieder gerne.'])],
-  [/langweilig|boring|was soll ich machen/i, () => pick(['Geh raus, mach ein Foto für deine Mappe.', 'Mal was in der Mappe! Zeichnen macht schlau.', 'Mach 67 Hampelmänner. Ich zähl mit. Nicht.'])],
+  [/wer bist du|was bist du|dein name|wie heißt du/i, () => 'Ich bin Chatyashhehi, die kleinste KI der Welt. Ich wohne in deiner App. Ich kann Fragen über Wikipedia beantworten, rechnen, würfeln und Bilder malen.'],
+  [/danke|thx|merci/i, () => pick(['Gern! 10 Punkte für dich.', 'Kein Ding.', 'Immer wieder gerne.'])],
+  [/langweilig|boring|was soll ich machen/i, () => pick(['Geh raus, mach ein Foto für deine Mappe.', 'Mal was in der Mappe! Zeichnen macht schlau.', 'Mach 30 Hampelmänner. Ich zähl mit. Nicht.'])],
   [/hausaufgabe|schule|lernen|mathe/i, () => pick(['Ich bin zu klein für Hausaufgaben. Aber du schaffst das!', 'Lernen macht dein Gehirn stärker als jede Wartezeit.'])],
   [/^\s*[\d\s+\-*/().]+\s*$/, (m, txt) => {
     try {
       if (!/^[\d\s+\-*/().]+$/.test(txt)) throw 0;
       const r = Function('"use strict";return (' + txt + ')')();
       if (!isFinite(r)) return 'Das ist mir zu unendlich.';
-      return `${txt.trim()} = ${Math.round(r * 1000) / 1000}. Aber eigentlich ist alles 6-7.`;
+      return `${txt.trim()} = ${Math.round(r * 1000) / 1000}`;
     } catch { return 'Rechnen ist nicht so meins.'; }
   }],
-  [Q_GENERIC, () => pick(['Gute Frage. Die Antwort ist wahrscheinlich 6-7.', 'Hmm … ja. Oder nein. Oder 6-7.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich in 6-7 Minuten nochmal.'])],
+  [Q_GENERIC, () => pick(['Gute Frage. Da muss ich passen.', 'Hmm … ja. Oder nein. Ich bin unsicher.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich gleich nochmal, mit Internet weiß ich mehr.'])],
 ];
-const FALLBACK = ['Sheesh.', 'No cap?', 'Lowkey interessant.', 'Okay.', 'Interessant. Erzähl mehr.', 'Ich hab nur „6-7“ verstanden.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
+const FALLBACK = ['Sheesh.', 'No cap?', 'Lowkey interessant.', 'Okay.', 'Interessant. Erzähl mehr.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
 /* Echte Fragen: Wikipedia (kostenlos, ohne Konto). Die Frage geht dabei an de.wikipedia.org. */
 const WIKI = 'https://de.wikipedia.org';
 const Q_RE = /^(?:was|wer|wo|wann|wie|warum|wieso|weshalb|welche[rsmn]?|erkl[äa]r(?:e)?(?: mir)?|was bedeutet|was hei(?:ß|ss)t|definiere|kennst du|wei(?:ß|ss)t du was)\b/i;
@@ -1146,7 +1144,7 @@ function kiSystem(short) {
   ];
   if (short) return base.join(' ');
   return base.concat([
-    'Ein bisschen Jugendsprache ist okay (z. B. „no cap“, „lowkey“), aber nicht übertreiben. Ab und zu, nicht ständig, darfst du den Insider-Gag „6-7“ einbauen.',
+    'Ein bisschen Jugendsprache ist okay (z. B. „no cap“, „lowkey“), aber nicht übertreiben.',
     'Bei ernsten Sorgen (z. B. jemandem geht es richtig schlecht) sei lieb und ermutige, mit einer Vertrauensperson zu reden.',
     `Die App hat ein Gehirn-Maskottchen, das gerade bei ${l} % ist. Jede Minute in YouTube oder Spielen kostet 1 %, jeder neue Tag bringt +50 %.`,
     'Wenn jemand ein Bild will, sag: einfach „Bild von …“ schreiben.',
@@ -1271,7 +1269,7 @@ async function saveChatImage(url, btn) {
   finally { mode = prev; }
 }
 
-// Mit echter KI bleiben nur die Spiele/Gags lokal (6-7, Name, Würfel, Münze, Uhrzeit, Datum, Schnick, Rechnen)
+// Mit echter KI bleiben nur die Spiele/Gags lokal (Name, Würfel, Münze, Uhrzeit, Datum, Schnick, Rechnen)
 const KI_LOCAL = ['ich hei', 'wie hei', 'würfel', 'münze', 'uhrzeit', 'welcher tag', 'stein.*schere', '[\\d\\s'];
 // In der Claude-Vorschau sperrt der Browser alle Verbindungen nach außen. Dort: KI, Wikipedia und Bilder aus.
 const PREVIEW = !/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -1299,10 +1297,10 @@ function mathAnswer(txt) {
 async function chatReply(txt, onPart) {
   const pic = imageAsk(txt);
   if (pic) return PREVIEW ? { t: 'Bilder malen geht hier in der Vorschau nicht, nur auf dem iPhone-Link.' } : imageReply(pic);
-  if (!SIXSEVEN.test(txt)) { const ma = mathAnswer(txt); if (ma) return ma; }
+  { const ma = mathAnswer(txt); if (ma) return ma; }
   for (const [re, fn] of RULES_CHAT) {
     if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei KI/Wikipedia versuchen
-    if (kiActive() && re !== SIXSEVEN && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
+    if (kiActive() && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
     const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; }
   }
   const offline = navigator.onLine === false;
@@ -1323,7 +1321,7 @@ async function chatReply(txt, onPart) {
         : 'Die Privat-KI hat gerade nicht geklappt. Vielleicht ist zu wenig Speicher frei. Schließ ein paar Apps und versuch es nochmal.' };
     }
   }
-  if (offline) return { t: 'Du bist gerade offline 📴 Ohne Internet kann ich nur Spaß: 6-7, Würfel, Münze, Rechnen.' };
+  if (offline) return { t: 'Du bist gerade offline 📴 Ohne Internet kann ich nur Spaß: Würfel, Münze, Witze, Rechnen.' };
   if (isQ || kiFail) {
     try {
       const w = isQ ? await askWiki(txt) : null;
@@ -1361,11 +1359,11 @@ function bubble(m) {
 }
 function renderChat() {
   const log = $('chat-log'); log.innerHTML = '';
-  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“ oder einfach 6-7.' });
+  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
   log.scrollTop = log.scrollHeight;
-  $('chat-sugg').innerHTML = ['6-7', 'Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  $('chat-sugg').innerHTML = ['Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
   chatStatus();
 }
 let chatBusy = false;
@@ -1373,6 +1371,7 @@ function sendChat(txt) {
   txt = txt.trim(); if (!txt || chatBusy) return;
   chatBusy = true;
   chatLog.push({ t: txt, me: true }); saveChat();
+  S.fun = S.fun || {}; S.fun.msgs = (S.fun.msgs || 0) + 1; save();
   const log = $('chat-log'); log.appendChild(bubble({ t: txt, me: true }));
   const typing = document.createElement('div'); typing.className = 'msg-b bot typing'; typing.innerHTML = '<span></span><span></span><span></span>';
   log.appendChild(typing); log.scrollTop = log.scrollHeight;
@@ -1382,12 +1381,7 @@ function sendChat(txt) {
   chatReply(txt, onPart).catch(() => ({ t: pick(FALLBACK) })).then((r) => setTimeout(() => {
     typing.remove(); chatStatus(); chatBusy = false;
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
-    if (r.boom) {
-      const b = $('boom'); b.hidden = true; void b.offsetWidth; b.hidden = false;
-      $('view-chat').classList.remove('shake'); void $('view-chat').offsetWidth; $('view-chat').classList.add('shake');
-      setTimeout(() => (b.hidden = true), 1250);
-    }
-  }, Math.max(0, (r.big ? 350 : 600 + Math.random() * 500) - (Date.now() - started))));
+  }, Math.max(0, (600 + Math.random() * 500) - (Date.now() - started))));
 }
 $('chat-form').onsubmit = (e) => { e.preventDefault(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };

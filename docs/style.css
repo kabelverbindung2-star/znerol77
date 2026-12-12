@@ -244,7 +244,7 @@ html,body{min-height:100dvh}
 .ob-dots i{width:8px;height:8px;border-radius:50%;background:var(--ter)}
 .ob-dots i.on{background:var(--text)}
 
-/* Chat 6-7 */
+/* Chat */
 .chat-view{display:flex;flex-direction:column;height:calc(100dvh - var(--safe-t) - 8px - var(--safe-b) - 96px)}
 .chat-head{display:flex;align-items:center;gap:10px;padding:10px 2px}
 .chat-head div:nth-child(2){flex:1}
@@ -359,3 +359,4 @@ html,body{min-height:100dvh}
 .msg-b .pic-save{display:block;margin:6px 7px 2px;border:0;background:none;color:var(--blue);font-size:14px;padding:0}
 .msg-b.typing.live{white-space:pre-wrap}
 .chat-note{align-self:center;max-width:90%;margin:8px auto;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:13px;line-height:1.35;text-align:center}
+.bot-ava svg{width:24px;height:24px;color:#fff}
