@@ -1045,6 +1045,9 @@ const nm = () => (chatMeta.name ? ', ' + chatMeta.name : '');
 const Q_GENERIC = /\?\s*$/;
 // 6-7 ist raus: alte Gag-Nachrichten und das alte Abzeichen wegräumen
 chatLog = chatLog.filter((m) => !m.big && !/6-7|COMBO/.test(m.t || ''));
+// Unsichtbar-Modus (Standard): Chat nur im Arbeitsspeicher, nichts auf dem iPhone gespeichert
+if (chatMeta.noSave === undefined) { chatMeta.noSave = true; saveMeta(); }
+if (chatMeta.noSave) { chatLog = []; try { localStorage.removeItem(CHAT_KEY); } catch { /* egal */ } }
 if (S.badges && S.badges.six) { delete S.badges.six; save(); }
 const RULES_CHAT = [
   [/(?:ich hei(?:ß|ss)e|mein name ist|nenn mich)\s+([a-zäöüß-]{2,20})/i, (m) => { chatMeta.name = m[1][0].toUpperCase() + m[1].slice(1); saveMeta(); return `Nice, ${chatMeta.name}! Merk ich mir. Glaub ich.`; }],
@@ -1349,7 +1352,16 @@ async function chatReply(txt, onPart) {
   for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m && re === Q_GENERIC) return { t: fn(m, txt) }; }
   return { t: pick(FALLBACK) };
 }
-function saveChat() { chatLog = chatLog.slice(-60); try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ } }
+function saveChat() {
+  chatLog = chatLog.slice(-60);
+  try { if (chatMeta.noSave) localStorage.removeItem(CHAT_KEY); else localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ }
+}
+// Unsichtbar-Modus: wer die App länger als 1 Minute verlässt, kommt zu einem leeren Chat zurück
+let chatHiddenAt = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { chatHiddenAt = Date.now(); return; }
+  if (chatMeta.noSave && chatHiddenAt && Date.now() - chatHiddenAt > 60 * 1000 && !chatBusy) { chatLog = []; if (!$('view-chat').hidden) renderChat(); }
+});
 function bubble(m) {
   const d = document.createElement('div');
   d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '') + (m.img ? ' pic' : '');
@@ -1414,6 +1426,7 @@ function renderKiSettings() {
   $('pk-note').textContent = `${M.name}: ca. ${M.mb} MB. ${M.note}`;
   if (!$('pk-load').disabled) $('pk-load').textContent = `${M.name} laden (ca. ${M.mb} MB)`;
   $('pk-state').textContent = wl ? `${M.name} · bereit` : chatMeta.pk ? `${M.name} · geladen` : 'nicht geladen';
+  $('set-nosave').checked = !!chatMeta.noSave;
   $('set-coachki').checked = !!chatMeta.coachKi && kiMode() === 'fast'; $('set-coachki').disabled = kiMode() !== 'fast';
   chatStatus();
 }
@@ -1438,6 +1451,10 @@ $('pk-load').onclick = async () => {
 };
 $('pk-size').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; chatMeta.pkModel = b.dataset.s; saveMeta(); renderKiSettings(); };
 $('pk-del').onclick = async () => { await pkDelete(); toast('Privat-KI gelöscht.'); renderKiSettings(); };
+$('set-nosave').onchange = () => {
+  chatMeta.noSave = $('set-nosave').checked; saveMeta(); saveChat();
+  toast(chatMeta.noSave ? 'Chat wird nicht mehr gespeichert.' : 'Chat wird auf dem iPhone gespeichert.');
+};
 $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked; saveMeta(); };
 renderKiSettings();
 $('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
