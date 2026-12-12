@@ -406,7 +406,7 @@ function renderBadges() {
 /* ---------------- Detail-Karten (antippen → groß) ---------------- */
 let detailFrom = null;
 function openDetail(fromEl, title, html) {
-  const bg = $('detail'), card = $('detail-card');
+  const bg = $('detail'), card = $('detail-card'); $('detail-body').onclick = null;
   $('detail-title').textContent = title; $('detail-body').innerHTML = html; $('detail-body').scrollTop = 0;
   const r = fromEl ? fromEl.getBoundingClientRect() : { top: innerHeight / 2, left: innerWidth / 2, width: 0, height: 0 };
   detailFrom = r;
@@ -1820,7 +1820,7 @@ $('ws-full').onclick = () => { if (!wsP.html) return; $('code-frame-full').srcdo
 $('ws-tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { if (wsPane === 'code') wsTakeCode(); wsShow(b.dataset.p); } };
 $('ws-bg').onclick = () => { wsSetDark(!wsP.dark); wsSave(); };
 $('ws-close').onclick = () => { if (wsAuto) wsAuto.stop = true; if (wsPane === 'code') wsTakeCode(); wsSave(); $('ws').hidden = true; $('ws-frame').srcdoc = ''; codeRenderList(); };
-function wsTakeCode() { const v = $('ws-src').value; if (v.trim() !== (wsP.html || '')) { wsPushVersion(); wsP.html = v.trim(); wsSave(); wsVerBtn(); } }
+function wsTakeCode() { const v = $('ws-src').value; if (v.trim() !== (wsP.html || '')) { wsPushVersion(); wsP.html = v.trim(); wsP.label = 'Code selbst geändert'; wsSave(); wsVerBtn(); } }
 $('ws-run').onclick = () => { wsTakeCode(); wsShow('play'); };
 
 /* --- Malen --- */
@@ -1919,6 +1919,9 @@ const BLOCK_TYPES = {
   zeit: { name: 'Zeitlimit (Sekunden)', color: '#ff9500', p: { sek: ['number', 60] } },
   ziel: { name: 'Gewonnen bei Punkten', color: '#ffcc00', p: { punkte: ['number', 30] } },
   ton: { name: 'Töne an', color: '#af52de', p: {} },
+  bonus: { name: 'Bonus-Leben: fällt selten', color: '#ff2d55', p: { emoji: ['text', '❤️'] } },
+  turbo: { name: 'Wird immer schneller', color: '#ff9500', p: { stufe: ['number', 2] } },
+  rekord: { name: 'Rekord speichern', color: '#ffcc00', p: {} },
 };
 function wsBlocksRender() {
   $('ws-blist').innerHTML = wsP.blocks.length ? wsP.blocks.map((b, i) => {
@@ -1948,12 +1951,12 @@ $('ws-blist').onchange = (e) => {
 };
 $('ws-build').onclick = () => {
   if (!wsP.blocks.length) { toast('Füg erst ein paar Blöcke hinzu.'); return; }
-  wsPushVersion(); wsP.html = buildBlockGame(wsP.blocks); wsSave(); wsVerBtn();
+  wsPushVersion(); wsP.html = buildBlockGame(wsP.blocks); wsP.label = 'Aus Blöcken gebaut'; wsSave(); wsVerBtn();
   wsLogAdd({ t: 'Spiel aus deinen Blöcken gebaut. Du kannst mich jetzt bitten, es zu verbessern.' });
   wsShow('play');
 };
 function buildBlockGame(blocks) {
-  const cfg = { titel: '', hg: '#87ceeb', zeichnung: false, figur: '', steuer: 'folgt dem Finger', sammeln: [], gefahr: [], leben: 0, zeit: 0, ziel: 0, ton: false };
+  const cfg = { titel: '', hg: '#87ceeb', zeichnung: false, figur: '', steuer: 'folgt dem Finger', sammeln: [], gefahr: [], leben: 0, zeit: 0, ziel: 0, ton: false, bonus: '', turbo: 1, rekord: false };
   for (const b of blocks) {
     if (b.type === 'sammeln') cfg.sammeln.push({ e: b.p.emoji || '⭐', v: +b.p.tempo || 3, pts: +b.p.punkte || 1 });
     else if (b.type === 'gefahr') cfg.gefahr.push({ e: b.p.emoji || '💣', v: +b.p.tempo || 4 });
@@ -1966,6 +1969,9 @@ function buildBlockGame(blocks) {
     else if (b.type === 'zeit') cfg.zeit = +b.p.sek || 0;
     else if (b.type === 'ziel') cfg.ziel = +b.p.punkte || 0;
     else if (b.type === 'ton') cfg.ton = true;
+    else if (b.type === 'bonus') cfg.bonus = b.p.emoji || '❤️';
+    else if (b.type === 'turbo') cfg.turbo = clamp(+b.p.stufe || 2, 1, 5);
+    else if (b.type === 'rekord') cfg.rekord = true;
   }
   return `<!DOCTYPE html><html><head><title>${esc(cfg.titel || 'Mein Spiel')}</title><style>
 html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;font-family:-apple-system,system-ui,sans-serif}
@@ -1982,18 +1988,19 @@ if(C.zeichnung&&window.ZEICHNUNG){bgImg=new Image();bgImg.src=window.ZEICHNUNG;}
 let ac=null;function beep(f,d){if(!C.ton)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}}
 let P,items,pts,lives,t0,run=false,frame=0;
 function reset(){P={x:W/2,y:H-90,vy:0,tx:W/2};items=[];pts=0;lives=C.leben||0;t0=Date.now();frame=0;}
-function hud(){let s='Punkte: '+pts;if(C.leben)s+=' · Leben: '+lives;if(C.zeit)s+=' · Zeit: '+Math.max(0,Math.ceil(C.zeit-(Date.now()-t0)/1000));document.getElementById('hud').textContent=s;}
-function end(win){run=false;beep(win?880:160,.4);document.getElementById('ot').textContent=win?'Gewonnen! 🎉':'Vorbei!';document.getElementById('os').textContent=pts+' Punkte';document.getElementById('ob').textContent='Nochmal';document.getElementById('ov').style.display='flex';}
+let best=0;try{best=+localStorage.getItem('rekord')||0;}catch(e){}
+function hud(){let s='Punkte: '+pts;if(C.rekord)s+=' · Rekord: '+Math.max(best,pts);if(C.leben)s+=' · Leben: '+lives;if(C.zeit)s+=' · Zeit: '+Math.max(0,Math.ceil(C.zeit-(Date.now()-t0)/1000));document.getElementById('hud').textContent=s;}
+function end(win){run=false;beep(win?880:160,.4);document.getElementById('ot').textContent=win?'Gewonnen! 🎉':'Vorbei!';let nr=false;if(C.rekord&&pts>best){best=pts;nr=true;try{localStorage.setItem('rekord',best);}catch(e){}}document.getElementById('os').textContent=pts+' Punkte'+(nr?' · Neuer Rekord! 🏆':(C.rekord?' · Rekord: '+best:''));document.getElementById('ob').textContent='Nochmal';document.getElementById('ov').style.display='flex';}
 document.getElementById('ot').textContent=C.titel||'Mein Spiel';document.getElementById('os').textContent=C.figur?'Fang die guten Sachen!':'';
 document.getElementById('ob').onclick=()=>{document.getElementById('ov').style.display='none';reset();run=true;};
 cv.addEventListener('pointerdown',e=>{if(!run)return;if(C.steuer==='springt beim Tippen'){if(P.y>=H-91){P.vy=-15;beep(520,.08);}}else if(C.steuer==='links/rechts tippen'){P.tx=P.x+(e.clientX<W/2?-W/5:W/5);}else P.tx=e.clientX;});
 cv.addEventListener('pointermove',e=>{if(run&&C.steuer==='folgt dem Finger'&&e.buttons)P.tx=e.clientX;});
-function spawn(){const all=[...C.sammeln.map(s=>({...s,good:1})),...C.gefahr.map(g=>({...g,good:0}))];if(!all.length)return;const s=all[Math.floor(Math.random()*all.length)];items.push({e:s.e,good:s.good,pts:s.pts||0,x:30+Math.random()*(W-60),y:-40,v:s.v*(1+pts/80)});}
+function spawn(){if(C.bonus&&C.leben&&Math.random()<.04){items.push({e:C.bonus,good:2,pts:0,x:30+Math.random()*(W-60),y:-40,v:3});return;}const all=[...C.sammeln.map(s=>({...s,good:1})),...C.gefahr.map(g=>({...g,good:0}))];if(!all.length)return;const s=all[Math.floor(Math.random()*all.length)];items.push({e:s.e,good:s.good,pts:s.pts||0,x:30+Math.random()*(W-60),y:-40,v:s.v*(1+pts/80*C.turbo)});}
 function loop(){requestAnimationFrame(loop);x.fillStyle=C.hg;x.fillRect(0,0,W,H);if(bgImg&&bgImg.complete)x.drawImage(bgImg,0,0,W,H);
 if(!run)return;frame++;if(frame%Math.max(18,45-pts)===0)spawn();
 P.x+=(Math.max(25,Math.min(W-25,P.tx))-P.x)*.25;if(C.steuer==='springt beim Tippen'){P.vy+=.7;P.y+=P.vy;if(P.y>H-90){P.y=H-90;P.vy=0;}}
 x.textAlign='center';x.textBaseline='middle';x.font='40px system-ui';
-for(const it of items){it.y+=it.v;x.fillText(it.e,it.x,it.y);if(C.figur&&Math.hypot(it.x-P.x,it.y-P.y)<42){it.gone=1;if(it.good){pts+=it.pts;beep(660,.07);}else{beep(200,.2);if(C.leben){lives--;if(lives<=0)return end(false);}else return end(false);}}
+for(const it of items){it.y+=it.v;x.fillText(it.e,it.x,it.y);if(C.figur&&Math.hypot(it.x-P.x,it.y-P.y)<42){it.gone=1;if(it.good===2){lives++;beep(990,.12);}else if(it.good){pts+=it.pts;beep(660,.07);}else{beep(200,.2);if(C.leben){lives--;if(lives<=0)return end(false);}else return end(false);}}
 if(it.y>H+40){it.gone=1;}}
 items=items.filter(i=>!i.gone);
 if(C.figur){x.font='54px system-ui';x.fillText(C.figur,P.x,P.y);}
@@ -2066,7 +2073,7 @@ async function wsAsk(want, opts = {}) {
     const note = raw.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
     if (!wsP.html && !opts.label) wsP.title = shortText(want, 40);
     wsPushVersion();
-    wsP.html = html; wsSave();
+    wsP.html = html; wsP.label = shortText(opts.label || want, 60); wsSave();
     wait.remove(); wsLogAdd({ t: (opts.prefix || '') + (note ? shortText(note, 220) : 'Fertig! Schau es dir an.') });
     wsShow('play');
     ok = true;
@@ -2091,11 +2098,20 @@ $('ws-share').onclick = async () => {
   const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
 };
 /* Versionen: jede KI-Änderung merkt sich den Stand davor */
-function wsPushVersion() { if (!wsP.html) return; wsP.versions = (wsP.versions || []).concat([{ html: wsP.html, t: Date.now() }]).slice(-10); }
-function wsVerBtn() { const n = (wsP.versions || []).length; $('ws-undo').hidden = !n; $('ws-undo').textContent = `↶ Vorherige Version (${n})`; }
-$('ws-undo').onclick = () => {
-  const v = (wsP.versions || []).pop(); if (!v) return;
-  wsP.html = v.html; wsSave(); wsVerBtn(); wsLogAdd({ t: 'Zurück zur vorherigen Version.' }); wsShow('play');
+function wsPushVersion() { if (!wsP.html) return; wsP.versions = (wsP.versions || []).concat([{ html: wsP.html, t: Date.now(), label: wsP.label || '' }]).slice(-12); }
+function wsVerBtn() { const n = (wsP.versions || []).length; $('ws-undo').hidden = !n; $('ws-undo').textContent = `🕘 Versionen (${n})`; }
+$('ws-undo').onclick = (e) => {
+  const vs = wsP.versions || []; if (!vs.length) return;
+  openDetail(e.currentTarget, 'Versionen', `<p class="foot">Tippe auf eine Version, um zu ihr zurückzugehen. Deine jetzige Version bleibt in der Liste, du kannst also auch wieder vor.</p>
+    <div class="group list"><div class="cell"><span><b>Jetzt</b> · ${esc(wsP.label || 'aktueller Stand')}</span></div>${vs.map((v, i) => [v, i]).reverse().map(([v, i]) => `<button type="button" class="cell btn-cell" data-ver="${i}"><span>${new Date(v.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} · ${esc(v.label || 'Version ' + (i + 1))}</span></button>`).join('')}</div>`);
+  $('detail-body').onclick = (ev) => {
+    const b = ev.target.closest('[data-ver]'); if (!b) return;
+    const i = +b.dataset.ver; const v = wsP.versions[i]; if (!v) return;
+    wsP.versions.splice(i, 1); wsPushVersion();
+    wsP.html = v.html; wsP.label = v.label; wsSave(); wsVerBtn(); closeDetail();
+    wsLogAdd({ t: `Zurück zu: ${v.label || 'ältere Version'}.` }); wsShow('play');
+    $('detail-body').onclick = null;
+  };
 };
 /* Weiterbauen: die KI verbessert das Projekt selbstständig in Runden, repariert Fehler, jede Runde ist eine Version */
 let wsAuto = null;
@@ -2121,7 +2137,7 @@ async function wsAutoRun(rounds) {
       const task = err
         ? `Im Spiel gibt es diesen Fehler: ${err}. Repariere ihn, ohne sonst etwas kaputt zu machen.`
         : `Verbessere das Projekt um GENAU EINE Sache: ${idea}. Nichts Bestehendes entfernen.` + (done.length ? ` Schon gemacht (nicht nochmal): ${done.join(', ')}.` : '');
-      ok = await wsAsk(task, { auto: true, prefix: `Runde ${r}${err ? ' (Fehler repariert)' : ''}: ` });
+      ok = await wsAsk(task, { auto: true, label: err ? '🔧 Fehler repariert' : `✨ ${idea}`, prefix: `Runde ${r}${err ? ' (Fehler repariert)' : ''}: ` });
       if (ok && !err) done.push(idea);
     }
     fails = ok ? 0 : fails + 1;
@@ -2445,7 +2461,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '28';
+const APP_VERSION = '29';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
