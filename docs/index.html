@@ -38,6 +38,10 @@
       <div class="hero-row"><div class="bar big"><div id="levelbar"></div></div><div id="level" class="level">100 %</div></div>
       <div id="streak" class="streak"></div>
     </div>
+    <div id="coach" class="coach" hidden>
+      <div class="coach-ava"><svg><use href="#i-brain"/></svg></div>
+      <div class="coach-body"><div class="coach-h"><b>Dein Coach</b><span id="coach-tag"></span><button id="coach-new" type="button" class="coach-new" aria-label="Neuer Spruch">↻</button></div><p id="coach-txt"></p></div>
+    </div>
 
     <div id="setup-card" hidden>
       <h2 class="sec-h">Einrichtung</h2>
@@ -153,11 +157,19 @@
     </div>
     <p class="foot">Je leerer dein Gehirn, desto länger die Wartezeit. Strenger stellen geht sofort, lockern erst ab morgen.</p>
 
-    <h2 class="sec-h">Chatyashhehi</h2>
+    <h2 class="sec-h">KI von Chatyashhehi</h2>
+    <div class="seg ki-seg" id="ki-mode"><button type="button" data-m="off">Aus</button><button type="button" data-m="fast">Schnell</button><button type="button" data-m="private">Privat</button></div>
     <div class="group list">
-      <label class="cell"><span>Echte KI (gratis)</span><input id="set-ki" type="checkbox" class="toggle"></label>
+      <div id="ki-desc" class="cell ki-desc"></div>
+      <div id="pk-box" hidden>
+        <div class="cell"><span>Privat-KI auf diesem iPhone</span><b id="pk-state">nicht geladen</b></div>
+        <div id="pk-prog" class="cell" hidden><div class="bar pk-bar"><div id="pk-bar"></div></div></div>
+        <button id="pk-load" class="cell btn-cell">Privat-KI laden (ca. 240 MB)</button>
+        <button id="pk-del" class="cell btn-cell danger" hidden>Privat-KI löschen</button>
+      </div>
+      <label class="cell"><span>Coach-Sprüche von der schnellen KI</span><input id="set-coachki" type="checkbox" class="toggle"></label>
     </div>
-    <p class="foot">Kostenlos, ohne Konto und ohne Schlüssel, über den freien Dienst Pollinations. Deine Chat-Nachrichten gehen dann dorthin, also nichts Privates schreiben (Name, Adresse, Passwörter). Gratis heißt: manchmal langsam, manchmal weg, und die KI kann sich irren. Wenn sie nicht antwortet, hilft Wikipedia aus. 6-7 bleibt natürlich.</p>
+    <p class="foot">Der Coach schickt nur deine Tageszahlen (Minuten, Prozent), keine Chat-Nachrichten. Aus: Sprüche kommen aus der App selbst. 6-7 bleibt immer.</p>
 
     <h2 class="sec-h">Lernkarten in der Wartezeit</h2>
     <div class="group pad">
@@ -180,7 +192,7 @@
       <a class="cell btn-cell chev" href="anleitung.html">Kurzbefehle einrichten</a>
       <button id="btn-test-yt" class="cell btn-cell">Wartezeit ausprobieren</button>
     </div>
-    <p class="foot center">Alles bleibt auf diesem iPhone. Nur Chat-Fragen gehen an Wikipedia oder, wenn eingeschaltet, an die Gratis-KI.</p>
+    <p class="foot center">Alles bleibt auf diesem iPhone. Nur Chat-Fragen gehen an Wikipedia oder an die schnelle KI, wenn sie an ist.</p>
   </section>
 </main>
 

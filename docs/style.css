@@ -329,3 +329,32 @@ html,body{min-height:100dvh}
 .hero.zoomable:active{transform:scale(.985)}
 #today-list .cell:first-child::before,#st-apps+#today-list .cell:first-child::before{content:"";position:absolute;top:0;left:16px;right:0;border-top:.5px solid var(--sep)}
 #st-apps:empty+#today-list .cell:first-child::before{display:none}
+/* Coach */
+.coach{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:16px;padding:13px 14px;margin:12px 0 4px;box-shadow:0 2px 12px rgba(0,0,0,.06)}
+.coach.show{animation:coachIn .55s cubic-bezier(.2,.9,.3,1.2)}
+@keyframes coachIn{from{opacity:0;transform:translateY(-10px) scale(.96)}to{opacity:1;transform:none}}
+.coach-ava{flex:none;width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#5e5ce6,#bf5af2);display:grid;place-items:center;color:#fff}
+.coach-ava svg{width:22px;height:22px}
+.coach-body{flex:1;min-width:0}
+.coach-h{display:flex;align-items:center;gap:6px}
+.coach-h b{font-size:15px}
+#coach-tag{font-size:12px;color:var(--sec);flex:1}
+.coach-new{border:0;background:var(--fill);color:var(--blue);width:28px;height:28px;border-radius:50%;font-size:16px;line-height:1}
+.coach-new.spin{animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+#coach-txt{margin:4px 0 0;font-size:15px;line-height:1.35;transition:opacity .3s}
+#coach-txt.fade{opacity:.25}
+/* KI-Einstellungen */
+.ki-seg{margin:0 0 10px}
+.list .cell.ki-desc{display:block;font-size:14px;line-height:1.35;color:var(--sec)}
+.list .cell.ki-desc b{color:var(--text);font-weight:600}
+.pk-bar{flex:1;margin:0}
+.pk-bar>div{background:var(--blue)}
+/* Bilder im Chat */
+.msg-b.pic{padding:6px;width:78%}
+.msg-b.pic img{display:block;width:100%;aspect-ratio:1;border-radius:13px;background:var(--fill);object-fit:cover}
+.msg-b.pic img.loading{animation:shimmer 1.2s ease-in-out infinite}
+@keyframes shimmer{0%,100%{opacity:.5}50%{opacity:1}}
+.msg-b.pic .cap{padding:6px 7px 2px}
+.msg-b .pic-save{display:block;margin:6px 7px 2px;border:0;background:none;color:var(--blue);font-size:14px;padding:0}
+.msg-b.typing.live{white-space:pre-wrap}
