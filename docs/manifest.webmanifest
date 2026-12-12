@@ -1,6 +1,6 @@
 {
-  "name": "Tresor",
-  "short_name": "Tresor",
+  "name": "Mappe",
+  "short_name": "Mappe",
   "start_url": "./#tresor",
   "scope": "./",
   "display": "standalone",

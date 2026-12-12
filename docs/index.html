@@ -8,7 +8,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="apple-mobile-web-app-title" content="Tresor">
+<meta name="apple-mobile-web-app-title" content="Mappe">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
@@ -49,16 +49,20 @@
     </div>
   </section>
 
-  <!-- TRESOR -->
+  <!-- MAPPE (Fotos, Notizen, Malen) -->
   <section id="view-tresor" class="view" hidden>
-    <header class="top"><h1>Geheim-Fotos</h1><button id="btn-lock" class="icon-btn" hidden>🔒</button></header>
+    <header class="top"><h1>Mappe</h1><button id="btn-mode" class="pill-btn">🔓 Offen</button></header>
+    <div class="seg" id="kinds">
+      <button data-k="photo" class="on">📷 Fotos</button><button data-k="note">📝 Notizen</button><button data-k="drawing">🎨 Malen</button>
+    </div>
+    <div id="sec-banner" class="secret-banner" hidden><span>🔐 Geheimer Bereich (verschlüsselt)</span><button id="btn-lock" class="mini">Sperren</button></div>
     <div id="tresor-setup" class="card" hidden>
-      <h3>Code festlegen</h3>
-      <p class="muted">Deine Fotos werden mit diesem Code verschlüsselt und nur in dieser App gespeichert. Nicht in „Fotos“, nicht in iCloud.</p>
-      <p class="warn">⚠️ Wenn du den Code vergisst oder die App vom Home-Bildschirm löschst, sind die Fotos für immer weg. Niemand kann sie zurückholen.</p>
+      <h3>Code für den geheimen Bereich</h3>
+      <p class="muted">Alles im geheimen Bereich wird mit diesem Code verschlüsselt. Der offene Bereich braucht keinen Code.</p>
+      <p class="warn">⚠️ Code vergessen = geheime Sachen für immer weg. Niemand kann sie zurückholen.</p>
       <input id="pin1" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code (mind. 4 Ziffern)">
       <input id="pin2" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code wiederholen">
-      <button id="btn-setpin" class="btn good">Tresor anlegen</button>
+      <button id="btn-setpin" class="btn good">Geheimen Bereich anlegen</button>
       <p id="setup-msg" class="msg"></p>
     </div>
     <div id="tresor-lock" class="card center" hidden>
@@ -68,23 +72,24 @@
       <p id="lock-msg" class="msg"></p>
     </div>
     <div id="tresor-open" hidden>
-      <label class="btn good camera">📷 Foto machen
-        <input id="cam" type="file" accept="image/*" capture="environment" hidden>
-      </label>
-      <label class="btn">🖼️ Bild aus Dateien hinzufügen
-        <input id="filepick" type="file" accept="image/*" multiple hidden>
-      </label>
+      <div id="act-photo">
+        <label class="btn good camera">📷 Foto machen<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn">🖼️ Bild aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
+      </div>
+      <div id="act-note" hidden><button id="btn-newnote" class="btn good">＋ Neue Notiz</button></div>
+      <div id="act-drawing" hidden><button id="btn-newdraw" class="btn good">＋ Neues Bild malen</button></div>
       <p id="tresor-info" class="muted small"></p>
       <div id="grid" class="grid"></div>
+      <div id="notelist"></div>
       <details class="card">
-        <summary>Tresor-Einstellungen</summary>
+        <summary>Einstellungen &amp; Backup</summary>
         <button id="btn-changepin" class="btn">Code ändern</button>
-        <button id="btn-export" class="btn">Verschlüsseltes Backup speichern</button>
+        <button id="btn-export" class="btn">Backup speichern (alles)</button>
         <label class="btn">Backup wiederherstellen<input id="importfile" type="file" accept=".json,application/json" hidden></label>
-        <p class="muted small">Das Backup bleibt verschlüsselt. Beim Speichern „Auf meinem iPhone“ wählen, wenn es nicht in iCloud landen soll.</p>
+        <p class="muted small">Geheime Sachen bleiben im Backup verschlüsselt. Beim Speichern „Auf meinem iPhone“ wählen, wenn es nicht in iCloud landen soll.</p>
       </details>
     </div>
-    <p id="tresor-safari" class="warn" hidden>Wichtig: Benutze die Geheim-Fotos über das „Tresor“-Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari selbst können Webseiten-Daten nach einiger Zeit gelöscht werden.</p>
+    <p id="tresor-safari" class="warn" hidden>Wichtig: Benutze die Mappe über das „Mappe“-Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari selbst können Webseiten-Daten nach einiger Zeit gelöscht werden.</p>
   </section>
 
   <!-- MEHR -->
@@ -128,7 +133,7 @@
 
 <nav class="tabs">
   <a href="#gehirn" data-tab="gehirn">🧠<span>Gehirn</span></a>
-  <a href="#tresor" data-tab="tresor">🔐<span>Fotos</span></a>
+  <a href="#tresor" data-tab="tresor">📒<span>Mappe</span></a>
   <a href="#mehr" data-tab="mehr">⚙️<span>Mehr</span></a>
 </nav>
 
@@ -158,10 +163,43 @@
   </div>
 </div>
 
-<!-- Photo viewer -->
+<!-- Foto ansehen -->
 <div id="viewer" class="overlay dark" hidden>
   <img id="viewer-img" alt="">
-  <div class="viewer-bar"><button id="viewer-del" class="btn bad">Löschen</button><button id="viewer-close" class="btn">Schließen</button></div>
+  <textarea id="viewer-note" class="input" rows="3" placeholder="Notiz zu diesem Bild …"></textarea>
+  <div class="viewer-bar">
+    <button id="viewer-paint" class="btn">🎨 Bemalen</button>
+    <button id="viewer-move" class="btn">🔐</button>
+    <button id="viewer-del" class="btn bad">🗑️</button>
+    <button id="viewer-close" class="btn good">Fertig</button>
+  </div>
+</div>
+
+<!-- Notiz-Editor -->
+<div id="editor" class="overlay editor" hidden>
+  <div class="ed-top">
+    <button id="ed-close" class="btn good mini">Fertig</button>
+    <input id="ed-title" class="input" placeholder="Titel">
+  </div>
+  <div class="toolbar" id="ed-tools">
+    <button data-c="bold"><b>F</b></button><button data-c="italic"><i>K</i></button><button data-c="underline"><u>U</u></button>
+    <button data-c="h2">Ü</button><button data-c="insertUnorderedList">• Liste</button><button data-c="check">☑︎</button>
+    <button data-c="table">▦ Tabelle</button><button data-c="row">＋Zeile</button><button data-c="col">＋Spalte</button>
+    <button data-c="hl">🖍️</button><button data-c="undo">↶</button>
+  </div>
+  <div id="ed-body" class="ed-body" contenteditable="true"></div>
+  <div class="ed-bottom"><button id="ed-move" class="btn mini">🔐</button><button id="ed-del" class="btn bad mini">🗑️ Löschen</button></div>
+</div>
+
+<!-- Malen -->
+<div id="paint" class="overlay editor" hidden>
+  <div class="ed-top"><button id="pt-close" class="btn mini">Abbrechen</button><button id="pt-save" class="btn good mini">Speichern</button></div>
+  <div class="canvas-wrap"><canvas id="pt-canvas"></canvas></div>
+  <div class="toolbar" id="pt-colors"></div>
+  <div class="toolbar">
+    <button data-s="4" class="on">dünn</button><button data-s="12">mittel</button><button data-s="30">dick</button>
+    <button id="pt-eraser">🧽 Radierer</button><button id="pt-undo">↶</button><button id="pt-clear">Leeren</button>
+  </div>
 </div>
 
 <div id="toast" class="toast" hidden></div>
