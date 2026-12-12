@@ -1201,9 +1201,11 @@ async function fastKI(messages, onWait, opts = {}) {
   if (!r.ok) throw new Error('KI ' + r.status);
   const raw = await r.text(); let t = raw;
   try { const j = JSON.parse(raw); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.content || j.text || ''; } catch { /* reiner Text */ }
+  let finish = '';
+  try { const j = JSON.parse(raw); finish = (j.choices && j.choices[0] && j.choices[0].finish_reason) || ''; } catch { /* egal */ }
   if (!opts.raw) t = kiClean(t);
   if (!t || !String(t).trim()) throw new Error('KI leer');
-  return t;
+  return opts.full ? { t: String(t), finish } : t;
 }
 async function askKI() {
   const t = await fastKI([{ role: 'system', content: kiSystem() }, ...kiHistory()], () => ($('chat-status').textContent = 'KI wartet kurz …'));
@@ -1511,7 +1513,7 @@ const CODE_SYS = [
   'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis. Töne nur mit der Web Audio API.',
   'Für ein iPhone im Hochformat: füllt den Bildschirm, große Knöpfe, Steuerung per Antippen oder Wischen (keine Tastatur nötig). Kein Zoomen und Scrollen beim Spielen.',
   'Alle Texte im Spiel auf Deutsch. Bei Spielen: Punktestand und Neustart-Knopf. Jugendfrei.',
-  'Halte den Code kurz und fehlerfrei, höchstens etwa 250 Zeilen. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
+  'Halte den Code kurz und fehlerfrei, höchstens etwa 200 Zeilen. Keine Kommentare, keine Wiederholungen, keine Erklärung vor dem Code. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
   'Falls der Nutzer gemalt hat, gibt es im Projekt zur Laufzeit: window.ZEICHNUNG (Bild der Zeichnung als data-URL, für new Image() oder CSS-Hintergrund) und window.FORMEN (Liste der gezeichneten Formen: {art, farbe, x, y, b, h, punkte}; alle Werte in Prozent der Bildschirmbreite/-höhe). Nutze sie, wenn der Nutzer das möchte, z. B. Linien als Plattformen oder Kreise als Münzen.',
 ].join(' ');
 const SANDBOX_HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
@@ -1522,6 +1524,57 @@ function sandboxDoc(html, extra) {
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
   if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + '<head>' + head + '</head>');
   return '<!DOCTYPE html><html><head>' + head + '</head><body>' + html + '</body></html>';
+}
+/* Gratis-KI-Antworten absichern: abgeschnittene Antworten weiterschreiben lassen,
+   Endlos-Wiederholungen rausschneiden, Syntaxfehler einmal reparieren lassen. */
+function collapseRepeats(t) {
+  const L = t.split('\n'); const out = [];
+  for (let i = 0; i < L.length;) {
+    let done = false;
+    for (let k = 1; k <= 25 && i + 2 * k <= L.length; k++) {
+      const blk = L.slice(i, i + k).join('\n'); if (blk.trim().length < 8) continue;
+      let n = 1; while (L.slice(i + n * k, i + (n + 1) * k).join('\n') === blk) n++;
+      if (n >= 3) { out.push(...L.slice(i, i + k)); i += n * k; done = true; break; }
+    }
+    if (!done) { out.push(L[i]); i++; }
+  }
+  return out.join('\n');
+}
+function codeCut(t) { // Antwort hört mitten im Code auf?
+  const open = (t.match(/```/g) || []).length % 2 === 1;
+  const h = /<html|<!doctype/i.test(t);
+  return open || (h && !/<\/html>/i.test(t)) || ((t.match(/<script/gi) || []).length > (t.match(/<\/script>/gi) || []).length);
+}
+function joinCont(a, b) {
+  b = b.replace(/^\s*```(?:html)?\s*\n?/i, '');
+  for (let n = Math.min(300, a.length, b.length); n >= 12; n--) if (a.endsWith(b.slice(0, n))) return a + b.slice(n);
+  return a + (a.endsWith('\n') ? '' : '\n') + b;
+}
+function scriptError(html) {
+  const re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi; let m;
+  while ((m = re.exec(html))) {
+    if (/type\s*=\s*["']?module/i.test(m[0])) continue;
+    try { new Function(m[1]); } catch (e) { if (e instanceof SyntaxError) return e.message; }
+  }
+  return '';
+}
+async function kiCode(messages, onWait, ms) {
+  let { t, finish } = await fastKI(messages, onWait, { raw: true, ms, full: true });
+  t = collapseRepeats(t);
+  for (let i = 0; i < 2 && (finish === 'length' || codeCut(t)); i++) {
+    const c = await fastKI([...messages, { role: 'assistant', content: t }, { role: 'user', content: 'Deine Antwort wurde abgeschnitten. Schreib GENAU ab dem letzten Zeichen weiter, ohne Einleitung und ohne etwas zu wiederholen. Schließe am Ende den Codeblock mit ```.' }], onWait, { raw: true, ms, full: true });
+    t = collapseRepeats(joinCont(t, c.t)); finish = c.finish;
+  }
+  let html = extractHtml(t);
+  const err = html && scriptError(html);
+  if (err) {
+    try {
+      const r = await fastKI([...messages, { role: 'assistant', content: '```html\n' + html + '\n```' }, { role: 'user', content: `Dein Code hat einen Syntaxfehler: ${err}. Gib das komplette, korrigierte HTML-Dokument zurück.` }], onWait, { raw: true, ms, full: true });
+      const h2 = extractHtml(collapseRepeats(r.t));
+      if (h2 && !scriptError(h2)) { html = h2; t = r.t; }
+    } catch { /* dann eben die erste Fassung */ }
+  }
+  return { raw: t, html };
 }
 function extractHtml(t) {
   const fence = t.match(/```html\s*([\s\S]*?)```/i) || t.match(/```\s*(<[\s\S]*?)```/i);
@@ -1825,8 +1878,9 @@ async function wsAsk(want, opts = {}) {
   wsBusy = true; $('ws-in').disabled = true;
   const wait = document.createElement('div'); wait.className = 'msg-b bot typing'; wait.innerHTML = '<span></span><span></span><span></span>'; $('ws-log').appendChild(wait); $('ws-log').scrollTop = 1e6;
   try {
-    const raw = String(await fastKI([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => { wait.textContent = 'Die Gratis-KI braucht kurz Pause …'; }, { raw: true, ms: 120000 }));
-    const html = extractHtml(raw); if (!html) throw new Error('kein Code');
+    const { raw, html } = await kiCode([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => { wait.textContent = 'Die Gratis-KI braucht kurz Pause …'; }, 120000);
+    if (!html) throw new Error('kein Code');
+    if (wsP.html && html.trim() === wsP.html.trim()) throw new Error('gleich');
     const note = raw.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
     if (!wsP.html) wsP.title = shortText(want, 40);
     wsPushVersion();
@@ -1836,7 +1890,8 @@ async function wsAsk(want, opts = {}) {
     ok = true;
   } catch (e) {
     wait.remove();
-    wsLogAdd({ t: String(e && e.message) === 'kein Code' ? 'Diesmal kam kein brauchbarer Code zurück. Versuch es nochmal, vielleicht etwas einfacher beschrieben.' : 'Die Gratis-KI antwortet gerade nicht. Probier es in einer Minute nochmal.' });
+    const m = String(e && e.message);
+    wsLogAdd({ t: m === 'kein Code' ? 'Diesmal kam kein brauchbarer Code zurück. Versuch es nochmal, vielleicht kleiner beschrieben (erst das Grundspiel, Extras danach einzeln).' : m === 'gleich' ? 'Die KI hat diesmal nichts verändert. Beschreib genauer, was anders sein soll.' : 'Die Gratis-KI antwortet gerade nicht. Probier es in einer Minute nochmal.' });
   }
   wsBusy = false; $('ws-in').disabled = false; wsVerBtn();
   return ok;
@@ -1853,17 +1908,30 @@ let wsAuto = null;
 async function wsAutoRun(rounds) {
   wsAuto = { left: rounds, stop: false }; wsAutoBtn();
   wsLogAdd({ t: `Ich baue jetzt ${rounds} Runden selbst weiter. Du kannst jederzeit „Stopp“ tippen oder eine Version zurückgehen.` });
+  let fails = 0, lastErr = '', sameErr = 0; const done = [];
+  const IDEAS = ['schöneres Aussehen', 'eine Animation oder Effekte', 'Töne', 'steigende Schwierigkeit', 'einen Highscore', 'ein neues Spielelement', 'einen Startbildschirm', 'bessere Steuerung'];
   for (let r = 1; r <= rounds && wsAuto && !wsAuto.stop && !$('ws').hidden; r++) {
     wsAuto.left = rounds - r + 1; wsAutoBtn();
-    if (!wsP.html) { await wsAsk('Baue ein kleines, lustiges Spiel.', { auto: true, prefix: `Runde ${r}: ` }); }
+    let ok;
+    if (!wsP.html) { ok = await wsAsk('Baue ein kleines, lustiges Spiel.', { auto: true, prefix: `Runde ${r}: ` }); }
     else {
       await sleep(3500); // Spiel kurz laufen lassen, um Fehler zu sehen
-      const err = wsLastErr;
+      let err = wsLastErr;
+      sameErr = err && err === lastErr ? sameErr + 1 : 0; lastErr = err;
+      if (err && sameErr >= 1 && (wsP.versions || []).length) { // derselbe Fehler kommt wieder: zurück zur letzten Version statt im Kreis zu reparieren
+        wsP.html = wsP.versions.pop().html; wsSave(); wsVerBtn(); wsShow('play');
+        wsLogAdd({ t: `Runde ${r}: Der Fehler kam immer wieder, darum bin ich eine Version zurückgegangen und versuche etwas anderes.` });
+        lastErr = ''; sameErr = 0; err = ''; await sleep(3500);
+      }
+      const idea = IDEAS.find((x) => !done.includes(x)) || IDEAS[r % IDEAS.length];
       const task = err
         ? `Im Spiel gibt es diesen Fehler: ${err}. Repariere ihn, ohne sonst etwas kaputt zu machen.`
-        : 'Verbessere das Projekt selbstständig um GENAU EINE sinnvolle Sache (z. B. besseres Aussehen, Animation, Töne, Schwierigkeit, Highscore, neues Element). Nichts Bestehendes entfernen.';
-      await wsAsk(task, { auto: true, prefix: `Runde ${r}${err ? ' (Fehler repariert)' : ''}: ` });
+        : `Verbessere das Projekt um GENAU EINE Sache: ${idea}. Nichts Bestehendes entfernen.` + (done.length ? ` Schon gemacht (nicht nochmal): ${done.join(', ')}.` : '');
+      ok = await wsAsk(task, { auto: true, prefix: `Runde ${r}${err ? ' (Fehler repariert)' : ''}: ` });
+      if (ok && !err) done.push(idea);
     }
+    fails = ok ? 0 : fails + 1;
+    if (fails >= 2) { wsLogAdd({ t: 'Die Gratis-KI hat zweimal hintereinander nicht geklappt, darum höre ich hier auf. Versuch es später nochmal.' }); break; }
     if (wsAuto && !wsAuto.stop && r < rounds) await sleep(25000); // Gratis-Limit: Pause zwischen den Runden
   }
   if (wsAuto) wsLogAdd({ t: wsAuto.stop ? 'Weiterbauen gestoppt.' : 'Weiterbauen fertig. Schau es dir an!' });
