@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gehirn</title>
+<meta name="theme-color" content="#1b1530">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tresor">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="app">
+
+  <!-- GEHIRN -->
+  <section id="view-gehirn" class="view">
+    <header class="top"><h1>Dein Gehirn</h1><span id="streak" class="pill"></span></header>
+    <div class="brain-wrap">
+      <svg id="brain" viewBox="0 0 200 170" aria-hidden="true"></svg>
+      <div id="level" class="level">100 %</div>
+      <div id="mood" class="mood"></div>
+      <div class="bar"><div id="levelbar"></div></div>
+    </div>
+    <div class="cards">
+      <div class="card stat"><b id="st-yt">0</b><span>Min YouTube heute</span></div>
+      <div class="card stat"><b id="st-opens">0</b><span>mal geöffnet</span></div>
+      <div class="card stat"><b id="st-resist">0</b><span>mal widerstanden</span></div>
+    </div>
+    <div class="card">
+      <div class="row"><span>Tagesziel</span><span id="goal-txt"></span></div>
+      <div class="bar small"><div id="goalbar"></div></div>
+    </div>
+    <div class="btns">
+      <button id="btn-learn" class="btn good">🧠 Ich habe mit Claude gelernt</button>
+      <button id="btn-manual" class="btn">⏱️ Bildschirmzeit eintragen</button>
+    </div>
+    <div class="card">
+      <h3>Letzte 14 Tage</h3>
+      <div id="chart" class="chart"></div>
+      <div class="legend"><span class="lg yt"></span>YouTube-Minuten <span class="lg lv"></span>Gehirn am Abend</div>
+    </div>
+    <div class="card" id="learned-card">
+      <h3>Das hast du gelernt</h3>
+      <ul id="learned-list" class="list"></ul>
+    </div>
+  </section>
+
+  <!-- TRESOR -->
+  <section id="view-tresor" class="view" hidden>
+    <header class="top"><h1>Geheim-Fotos</h1><button id="btn-lock" class="icon-btn" hidden>🔒</button></header>
+    <div id="tresor-setup" class="card" hidden>
+      <h3>Code festlegen</h3>
+      <p class="muted">Deine Fotos werden mit diesem Code verschlüsselt und nur in dieser App gespeichert. Nicht in „Fotos“, nicht in iCloud.</p>
+      <p class="warn">⚠️ Wenn du den Code vergisst oder die App vom Home-Bildschirm löschst, sind die Fotos für immer weg. Niemand kann sie zurückholen.</p>
+      <input id="pin1" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code (mind. 4 Ziffern)">
+      <input id="pin2" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code wiederholen">
+      <button id="btn-setpin" class="btn good">Tresor anlegen</button>
+      <p id="setup-msg" class="msg"></p>
+    </div>
+    <div id="tresor-lock" class="card center" hidden>
+      <div class="lock-ico">🔐</div>
+      <input id="pin" class="input big" type="password" inputmode="numeric" autocomplete="off" placeholder="Code">
+      <button id="btn-unlock" class="btn good">Öffnen</button>
+      <p id="lock-msg" class="msg"></p>
+    </div>
+    <div id="tresor-open" hidden>
+      <label class="btn good camera">📷 Foto machen
+        <input id="cam" type="file" accept="image/*" capture="environment" hidden>
+      </label>
+      <label class="btn">🖼️ Bild aus Dateien hinzufügen
+        <input id="filepick" type="file" accept="image/*" multiple hidden>
+      </label>
+      <p id="tresor-info" class="muted small"></p>
+      <div id="grid" class="grid"></div>
+      <details class="card">
+        <summary>Tresor-Einstellungen</summary>
+        <button id="btn-changepin" class="btn">Code ändern</button>
+        <button id="btn-export" class="btn">Verschlüsseltes Backup speichern</button>
+        <label class="btn">Backup wiederherstellen<input id="importfile" type="file" accept=".json,application/json" hidden></label>
+        <p class="muted small">Das Backup bleibt verschlüsselt. Beim Speichern „Auf meinem iPhone“ wählen, wenn es nicht in iCloud landen soll.</p>
+      </details>
+    </div>
+    <p id="tresor-safari" class="warn" hidden>Wichtig: Benutze die Geheim-Fotos über das „Tresor“-Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari selbst können Webseiten-Daten nach einiger Zeit gelöscht werden.</p>
+  </section>
+
+  <!-- MEHR -->
+  <section id="view-mehr" class="view" hidden>
+    <header class="top"><h1>Einstellungen</h1></header>
+    <div class="card">
+      <label class="row">Tagesziel YouTube (Minuten)<input id="set-goal" class="input num" type="number" min="0" max="600"></label>
+      <label class="row">Sperre unter (Gehirn %)<input id="set-threshold" class="input num" type="number" min="0" max="100"></label>
+      <label class="row">Grund-Wartezeit (Sekunden)<input id="set-cooldown" class="input num" type="number" min="3" max="300"></label>
+      <label class="row">YouTube komplett sperren<input id="set-hard" type="checkbox" class="switch"></label>
+      <label class="row">Zeitmessung<select id="set-mode" class="input"><option value="pauschal">pauschal 10 Min pro Öffnen</option><option value="genau">genau (mit Schließen-Automation)</option></select></label>
+      <p class="muted small">Die Wartezeit wird länger, je trauriger dein Gehirn ist.</p>
+    </div>
+    <div class="card">
+      <h3>Eigene Lernkarten</h3>
+      <p class="muted small">Werden während der Wartezeit gezeigt.</p>
+      <input id="card-q" class="input" placeholder="Frage">
+      <input id="card-a" class="input" placeholder="Antwort">
+      <button id="btn-addcard" class="btn">Karte hinzufügen</button>
+      <ul id="card-list" class="list"></ul>
+    </div>
+    <div class="card">
+      <h3>So funktioniert dein Gehirn</h3>
+      <ul class="list plain">
+        <li>Start: 100 %</li>
+        <li>10 Minuten YouTube oder Bildschirmzeit = −1 %</li>
+        <li>Jeder neue Tag = +10 %</li>
+        <li>Mit Claude gelernt = +3 % (max. +15 % pro Tag)</li>
+        <li>Bei der Wartezeit „Lieber nicht“ gedrückt = +1 %</li>
+      </ul>
+    </div>
+    <a class="btn good" href="anleitung.html">📖 Anleitung: Kurzbefehle einrichten</a>
+    <div class="card">
+      <h3>Test (ohne Kurzbefehle)</h3>
+      <button id="btn-test-yt" class="btn">Wartezeit ausprobieren</button>
+      <button id="btn-reset" class="btn bad">Gehirn-Daten zurücksetzen</button>
+    </div>
+    <p class="muted small center">Alle Daten bleiben nur auf diesem iPhone.</p>
+  </section>
+</main>
+
+<nav class="tabs">
+  <a href="#gehirn" data-tab="gehirn">🧠<span>Gehirn</span></a>
+  <a href="#tresor" data-tab="tresor">🔐<span>Fotos</span></a>
+  <a href="#mehr" data-tab="mehr">⚙️<span>Mehr</span></a>
+</nav>
+
+<!-- Cooldown overlay -->
+<div id="cooldown" class="overlay" hidden>
+  <div class="cd-inner">
+    <svg id="cd-brain" viewBox="0 0 200 170" class="cd-brain"></svg>
+    <h2 id="cd-title">Kurz durchatmen …</h2>
+    <p id="cd-sub" class="muted"></p>
+    <div class="ring"><div id="breath" class="breath"></div><span id="cd-count">15</span></div>
+    <div id="cd-card" class="card flash"></div>
+    <button id="cd-go" class="btn" disabled>Weiter zu YouTube</button>
+    <button id="cd-no" class="btn good">Lieber nicht 💪</button>
+    <button id="cd-emerg" class="btn link" hidden>Notfall-Freigabe (2 Minuten warten)</button>
+    <a id="cd-direct" class="tiny" href="youtube://" hidden>Kurzbefehl fehlt? YouTube direkt öffnen</a>
+  </div>
+</div>
+
+<!-- Dialog -->
+<div id="dialog" class="overlay" hidden>
+  <div class="dialog card">
+    <h3 id="dlg-title"></h3>
+    <p id="dlg-text" class="muted"></p>
+    <input id="dlg-input" class="input">
+    <input id="dlg-input2" class="input" hidden>
+    <div class="row gap"><button id="dlg-cancel" class="btn">Abbrechen</button><button id="dlg-ok" class="btn good">OK</button></div>
+  </div>
+</div>
+
+<!-- Photo viewer -->
+<div id="viewer" class="overlay dark" hidden>
+  <img id="viewer-img" alt="">
+  <div class="viewer-bar"><button id="viewer-del" class="btn bad">Löschen</button><button id="viewer-close" class="btn">Schließen</button></div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>

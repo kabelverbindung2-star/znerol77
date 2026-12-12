@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Anleitung – Gehirn</title>
+<link rel="stylesheet" href="style.css">
+<style>
+  #app{padding-bottom:40px}
+  ol,ul{padding-left:22px} li{margin:6px 0}
+  code{background:var(--bg2);padding:2px 6px;border-radius:6px;font-size:14px;word-break:break-all}
+  .step{background:var(--card);border-radius:18px;padding:14px;margin:14px 0}
+  .step h2{font-size:20px;margin:0 0 8px}
+  .tag{display:inline-block;font-size:12px;background:var(--line);border-radius:10px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  .box{border-left:4px solid var(--good);padding:6px 10px;background:var(--bg2);border-radius:8px;margin:8px 0}
+  a{color:var(--pink)}
+</style>
+</head>
+<body>
+<main id="app">
+<p><a href="./#mehr">← zurück zur App</a></p>
+<h1>So richtest du alles ein</h1>
+<p class="muted">Für iPhone mit iOS 18. Dauert ungefähr 15 Minuten. Die Namen der Knöpfe können auf deinem iPhone minimal anders heißen.</p>
+
+<div class="step">
+<h2>Wie das Ganze funktioniert</h2>
+<ul>
+  <li><b>Gehirn + Wartezeit</b> laufen in <b>Safari</b>. Die Kurzbefehle öffnen immer Safari, darum liegen die Gehirn-Daten dort.</li>
+  <li><b>Geheim-Fotos</b> laufen als eigene App <b>„Tresor“</b> auf dem Home-Bildschirm. Da sind sie sicherer gespeichert.</li>
+  <li>Eine Web-App darf die echte Bildschirmzeit nicht lesen und keine Apps sperren. Darum helfen die <b>Kurzbefehle</b> (die App „Kurzbefehle“ ist schon auf deinem iPhone).</li>
+</ul>
+</div>
+
+<div class="step">
+<h2>1. Tresor auf den Home-Bildschirm</h2>
+<ol>
+  <li>Öffne in <b>Safari</b>: <code id="url1"></code></li>
+  <li>Unten auf <b>Teilen</b> (Viereck mit Pfeil) tippen.</li>
+  <li><b>Zum Home-Bildschirm</b> wählen, Name „Tresor“ lassen, <b>Hinzufügen</b>.</li>
+  <li>Tresor öffnen, Code festlegen. Fertig.</li>
+</ol>
+<p class="warn">⚠️ Wenn du das Tresor-Symbol löschst oder den Code vergisst, sind die Fotos weg. Mach ab und zu ein verschlüsseltes Backup (Tresor › Tresor-Einstellungen).</p>
+</div>
+
+<div class="step">
+<h2>2. Kurzbefehl „Gehirn Freigabe“</h2>
+<p>Den braucht die Wartezeit, damit YouTube nach dem Warten aufgeht, ohne dass die Wartezeit sofort wieder startet.</p>
+<ol>
+  <li>App <b>Kurzbefehle</b> öffnen › unten <b>Kurzbefehle</b> › oben <b>+</b>.</li>
+  <li>Oben den Namen antippen und genau so nennen: <code>Gehirn Freigabe</code></li>
+  <li>Aktion <b>Text</b> hinzufügen, hineinschreiben: <code>frei</code></li>
+  <li>Aktion <b>Datei sichern</b> hinzufügen. Auf den Pfeil › <b>„Fragen, wo gesichert werden soll“ ausschalten</b>, Unterpfad: <code>gehirn.txt</code>, <b>Überschreiben</b> einschalten.</li>
+  <li>Aktion <b>App öffnen</b> hinzufügen › <b>YouTube</b> wählen.</li>
+  <li><b>Fertig</b>.</li>
+</ol>
+</div>
+
+<div class="step">
+<h2>3. Automation: Wartezeit vor YouTube</h2>
+<ol>
+  <li>Kurzbefehle › unten <b>Automation</b> › <b>+</b> (oder „Neue Automation“).</li>
+  <li><b>App</b> wählen › bei App <b>YouTube</b> auswählen › <b>Wird geöffnet</b> angehakt lassen.</li>
+  <li><b>Sofort ausführen</b> wählen (und „Bei Ausführung mitteilen“ aus) › <b>Weiter</b> › <b>Neuer leerer Kurzbefehl</b>.</li>
+  <li>Aktion <b>Datei abrufen</b> (heißt auch „Datei aus Ordner abrufen“): Ordner <b>Kurzbefehle</b>, Pfad <code>gehirn.txt</code>, <b>„Fehler, wenn nicht gefunden“ ausschalten</b>.</li>
+  <li>Aktion <b>Text aus Eingabe abrufen</b> hinzufügen.</li>
+  <li>Aktion <b>Wenn</b> hinzufügen: <i>Wenn Text</i> <b>ist</b> <code>frei</code></li>
+  <li>Direkt unter „Wenn“: Aktion <b>Text</b> mit <code>läuft</code>, dann <b>Datei sichern</b> (wie in Schritt 2: nicht fragen, <code>gehirn.txt</code>, überschreiben).</li>
+  <li>Unter <b>Sonst</b>: Aktion <b>URL öffnen</b> mit:<br><code id="url2"></code></li>
+  <li><b>Fertig</b>.</li>
+</ol>
+<div class="box">Ab jetzt: YouTube öffnen → Safari zeigt dein Gehirn und eine Wartezeit → „Weiter zu YouTube“ → Safari fragt „In Kurzbefehle öffnen?“ → <b>Öffnen</b> → YouTube geht auf.</div>
+</div>
+
+<div class="step">
+<h2>4. Genaue YouTube-Zeit messen <span class="tag">optional</span></h2>
+<p>Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −1 %). Mit diesem Schritt misst die App die echte Zeit.</p>
+<ol>
+  <li>Neue Automation › <b>App</b> › YouTube › nur <b>Wird geschlossen</b> anhaken (Wird geöffnet aus) › <b>Sofort ausführen</b>.</li>
+  <li><b>Datei abrufen</b> (<code>gehirn.txt</code>, Fehler aus) › <b>Text aus Eingabe abrufen</b>.</li>
+  <li><b>Wenn</b> Text <b>ist</b> <code>läuft</code>:</li>
+  <li>darunter: <b>Text</b> <code>zu</code> › <b>Datei sichern</b> (wie oben) › <b>URL öffnen</b> mit:<br><code id="url3"></code></li>
+</ol>
+<p class="muted small">Die App schaltet dann von selbst auf „genau“ um.</p>
+</div>
+
+<div class="step">
+<h2>5. Claude macht dein Gehirn glücklich <span class="tag">optional</span></h2>
+<ol>
+  <li>Neue Automation › <b>App</b> › <b>Claude</b> › nur <b>Wird geschlossen</b> › <b>Sofort ausführen</b>.</li>
+  <li>Aktion <b>URL öffnen</b> mit:<br><code id="url4"></code></li>
+</ol>
+<p>Wenn du Claude schließt, fragt dein Gehirn: „Was hast du gelernt?“ Ein Satz = +3 % (höchstens +15 % am Tag). Du kannst das auch jederzeit mit dem grünen Knopf in der App machen.</p>
+</div>
+
+<div class="step">
+<h2>6. YouTube ganz sperren <span class="tag">optional</span></h2>
+<p><b>Variante A, in der App:</b> Mehr › „YouTube komplett sperren“ einschalten. Oder automatisch: Unter der Grenze (Standard 25 %) gibt es keinen „Weiter“-Knopf mehr.</p>
+<p><b>Variante B, ganz hart:</b> Neue Automation › App › YouTube › Wird geöffnet › Sofort ausführen › Aktion <b>Zum Home-Bildschirm wechseln</b>. Dann fliegt man sofort raus. Schalte dafür die Automation aus Schritt 3 aus. Zum Entsperren die Automation wieder ausschalten.</p>
+<p class="muted small">Ehrlich gesagt: Du kannst Automationen jederzeit selbst ausschalten. Die Sperre ist eine Bremse für dich, kein Tresor.</p>
+</div>
+
+<div class="step">
+<h2>7. Gehirn-Symbol auf den Home-Bildschirm</h2>
+<ol>
+  <li>Kurzbefehle › <b>+</b> › Name <code>Gehirn</code> › Aktion <b>URL öffnen</b> mit:<br><code id="url5"></code></li>
+  <li>Oben auf den Namen › <b>Zum Home-Bildschirm</b>. Fertig, jetzt hast du ein Gehirn-Symbol.</li>
+</ol>
+</div>
+
+<div class="step">
+<h2>8. Abends: echte Bildschirmzeit <span class="tag">optional</span></h2>
+<p>Einstellungen › Bildschirmzeit › Gesamtzeit von heute ablesen, dann in der App „Bildschirmzeit eintragen“ (in Minuten). 10 Minuten = −1 %. Was durch YouTube schon abgezogen wurde, zählt nicht doppelt.</p>
+</div>
+
+<div class="step">
+<h2>Gut zu wissen</h2>
+<ul>
+  <li>YouTube Shorts kann man in der YouTube-App leider nicht einzeln sperren. Das lässt Apple/YouTube nicht zu.</li>
+  <li>Jeder neue Tag gibt +10 %. Höchstens 100 %.</li>
+  <li>Alles bleibt nur auf deinem iPhone. Keine Cloud, kein Konto.</li>
+  <li>Safari öffnet für jede Wartezeit einen neuen Tab. Ab und zu Tabs schließen (lange auf das Tab-Symbol drücken › „Alle Tabs schließen“).</li>
+</ul>
+</div>
+</main>
+<script>
+  const base = location.href.replace(/anleitung\.html.*$/, '');
+  const set = (id, v) => { document.getElementById(id).textContent = v; };
+  set('url1', base); set('url2', base + '?e=yt'); set('url3', base + '?e=ytzu');
+  set('url4', base + '?e=claude'); set('url5', base);
+</script>
+</body>
+</html>
