@@ -1325,11 +1325,13 @@ function mathAnswer(txt) {
   const pretty = expr.replace(/\*\*/g, '^').replace(/\*/g, '·').replace(/\s+/g, ' ').replace(/\s*([-+·/^])\s*/g, ' $1 ').replace(/(\d)\.(\d)/g, '$1,$2').trim();
   return { t: `${pretty} = ${show(r)}` + (Math.random() < 0.15 ? ' 🧮' : '') };
 }
+const GAME_RE = /^(?:kannst du\s+(?:mir\s+)?)?(?:bitte\s+)?(?:mach|mache|bau|baue|erstell|erstelle|programmier|programmiere|code|coden?)\s+(?:mir\s+)?(?:bitte\s+)?(?:ein(?:e|en)?\s+)?(?:[\wäöüß-]+\s+){0,3}?(?:[\wäöüß-]*(?:spiel|game|quiz|rechner)|app)\b/i;
 async function chatReply(txt, onPart) {
   const pdfT = pdfAsk(txt);
   if (pdfT) return pdfReply(pdfT);
   const vid = videoAsk(txt);
   if (vid) return videoReply(vid);
+  { const g = txt.match(GAME_RE); if (g) return { t: 'Spiele und kleine Apps baue ich in der Werkstatt. Tipp auf den Knopf, dann fange ich dort direkt an.', ws: txt.trim() }; }
   const pic = imageAsk(txt);
   if (pic) return PREVIEW ? { t: 'Bilder malen geht hier in der Vorschau nicht, nur auf dem iPhone-Link.' } : imageReply(pic);
   { const ma = mathAnswer(txt); if (ma) return ma; }
@@ -1421,6 +1423,12 @@ function bubble(m) {
     const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pic-save'; pb.textContent = 'Als PDF teilen';
     pb.onclick = async () => { const it = await getItem(m.note); if (!it) { toast('Die Notiz gibt es nicht mehr.'); return; } const n = JSON.parse(await unpackText(it.main)); const box = document.createElement('div'); box.innerHTML = n.html; notePdf(n.title || 'Notiz', box); };
     row.append(ob, pb); d.appendChild(row);
+  }
+  if (m.ws) {
+    const row = document.createElement('div'); row.className = 'anim-row';
+    const b = document.createElement('button'); b.type = 'button'; b.className = 'pic-save'; b.textContent = '🧪 In der Werkstatt bauen';
+    b.onclick = () => { openWorkshop(null); wsAsk(m.ws); };
+    row.appendChild(b); d.appendChild(row);
   }
   if (m.tag) { const g = document.createElement('span'); g.className = 'src'; g.textContent = m.tag; d.appendChild(g); }
   if (m.src) { const a = document.createElement('a'); a.href = m.src; a.target = '_blank'; a.rel = 'noopener'; a.className = 'src'; a.textContent = m.srcName || 'Quelle'; d.appendChild(a); }
@@ -2279,7 +2287,7 @@ showCoach();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '23';
+const APP_VERSION = '24';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
