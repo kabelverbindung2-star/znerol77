@@ -1415,6 +1415,10 @@ function bubble(m) {
   if (!m.me && m.t && !m.anim && !m.img && 'speechSynthesis' in window) {
     const sp = document.createElement('button'); sp.type = 'button'; sp.className = 'say-btn'; sp.setAttribute('aria-label', 'Vorlesen'); sp.textContent = '🔊';
     sp.onclick = () => speak(m.t); d.appendChild(sp);
+    if (m.t.length > 60 && navigator.clipboard) {
+      const cp = document.createElement('button'); cp.type = 'button'; cp.className = 'say-btn'; cp.setAttribute('aria-label', 'Kopieren'); cp.textContent = '📋';
+      cp.onclick = () => navigator.clipboard.writeText(m.t).then(() => toast('Kopiert'), () => toast('Kopieren ging nicht')); d.appendChild(cp);
+    }
   }
   if (m.note) {
     const row = document.createElement('div'); row.className = 'anim-row';
@@ -1524,13 +1528,13 @@ const CODE_SYS = [
   'Du bist ein Spiele-Programmierer in einer Werkstatt-App. Antworte mit einem einzigen, vollständigen HTML-Dokument in einem ```html Codeblock und danach mit EINEM kurzen deutschen Satz, was du gemacht hast.',
   'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis. Töne nur mit der Web Audio API.',
   'Für ein iPhone im Hochformat: füllt den Bildschirm, große Knöpfe, Steuerung per Antippen oder Wischen (keine Tastatur nötig). Kein Zoomen und Scrollen beim Spielen.',
-  'Alle Texte im Spiel auf Deutsch. Bei Spielen: Punktestand und Neustart-Knopf. Jugendfrei.',
+  'Alle Texte im Spiel auf Deutsch. Bei Spielen: Punktestand, Rekord (mit localStorage speichern, das funktioniert) und Neustart-Knopf. Jugendfrei.',
   'Halte den Code kurz und fehlerfrei, höchstens etwa 200 Zeilen. Keine Kommentare, keine Wiederholungen, keine Erklärung vor dem Code. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
   'Falls der Nutzer gemalt hat, gibt es im Projekt zur Laufzeit: window.ZEICHNUNG (Bild der Zeichnung als data-URL, für new Image() oder CSS-Hintergrund) und window.FORMEN (Liste der gezeichneten Formen: {art, farbe, x, y, b, h, punkte}; alle Werte in Prozent der Bildschirmbreite/-höhe). Nutze sie, wenn der Nutzer das möchte, z. B. Linien als Plattformen oder Kreise als Münzen.',
 ].join(' ');
 const SANDBOX_HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
   + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:">'
-  + '<script>(function(){var m={},s={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localStorage",{value:s});Object.defineProperty(window,"sessionStorage",{value:s})}catch(e2){}}})();<\/script>';
+  + '<script>(function(){var m={},tm,sv=function(){clearTimeout(tm);tm=setTimeout(function(){try{parent.postMessage({wsLS:m},"*")}catch(e){}},300)};window.__lsLoad=function(o){if(o&&typeof o==="object")m=o};var s={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v);sv()},removeItem:function(k){delete m[k];sv()},clear:function(){m={};sv()},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localStorage",{value:s});Object.defineProperty(window,"sessionStorage",{value:s})}catch(e2){}}})();<\/script>';
 function sandboxDoc(html, extra) {
   const head = SANDBOX_HEAD + (extra ? '<script>' + extra.replace(/<\/script/gi, '<\\/script') + '<\/script>' : '');
   if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
@@ -1625,7 +1629,7 @@ function codeStore(list) { try { localStorage.setItem(CODE_KEY, JSON.stringify(l
 function codeRenderList() {
   const list = codeSaved();
   $('code-saved-h').hidden = !list.length;
-  $('code-list').innerHTML = list.map((g) => `<div class="cell"><button type="button" class="link" data-open="${g.id}">${esc(g.title)}</button><button type="button" class="del" data-del="${g.id}">Löschen</button></div>`).join('');
+  $('code-list').innerHTML = list.map((g) => `<div class="cell"><button type="button" class="link" data-open="${g.id}">${esc(g.title)}</button><button type="button" class="ren" data-ren="${g.id}" aria-label="Umbenennen">✎</button><button type="button" class="del" data-del="${g.id}">Löschen</button></div>`).join('');
 }
 
 /* --- Projekt --- */
@@ -1661,9 +1665,16 @@ function wsShow(pane) {
 }
 const WS_ERR_HOOK = 'window.addEventListener("error",function(e){try{parent.postMessage({wsErr:String(e.message||"Fehler")+" (Zeile "+(e.lineno||"?")+")"},"*")}catch(_){}});';
 let wsLastErr = '';
-window.addEventListener('message', (e) => { if (e.data && e.data.wsErr && $('ws-frame') && e.source === $('ws-frame').contentWindow) wsLastErr = String(e.data.wsErr).slice(0, 300); });
+window.addEventListener('message', (e) => {
+  if (!e.data || !$('ws-frame') || e.source !== $('ws-frame').contentWindow) return;
+  if (e.data.wsErr) wsLastErr = String(e.data.wsErr).slice(0, 300);
+  if (e.data.wsLS && wsP && typeof e.data.wsLS === 'object') { // Spielstand/Highscore des Projekts merken (max. 20 KB)
+    const j = JSON.stringify(e.data.wsLS); if (j.length <= 20000) { wsP.ls = JSON.parse(j); wsSave(); }
+  }
+});
 function wsExtra() {
   const parts = [WS_ERR_HOOK];
+  if (wsP.ls && Object.keys(wsP.ls).length) parts.push('window.__lsLoad&&__lsLoad(' + JSON.stringify(wsP.ls) + ');');
   if (wsP.strokes.length || wsP.texts.length) {
     parts.push('window.FORMEN=' + JSON.stringify(wsShapes()) + ';');
     const img = wsDrawingImage(); if (img) parts.push('window.ZEICHNUNG=' + JSON.stringify(img) + ';');
@@ -2005,7 +2016,16 @@ $('ws-demo').onclick = () => openWorkshop({ title: 'Sterne fangen (Beispiel)', h
 $('code-list').onclick = (e) => {
   const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
   if (o) { const g = codeSaved().find((x) => x.id === o.dataset.open); if (g) openWorkshop(g); }
-  if (d) { codeStore(codeSaved().filter((x) => x.id !== d.dataset.del)); codeRenderList(); }
+  if (d) { // zweimal tippen, damit nichts aus Versehen weg ist
+    if (!d.classList.contains('sure')) { d.classList.add('sure'); d.textContent = 'Wirklich?'; setTimeout(() => { d.classList.remove('sure'); d.textContent = 'Löschen'; }, 3000); return; }
+    codeStore(codeSaved().filter((x) => x.id !== d.dataset.del)); codeRenderList();
+  }
+  const rn = e.target.closest('[data-ren]');
+  if (rn) (async () => {
+    const list = codeSaved(); const g = list.find((x) => x.id === rn.dataset.ren); if (!g) return;
+    const v = await ask({ title: 'Umbenennen', placeholder: 'Name', value: g.title }); if (!v || !v.trim()) return;
+    g.title = v.trim().slice(0, 50); codeStore(list); codeRenderList();
+  })();
 };
 $('chat-seg').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
@@ -2287,7 +2307,7 @@ showCoach();
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '24';
+const APP_VERSION = '25';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {

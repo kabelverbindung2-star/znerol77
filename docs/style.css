@@ -444,3 +444,5 @@ html,body{min-height:100dvh}
 .chat-form .magic.busy{animation:wsspin 1s linear infinite;opacity:.6}
 @keyframes wsspin{to{transform:rotate(360deg)}}
 .ws-fab2{top:54px}
+#code-list .ren{border:0;background:none;font-size:17px;color:var(--blue);padding:0 10px}
+#code-list .del.sure{color:#fff;background:var(--red);border-radius:8px;padding:4px 8px}
