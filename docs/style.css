@@ -447,3 +447,27 @@ html,body{min-height:100dvh}
 #code-list .ren{border:0;background:none;font-size:17px;color:var(--blue);padding:0 10px}
 #code-list .del.sure{color:#fff;background:var(--red);border-radius:8px;padding:4px 8px}
 .ws-errbar{position:absolute;left:10px;right:56px;bottom:10px;border:0;border-radius:12px;padding:10px 12px;font:inherit;font-size:14px;font-weight:600;background:var(--red);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)}
+
+.mission{display:flex;gap:12px;align-items:flex-start;background:var(--card);border-radius:16px;padding:13px 14px;margin:12px 0 4px;box-shadow:0 2px 12px rgba(0,0,0,.06);cursor:pointer}
+.mission.done{box-shadow:0 0 0 2px var(--green) inset,0 2px 12px rgba(0,0,0,.06)}
+.mission-ic{font-size:28px;line-height:1;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:rgba(120,120,128,.12);flex:none}
+.mission-b{flex:1;min-width:0}
+.mission-h{display:flex;justify-content:space-between;align-items:baseline;font-size:15px}
+.mission-h span{font-size:13px;color:var(--sec)}
+.mission-b p{margin:3px 0 7px;font-size:15px;line-height:1.35}
+.mission-b .bar{height:6px}
+.mission-s{font-size:13px!important;color:var(--sec);margin:6px 0 0!important}
+.focus-btn{display:flex;align-items:center;gap:10px;width:100%;border:0;background:var(--card);border-radius:16px;padding:13px 14px;margin:10px 0 4px;font:inherit;color:inherit;box-shadow:0 2px 12px rgba(0,0,0,.06);text-align:left}
+.focus-btn span{font-size:22px}.focus-btn b{flex:1;color:var(--blue)}.focus-btn small{color:var(--sec);font-size:13px}
+.focus-ov{position:fixed;inset:0;z-index:70;background:linear-gradient(160deg,#1c1c3c,#2d1b4e);color:#fff;display:flex;align-items:center;justify-content:center;padding:calc(env(safe-area-inset-top) + 20px) 24px calc(env(safe-area-inset-bottom) + 20px)}
+.focus-in{width:100%;max-width:380px;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.focus-k{margin:0;font-size:17px;opacity:.8;font-weight:600}
+.focus-ov .mascot{width:170px;height:150px}
+.focus-time{font-size:64px;font-weight:200;font-variant-numeric:tabular-nums;letter-spacing:1px}
+.focus-pick{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.focus-pick button{border:0;border-radius:20px;padding:8px 14px;font:inherit;font-size:15px;background:rgba(255,255,255,.14);color:#fff}
+.focus-pick button.on{background:#fff;color:#2d1b4e;font-weight:700}
+.focus-tip{margin:0;font-size:14px;opacity:.75;line-height:1.4}
+.focus-ov .btn{width:100%}
+.focus-ov #focus-stop{background:rgba(255,255,255,.12);color:#fff}
+.err-t{font-size:12px;color:var(--sec)}

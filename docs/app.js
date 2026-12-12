@@ -24,6 +24,17 @@ function toast(msg, ms = 2600) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
 }
+/* Fehlerprotokoll: hilft beim Finden von Problemen, bleibt nur auf dem iPhone */
+const ERR_KEY = 'errlog.v1';
+function logErr(msg, where) {
+  try {
+    const l = JSON.parse(localStorage.getItem(ERR_KEY) || '[]');
+    l.push({ t: Date.now(), m: String(msg).slice(0, 300), w: String(where || '').slice(0, 120) });
+    localStorage.setItem(ERR_KEY, JSON.stringify(l.slice(-25)));
+  } catch { /* egal */ }
+}
+window.addEventListener('error', (e) => logErr(e.message, (e.filename || '').split('/').pop() + ':' + (e.lineno || '')));
+window.addEventListener('unhandledrejection', (e) => logErr(e.reason && (e.reason.message || e.reason), 'Promise'));
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------------- Zustand ---------------- */
@@ -212,6 +223,7 @@ function renderGehirn() {
   $('goalbar').style.background = d.yt > g ? 'var(--red)' : 'var(--green)';
   showDelta(l);
   renderBadges();
+  renderMission();
   const s = streak();
   $('streak').textContent = s ? `${s} ${s === 1 ? 'Tag' : 'Tage'} in Folge im Ziel` : '';
   const notExact = S.apps.filter((a) => !S.genau[a.id]).map((a) => a.name);
@@ -242,6 +254,86 @@ function renderGehirn() {
   $('setup-yt').innerHTML = `<i class="dot${okYt ? ' ok' : ''}"></i>Wartezeit vor Apps ${okYt ? 'funktioniert' : 'noch nicht eingerichtet'}`;
   $('setup-zu').innerHTML = `<i class="dot${okZu ? ' ok' : ''}"></i>Echte Minuten messen ${okZu ? 'funktioniert' : 'noch nicht eingerichtet'}`;
 }
+
+/* Tagesmission: jeden Tag eine kleine Aufgabe. Ändert keine Prozente, zählt nur für Abzeichen. */
+const MISSIONS = [
+  { id: 'resist1', ic: '💪', t: () => 'Drück heute einmal „Lieber nicht“, wenn die Wartezeit kommt.', v: (r) => r.resist || 0, n: () => 1 },
+  { id: 'under', ic: '🧊', t: () => `Bleib heute unter ${underGoal()} Minuten in gezählten Apps.`, under: true, v: (r) => r.yt || 0, n: () => underGoal() },
+  { id: 'focus15', ic: '🎧', t: () => 'Mach heute 15 Minuten Fokus-Zeit.', v: (r) => r.focus || 0, n: () => 15 },
+  { id: 'resist2', ic: '🦾', t: () => 'Widerstehe heute zweimal.', v: (r) => r.resist || 0, n: () => 2 },
+  { id: 'focus25', ic: '🧠', t: () => 'Schaff heute eine Fokus-Zeit von 25 Minuten.', v: (r) => r.focus || 0, n: () => 25 },
+  { id: 'under2', ic: '🌿', t: () => `Höchstens ${Math.max(5, Math.round(S.settings.goal / 3))} Minuten Apps heute. Schaffst du das?`, under: true, v: (r) => r.yt || 0, n: () => Math.max(5, Math.round(S.settings.goal / 3)) },
+];
+function underGoal() { return Math.max(5, Math.round(S.settings.goal / 2)); }
+function missionFor(day) { let h = 0; for (const c of day) h = (h * 31 + c.charCodeAt(0)) >>> 0; return MISSIONS[h % MISSIONS.length]; }
+function missionDone(day) {
+  const r = S.days[day]; if (!r) return false; const m = missionFor(day);
+  return m.under ? (day < dayStr() && m.v(r) <= m.n()) : m.v(r) >= m.n();
+}
+function missionCount() { return Object.keys(S.days).filter(missionDone).length; }
+function renderMission() {
+  const day = dayStr(), m = missionFor(day), r = today(), v = m.v(r), n = m.n();
+  $('mission-ic').textContent = m.ic; $('mission-t').textContent = m.t();
+  const cnt = missionCount(); $('mission-n').textContent = cnt ? `${cnt} geschafft` : '';
+  let pct, st, ok = false;
+  if (m.under) {
+    pct = clamp(100 - (v / n) * 100, 0, 100); ok = v <= n;
+    st = ok ? `Läuft gut: ${Math.round(v)} von ${n} Min. Zählt um Mitternacht.` : `Leider drüber (${Math.round(v)} Min). Morgen gibt es eine neue Mission.`;
+  } else {
+    pct = clamp((v / n) * 100, 0, 100); ok = v >= n;
+    st = ok ? 'Geschafft! 🎉' : `${Math.round(v)} von ${n}${m.id.startsWith('focus') ? ' Min' : ''}`;
+  }
+  $('mission-bar').style.width = pct + '%'; $('mission-bar').style.background = ok ? 'var(--green)' : (m.under ? 'var(--red)' : 'var(--blue)');
+  $('mission-s').textContent = st; $('mission').classList.toggle('done', ok && !m.under);
+  S.mToast = S.mToast || '';
+  if (ok && !m.under && S.mToast !== day) { S.mToast = day; save(); setTimeout(() => toast(`Tagesmission geschafft! ${m.ic}`, 3200), 400); }
+  const fs = Object.values(S.days).reduce((a, x) => a + (x.focus || 0), 0);
+  $('focus-sum').textContent = fs ? `Insgesamt ${Math.round(fs)} Min` : '';
+}
+/* Fokus-Zeit: Handy weglegen. Zeit läuft über Zeitstempel, auch wenn die App zu ist. */
+let focusTick = null;
+function focusState() { return S.focusRun || null; }
+function focusOpen() {
+  $('focus').hidden = false; drawBrain($('focus-m'), Math.max(S.level, 60));
+  focusRender();
+  if (!focusTick) focusTick = setInterval(focusRender, 1000);
+}
+function focusClose() { $('focus').hidden = true; clearInterval(focusTick); focusTick = null; }
+function focusRender() {
+  const f = focusState();
+  $('focus-pick').hidden = !!f; $('focus-go').hidden = !!f; $('focus-tip').hidden = false;
+  $('focus-stop').textContent = f ? 'Abbrechen' : 'Schließen';
+  if (!f) { const m = +($('focus-pick').querySelector('.on') || { dataset: { m: 25 } }).dataset.m; $('focus-time').textContent = `${m}:00`; $('focus-k').textContent = 'Fokus-Zeit'; return; }
+  const left = f.end - Date.now();
+  if (left <= 0) return focusFinish();
+  const s = Math.ceil(left / 1000);
+  $('focus-time').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  $('focus-k').textContent = 'Fokus läuft …';
+  $('focus-tip').textContent = 'Leg das Handy weg. Du kannst die App ruhig schließen, die Zeit läuft weiter.';
+}
+function focusFinish() {
+  const f = focusState(); if (!f) return;
+  const d = S.days[f.day] || today(); d.focus = (d.focus || 0) + f.min; delete S.focusRun; save();
+  $('focus-k').textContent = 'Geschafft! 🎉'; $('focus-time').textContent = `+${f.min} Min`;
+  $('focus-pick').hidden = true; $('focus-go').hidden = true; $('focus-stop').textContent = 'Fertig';
+  $('focus-tip').textContent = 'Stark! Deine Fokus-Zeit ist gespeichert.';
+  clearInterval(focusTick); focusTick = null;
+  try { if (voiceCfg().auto) speak('Geschafft! Deine Fokus-Zeit ist vorbei.'); } catch { /* egal */ }
+  checkBadges(); if (!$('view-gehirn').hidden) renderGehirn();
+}
+$('btn-focus').onclick = focusOpen;
+$('focus-pick').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; $('focus-pick').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); focusRender(); };
+$('focus-go').onclick = () => {
+  const m = +($('focus-pick').querySelector('.on') || { dataset: { m: 25 } }).dataset.m;
+  S.focusRun = { start: Date.now(), end: Date.now() + m * 60000, min: m, day: dayStr() }; save(); focusRender();
+};
+$('focus-stop').onclick = () => {
+  if (focusState()) { delete S.focusRun; save(); toast('Fokus abgebrochen. Nächstes Mal klappt’s!'); }
+  focusClose(); if (!$('view-gehirn').hidden) renderGehirn();
+};
+document.addEventListener('visibilitychange', () => { if (!document.hidden && focusState()) focusOpen(); });
+setTimeout(() => { if (focusState()) focusOpen(); }, 300);
+$('mission').onclick = (e) => openDetail(e.currentTarget, 'Tagesmission', `<p class="txt">${esc(missionFor(dayStr()).t())}</p><p class="foot">Jeden Tag gibt es eine neue Mission. Sie ändert nichts an deinen Prozenten, aber für geschaffte Missionen gibt es Abzeichen.</p><div class="group list"><div class="cell"><span>Geschafft insgesamt</span><b>${missionCount()}</b></div></div>`);
 
 function bestStreak() {
   const keys = Object.keys(S.days).sort(); if (!keys.length) return 0;
@@ -287,6 +379,10 @@ const BADGES = [
   ['s3', '🔥', '3er-Serie', '3 Tage hintereinander im Tagesziel.', () => bestStreak() >= 3],
   ['s7', '🏆', 'Wochen-Held', '7 Tage hintereinander im Tagesziel.', () => bestStreak() >= 7],
   ['zero', '🌱', 'App-frei', 'Ein ganzer Tag ohne gezählte Apps.', () => Object.entries(S.days).some(([k, r]) => k < dayStr() && r.yt === 0 && r.opens >= 0)],
+  ['m1', '🎯', 'Auftrag erfüllt', 'Die erste Tagesmission geschafft.', () => missionCount() >= 1],
+  ['m10', '🏅', 'Missions-Profi', '10 Tagesmissionen geschafft.', () => missionCount() >= 10],
+  ['focus', '🎧', 'Konzentriert', 'Die erste Fokus-Zeit geschafft.', () => Object.values(S.days).some((x) => x.focus)],
+  ['focus300', '🧘‍♂️', 'Fokus-Meister', 'Insgesamt 5 Stunden Fokus-Zeit.', () => Object.values(S.days).reduce((a, x) => a + (x.focus || 0), 0) >= 300],
   ['chat', '💬', 'Plaudertasche', '20 Nachrichten an Chatyashhehi geschrieben.', () => (S.fun && S.fun.msgs) >= 20],
 ];
 function totalResist() { return Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0); }
@@ -1444,8 +1540,15 @@ function renderChat() {
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
   log.scrollTop = log.scrollHeight;
-  $('chat-sugg').innerHTML = ['Bild von einer Katze im Weltall', 'Video von einem Raumschiff', 'PDF über Vulkane', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  chatSugg(null);
   chatStatus();
+}
+const SUGG_START = ['Bild von einer Katze im Weltall', 'Video von einem Raumschiff', 'PDF über Vulkane', 'Mach ein Asteroidenspiel', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'];
+const SUGG_KI = ['Erklär das einfacher', 'Erzähl mehr darüber', 'Stell mir 3 Quizfragen dazu', 'Fass es in einem Satz zusammen'];
+function chatSugg(r) { // nach einer KI-Antwort: passende Nachfragen, sonst die Start-Ideen
+  const ki = r && !r.me && !r.img && !r.anim && !r.ws && /KI/.test(r.tag || '') && !/Pause/.test(r.tag || '');
+  $('chat-sugg').innerHTML = (ki ? SUGG_KI.concat(['Neues Thema']) : SUGG_START).map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  $('chat-sugg').scrollLeft = 0;
 }
 let chatBusy = false;
 function sendChat(txt) {
@@ -1462,11 +1565,12 @@ function sendChat(txt) {
   chatReply(txt, onPart).catch(() => ({ t: pick(FALLBACK) })).then((r) => setTimeout(() => {
     typing.remove(); chatStatus(); chatBusy = false;
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
+    chatSugg(r);
     if (voiceCfg().auto) speak(r.say || (r.anim || r.img ? '' : r.t));
   }, Math.max(0, (600 + Math.random() * 500) - (Date.now() - started))));
 }
 $('chat-form').onsubmit = (e) => { e.preventDefault(); voiceUnlock(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
-$('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
+$('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.textContent === 'Neues Thema') { chatSugg(null); $('chat-in').focus(); return; } sendChat(b.textContent); };
 function chatStatus() {
   $('chat-status').textContent = PREVIEW ? 'Vorschau · KI aus' : { off: 'online · sehr klein', fast: 'schnelle KI · online', private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
 }
@@ -2307,8 +2411,16 @@ showCoach();
 // Bei Rückkehr in die App (z. B. nach Mitternacht) neu berechnen
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { rollover(); showTab(); } });
 
+$('btn-errlog').onclick = (e) => {
+  let l = []; try { l = JSON.parse(localStorage.getItem(ERR_KEY) || '[]'); } catch { /* egal */ }
+  openDetail(e.currentTarget, 'Fehlerprotokoll', l.length
+    ? `<p class="foot">Die letzten Fehler der App (Version ${APP_VERSION}). Wenn etwas nicht geht, kannst du das kopieren und mir schicken.</p><div class="group list">${l.slice().reverse().map((x) => `<div class="cell col"><span class="err-t">${new Date(x.t).toLocaleString('de-DE')} · ${esc(x.w)}</span><span>${esc(x.m)}</span></div>`).join('')}</div><button id="err-copy" class="btn tinted" type="button">Kopieren</button> <button id="err-clear" class="btn" type="button">Leeren</button>`
+    : '<p class="foot">Keine Fehler aufgezeichnet. Sehr gut!</p>');
+  const c = $('err-copy'); if (c) c.onclick = () => navigator.clipboard && navigator.clipboard.writeText(`Version ${APP_VERSION}\n` + l.map((x) => `${new Date(x.t).toISOString()} ${x.w} ${x.m}`).join('\n')).then(() => toast('Kopiert'));
+  const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
+};
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '26';
+const APP_VERSION = '27';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {

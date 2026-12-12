@@ -43,6 +43,12 @@
       <div class="coach-body"><div class="coach-h"><b>Dein Coach</b><span id="coach-tag"></span><button id="coach-new" type="button" class="coach-new" aria-label="Neuer Spruch">↻</button></div><p id="coach-txt"></p></div>
     </div>
 
+    <div id="mission" class="mission zoomable">
+      <div class="mission-ic" id="mission-ic">🎯</div>
+      <div class="mission-b"><div class="mission-h"><b>Tagesmission</b><span id="mission-n"></span></div><p id="mission-t"></p><div class="bar"><div id="mission-bar"></div></div><p id="mission-s" class="mission-s"></p></div>
+    </div>
+    <button id="btn-focus" class="focus-btn" type="button"><span>🎧</span><b>Fokus-Zeit starten</b><small id="focus-sum"></small></button>
+
     <div id="setup-card" hidden>
       <h2 class="sec-h">Einrichtung</h2>
       <div class="group list">
@@ -206,6 +212,7 @@
       <a class="cell btn-cell chev" href="anleitung.html">Kurzbefehle einrichten</a>
       <button id="btn-test-yt" class="cell btn-cell">Wartezeit ausprobieren</button>
       <button id="btn-update" class="cell btn-cell">App aktualisieren</button>
+      <button id="btn-errlog" class="cell btn-cell">Fehlerprotokoll</button>
       <div class="cell"><span>App-Version</span><b id="app-ver"></b></div>
     </div>
     <p class="foot center">Alles bleibt auf diesem iPhone. Nur Chat-Fragen gehen an Wikipedia oder an die schnelle KI, wenn sie an ist.</p>
@@ -335,6 +342,17 @@
 </div>
 
 <div id="code-overlay" class="code-overlay" hidden><iframe id="code-frame-full" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Spiel im Vollbild"></iframe><button id="code-close" class="code-close" type="button" aria-label="Schließen">✕</button></div>
+<div id="focus" class="focus-ov" hidden>
+  <div class="focus-in">
+    <p class="focus-k" id="focus-k">Fokus-Zeit</p>
+    <svg id="focus-m" class="mascot" viewBox="0 0 200 180"></svg>
+    <div id="focus-time" class="focus-time">25:00</div>
+    <div id="focus-pick" class="focus-pick"><button data-m="10">10 Min</button><button data-m="15">15 Min</button><button data-m="25" class="on">25 Min</button><button data-m="45">45 Min</button></div>
+    <p id="focus-tip" class="focus-tip">Leg das Handy weg. Wenn du zurückkommst und die Zeit um ist, zählt die Fokus-Zeit.</p>
+    <button id="focus-go" class="btn primary" type="button">Los geht’s</button>
+    <button id="focus-stop" class="btn" type="button">Abbrechen</button>
+  </div>
+</div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>
 <div id="toast" class="toast" hidden></div>
 <script src="app.js"></script>
