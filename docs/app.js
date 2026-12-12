@@ -834,6 +834,8 @@ $('ed-body').addEventListener('input', () => { clearTimeout(autoT); autoT = setT
 $('ed-title').addEventListener('input', () => { clearTimeout(autoT); autoT = setTimeout(saveEditor, 1500); });
 $('notelist').onclick = (e) => { const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id); };
 $('ed-close').onclick = async () => { await saveEditor(); closeOverlays(); renderList(); };
+$('ed-hand').onclick = async () => { await saveEditor(); const n = current; await openPaint(null, null, n.sec); const c = $('pt-canvas'); c.width = 1080; c.height = 720; paintBase(); noteDraw = n; };
+$('ed-pdf').onclick = async () => { await saveEditor(); notePdf($('ed-title').value.trim() || 'Notiz', $('ed-body')); };
 $('ed-del').onclick = async () => {
   const v = await ask({ title: 'Notiz löschen?', text: 'Sie ist danach endgültig weg. Tippe JA.', placeholder: 'JA' });
   if (v && v.trim().toUpperCase() === 'JA') { if (!current.isNew) await delItem(current.id); closeOverlays(); renderList(); }
@@ -854,7 +856,7 @@ function restoreRange() { $('ed-body').focus(); if (savedRange) { const s = getS
 $('ed-tools').addEventListener('mousedown', (e) => e.preventDefault()); // Auswahl behalten
 $('ed-tools').onclick = async (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const c = b.dataset.c;
+  const c = b.dataset.c; if (!c) return;
   if (c === 'table') {
     const r = await ask({ title: 'Tabelle einfügen', text: 'Wie viele Zeilen und Spalten?', type: 'number', placeholder: 'Zeilen (z. B. 3)', value: '3', second: 'Spalten (z. B. 3)' });
     if (!r) return;
@@ -936,8 +938,18 @@ cv.addEventListener('pointermove', (e) => {
 ['pointerup', 'pointercancel', 'pointerleave'].forEach((ev) => cv.addEventListener(ev, () => (drawing = false)));
 $('pt-undo').onclick = () => { const d = pUndo.pop(); if (d) pctx.putImageData(d, 0, 0); };
 $('pt-clear').onclick = () => { pUndo.push(pctx.getImageData(0, 0, cv.width, cv.height)); paintBase(); };
-$('pt-close').onclick = () => { closeOverlays(); };
+let noteDraw = null; // Notiz, in die gerade von Hand gezeichnet wird
+$('pt-close').onclick = () => { if (noteDraw) { current = noteDraw; noteDraw = null; $('paint').hidden = true; return; } closeOverlays(); };
 $('pt-save').onclick = async () => {
+  if (noteDraw) { // Handschrift in die Notiz einfügen
+    const s = Math.min(1, 1000 / cv.width); const c2 = document.createElement('canvas'); c2.width = Math.round(cv.width * s); c2.height = Math.round(cv.height * s);
+    c2.getContext('2d').drawImage(cv, 0, 0, c2.width, c2.height);
+    current = noteDraw; noteDraw = null; $('paint').hidden = true;
+    restoreRange();
+    document.execCommand('insertHTML', false, `<img class="hand" src="${c2.toDataURL('image/jpeg', 0.82)}" alt="Handschrift"><br>`);
+    await saveEditor(); toast('Handschrift eingefügt');
+    return;
+  }
   const m = mode; mode = pSec ? 'sec' : 'open';
   await saveImage('drawing', cv, cv.width, cv.height, pEdit);
   mode = m; closeOverlays();
@@ -1176,20 +1188,21 @@ async function kiFetch(body, ms = 30000) {
   finally { clearTimeout(tm); }
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function fastKI(messages, onWait) {
+async function fastKI(messages, onWait, opts = {}) {
+  const ms = opts.ms || 30000;
   let body = { model: 'openai-fast', messages, private: true };
-  let r = await kiFetch(body);
+  let r = await kiFetch(body, ms);
   if (r.status === 402 || r.status === 429) { // Gratis-Limit: kurz warten, einmal nochmal
     const wait = Math.min(30, parseInt(r.headers.get('Retry-After'), 10) || 10);
     if (onWait) onWait();
-    await sleep(wait * 1000); r = await kiFetch(body);
+    await sleep(wait * 1000); r = await kiFetch(body, ms);
   }
-  if (r.status === 400 || r.status === 404) { body = { messages }; r = await kiFetch(body); } // Modellname nicht (mehr) bekannt
+  if (r.status === 400 || r.status === 404) { body = { messages }; r = await kiFetch(body, ms); } // Modellname nicht (mehr) bekannt
   if (!r.ok) throw new Error('KI ' + r.status);
   const raw = await r.text(); let t = raw;
   try { const j = JSON.parse(raw); t = (j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) || j.content || j.text || ''; } catch { /* reiner Text */ }
-  t = kiClean(t);
-  if (!t) throw new Error('KI leer');
+  if (!opts.raw) t = kiClean(t);
+  if (!t || !String(t).trim()) throw new Error('KI leer');
   return t;
 }
 async function askKI() {
@@ -1307,6 +1320,10 @@ function mathAnswer(txt) {
   return { t: `${pretty} = ${show(r)}` + (Math.random() < 0.15 ? ' 🧮' : '') };
 }
 async function chatReply(txt, onPart) {
+  const pdfT = pdfAsk(txt);
+  if (pdfT) return pdfReply(pdfT);
+  const vid = videoAsk(txt);
+  if (vid) return videoReply(vid);
   const pic = imageAsk(txt);
   if (pic) return PREVIEW ? { t: 'Bilder malen geht hier in der Vorschau nicht, nur auf dem iPhone-Link.' } : imageReply(pic);
   { const ma = mathAnswer(txt); if (ma) return ma; }
@@ -1364,8 +1381,21 @@ document.addEventListener('visibilitychange', () => {
 });
 function bubble(m) {
   const d = document.createElement('div');
-  d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '') + (m.img ? ' pic' : '');
-  if (m.img) {
+  d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '') + (m.img || m.anim ? ' pic' : '');
+  if (m.anim) {
+    const fr = document.createElement('iframe'); fr.className = 'anim'; fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('referrerpolicy', 'no-referrer'); fr.title = m.t;
+    fr.srcdoc = sandboxDoc(m.anim);
+    const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = m.t;
+    const row = document.createElement('div'); row.className = 'anim-row';
+    const mk = (txt, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'pic-save'; b.textContent = txt; b.onclick = fn; row.appendChild(b); return b; };
+    mk(m.say ? '🔊 Abspielen' : 'Nochmal', () => { fr.srcdoc = sandboxDoc(m.anim); if (m.say) speak(m.say); });
+    mk('Vollbild', () => { $('code-frame-full').srcdoc = sandboxDoc(m.anim); $('code-overlay').hidden = false; if (m.say) speak(m.say); });
+    const sv = mk('Speichern', () => {
+      const list = codeSaved(); list.unshift({ id: newId(), title: '🎬 ' + m.t.replace(/[„“🎬]/g, '').trim(), html: m.anim, t: Date.now() });
+      try { localStorage.setItem(CODE_KEY, JSON.stringify(list.slice(0, 20))); sv.textContent = 'Gespeichert ✓'; sv.disabled = true; } catch { toast('Speicher ist voll'); }
+    });
+    d.append(fr, cap, row);
+  } else if (m.img) {
     const im = document.createElement('img'); im.className = 'loading'; im.alt = m.t; im.src = m.img;
     im.onload = () => im.classList.remove('loading');
     im.onerror = () => { im.remove(); cap.textContent = 'Das Bild kam gerade nicht an. Der Gratis-Dienst ist vielleicht überlastet, versuch es gleich nochmal.'; sv.remove(); };
@@ -1374,17 +1404,29 @@ function bubble(m) {
     sv.onclick = () => saveChatImage(m.img, sv);
     d.append(im, cap, sv);
   } else d.textContent = m.t;
+  if (!m.me && m.t && !m.anim && !m.img && 'speechSynthesis' in window) {
+    const sp = document.createElement('button'); sp.type = 'button'; sp.className = 'say-btn'; sp.setAttribute('aria-label', 'Vorlesen'); sp.textContent = '🔊';
+    sp.onclick = () => speak(m.t); d.appendChild(sp);
+  }
+  if (m.note) {
+    const row = document.createElement('div'); row.className = 'anim-row';
+    const ob = document.createElement('button'); ob.type = 'button'; ob.className = 'pic-save'; ob.textContent = 'Bearbeiten';
+    ob.onclick = async () => { if (!(await getItem(m.note))) { toast('Die Notiz gibt es nicht mehr.'); return; } location.hash = '#tresor'; mode = 'open'; kind = 'note'; await openEditor(m.note); };
+    const pb = document.createElement('button'); pb.type = 'button'; pb.className = 'pic-save'; pb.textContent = 'Als PDF teilen';
+    pb.onclick = async () => { const it = await getItem(m.note); if (!it) { toast('Die Notiz gibt es nicht mehr.'); return; } const n = JSON.parse(await unpackText(it.main)); const box = document.createElement('div'); box.innerHTML = n.html; notePdf(n.title || 'Notiz', box); };
+    row.append(ob, pb); d.appendChild(row);
+  }
   if (m.tag) { const g = document.createElement('span'); g.className = 'src'; g.textContent = m.tag; d.appendChild(g); }
   if (m.src) { const a = document.createElement('a'); a.href = m.src; a.target = '_blank'; a.rel = 'noopener'; a.className = 'src'; a.textContent = m.srcName || 'Quelle'; d.appendChild(a); }
   return d;
 }
 function renderChat() {
   const log = $('chat-log'); log.innerHTML = '';
-  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“' });
+  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“, „Video von einem Raumschiff“ oder „PDF über Vulkane“.' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
   log.scrollTop = log.scrollHeight;
-  $('chat-sugg').innerHTML = ['Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  $('chat-sugg').innerHTML = ['Bild von einer Katze im Weltall', 'Video von einem Raumschiff', 'PDF über Vulkane', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
   chatStatus();
 }
 let chatBusy = false;
@@ -1402,9 +1444,10 @@ function sendChat(txt) {
   chatReply(txt, onPart).catch(() => ({ t: pick(FALLBACK) })).then((r) => setTimeout(() => {
     typing.remove(); chatStatus(); chatBusy = false;
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
+    if (voiceCfg().auto) speak(r.say || (r.anim || r.img ? '' : r.t));
   }, Math.max(0, (600 + Math.random() * 500) - (Date.now() - started))));
 }
-$('chat-form').onsubmit = (e) => { e.preventDefault(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
+$('chat-form').onsubmit = (e) => { e.preventDefault(); voiceUnlock(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
 function chatStatus() {
   $('chat-status').textContent = PREVIEW ? 'Vorschau · KI aus' : { off: 'online · sehr klein', fast: 'schnelle KI · online', private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
@@ -1458,6 +1501,293 @@ $('set-nosave').onchange = () => {
 $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked; saveMeta(); };
 renderKiSettings();
 $('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
+
+/* ---------------- Code-KI: kleine Spiele bauen lassen (Spielwiese) ----------------
+   Das Spiel läuft in einem abgeschotteten iframe (sandbox ohne allow-same-origin + CSP ohne Netz):
+   kein Zugriff auf Gehirn, Mappe, Chat oder Speicher der App, kein Internet. */
+const CODE_KEY = 'codeki.v1';
+let codeCur = null; // { id, title, html }
+const CODE_SYS = [
+  'Du bist ein Spiele-Programmierer. Antworte NUR mit einem einzigen, vollständigen HTML-Dokument in einem ```html Codeblock, ohne Erklärung davor oder danach.',
+  'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis.',
+  'Für ein iPhone im Hochformat: füllt den Bildschirm, große Knöpfe, Steuerung per Antippen oder Wischen (keine Tastatur nötig). Kein Zoomen und Scrollen beim Spielen.',
+  'Alle Texte im Spiel auf Deutsch. Mit Punktestand und Neustart-Knopf. Jugendfrei.',
+  'Halte den Code kurz und fehlerfrei, höchstens etwa 250 Zeilen.',
+].join(' ');
+const SANDBOX_HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
+  + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:">'
+  + '<script>(function(){var m={},s={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localStorage",{value:s});Object.defineProperty(window,"sessionStorage",{value:s})}catch(e2){}}})();<\/script>';
+function sandboxDoc(html) {
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + SANDBOX_HEAD);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + '<head>' + SANDBOX_HEAD + '</head>');
+  return '<!DOCTYPE html><html><head>' + SANDBOX_HEAD + '</head><body>' + html + '</body></html>';
+}
+function extractHtml(t) {
+  const fence = t.match(/```html\s*([\s\S]*?)```/i) || t.match(/```\s*(<[\s\S]*?)```/i);
+  let h = fence ? fence[1] : t;
+  const i = h.search(/<!doctype|<html/i); if (i > 0) h = h.slice(i);
+  const j = h.toLowerCase().lastIndexOf('</html>'); if (j > 0) h = h.slice(0, j + 7);
+  return /<script|<canvas|<body/i.test(h) ? h.trim() : null;
+}
+const DEMO_GAME = `<!DOCTYPE html><html><head><style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:-apple-system,system-ui,sans-serif;background:linear-gradient(#1b1d4f,#4b2a7a);color:#fff;touch-action:none;user-select:none}
+#hud{position:fixed;top:12px;left:0;right:0;text-align:center;font-size:22px;font-weight:800}
+.s{position:absolute;font-size:38px}
+#end{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:rgba(0,0,0,.6)}
+button{font:inherit;font-size:20px;font-weight:700;padding:14px 28px;border:0;border-radius:14px;background:#ffd60a;color:#000}
+</style></head><body><div id="hud">Sterne: 0 · Leben: 3</div>
+<div id="end"><div id="msg" style="font-size:26px;font-weight:800"></div><button id="again">Nochmal</button></div>
+<script>
+let pts=0,lives=3,run=true,stars=[],t=0;const hud=document.getElementById('hud');
+function spawn(){const e=document.createElement('div');e.className='s';e.textContent=Math.random()<.15?'💣':'⭐';e.style.left=(Math.random()*(innerWidth-50))+'px';e.style.top='-50px';document.body.appendChild(e);stars.push({e,y:-50,v:1.5+Math.random()*2+pts/20});
+e.addEventListener('pointerdown',()=>{if(!run)return;if(e.textContent==='💣'){lives=0;}else{pts++;}e.remove();stars=stars.filter(s=>s.e!==e);show();});}
+function show(){hud.textContent='Sterne: '+pts+' · Leben: '+lives;if(lives<=0)over();}
+function over(){run=false;document.getElementById('msg').textContent='Vorbei! '+pts+' Sterne';document.getElementById('end').style.display='flex';}
+function loop(){if(run){if(++t%40===0)spawn();for(const s of stars){s.y+=s.v;s.e.style.top=s.y+'px';if(s.y>innerHeight){s.e.remove();s.gone=1;if(s.e.textContent==='⭐'){lives--;show();}}}stars=stars.filter(s=>!s.gone);}requestAnimationFrame(loop);}
+document.getElementById('again').onclick=()=>{stars.forEach(s=>s.e.remove());stars=[];pts=0;lives=3;run=true;document.getElementById('end').style.display='none';show();};
+loop();
+<\/script></body></html>`;
+function codeShow() {
+  const has = !!codeCur;
+  $('code-stage').hidden = !has; $('code-new').hidden = !has;
+  $('code-go').textContent = has ? 'Ändern' : 'Erstellen';
+  $('code-in').placeholder = has ? 'Was soll anders sein? z. B. Mach es schneller und füge Herzen hinzu' : 'z. B. Ein Spiel, bei dem man fallende Sterne fängt';
+  if (has) $('code-frame').srcdoc = sandboxDoc(codeCur.html);
+  codeRenderList();
+}
+function codeSaved() { try { return JSON.parse(localStorage.getItem(CODE_KEY) || '[]'); } catch { return []; } }
+function codeRenderList() {
+  const list = codeSaved();
+  $('code-saved-h').hidden = !list.length;
+  $('code-list').innerHTML = list.map((g) => `<div class="cell"><button type="button" class="link" data-open="${g.id}">${esc(g.title)}</button><button type="button" class="del" data-del="${g.id}">Löschen</button></div>`).join('');
+}
+async function codeGenerate() {
+  const want = $('code-in').value.trim();
+  if (!want) { $('code-in').focus(); return; }
+  if (PREVIEW) { $('code-status').textContent = 'In der Vorschau geht die Code-KI nicht, nur auf dem iPhone-Link. Probier hier das Demo-Spiel: schreib „Demo“.'; if (/demo/i.test(want)) { codeCur = { id: newId(), title: 'Sterne fangen (Demo)', html: DEMO_GAME }; codeShow(); $('code-status').textContent = 'Demo-Spiel: Tippe die Sterne an, nicht die Bomben!'; } return; }
+  if (navigator.onLine === false) { $('code-status').textContent = 'Du bist offline. Die Code-KI braucht Internet.'; return; }
+  if (codeCur && codeCur.html.length > 12000) { $('code-status').textContent = 'Das Spiel ist zu groß, um es mit der Gratis-KI zu ändern. Tippe auf „Neu anfangen“.'; return; }
+  const user = codeCur
+    ? `Hier ist mein aktuelles Spiel:\n\`\`\`html\n${codeCur.html}\n\`\`\`\nÄndere es so: ${want}\nGib das komplette, neue HTML-Dokument zurück.`
+    : `Programmiere dieses Spiel: ${want}`;
+  $('code-go').disabled = true; $('code-status').className = 'code-status busy';
+  $('code-status').textContent = codeCur ? 'Die KI baut dein Spiel um … (kann bis zu einer Minute dauern)' : 'Die KI programmiert dein Spiel … (kann bis zu einer Minute dauern)';
+  try {
+    const raw = await fastKI([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => ($('code-status').textContent = 'Die Gratis-KI braucht kurz Pause, gleich geht\'s weiter …'), { raw: true, ms: 120000 });
+    const html = extractHtml(String(raw));
+    if (!html) throw new Error('kein Code');
+    codeCur = { id: codeCur ? codeCur.id : newId(), title: codeCur ? codeCur.title : shortText(want, 40), html };
+    $('code-in').value = '';
+    codeShow();
+    $('code-status').className = 'code-status';
+    $('code-status').textContent = 'Fertig! Spiel es unten. Wenn etwas nicht klappt, schreib, was anders sein soll.';
+  } catch (e) {
+    $('code-status').className = 'code-status';
+    $('code-status').textContent = String(e && e.message) === 'kein Code'
+      ? 'Die KI hat diesmal keinen brauchbaren Code geschickt. Versuch es nochmal, vielleicht etwas einfacher beschrieben.'
+      : 'Die Gratis-KI antwortet gerade nicht. Probier es in einer Minute nochmal.';
+  }
+  $('code-go').disabled = false;
+}
+$('code-go').onclick = codeGenerate;
+$('code-new').onclick = () => { codeCur = null; $('code-status').textContent = ''; $('code-frame').srcdoc = ''; codeShow(); };
+$('code-restart').onclick = () => { if (codeCur) $('code-frame').srcdoc = sandboxDoc(codeCur.html); };
+$('code-full').onclick = () => { if (!codeCur) return; $('code-frame-full').srcdoc = sandboxDoc(codeCur.html); $('code-overlay').hidden = false; };
+$('code-close').onclick = () => { $('code-overlay').hidden = true; $('code-frame-full').srcdoc = ''; };
+$('code-save').onclick = () => {
+  if (!codeCur) return;
+  const list = codeSaved().filter((g) => g.id !== codeCur.id);
+  list.unshift({ id: codeCur.id, title: codeCur.title, html: codeCur.html, t: Date.now() });
+  try { localStorage.setItem(CODE_KEY, JSON.stringify(list.slice(0, 20))); toast('Spiel gespeichert'); } catch { toast('Speicher ist voll'); }
+  codeRenderList();
+};
+$('code-list').onclick = (e) => {
+  const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
+  if (o) { const g = codeSaved().find((x) => x.id === o.dataset.open); if (g) { codeCur = { id: g.id, title: g.title, html: g.html }; $('code-status').textContent = `„${g.title}“ geladen.`; codeShow(); } }
+  if (d) { localStorage.setItem(CODE_KEY, JSON.stringify(codeSaved().filter((x) => x.id !== d.dataset.del))); codeRenderList(); }
+};
+$('chat-seg').onclick = (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  const code = b.dataset.v === 'code';
+  document.querySelectorAll('#chat-seg button').forEach((x) => x.classList.toggle('on', x === b));
+  $('code-view').hidden = !code; $('chat-log').hidden = code; $('chat-sugg').hidden = code; $('chat-form').hidden = code; $('chat-clear').hidden = code;
+  if (code) codeShow();
+};
+
+/* Zeichenvideos: die KI zeichnet eine kurze Animation als Code (SVG/Canvas), läuft abgeschottet wie die Code-KI */
+const VIDEO_RE = /^(?:(?:mach|mache|erstell|erstelle|generier|generiere|zeig|zeige)\s+(?:mir\s+)?(?:bitte\s+)?(?:ein(?:e|en)?\s+)?)?(?:zeichen)?(?:video|animation|film|clip)\s*(?:von|vom|über|mit|:)\s*(.{2,})$/i;
+function videoAsk(txt) { const m = txt.trim().match(VIDEO_RE); return m ? m[1].replace(/[?!.]+$/, '').replace(/^(?:ein(?:e|em|en|er)?|der|die|das|dem|den)\s+/i, '').trim() : null; }
+const ANIM_SYS = [
+  'Du bist ein Animations-Künstler. Antworte NUR mit einem einzigen, vollständigen HTML-Dokument in einem ```html Codeblock, ohne Erklärung.',
+  'Erstelle ein kurzes Zeichenvideo: eine flüssige, schön gezeichnete Animation mit SVG oder Canvas und JavaScript/CSS-Animation, etwa 8 bis 15 Sekunden lang, danach läuft sie in Schleife.',
+  'Figuren und Hintergrund aus Formen gezeichnet, kräftige Farben, mit Bewegung und einer kleinen Handlung. Kurze deutsche Texteinblendungen sind erlaubt.',
+  'Das Bild füllt das ganze Fenster (quadratisch oder Hochformat), keine Knöpfe nötig. Keine externen Dateien, Bibliotheken, Bilder-URLs oder Internet. Jugendfrei. Höchstens etwa 200 Zeilen.',
+  'Schreib NACH dem HTML-Codeblock einen zweiten Block ```text mit einem kurzen deutschen Sprechtext (2 bis 4 Sätze) für eine Erzählerstimme, passend zur Animation.',
+].join(' ');
+async function videoReply(what) {
+  if (PREVIEW) return { t: 'Zeichenvideos gehen in der Vorschau nicht, nur auf dem iPhone-Link.' };
+  if (navigator.onLine === false) return { t: 'Für Zeichenvideos brauche ich Internet.' };
+  $('chat-status').textContent = 'zeichnet ein Video …';
+  try {
+    const raw = await fastKI([{ role: 'system', content: ANIM_SYS }, { role: 'user', content: `Zeichenvideo: ${what}` }], () => ($('chat-status').textContent = 'KI wartet kurz …'), { raw: true, ms: 120000 });
+    const html = extractHtml(String(raw));
+    if (!html) throw new Error('kein Code');
+    const nar = String(raw).match(/```(?:text|txt)\s*([\s\S]*?)```/i);
+    return { t: `„${what}“ 🎬`, anim: html, say: nar ? nar[1].trim().slice(0, 600) : '', tag: 'Zeichenvideo · von der KI gezeichnet' };
+  } catch {
+    return { t: 'Das Zeichenvideo hat diesmal nicht geklappt. Die Gratis-KI ist manchmal überlastet. Probier es gleich nochmal.' };
+  }
+}
+
+/* ---------------- Stimme: iOS-Sprachausgabe (gratis, offline), jederzeit änderbar, auch beim Sprechen ---------------- */
+const voiceCfg = () => Object.assign({ name: '', pitch: 1, rate: 1, auto: false }, chatMeta.voice || {});
+let vq = null; // { parts, i, cur }
+function allVoices() { try { return speechSynthesis.getVoices(); } catch { return []; } }
+function sortedVoices() { const v = allVoices(); return v.filter((x) => /^de/i.test(x.lang)).concat(v.filter((x) => !/^de/i.test(x.lang))); }
+function voiceUnlock() { // iOS: Sprache erst nach einem Tippen erlaubt
+  if (!('speechSynthesis' in window) || voiceUnlock.done || !voiceCfg().auto) return;
+  try { const u = new SpeechSynthesisUtterance(' '); u.volume = 0; speechSynthesis.speak(u); voiceUnlock.done = true; } catch { /* egal */ }
+}
+function speak(text) {
+  if (!('speechSynthesis' in window)) { toast('Dieses Gerät kann nicht vorlesen.'); return; }
+  text = String(text || '').replace(/[*_#`>]/g, '').trim(); if (!text) return;
+  stopSpeak();
+  vq = { parts: (text.match(/[^.!?…]+[.!?…]*/g) || [text]).map((x) => x.trim()).filter(Boolean), i: 0, cur: null };
+  speakNext();
+}
+function speakNext() {
+  if (!vq || vq.i >= vq.parts.length) { vq = null; return; }
+  const c = voiceCfg(); const u = new SpeechSynthesisUtterance(vq.parts[vq.i]);
+  const v = allVoices().find((x) => x.name === c.name) || sortedVoices()[0];
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'de-DE';
+  u.pitch = c.pitch; u.rate = c.rate;
+  u.onend = () => { if (vq && vq.cur === u) { vq.i++; speakNext(); } };
+  vq.cur = u; speechSynthesis.speak(u);
+}
+function stopSpeak() { if (vq) vq.cur = null; vq = null; try { speechSynthesis.cancel(); } catch { /* egal */ } }
+function voiceChanged() { // neue Einstellung gilt sofort, ab dem aktuellen Satz
+  saveMeta();
+  if (vq) { const keep = vq; keep.cur = null; try { speechSynthesis.cancel(); } catch { /* egal */ } vq = keep; speakNext(); }
+}
+function openVoice(fromEl) {
+  const c = voiceCfg(); const vs = sortedVoices();
+  const opts = vs.length ? vs.map((v) => `<option value="${esc(v.name)}"${v.name === c.name ? ' selected' : ''}>${esc(v.name)} (${esc(v.lang)})</option>`).join('') : '<option value="">Standard-Stimme</option>';
+  openDetail(fromEl, 'Stimme', `
+    <div class="group list voice-box">
+      <label class="cell col"><span>Stimme</span><select id="vc-name" class="field">${opts}</select></label>
+      <label class="cell col"><span>Tonhöhe <b id="vc-pv"></b></span><input id="vc-pitch" type="range" min="0.5" max="2" step="0.1" value="${c.pitch}"></label>
+      <label class="cell col"><span>Tempo <b id="vc-rv"></b></span><input id="vc-rate" type="range" min="0.5" max="1.8" step="0.1" value="${c.rate}"></label>
+      <label class="cell"><span>Antworten automatisch vorlesen</span><input id="vc-auto" type="checkbox" class="toggle"${c.auto ? ' checked' : ''}></label>
+    </div>
+    <div class="code-btns"><button id="vc-test" type="button" class="btn primary">Probe hören</button><button id="vc-stop" type="button" class="btn plain">Stopp</button></div>
+    <p class="foot">Die Stimme kommt vom iPhone selbst: gratis, auch ohne Internet. Du kannst sie auch ändern, während gerade vorgelesen wird. Mehr Stimmen: iPhone-Einstellungen › Bedienungshilfen › Gesprochene Inhalte › Stimmen.</p>`);
+  const show = () => { $('vc-pv').textContent = Number($('vc-pitch').value).toFixed(1); $('vc-rv').textContent = Number($('vc-rate').value).toFixed(1) + '×'; };
+  const upd = () => { chatMeta.voice = { name: $('vc-name').value, pitch: +$('vc-pitch').value, rate: +$('vc-rate').value, auto: $('vc-auto').checked }; show(); voiceChanged(); };
+  show();
+  $('vc-name').onchange = upd; $('vc-pitch').onchange = upd; $('vc-rate').onchange = upd; $('vc-auto').onchange = upd;
+  $('vc-pitch').oninput = show; $('vc-rate').oninput = show;
+  $('vc-test').onclick = () => speak('Hallo! So klinge ich jetzt. Du kannst meine Stimme jederzeit ändern.');
+  $('vc-stop').onclick = stopSpeak;
+}
+if ('speechSynthesis' in window) { try { speechSynthesis.onvoiceschanged = () => {}; allVoices(); } catch { /* egal */ } }
+$('chat-voice').onclick = (e) => openVoice(e.currentTarget);
+$('btn-voice').onclick = (e) => openVoice(e.currentTarget);
+
+/* ---------------- PDF: Notizen (und KI-Texte) lokal als PDF, ohne Internet ---------------- */
+let jspdfP = null;
+function loadJsPdf() {
+  if (window.jspdf) return Promise.resolve(window.jspdf);
+  if (!jspdfP) jspdfP = new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'vendor/jspdf.umd.min.js'; sc.onload = () => res(window.jspdf); sc.onerror = () => { jspdfP = null; rej(new Error('jsPDF')); }; document.head.appendChild(sc); });
+  return jspdfP;
+}
+const pdfTxt = (x) => String(x || '').replace(/☐/g, '[ ]').replace(/☑|✅/g, '[x]').replace(/[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '').replace(/[“”„]/g, '"').replace(/[‘’‚]/g, "'").replace(/[–—]/g, '-').replace(/…/g, '...').replace(/ /g, ' ');
+async function notePdf(title, root) {
+  let lib; try { lib = await loadJsPdf(); } catch { toast('PDF konnte nicht vorbereitet werden.'); return; }
+  const doc = new lib.jsPDF({ unit: 'mm', format: 'a4' });
+  const W = 210, M = 18, CW = W - 2 * M; let y = M;
+  const need = (h) => { if (y + h > 297 - M) { doc.addPage(); y = M; } };
+  const text = (t, size = 11, style = 'normal', indent = 0, gap = 1.5) => {
+    t = pdfTxt(t).trim(); if (!t) return;
+    doc.setFont('helvetica', style); doc.setFontSize(size);
+    const lines = doc.splitTextToSize(t, CW - indent); const lh = size * 0.42;
+    for (const ln of lines) { need(lh); doc.text(ln, M + indent, y + lh * 0.8); y += lh; }
+    y += gap;
+  };
+  text(title, 20, 'bold', 0, 3);
+  doc.setDrawColor(200); doc.line(M, y, W - M, y); y += 5;
+  const imgOut = (img) => {
+    if (!img.src || !img.src.startsWith('data:image')) return;
+    const w = img.naturalWidth || 1000, h = img.naturalHeight || 600; const iw = Math.min(CW, 120 * (w / Math.max(w, h)) * 1.4), ih = iw * h / w;
+    need(ih + 3); try { doc.addImage(img.src, img.src.includes('png') ? 'PNG' : 'JPEG', M, y, iw, ih); } catch { /* egal */ } y += ih + 3;
+  };
+  const tableOut = (tb) => {
+    const rows = [...tb.rows].map((r) => [...r.cells].map((c) => pdfTxt(c.innerText).trim()));
+    const n = Math.max(1, ...rows.map((r) => r.length)); const cw = CW / n;
+    doc.setFontSize(10); doc.setDrawColor(170);
+    rows.forEach((r, ri) => {
+      doc.setFont('helvetica', ri === 0 ? 'bold' : 'normal');
+      const cells = r.map((c) => doc.splitTextToSize(c || ' ', cw - 3));
+      const h = Math.max(...cells.map((c) => c.length)) * 4.3 + 3;
+      need(h);
+      for (let i = 0; i < n; i++) { doc.rect(M + i * cw, y, cw, h); (cells[i] || []).forEach((ln, k) => doc.text(ln, M + i * cw + 1.5, y + 4.5 + k * 4.3)); }
+      y += h;
+    });
+    y += 3;
+  };
+  const walk = (el, indent = 0) => {
+    for (const nd of el.childNodes) {
+      if (nd.nodeType === 3) { text(nd.textContent, 11, 'normal', indent); continue; }
+      if (nd.nodeType !== 1) continue;
+      const tg = nd.tagName;
+      if (tg === 'H1' || tg === 'H2' || tg === 'H3') text(nd.innerText, tg === 'H3' ? 13 : 15, 'bold', indent, 2);
+      else if (tg === 'TABLE') tableOut(nd);
+      else if (tg === 'IMG') imgOut(nd);
+      else if (tg === 'UL' || tg === 'OL') [...nd.children].forEach((li, i) => {
+        const box = li.querySelector('input[type=checkbox]');
+        const mark = box ? (box.checked ? '[x] ' : '[ ] ') : tg === 'OL' ? `${i + 1}. ` : '- ';
+        if (li.querySelector('img,table')) walk(li, indent + 5); else text(mark + li.innerText, 11, 'normal', indent + 4, 0.6);
+      });
+      else if (nd.querySelector && nd.querySelector('table,img,ul,ol,h2,h3')) walk(nd, indent);
+      else if (tg === 'BR') y += 2;
+      else text(nd.innerText, 11, /^(B|STRONG)$/.test(tg) ? 'bold' : 'normal', indent);
+    }
+  };
+  walk(root);
+  const file = (pdfTxt(title).replace(/[^\w äöüÄÖÜß-]/g, '').trim() || 'Notiz') + '.pdf';
+  const blob = doc.output('blob');
+  const f = new File([blob], file, { type: 'application/pdf' });
+  try {
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f], title: file }); return; }
+  } catch (e) { if (e && e.name === 'AbortError') return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file; document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+}
+
+/* „PDF über …“ im Chat: die KI schreibt den Inhalt, er landet als bearbeitbare Notiz in der Mappe */
+const PDF_RE = /^(?:(?:mach|mache|erstell|erstelle|schreib|schreibe|generier|generiere)\s+(?:mir\s+)?(?:bitte\s+)?(?:ein(?:e|en)?\s+)?)?pdf\s*(?:über|ueber|von|zu|zum|zur|:)\s*(.{2,})$/i;
+function pdfAsk(txt) { const m = txt.trim().match(PDF_RE); return m ? m[1].replace(/[?!.]+$/, '').trim() : null; }
+const PDF_SYS = 'Du schreibst kurze, gut verständliche Info-Blätter auf Deutsch für Jugendliche. Antworte NUR mit HTML-Bausteinen (kein <html>, kein <body>, kein Codeblock): <h2> für Zwischenüberschriften, <p> für Absätze, <ul><li> für Listen und, wenn sinnvoll, eine kleine <table> mit Kopfzeile. Etwa eine A4-Seite. Sachlich richtig; wenn du unsicher bist, schreib es dazu. Keine Emojis.';
+function cleanAiHtml(h) {
+  const t = document.createElement('template'); t.innerHTML = String(h).replace(/```(?:html)?/gi, '');
+  const ok = new Set(['H2', 'H3', 'P', 'UL', 'OL', 'LI', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TH', 'TD', 'B', 'STRONG', 'I', 'EM', 'BR']);
+  const clean = (el) => { [...el.children].forEach((c) => { if (/^(SCRIPT|STYLE|IFRAME|OBJECT|EMBED|SVG|TEMPLATE|NOSCRIPT)$/.test(c.tagName)) c.remove(); else if (!ok.has(c.tagName)) { c.replaceWith(...c.childNodes); } else { [...c.attributes].forEach((a) => c.removeAttribute(a.name)); } }); [...el.children].forEach(clean); };
+  clean(t.content); clean(t.content);
+  const d = document.createElement('div'); d.appendChild(t.content); return d.innerHTML;
+}
+async function pdfReply(topic) {
+  if (PREVIEW) return { t: 'PDFs mit KI-Inhalt gehen in der Vorschau nicht, nur auf dem iPhone-Link. Eigene Notizen kannst du aber jederzeit in der Mappe als PDF teilen.' };
+  if (navigator.onLine === false) return { t: 'Für den KI-Text brauche ich Internet. Eigene Notizen kannst du in der Mappe auch offline als PDF teilen.' };
+  $('chat-status').textContent = 'schreibt dein PDF …';
+  let html;
+  try { html = cleanAiHtml(await fastKI([{ role: 'system', content: PDF_SYS }, { role: 'user', content: `Thema: ${topic}` }], null, { raw: true, ms: 90000 })); }
+  catch { return { t: 'Das PDF hat diesmal nicht geklappt. Die Gratis-KI ist manchmal überlastet. Probier es gleich nochmal.' }; }
+  if (!html.replace(/<[^>]+>/g, '').trim()) return { t: 'Die KI hat leider nichts Brauchbares geschrieben. Versuch es nochmal.' };
+  const title = topic[0].toUpperCase() + topic.slice(1);
+  const item = { id: newId(), t: Date.now(), kind: 'note', sec: false };
+  item.main = await packText(false, JSON.stringify({ title, html }));
+  await putItem(item);
+  return { t: `Fertig: „${title}“ liegt als Notiz in deiner Mappe. Dort kannst du alles von Hand ändern, Tabellen anpassen oder reinmalen und dann als PDF teilen.`, note: item.id, tag: 'PDF-Text von der KI · kann sich irren' };
+}
 
 /* ---------------- Coach: bei jedem Öffnen ein ehrlicher, freundlicher Spruch zum Tag ---------------- */
 const COACH_KEY = 'coach.v1';
