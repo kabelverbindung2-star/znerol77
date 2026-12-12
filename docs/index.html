@@ -88,7 +88,7 @@
 
   <!-- MAPPE -->
   <section id="view-tresor" class="view" hidden>
-    <header class="large row-h"><h1>Mappe</h1><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
+    <header class="large row-h"><h1 id="tresor-h">Mappe</h1><button id="vault-x" class="vault-x" type="button" aria-label="Geheime Mappe verlassen" hidden>✕</button><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
     <div class="seg" id="kinds">
       <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Malen</button><button data-k="audio">Audio</button><button data-k="chat">Chats</button>
     </div>
@@ -150,6 +150,7 @@
         <button id="is-rules" class="btn plain" type="button">⚙️ Meine Regeln</button>
       </div>
       <p class="foot" id="is-note">Gratis über den Online-Dienst Pollinations, ohne Konto. Ganz ohne Grenzen geht es nicht: Gratis gibt es nur ein Bild alle 45 Sekunden (mehrere Bilder kommen also nacheinander), der Dienst hat eigene Inhaltsregeln (der Jugendschutz-Filter ist an) und unten rechts ist ein kleines Logo. Die Bilder hier sind nur vorübergehend da. Was du behalten willst: „In Mappe speichern“.</p>
+      <div class="is-gridhead" id="is-gridhead" hidden><span id="is-count"></span><button id="is-clear" class="link danger" type="button">Alle löschen</button></div>
       <div id="is-grid" class="is-grid"></div>
     </div>
     <div id="code-view" class="code-view" hidden>
@@ -371,7 +372,7 @@
 <div id="is-ov" class="is-ov" hidden>
   <div class="nav-bar"><button id="is-close" class="link" type="button">Fertig</button><span id="is-cap"></span><span></span></div>
   <div class="is-big"><img id="is-img" alt=""></div>
-  <div class="is-acts"><button id="is-save" class="btn primary" type="button">In Mappe speichern</button><div class="is-acts2"><button id="is-again" class="btn tinted" type="button">🎲 Ähnlich nochmal</button><button id="is-edit" class="btn tinted" type="button">✏️ Ändern</button><button id="is-share" class="btn tinted" type="button">📤 Teilen</button></div></div>
+  <div class="is-acts"><button id="is-save" class="btn primary" type="button">In Mappe speichern</button><div class="is-acts2"><button id="is-again" class="btn tinted" type="button">🎲 Ähnlich nochmal</button><button id="is-edit" class="btn tinted" type="button">✏️ Ändern</button><button id="is-share" class="btn tinted" type="button">📤 Teilen</button><button id="is-del" class="btn tinted danger" type="button">🗑 Löschen</button></div></div>
 </div>
 <div id="privacy-cover" class="privacy-cover" hidden><svg><use href="#i-lock"/></svg></div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>

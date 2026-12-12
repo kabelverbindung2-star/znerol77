@@ -440,7 +440,7 @@ html,body{min-height:100dvh}
 
 .upd-bar{position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top) + 8px);z-index:95;border:0;border-radius:14px;padding:12px 16px;font:inherit;font-weight:600;background:var(--blue);color:#fff;box-shadow:0 6px 20px rgba(0,0,0,.25)}
 
-.chat-form .magic{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:var(--fill,rgba(120,120,128,.16));font-size:18px;padding:0}
+.chat-form .magic{flex:none;width:38px;height:38px;border:0;border-radius:50%;background:var(--fill);font-size:18px;padding:0}
 .chat-form .magic.busy{animation:wsspin 1s linear infinite;opacity:.6}
 @keyframes wsspin{to{transform:rotate(360deg)}}
 .ws-fab2{top:54px}
@@ -519,3 +519,10 @@ html,body{min-height:100dvh}
 .chat-form .att{display:grid;place-items:center;cursor:pointer;flex:none;width:38px;height:38px;border-radius:50%;background:rgba(120,120,128,.16);font-size:18px}
 .vk-prev{display:flex;justify-content:center;margin-bottom:8px}.vk-prev img,.vk-prev video{max-width:100%;max-height:240px;border-radius:12px}
 .vk-out{white-space:pre-line;background:var(--card);border-radius:12px;padding:12px 14px;margin:10px 0;font-size:15px;line-height:1.4}
+/* Geheime Mappe als Vollbild */
+.vault-x{width:36px;height:36px;border-radius:50%;border:0;background:var(--fill);color:var(--text);font-size:17px;font-weight:600;display:flex;align-items:center;justify-content:center;margin-bottom:4px;cursor:pointer}
+body.vault-full .tabs,body.vault-full #view-tresor .folder-row{display:none!important}
+body.vault-full #view-tresor{padding-bottom:calc(24px + env(safe-area-inset-bottom))}
+body.vault-full #tresor-h{color:#8e5cf7}
+.is-gridhead{display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:14px;color:var(--sec)}
+.is-gridhead .danger,.btn.danger{color:#ff3b30}

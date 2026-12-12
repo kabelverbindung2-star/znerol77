@@ -774,6 +774,7 @@ document.addEventListener('change', (e) => { if (e.target.type === 'file') pickU
 ['click', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchIdle, { passive: true }));
 
 $('btn-mode').onclick = () => { mode = mode === 'open' ? 'sec' : 'open'; renderTresor(); };
+$('vault-x').onclick = () => { closeOverlays(); vaultKey = null; mode = 'open'; $('pin').value = ''; renderTresor(); toast('Geheime Mappe gesperrt'); };
 /* Mehrere Mappen: frei benennbar. Alte Sachen ohne Mappe liegen in „Allgemein“, es geht nichts verloren. */
 const FOLDER_KEY = 'mappe.folders';
 function folders() { let l = []; try { l = JSON.parse(localStorage.getItem(FOLDER_KEY) || '[]'); } catch { l = []; } if (!l.some((f) => f.id === 'main')) l.unshift({ id: 'main', name: 'Allgemein' }); return l; }
@@ -837,6 +838,10 @@ async function renderTresor() {
   $('sec-banner').hidden = !(sec && vaultKey);
   $('btn-changepin').hidden = !vaultKey;
   $('tresor-safari').hidden = STANDALONE;
+  const full = sec; // Geheim = Vollbild: nur diese Mappe, keine Tabs, keine anderen Mappen, ✕ zum Verlassen
+  document.body.classList.toggle('vault-full', full && !$('view-tresor').hidden);
+  $('vault-x').hidden = !full; $('btn-mode').hidden = full;
+  $('tresor-h').textContent = full ? 'Geheime Mappe' : 'Mappe';
   for (const k of ['photo', 'note', 'drawing', 'chat', 'audio']) $('act-' + k).hidden = k !== kind;
   if (open) await renderList();
 }
@@ -845,7 +850,7 @@ async function renderList() {
   const sec = mode === 'sec';
   let list;
   renderFolders();
-  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec && (curFolder === 'all' || (x.folder || 'main') === curFolder)).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
+  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec && (sec || curFolder === 'all' || (x.folder || 'main') === curFolder)).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
   catch { $('tresor-info').textContent = 'Speicher nicht verfügbar. In Safari: privates Surfen ausschalten.'; return; }
   const q = kind === 'note' ? $('note-search').value.trim().toLowerCase() : '';
   const names = { audio: ['Aufnahme', 'Aufnahmen'], photo: ['Foto/Video', 'Fotos/Videos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'], chat: ['Chat', 'Chats'] }[kind];
@@ -2587,7 +2592,7 @@ function isTile(it) {
   it.img = img; return d;
 }
 function isRender() {
-  const g = $('is-grid'); g.innerHTML = '';
+  const g = $('is-grid'); g.innerHTML = ''; isHead();
   for (const it of isHist) { const t = isTile(it); g.appendChild(t); if (it.ok) { t.classList.remove('wait'); isLoad(it, it.img); } else if (!it.fail) isLoad(it, it.img); else { t.classList.add('fail'); t.dataset.msg = 'Ging nicht. Tippen = nochmal'; } }
 }
 async function isMake(text, opts = {}) {
@@ -2610,6 +2615,7 @@ async function isMake(text, opts = {}) {
     for (const it of fresh.slice().reverse()) { const t = isTile(it); g.insertBefore(t, g.firstChild); }
     for (const it of fresh) isLoad(it, it.img);
     while (g.children.length > 24) g.lastChild.remove();
+    isHead();
     g.scrollIntoView({ behavior: 'smooth', block: 'start' });
   } finally { isBusy = false; $('is-go').disabled = false; $('is-go').textContent = '🎨 Bilder erzeugen'; }
 }
@@ -2637,6 +2643,13 @@ $('is-edit').onclick = async () => {
   if (!ch || !ch.trim()) return;
   $('is-ov').hidden = true; const text = `${it.text}, ${ch.trim()}`; $('is-in').value = text;
   isMake(text, { style: it.style, fmt: it.fmt, n: 1, seed: it.seed });
+};
+function isDrop(it) { const k = isUrl(it), c = imgBlobs.get(k); if (c) { try { URL.revokeObjectURL(c.url); } catch { /* egal */ } imgBlobs.delete(k); } }
+function isHead() { const n = isHist.length; $('is-gridhead').hidden = !n; $('is-count').textContent = n === 1 ? '1 Bild' : n + ' Bilder'; }
+$('is-del').onclick = () => { const it = isCur; if (!it) return; isDrop(it); isHist = isHist.filter((x) => x !== it); $('is-ov').hidden = true; isCur = null; isRender(); toast('Bild gelöscht'); };
+$('is-clear').onclick = () => {
+  const b = $('is-clear'); if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Wirklich alle? Nochmal tippen'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'Alle löschen'; }, 4000); return; }
+  b.dataset.sure = ''; b.textContent = 'Alle löschen'; isHist.forEach(isDrop); isHist = []; isRender(); toast('Alle Bilder gelöscht');
 };
 $('is-share').onclick = async () => {
   if (!isCur) return;
@@ -2915,6 +2928,7 @@ function showTab() {
   const t = allowed.includes(tab) ? tab : allowed[0];
   document.querySelectorAll('.tabs a').forEach((a) => (a.hidden = !allowed.includes(a.dataset.tab)));
   for (const v of ALL) $('view-' + v).hidden = v !== t;
+  document.body.classList.toggle('vault-full', t === 'tresor' && mode === 'sec');
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
   if (t === 'gehirn') renderGehirn();
   if (t === 'tresor') renderTresor();
@@ -2953,7 +2967,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '37';
+const APP_VERSION = '38';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2976,6 +2990,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [38, '🔒', 'Geheime Mappe im Vollbild', 'Im geheimen Bereich siehst du nur noch diese Mappe, ohne Tabs und andere Mappen. Oben ✕ = raus und sofort gesperrt. Im Bild-Studio kannst du Bilder einzeln (🗑) oder alle löschen.'],
   [37, '🔎', 'Bild-Erklärer', 'Eine kleine KI direkt auf dem iPhone beschreibt Bilder und Videos (in der Mappe „🔎 Erklären“ oder im Chat 📷). Einmal ~280 MB laden, danach komplett privat. Antwortet auf Englisch, nicht sehr schlau.'],
   [36, '🎥', 'Videos und Audio', 'Mappe › Fotos: Videos aufnehmen oder auswählen. Mappe › Audio: Sprachaufnahmen. Alles geht auch im geheimen Bereich (verschlüsselt).'],
   [36, '🔒', 'Sofort gesperrt', 'Verlässt du die App, ist der geheime Bereich sofort zu und der Inhalt verdeckt. Zurück nur mit Code.'],
