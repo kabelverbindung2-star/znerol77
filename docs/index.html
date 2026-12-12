@@ -32,7 +32,7 @@
   <section id="view-gehirn" class="view">
     <header class="large"><p id="today-date" class="kicker"></p><h1>Gehirn</h1></header>
     <div id="hero" class="hero"><div id="delta" class="delta" hidden></div>
-      <svg id="brain" class="mascot" viewBox="0 0 200 180" aria-hidden="true"></svg>
+      <div id="speech" class="speech" hidden></div><svg id="brain" class="mascot tappable" viewBox="0 0 200 180" aria-label="Gehirn antippen"></svg>
       <div id="mood" class="mood"></div>
       <div id="mood-sub" class="mood-sub"></div>
       <div class="hero-row"><div class="bar big"><div id="levelbar"></div></div><div id="level" class="level">100 %</div></div>
@@ -47,6 +47,9 @@
       </div>
       <p class="foot">Wird automatisch abgehakt, sobald es auf deinem iPhone einmal funktioniert hat.</p>
     </div>
+
+    <h2 class="sec-h">Abzeichen <span id="badge-count"></span></h2>
+    <div id="badges" class="badges"></div>
 
     <h2 class="sec-h">Heute</h2>
     <div class="group list">
@@ -104,6 +107,7 @@
       <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button><input id="note-search" class="field search" type="search" placeholder="Notizen durchsuchen"></div>
       <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
       <p id="tresor-info" class="foot"></p>
+      <div id="empty" class="empty" hidden><svg id="empty-m" class="mascot" viewBox="0 0 200 180"></svg><b id="empty-t"></b><span id="empty-s"></span></div>
       <div id="grid" class="grid"></div>
       <div id="notelist" class="group list"></div>
       <h2 class="sec-h">Sicherung</h2>
@@ -217,7 +221,7 @@
 <!-- Foto ansehen -->
 <div id="viewer" class="sheet dark" hidden>
   <div class="nav-bar"><button id="viewer-close" class="link">Fertig</button><span></span><button id="viewer-move" class="link"></button></div>
-  <div class="viewer-img"><img id="viewer-img" alt=""></div>
+  <div class="viewer-img" id="viewer-wrap"><img id="viewer-img" alt=""><span id="viewer-pos" class="viewer-pos"></span></div>
   <textarea id="viewer-note" class="field" rows="2" placeholder="Notiz hinzufügen …"></textarea>
   <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-del" class="link danger">Löschen</button></div>
 </div>

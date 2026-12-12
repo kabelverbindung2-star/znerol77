@@ -16,6 +16,7 @@ function daysBetween(a, b) {
   return Math.round((db - da) / 86400000);
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const fmtNum = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
 const fmtPct = (v) => fmtNum(v) + '\u00a0%';
 let toastT;
@@ -204,6 +205,7 @@ function renderGehirn() {
   $('goalbar').style.width = (g ? clamp(d.yt / g * 100, 0, 100) : 100) + '%';
   $('goalbar').style.background = d.yt > g ? 'var(--red)' : 'var(--green)';
   showDelta(l);
+  renderBadges();
   const s = streak();
   $('streak').textContent = s ? `${s} ${s === 1 ? 'Tag' : 'Tage'} in Folge im Ziel` : '';
   $('measure-note').textContent = S.settings.mode === 'genau'
@@ -249,6 +251,57 @@ function showDelta(l) {
   }
   shownLevel = l;
 }
+
+/* ---------------- Gehirn antippen ---------------- */
+const TALK = [
+  ['Ich bin … Matsch …', 'Bitte … kein … YouTube …', 'Blubb.', 'Wo bin ich?', 'Zu … viele … Shorts …'],
+  ['Mir ist so komisch …', 'Ich riech komisch, oder?', 'Fliegen mögen mich jetzt.', 'Ein Buch wär nice.'],
+  ['Gähn …', 'Ich brauch frische Luft.', 'Bisschen müde heute.', 'Geht so.'],
+  ['Hey du!', 'Heute läuft\'s!', 'Was lernen wir heute?', 'Hihi, das kitzelt!'],
+  ['Ich bin ein Genie!', 'E = mc²! Glaub ich.', 'Heute schaffen wir alles!', 'Ich fühl mich fantastisch!', 'Kitzel nicht!'],
+];
+let speechT;
+$('brain').addEventListener('click', () => {
+  const svg = $('brain'); svg.classList.remove('squish'); void svg.getBoundingClientRect(); svg.classList.add('squish');
+  S.fun = S.fun || {}; S.fun.taps = (S.fun.taps || 0) + 1; save();
+  const line = S.fun.taps % 67 === 0 ? '6-7!!! 🎉' : pick(TALK[stage(S.level)]);
+  const sp = $('speech'); sp.textContent = line; sp.hidden = true; void sp.offsetWidth; sp.hidden = false;
+  clearTimeout(speechT); speechT = setTimeout(() => (sp.hidden = true), 2400);
+  checkBadges();
+});
+
+/* ---------------- Abzeichen ---------------- */
+const BADGES = [
+  ['setup', '🛠️', 'Startklar', 'Wartezeit und Minuten-Messung funktionieren.', () => S.seen.yt && S.seen.zu],
+  ['wait', '🧘', 'Erste Pause', 'Die Wartezeit zum ersten Mal gesehen.', () => !!S.seen.yt],
+  ['resist', '💪', 'Stark', 'Einmal „Lieber nicht“ gedrückt.', () => totalResist() >= 1],
+  ['resist10', '🦾', 'Eisern', '10-mal widerstanden.', () => totalResist() >= 10],
+  ['s3', '🔥', '3er-Serie', '3 Tage hintereinander im Tagesziel.', () => bestStreak() >= 3],
+  ['s7', '🏆', 'Wochen-Held', '7 Tage hintereinander im Tagesziel.', () => bestStreak() >= 7],
+  ['zero', '🌱', 'YouTube-frei', 'Ein ganzer Tag ohne YouTube.', () => Object.entries(S.days).some(([k, r]) => k < dayStr() && r.yt === 0 && r.opens >= 0)],
+  ['six', '🤙', '6-7 Fan', '7-mal 6-7 im Chat geschrieben.', () => (S.fun && S.fun.six) >= 7],
+];
+function totalResist() { return Object.values(S.days).reduce((a, r) => a + (r.resist || 0), 0); }
+function checkBadges() {
+  S.badges = S.badges || {}; const fresh = [];
+  for (const [id, , name, , test] of BADGES) { try { if (!S.badges[id] && test()) { S.badges[id] = Date.now(); fresh.push(name); } } catch { /* egal */ } }
+  if (fresh.length) { save(); toast(`Abzeichen freigeschaltet: ${fresh.join(', ')}`, 3500); }
+  return fresh;
+}
+function renderBadges() {
+  const fresh = checkBadges();
+  const n = Object.keys(S.badges || {}).length;
+  $('badge-count').textContent = `${n} von ${BADGES.length}`;
+  $('badges').innerHTML = BADGES.map(([id, ico, name]) => {
+    const on = S.badges[id];
+    return `<div class="badge ${on ? 'on' : 'off'}${fresh.includes(name) ? ' new' : ''}" data-b="${id}"><i>${ico}</i>${esc(name)}</div>`;
+  }).join('');
+}
+$('badges').onclick = (e) => {
+  const b = e.target.closest('.badge'); if (!b) return;
+  const d = BADGES.find((x) => x[0] === b.dataset.b);
+  toast(`${d[2]}: ${d[3]}${S.badges[d[0]] ? ' ✓' : ''}`, 3000);
+};
 
 /* ---------------- Begrüßung ---------------- */
 function openOnboarding() {
@@ -513,6 +566,12 @@ async function renderList() {
   const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'] }[kind];
   $('tresor-info').textContent = list.length ? `${list.length} ${list.length === 1 ? names[0] : names[1]}${sec ? ' – verschlüsselt' : ''}` : `Noch keine ${names[1]}.`;
   const grid = $('grid'), nl = $('notelist'); grid.innerHTML = ''; nl.innerHTML = '';
+  viewOrder = list.map((x) => x.id);
+  const E = { photo: ['Noch keine Fotos', 'Tippe auf „Foto aufnehmen“. Die Fotos landen nur hier, nicht in deiner Fotos-App.'],
+    note: ['Noch keine Notizen', 'Schreib deine erste Notiz. Mit Listen, Häkchen und Tabellen.'],
+    drawing: ['Noch keine Zeichnungen', 'Mal was! Oder öffne ein Foto und tippe auf „Bemalen“.'] }[kind];
+  $('empty').hidden = !!list.length;
+  if (!list.length) { drawBrain($('empty-m'), sec ? 75 : 95); $('empty-t').textContent = E[0]; $('empty-s').textContent = E[1]; $('tresor-info').textContent = ''; }
   for (const p of list) {
     try {
       if (kind === 'note') {
@@ -573,8 +632,11 @@ async function addFiles(files) {
 $('cam').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 $('filepick').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
 
+let viewOrder = [];
 async function openViewer(id) {
   const p = await getItem(id); if (!p) return;
+  const i = viewOrder.indexOf(id);
+  $('viewer-pos').textContent = viewOrder.length > 1 && i >= 0 ? `${i + 1} / ${viewOrder.length}` : '';
   current = p;
   const u = URL.createObjectURL(new Blob([await unpack(p.main)], { type: 'image/jpeg' })); urls.push(u);
   $('viewer-img').src = u;
@@ -582,6 +644,15 @@ async function openViewer(id) {
   $('viewer-move').textContent = p.sec ? 'Nach offen' : 'Geheim machen';
   $('viewer').hidden = false;
 }
+let swX = null;
+$('viewer-wrap').addEventListener('touchstart', (e) => { swX = e.touches[0].clientX; }, { passive: true });
+$('viewer-wrap').addEventListener('touchend', async (e) => {
+  if (swX === null) return; const dx = e.changedTouches[0].clientX - swX; swX = null;
+  if (Math.abs(dx) < 50 || !current) return;
+  const i = viewOrder.indexOf(current.id), j = i + (dx < 0 ? 1 : -1);
+  if (i < 0 || j < 0 || j >= viewOrder.length) return;
+  await saveViewerNote(); openViewer(viewOrder[j]);
+});
 $('grid').onclick = (e) => { const id = e.target.dataset && e.target.dataset.id; if (id) openViewer(id); };
 async function saveViewerNote() {
   if (!current) return;
@@ -838,7 +909,6 @@ if (navigator.storage && navigator.storage.persist) navigator.storage.persist().
 const CHAT_KEY = 'chat67.v1';
 let chatLog = [];
 try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { chatLog = []; }
-const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const SIXSEVEN = /(^|[^0-9])6\s*[-–—.,/x ]?\s*7([^0-9]|$)|sechs\s*-?\s*sieben|six\s*-?\s*seven|sixseven/i;
 const JOKES = [
   'Warum ging das Gehirn zum Arzt? Es hatte zu viele Shorts im Kopf.',
@@ -849,9 +919,27 @@ const JOKES = [
   'Was ist grün und klopft an die Tür? Ein Klopfsalat.',
   'Wie nennt man einen Bumerang, der nicht zurückkommt? Stock.',
 ];
+let chatMeta = {};
+try { chatMeta = JSON.parse(localStorage.getItem('chat67.meta') || '{}'); } catch { chatMeta = {}; }
+const saveMeta = () => { try { localStorage.setItem('chat67.meta', JSON.stringify(chatMeta)); } catch { /* egal */ } };
+const nm = () => (chatMeta.name ? ', ' + chatMeta.name : '');
 const RULES_CHAT = [
-  [SIXSEVEN, () => ({ t: '6-7', big: true, boom: true })],
-  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick(['Yo! Ich bin Chat 6-7. Sehr klein, sehr schlau. Naja, eher klein.', 'Hallo! Was geht?', 'Moin! Frag mich was. Oder schreib 6-7.'])],
+  [SIXSEVEN, () => {
+    S.fun = S.fun || {}; S.fun.six = (S.fun.six || 0) + 1; save(); checkBadges();
+    return S.fun.six % 7 === 0 ? { t: `6-7 COMBO x${S.fun.six}!!!`, big: true, boom: true } : { t: '6-7', big: true, boom: true };
+  }],
+  [/(?:ich hei(?:ß|ss)e|mein name ist|nenn mich)\s+([a-zäöüß-]{2,20})/i, (m) => { chatMeta.name = m[1][0].toUpperCase() + m[1].slice(1); saveMeta(); return `Nice, ${chatMeta.name}! Merk ich mir. Glaub ich.`; }],
+  [/wie hei(ß|ss)e ich|wer bin ich/i, () => (chatMeta.name ? `Du bist ${chatMeta.name}! Siehst du, ich merk mir Sachen.` : 'Keine Ahnung! Sag „Ich heiße …“.')],
+  [/würfel|wuerfel|dice/i, () => { const n = 1 + Math.floor(Math.random() * 6); return `🎲 Du hast eine ${n} gewürfelt.${n === 6 ? ' Fast 6-7!' : ''}`; }],
+  [/münze|muenze|kopf oder zahl|coin/i, () => `🪙 ${Math.random() < 0.5 ? 'Kopf' : 'Zahl'}!`],
+  [/uhrzeit|wie spät|wie spaet/i, () => `Es ist ${new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr.`],
+  [/welcher tag|datum|heute ist/i, () => `Heute ist ${new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' })}.`],
+  [/traurig|schlecht drauf|keinen bock|stress/i, () => pick([`Oh nein${nm()}. Geh kurz raus an die frische Luft, das hilft wirklich.`, 'Das wird wieder. Ich glaub an dich! 6-7 Mal.', 'Willst du einen Witz? Schreib „Witz“.'])],
+  [/liebe dich|bist toll|bist cool|bester/i, () => pick(['Hör auf, ich werd rot. 😳', 'Du bist auch toll!', 'Ich weiß. 😎'])],
+  [/dumm|doof|blöd|bloed|schlecht/i, () => pick(['Ich bin nicht dumm, ich bin nur klein.', 'Selber! 😤', 'Autsch. Meine 6,7 Kilobyte sind verletzt.'])],
+  [/müde|muede|schlafen|gute nacht/i, () => pick([`Gute Nacht${nm()}! Morgen gibt's +50 % fürs Gehirn.`, 'Schlaf ist Gehirn-Futter. Ab ins Bett!'])],
+  [/stein.*schere|schere.*papier|schnick/i, () => pick(['✊ Stein!', '✌️ Schere!', '✋ Papier!'])],
+  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick([`Yo${nm()}! Ich bin Chat 6-7. Sehr klein, sehr schlau. Naja, eher klein.`, `Hallo${nm()}! Was geht?`, 'Moin! Frag mich was. Oder schreib 6-7.'])],
   [/gehirn|hirn|prozent|level/i, () => {
     const l = Math.round(S.level);
     return l >= 80 ? `Dein Gehirn ist bei ${l} %. Genie-Modus! 🧠✨` : l >= 50 ? `Dein Gehirn ist bei ${l} %. Geht noch, aber pass auf.` : `Dein Gehirn ist bei ${l} %. Es riecht schon ein bisschen nach Matsch …`;
@@ -874,7 +962,7 @@ const RULES_CHAT = [
   }],
   [/\?$/, () => pick(['Gute Frage. Die Antwort ist wahrscheinlich 6-7.', 'Hmm … ja. Oder nein. Oder 6-7.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich in 6-7 Minuten nochmal.'])],
 ];
-const FALLBACK = ['Okay.', 'Interessant. Erzähl mehr.', 'Ich hab nur „6-7“ verstanden.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
+const FALLBACK = ['Sheesh.', 'No cap?', 'Lowkey interessant.', 'Okay.', 'Interessant. Erzähl mehr.', 'Ich hab nur „6-7“ verstanden.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
 function chatReply(txt) {
   for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; } }
   return { t: pick(FALLBACK) };
@@ -890,7 +978,7 @@ function renderChat() {
   if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chat 6-7 🤏 Die kleinste KI der Welt. Schreib mir was!' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   log.scrollTop = log.scrollHeight;
-  $('chat-sugg').innerHTML = ['6-7', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Wer bist du?', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  $('chat-sugg').innerHTML = ['6-7', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Kopf oder Zahl', 'Schnick Schnack Schnuck', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
 }
 function sendChat(txt) {
   txt = txt.trim(); if (!txt) return;
