@@ -1278,9 +1278,30 @@ const KI_LOCAL = ['ich hei', 'wie hei', 'würfel', 'münze', 'uhrzeit', 'welcher
 const PREVIEW = !/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
 const kiActive = () => !PREVIEW && kiOn();
 const NOTE_PREVIEW = 'Das ist nur die Vorschau. Hier sind KI, Wikipedia und Bilder aus. Auf dem iPhone-Link geht alles.';
+/* Rechnen: immer offline, auch mitten im Satz („was ist 12+3“, „wie viel ist 7x8“, „(2+3)*4“) */
+function mathAnswer(txt) {
+  let x = txt.toLowerCase()
+    .replace(/(\d)\s*(?:x|×|mal)\s*(?=[\d(])/g, '$1*').replace(/(\d)\s*(?:÷|:|geteilt durch|durch)\s*(?=[\d(])/g, '$1/')
+    .replace(/(\d)\s*plus\s*(?=[\d(])/g, '$1+').replace(/(\d)\s*minus\s*(?=[\d(])/g, '$1-')
+    .replace(/(\d)\s*(?:\^|hoch)\s*(?=[\d(])/g, '$1**').replace(/(\d),(\d)/g, '$1.$2');
+  const cands = x.match(/[\d\s+\-*/().]+/g) || [];
+  let expr = cands.map((c) => c.trim()).filter((c) => /\d/.test(c) && /\d\s*\)*\s*(?:\*\*|[-+*/])\s*\(*\s*-?\d/.test(c)).sort((a, b) => b.length - a.length)[0];
+  if (!expr) return null;
+  expr = expr.replace(/^[^\d(-]+|[^\d)]+$/g, '');
+  if (!/^[\d\s+\-*/().]+$/.test(expr) || expr.length > 120) return null;
+  let r;
+  try { r = Function('"use strict";return (' + expr + ')')(); } catch { return { t: 'Die Rechnung verstehe ich nicht ganz. Schreib sie z. B. so: 12 + 3 * 4' }; }
+  if (typeof r !== 'number' || Number.isNaN(r)) return { t: 'Die Rechnung verstehe ich nicht ganz. Schreib sie z. B. so: 12 + 3 * 4' };
+  if (!isFinite(r)) return { t: 'Das ist mir zu unendlich. (Durch 0 teilen geht nicht.)' };
+  if (r === 67 || r === 6.7) return { t: '6-7', big: true, boom: true };
+  const show = (n) => (Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-6 && n !== 0) ? n.toExponential(4) : (Math.round(n * 1e6) / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 6 }));
+  const pretty = expr.replace(/\*\*/g, '^').replace(/\*/g, '·').replace(/\s+/g, ' ').replace(/\s*([-+·/^])\s*/g, ' $1 ').replace(/(\d)\.(\d)/g, '$1,$2').trim();
+  return { t: `${pretty} = ${show(r)}` + (Math.random() < 0.15 ? ' 🧮' : '') };
+}
 async function chatReply(txt, onPart) {
   const pic = imageAsk(txt);
   if (pic) return PREVIEW ? { t: 'Bilder malen geht hier in der Vorschau nicht, nur auf dem iPhone-Link.' } : imageReply(pic);
+  if (!SIXSEVEN.test(txt)) { const ma = mathAnswer(txt); if (ma) return ma; }
   for (const [re, fn] of RULES_CHAT) {
     if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei KI/Wikipedia versuchen
     if (kiActive() && re !== SIXSEVEN && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
