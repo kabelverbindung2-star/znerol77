@@ -147,6 +147,7 @@
         <p class="is-lbl">Format</p><div class="seg" id="is-fmt"><button data-f="q" class="on">Quadrat</button><button data-f="h">Hochformat</button><button data-f="w">Querformat</button></div>
         <p class="is-lbl">Wie viele</p><div class="seg" id="is-n"><button data-n="1" class="on">1</button><button data-n="2">2</button><button data-n="4">4</button></div>
         <button id="is-go" class="btn primary" type="button">🎨 Bilder erzeugen</button>
+        <button id="is-rules" class="btn plain" type="button">⚙️ Meine Regeln</button>
       </div>
       <p class="foot" id="is-note">Gratis über den Online-Dienst Pollinations, ohne Konto. Ganz ohne Grenzen geht es nicht: Gratis gibt es nur ein Bild alle 45 Sekunden (mehrere Bilder kommen also nacheinander), der Dienst hat eigene Inhaltsregeln (der Jugendschutz-Filter ist an) und unten rechts ist ein kleines Logo. Die Bilder hier sind nur vorübergehend da. Was du behalten willst: „In Mappe speichern“.</p>
       <div id="is-grid" class="is-grid"></div>
@@ -164,7 +165,7 @@
     </div>
     <div id="chat-log" class="chat-log"></div>
     <div id="chat-sugg" class="chat-sugg"></div>
-    <form id="chat-form" class="chat-form"><input id="chat-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
+    <form id="chat-form" class="chat-form"><label class="magic att" aria-label="Bild zeigen">📷<input id="chat-att" type="file" accept="image/*,video/*" hidden></label><input id="chat-in" class="field" autocomplete="off" placeholder="Schreib was …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
   </section>
 
   <!-- EINSTELLUNGEN -->
@@ -289,7 +290,7 @@
   <div class="nav-bar"><button id="viewer-close" class="link">Fertig</button><span></span><button id="viewer-move" class="link"></button></div>
   <div class="viewer-img" id="viewer-wrap"><img id="viewer-img" alt=""><video id="viewer-vid" controls playsinline hidden></video><div id="viewer-aud" class="viewer-aud" hidden><div class="aud-ic">🎙️</div><audio id="viewer-audio" controls></audio></div><span id="viewer-pos" class="viewer-pos"></span></div>
   <textarea id="viewer-note" class="field" rows="2" placeholder="Notiz hinzufügen …"></textarea>
-  <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-folder" class="link">📁 Mappe</button><button id="viewer-share" class="link">Teilen</button><button id="viewer-del" class="link danger">Löschen</button></div>
+  <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-explain" class="link">🔎 Erklären</button><button id="viewer-folder" class="link">📁</button><button id="viewer-share" class="link">Teilen</button><button id="viewer-del" class="link danger">Löschen</button></div>
 </div>
 
 <!-- Notiz-Editor -->

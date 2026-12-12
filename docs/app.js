@@ -1005,7 +1005,7 @@ async function openViewer(id) {
   if (media === 'image') $('viewer-img').src = u;
   if (media === 'video') $('viewer-vid').src = u;
   if (media === 'audio') $('viewer-audio').src = u;
-  $('viewer-paint').hidden = media !== 'image';
+  $('viewer-paint').hidden = media !== 'image'; $('viewer-explain').hidden = media === 'audio';
   $('viewer-note').value = await unpackText(p.note);
   $('viewer-move').textContent = p.sec ? 'Nach offen' : 'Geheim machen';
   $('viewer').hidden = false;
@@ -2424,6 +2424,86 @@ $('chat-seg').onclick = (e) => {
 
 $('code-close').onclick = () => { $('code-overlay').hidden = true; $('code-frame-full').srcdoc = ''; };
 
+/* ---------------- Bild-Erklärer: kleine Bild-KI (SmolVLM-256M, Apache 2.0) läuft komplett auf dem iPhone ----------------
+   Einmal ca. 280 MB von Hugging Face laden, danach geht nichts mehr ins Internet. Kann fast nur Englisch und ist nicht sehr schlau. */
+const VK = { url: 'https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/resolve/main/SmolVLM-256M-Instruct-Q8_0.gguf', mmprojUrl: 'https://huggingface.co/ggml-org/SmolVLM-256M-Instruct-GGUF/resolve/main/mmproj-SmolVLM-256M-Instruct-Q8_0.gguf', mb: 279 };
+let wv = null, wvLoading = null;
+async function vkLoad(onProg) {
+  if (wv) return wv;
+  if (wvLoading) return wvLoading;
+  wvLoading = (async () => {
+    try { if (wl) { await wl.exit(); wl = null; } } catch { /* Speicher frei machen */ }
+    const { Wllama } = await import(WL_DIR + 'index.js');
+    const w = new Wllama({ default: WL_DIR + 'wllama.wasm' }, { suppressNativeLog: true });
+    w.setCompat({ wasm: WL_DIR + 'compat.wasm' });
+    await w.loadModelFromUrl({ url: VK.url, mmprojUrl: VK.mmprojUrl }, { n_ctx: 2048, progressCallback: ({ loaded, total }) => { if (onProg && total) onProg(loaded / total); } });
+    wv = w; chatMeta.vk = true; saveMeta(); return w;
+  })();
+  try { return await wvLoading; } finally { wvLoading = null; }
+}
+async function toSmallJpeg(src, w, h) { return new Uint8Array(await (await toJpeg(src, w, h, 512, 0.85)).arrayBuffer()); }
+async function frameFromVideo(blob, at = 0.5) {
+  return new Promise((res, rej) => {
+    const v = document.createElement('video'); const u = URL.createObjectURL(blob); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = u;
+    v.onloadeddata = () => { try { v.currentTime = (v.duration || 1) * at; } catch (e) { rej(e); } };
+    v.onseeked = async () => { try { res(await toSmallJpeg(v, v.videoWidth, v.videoHeight)); } catch (e) { rej(e); } finally { URL.revokeObjectURL(u); } };
+    v.onerror = () => rej(new Error('Video lässt sich nicht lesen'));
+  });
+}
+async function vkDescribe(jpeg, question, onPart) {
+  const w = await vkLoad();
+  const it = await w.createChatCompletion({ messages: [{ role: 'user', content: [{ type: 'image', data: jpeg }, { type: 'text', text: question || 'Describe this image in detail.' }] }], max_tokens: 160, temperature: 0.2, stream: true });
+  let t = ''; for await (const ch of it) { const d = ch && ch.choices && ch.choices[0] && ch.choices[0].delta; if (d && d.content) { t += d.content; if (onPart) onPart(t); } }
+  return t.trim();
+}
+async function openExplain(blob, isVideo, from) {
+  const pu = URL.createObjectURL(blob);
+  openDetail(from, '🔎 Bild-Erklärer', `
+    <div class="vk-prev">${isVideo ? `<video src="${pu}" muted playsinline controls></video>` : `<img src="${pu}" alt="">`}</div>
+    <p class="foot">Eine kleine KI schaut sich ${isVideo ? 'drei Standbilder aus dem Video' : 'das Bild'} an, <b>direkt auf deinem iPhone</b>. Nichts davon geht ins Internet. Sie ist nicht sehr schlau, antwortet auf Englisch und braucht auf dem iPhone XS etwas Zeit.</p>
+    <div class="group list">
+      <label class="cell col"><span>Frage (optional, am besten auf Englisch)</span><input id="vk-q" class="field" placeholder="z. B. What animal is this?"></label>
+      <div id="vk-prog" class="cell" hidden><div class="bar pk-bar"><div id="vk-bar"></div></div></div>
+      <button id="vk-go" class="cell btn-cell" type="button">${wv || chatMeta.vk ? 'Erklären' : `Bild-KI laden (einmal ~${VK.mb} MB, am besten im WLAN) und erklären`}</button>
+    </div>
+    <div id="vk-out" class="vk-out" hidden></div>
+    <button id="vk-de" class="btn tinted" type="button" hidden>Auf Deutsch übersetzen (geht dafür online an die schnelle KI)</button>
+    ${chatMeta.vk ? '<button id="vk-del" class="btn" type="button">Bild-KI vom iPhone löschen</button>' : ''}`);
+  const out = $('vk-out');
+  $('vk-go').onclick = async () => {
+    if (PREVIEW) { toast('Geht nur auf dem iPhone-Link.'); return; }
+    if (!wv && !chatMeta.vk && navigator.onLine === false) { toast('Zum ersten Laden brauchst du einmal Internet.'); return; }
+    $('vk-go').disabled = true; out.hidden = false; out.textContent = wv ? 'Schaue hin …' : 'Lade die Bild-KI …';
+    try {
+      if (!wv) { $('vk-prog').hidden = false; await vkLoad((f) => { $('vk-bar').style.width = Math.round(f * 100) + '%'; out.textContent = `Lade die Bild-KI … ${Math.round(f * 100)} %`; }); $('vk-prog').hidden = true; }
+      const q = $('vk-q').value.trim();
+      let res = '';
+      if (isVideo) {
+        for (const [i, at] of [[1, 0.15], [2, 0.5], [3, 0.85]]) {
+          out.textContent = res + `Bild ${i} von 3 …`;
+          const d = await vkDescribe(await frameFromVideo(blob, at), q, (t) => { out.textContent = res + `Bild ${i}: ${t}`; });
+          res += `Bild ${i}: ${d}\n\n`; out.textContent = res;
+        }
+      } else {
+        const img = await loadImage(blob);
+        res = await vkDescribe(await toSmallJpeg(img, img.naturalWidth, img.naturalHeight), q, (t) => { out.textContent = t; });
+        out.textContent = res;
+      }
+      $('vk-de').hidden = !(kiMode() === 'fast' && !PREVIEW && res);
+      $('vk-de').onclick = async () => { $('vk-de').disabled = true; try { out.textContent = await fastKI([{ role: 'system', content: 'Übersetze ins Deutsche. Nur die Übersetzung.' }, { role: 'user', content: res }], (sec) => { $('vk-de').textContent = kiWaitText(sec); }); $('vk-de').hidden = true; } catch { toast('Übersetzen ging gerade nicht.'); $('vk-de').disabled = false; } };
+    } catch (e) { out.textContent = 'Das hat nicht geklappt: ' + (e && e.message ? e.message : 'unbekannter Fehler') + '. Vielleicht ist zu wenig Speicher frei: schließe andere Apps und versuch es nochmal.'; logErr(e && e.message, 'Bild-KI'); }
+    $('vk-go').disabled = false; $('vk-go').textContent = 'Nochmal erklären';
+  };
+  const del = $('vk-del'); if (del) del.onclick = async () => { try { if (wv) await wv.exit(); } catch { /* egal */ } wv = null; await pkDelete(); chatMeta.vk = false; saveMeta(); closeDetail(); toast('Bild-KI und Privat-KI vom iPhone gelöscht.'); };
+}
+$('viewer-explain').onclick = async (e) => {
+  if (!current) return;
+  const blob = new Blob([await unpack(current.main)], { type: current.mime || 'image/jpeg' });
+  if (current.media === 'audio') { toast('Die Bild-KI kann nur Bilder und Videos ansehen.'); return; }
+  openExplain(blob, current.media === 'video', e.currentTarget);
+};
+$('chat-att').onchange = (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) openExplain(f, (f.type || '').startsWith('video/'), null); };
+
 /* ---------------- Bild-Studio: Bilder erzeugen, gratis online (Pollinations) ----------------
    Nur im Arbeitsspeicher. Dauerhaft wird nur gespeichert, was man in die Mappe legt. */
 const IS_STYLES = [
@@ -2436,9 +2516,40 @@ const IS_STYLES = [
 ];
 const IS_FMT = { q: [768, 768], h: [576, 1024], w: [1024, 576] }; // der Dienst verkleinert auf max. 768×768 Fläche, Seitenverhältnis bleibt
 let isStyle = 0, isHist = [], isCur = null, isBusy = false;
+/* Eigene Bild-Regeln: zusätzliche Wünsche und Verbote. Der Jugendschutz-Filter des Dienstes bleibt immer an. */
+function imgRules() { return Object.assign({ avoid: '', always: '', defStyle: 0, defFmt: 'q', block: true }, chatMeta.imgRules || {}); }
+function avoidList() { return imgRules().avoid.split(/[,;\n]+/).map((x) => x.trim()).filter(Boolean); }
+$('is-rules').onclick = (e) => {
+  const r = imgRules();
+  openDetail(e.currentTarget, '⚙️ Meine Bild-Regeln', `
+    <p class="foot">Deine eigenen Regeln für jedes Bild. Sie gelten zusätzlich: Der Jugendschutz-Filter des Gratis-Dienstes bleibt immer an und lässt sich nicht abschalten.</p>
+    <div class="group list">
+      <label class="cell col"><span>Das will ich NICHT sehen (mit Komma trennen)</span><textarea id="ir-avoid" class="field" rows="3" placeholder="z. B. Spinnen, Clowns, Blut">${esc(r.avoid)}</textarea></label>
+      <label class="cell"><span>Bild gar nicht erst machen, wenn so ein Wort in meiner Beschreibung steht</span><input id="ir-block" type="checkbox" class="toggle"${r.block ? ' checked' : ''}></label>
+      <label class="cell col"><span>Das soll IMMER dabei sein</span><textarea id="ir-always" class="field" rows="2" placeholder="z. B. bunte Farben, hell und freundlich">${esc(r.always)}</textarea></label>
+      <div class="cell col"><span>Mein Standard-Stil</span><div id="ir-style" class="is-chips">${IS_STYLES.map(([n], i) => `<button type="button" data-i="${i}"${i === r.defStyle ? ' class="on"' : ''}>${esc(n)}</button>`).join('')}</div></div>
+      <div class="cell col"><span>Mein Standard-Format</span><div class="seg" id="ir-fmt"><button data-f="q">Quadrat</button><button data-f="h">Hochformat</button><button data-f="w">Querformat</button></div></div>
+    </div>
+    <p class="foot">Ehrlich: Die Bild-KI hält sich nicht immer an „nicht sehen“. Die App schreibt es als Verbot in jeden Auftrag, aber ganz sicher ist das nicht.</p>`);
+  $('ir-fmt').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === r.defFmt));
+  const save = () => {
+    chatMeta.imgRules = { avoid: $('ir-avoid').value, always: $('ir-always').value, block: $('ir-block').checked, defStyle: +(($('ir-style').querySelector('.on') || {}).dataset?.i || 0), defFmt: ($('ir-fmt').querySelector('.on') || {}).dataset?.f || 'q' };
+    saveMeta();
+  };
+  for (const id of ['ir-avoid', 'ir-always']) $(id).oninput = save;
+  $('ir-block').onchange = save;
+  for (const id of ['ir-style', 'ir-fmt']) $(id).onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); save(); applyImgDefaults(); };
+};
+function applyImgDefaults() {
+  const r = imgRules(); isStyle = r.defStyle;
+  $('is-style').querySelectorAll('button').forEach((x) => x.classList.toggle('on', +x.dataset.i === isStyle));
+  $('is-fmt').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x.dataset.f === r.defFmt));
+}
 function isInit() {
   if ($('is-style').childElementCount) return;
+  isStyle = imgRules().defStyle;
   $('is-style').innerHTML = IS_STYLES.map(([n], i) => `<button type="button" data-i="${i}"${i === isStyle ? ' class="on"' : ''}>${esc(n)}</button>`).join('');
+  applyImgDefaults();
   isRender();
 }
 $('is-style').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; isStyle = +b.dataset.i; $('is-style').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
@@ -2483,9 +2594,13 @@ async function isMake(text, opts = {}) {
   const why = isBlocked(); if (why) { toast(why, 4500); return; }
   if (isBusy) return; isBusy = true; $('is-go').disabled = true; $('is-go').textContent = 'Bereite vor …';
   try {
+    const R = imgRules(), av = avoidList();
+    if (R.block && av.length) { const low = text.toLowerCase(); const stem = (w) => { w = w.toLowerCase(); return w.length > 4 ? w.replace(/(en|er|e|n|s)$/, '') : w; }; const hit = av.find((w) => low.includes(w.toLowerCase()) || low.includes(stem(w))); if (hit) { toast(`„${hit}“ steht auf deiner Nicht-sehen-Liste. Ändere die Beschreibung oder deine Regeln.`, 4500); return; } }
+    const full = R.always.trim() ? `${text}, ${R.always.trim()}` : text;
     const st = IS_STYLES[opts.style != null ? opts.style : isStyle][1];
-    const en = opts.en || ((kiLeft('text') === 0 && !kiWaiting.text) ? await isEnglish(text) : text); // Übersetzen nur, wenn die Text-KI gerade frei ist
-    const prompt = st ? `${en}, ${st}` : en;
+    const en0 = opts.en || ((kiLeft('text') === 0 && !kiWaiting.text) ? await isEnglish(full) : full); // Übersetzen nur, wenn die Text-KI gerade frei ist
+    const en = en0;
+    const prompt = (st ? `${en}, ${st}` : en) + (av.length ? `. Do NOT show: ${av.join(', ')}` : '');
     const fmt = opts.fmt || ($('is-fmt').querySelector('.on') || {}).dataset?.f || 'q';
     const n = opts.n || +(($('is-n').querySelector('.on') || {}).dataset?.n || 2);
     const fresh = [];
@@ -2838,7 +2953,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '36';
+const APP_VERSION = '37';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2861,6 +2976,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [37, '🔎', 'Bild-Erklärer', 'Eine kleine KI direkt auf dem iPhone beschreibt Bilder und Videos (in der Mappe „🔎 Erklären“ oder im Chat 📷). Einmal ~280 MB laden, danach komplett privat. Antwortet auf Englisch, nicht sehr schlau.'],
   [36, '🎥', 'Videos und Audio', 'Mappe › Fotos: Videos aufnehmen oder auswählen. Mappe › Audio: Sprachaufnahmen. Alles geht auch im geheimen Bereich (verschlüsselt).'],
   [36, '🔒', 'Sofort gesperrt', 'Verlässt du die App, ist der geheime Bereich sofort zu und der Inhalt verdeckt. Zurück nur mit Code.'],
   [35, '🎭', 'KI-Charakter', 'Einstellungen › KI-Charakter: Name, Emoji, eigene Anweisung, Länge, Sprache, Kreativität. Alles leer, bis du es einstellst.'],
