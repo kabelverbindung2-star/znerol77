@@ -4,6 +4,7 @@
 const SHORTCUT_NAME = 'Gehirn Freigabe';
 const KEY = 'gehirn.v1';
 const $ = (id) => document.getElementById(id);
+const STANDALONE = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
 /* ---------------- Hilfen ---------------- */
 function dayStr(d = new Date()) {
@@ -15,43 +16,46 @@ function daysBetween(a, b) {
   return Math.round((db - da) / 86400000);
 }
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const round1 = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
-function fmtPct(v) { return (Math.round(v * 10) / 10).toLocaleString('de-DE') + ' %'; }
+const fmtNum = (v) => (Math.round(v * 10) / 10).toLocaleString('de-DE');
+const fmtPct = (v) => fmtNum(v) + '\u00a0%';
 let toastT;
-function toast(msg, ms = 2800) {
+function toast(msg, ms = 2600) {
   const t = $('toast'); t.textContent = msg; t.hidden = false;
   clearTimeout(toastT); toastT = setTimeout(() => (t.hidden = true), ms);
 }
 function esc(s) { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------------- Zustand ---------------- */
+const RULES = { perMin: 1, daily: 50, pauschalMin: 10, maxUnclosed: 60 };
 function defaultState() {
   return {
-    level: 100, lastDay: dayStr(), days: {}, passStart: null,
-    settings: { goal: 60, threshold: 25, cooldown: 15, hard: false, mode: 'pauschal' },
-    cards: [], learned: [],
+    level: 100, lastDay: dayStr(), days: {}, passStart: null, pending: {},
+    settings: { goal: 30, threshold: 20, cooldown: 15, hard: false, mode: 'pauschal' },
+    cards: [],
   };
 }
 let S;
 try { S = Object.assign(defaultState(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); }
 catch { S = defaultState(); }
 S.settings = Object.assign(defaultState().settings, S.settings);
-function save() { localStorage.setItem(KEY, JSON.stringify(S)); }
+S.pending = S.pending || {};
+function save() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch { /* Speicher nicht verfügbar */ } }
 function today() {
   const k = dayStr();
-  if (!S.days[k]) S.days[k] = { yt: 0, opens: 0, resist: 0, deducted: 0, bonus: 0, manual: null, end: S.level };
+  if (!S.days[k]) S.days[k] = { yt: 0, opens: 0, resist: 0, end: S.level };
   return S.days[k];
 }
 
-/* Neuer Tag: +10 % pro vergangenem Tag */
+/* Neuer Tag: +50 % pro vergangenem Tag, gelockerte Einstellungen gelten ab jetzt */
 function rollover() {
   const t = dayStr();
   if (S.lastDay !== t) {
     const n = daysBetween(S.lastDay, t);
     if (n > 0) {
       const before = S.level;
-      S.level = clamp(S.level + 10 * n, 0, 100);
-      if (S.level > before) setTimeout(() => toast(`Guten Morgen! Neuer Tag: +${round1(S.level - before)} % 🌅`), 600);
+      S.level = clamp(S.level + RULES.daily * n, 0, 100);
+      if (S.level > before) setTimeout(() => toast(`Neuer Tag: +${fmtNum(S.level - before)} %`), 600);
+      Object.assign(S.settings, S.pending); S.pending = {};
     }
     S.lastDay = t;
   }
@@ -63,69 +67,50 @@ function changeLevel(delta) {
   today().end = S.level;
   save();
 }
-/* 10 Min = −1 % */
+/* 1 Minute YouTube = −1 % */
 function deductMinutes(min) {
-  const d = today();
-  const pen = min / 10;
-  d.yt += min; d.deducted += pen;
+  today().yt += min;
+  const pen = min * RULES.perMin;
   changeLevel(-pen);
   return pen;
 }
-function addBonus(amount) {
-  const d = today();
-  const room = Math.max(0, 15 - d.bonus);
-  const b = Math.min(room, amount);
-  d.bonus += b; changeLevel(b);
-  return b;
-}
 
-/* ---------------- Gehirn zeichnen ---------------- */
-function brainColor(l) {
-  // rosa (glücklich) -> grau-blau (traurig)
-  const a = [255, 143, 184], b = [120, 120, 150];
-  const t = l / 100;
-  const c = a.map((v, i) => Math.round(b[i] + (v - b[i]) * t));
-  return `rgb(${c.join(',')})`;
-}
+/* ---------------- Gehirn zeichnen (schlicht) ---------------- */
 function drawBrain(svg, l) {
-  const col = brainColor(l);
-  const dark = '#1b1530';
-  const smile = (l - 50) / 50; // -1 .. 1
-  const my = 112, mx1 = 80, mx2 = 120;
+  const ink = 'var(--face-ink)';
+  const smile = (l - 50) / 50;
+  const my = 108;
   const eyeR = l < 20 ? 5 : 7;
-  const tear = l < 35 ? `<path d="M70 92 q-5 10 0 14 q5 -4 0 -14z" fill="#7cc4ff"><animate attributeName="opacity" values="1;0.3;1" dur="2s" repeatCount="indefinite"/></path>` : '';
-  const cheeks = l > 70 ? `<circle cx="62" cy="104" r="8" fill="#ff5c93" opacity=".45"/><circle cx="138" cy="104" r="8" fill="#ff5c93" opacity=".45"/>` : '';
-  const brows = l < 50 ? `<path d="M64 78 l18 -7 M136 78 l-18 -7" stroke="${dark}" stroke-width="4" stroke-linecap="round"/>` : '';
-  const sparkle = l > 85 ? `<text x="168" y="40" font-size="20">✨</text>` : '';
-  const zz = l < 15 ? `<text x="160" y="40" font-size="18" fill="#b4a9d8">z z</text>` : '';
-  const bob = l > 50 ? '0 -4;0 0;0 -4' : '0 2;0 0;0 2';
-  const dur = l > 50 ? '1.6s' : '3.5s';
+  const tear = l < 30 ? `<path d="M72 96 q-4 8 0 11 q4 -3 0 -11z" fill="#64b5f6"/>` : '';
+  const brows = l < 45 ? `<path d="M64 76 l16 -6 M136 76 l-16 -6" stroke="${ink}" stroke-width="4" stroke-linecap="round"/>` : '';
   svg.innerHTML = `
-  <g><animateTransform attributeName="transform" type="translate" values="${bob}" dur="${dur}" repeatCount="indefinite"/>
-    <g fill="${col}">
+    <g fill="var(--face)">
       <circle cx="62" cy="70" r="38"/><circle cx="100" cy="52" r="42"/><circle cx="140" cy="70" r="38"/>
       <circle cx="56" cy="104" r="34"/><circle cx="100" cy="108" r="40"/><circle cx="146" cy="104" r="34"/>
     </g>
-    <g fill="none" stroke="${dark}" stroke-opacity=".25" stroke-width="3" stroke-linecap="round">
-      <path d="M100 22 q-8 20 0 40 q8 20 0 40"/><path d="M42 50 q12 0 18 10"/><path d="M158 50 q-12 0 -18 10"/>
-      <path d="M40 112 q12 -4 22 6"/><path d="M160 112 q-12 -4 -22 6"/>
+    <g fill="none" stroke="${ink}" stroke-opacity=".18" stroke-width="3" stroke-linecap="round">
+      <path d="M100 22 q-8 20 0 40"/><path d="M42 50 q12 0 18 10"/><path d="M158 50 q-12 0 -18 10"/>
     </g>
     ${brows}
-    <circle cx="78" cy="90" r="${eyeR}" fill="${dark}"/><circle cx="122" cy="90" r="${eyeR}" fill="${dark}"/>
-    <circle cx="80" cy="87" r="2" fill="#fff"/><circle cx="124" cy="87" r="2" fill="#fff"/>
-    <path d="M${mx1} ${my} Q100 ${my + smile * 26} ${mx2} ${my}" stroke="${dark}" stroke-width="5" fill="none" stroke-linecap="round"/>
-    ${cheeks}${tear}
-  </g>${sparkle}${zz}`;
+    <circle cx="80" cy="90" r="${eyeR}" fill="${ink}"/><circle cx="120" cy="90" r="${eyeR}" fill="${ink}"/>
+    <path d="M82 ${my} Q100 ${my + smile * 22} 118 ${my}" stroke="${ink}" stroke-width="5" fill="none" stroke-linecap="round"/>
+    ${tear}`;
 }
 function moodText(l) {
-  if (l >= 90) return 'Topfit und neugierig! 🤩';
-  if (l >= 70) return 'Gut gelaunt 🙂';
-  if (l >= 50) return 'Geht so … ein bisschen müde 😐';
-  if (l >= 30) return 'Traurig. Zu viel geschaut 😟';
-  if (l >= 15) return 'Sehr traurig und erschöpft 😢';
-  return 'Völlig leer. Bitte Pause! 😵';
+  if (l >= 90) return 'Topfit';
+  if (l >= 70) return 'Gut drauf';
+  if (l >= 50) return 'Etwas müde';
+  if (l >= 30) return 'Erschöpft';
+  if (l >= 10) return 'Sehr erschöpft';
+  return 'Leer. Zeit für eine Pause';
 }
-function levelColor(l) { return l >= 60 ? 'var(--good)' : l >= 30 ? 'var(--warn)' : 'var(--bad)'; }
+function levelColor(l) { return l >= 60 ? 'var(--green)' : l >= 30 ? 'var(--orange)' : 'var(--red)'; }
+const CIRC = 2 * Math.PI * 52;
+function setRing(el, frac, color) {
+  el.style.strokeDasharray = CIRC;
+  el.style.strokeDashoffset = CIRC * (1 - clamp(frac, 0, 1));
+  if (color) el.style.stroke = color;
+}
 
 /* ---------------- Ansicht Gehirn ---------------- */
 function streak() {
@@ -140,36 +125,32 @@ function streak() {
 }
 function renderGehirn() {
   const l = S.level, d = today();
+  $('today-date').textContent = new Date().toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long' });
   drawBrain($('brain'), l);
+  setRing($('ring-fg'), l / 100, levelColor(l));
   $('level').textContent = fmtPct(l);
-  $('level').style.color = levelColor(l);
   $('mood').textContent = moodText(l);
-  $('levelbar').style.width = l + '%';
-  $('levelbar').style.background = levelColor(l);
-  $('st-yt').textContent = Math.round(d.yt);
+  $('st-yt').textContent = `${Math.round(d.yt)} Min`;
   $('st-opens').textContent = d.opens;
   $('st-resist').textContent = d.resist;
   const g = S.settings.goal;
-  $('goal-txt').textContent = `${Math.round(d.yt)} / ${g} Min`;
-  const gp = g ? clamp(d.yt / g * 100, 0, 100) : 100;
-  $('goalbar').style.width = gp + '%';
-  $('goalbar').style.background = d.yt > g ? 'var(--bad)' : 'var(--good)';
+  $('goal-txt').textContent = `${Math.round(d.yt)} von ${g} Min`;
+  $('goalbar').style.width = (g ? clamp(d.yt / g * 100, 0, 100) : 100) + '%';
+  $('goalbar').style.background = d.yt > g ? 'var(--red)' : 'var(--green)';
   const s = streak();
-  $('streak').textContent = s ? `🔥 ${s} ${s === 1 ? 'Tag' : 'Tage'} im Ziel` : '🔥 0 Tage';
-  // Diagramm
+  $('streak').textContent = s ? `${s} ${s === 1 ? 'Tag' : 'Tage'} in Folge im Ziel` : '';
+  $('measure-note').textContent = S.settings.mode === 'genau'
+    ? 'Gemessen wird automatisch: vom Öffnen bis zum Schließen von YouTube.'
+    : 'Noch keine genaue Messung: jedes Öffnen zählt pauschal 10 Minuten. Für echte Minuten die Schließen-Automation einrichten (Einstellungen › Kurzbefehle einrichten).';
   const cols = []; const dt = new Date(); dt.setDate(dt.getDate() - 13);
   const maxYt = Math.max(30, ...Object.values(S.days).map((x) => x.yt));
   for (let i = 0; i < 14; i++) {
-    const k = dayStr(dt); const rec = S.days[k];
+    const rec = S.days[dayStr(dt)];
     const yt = rec ? rec.yt : 0;
-    const lv = rec ? rec.end : null;
-    cols.push(`<div class="col"><div class="yt" style="height:${(yt / maxYt) * 85}%"></div>${lv !== null ? `<div class="lv" style="bottom:${12 + lv * 0.85 * 0.88}%"></div>` : ''}<div class="d">${dt.getDate()}.</div></div>`);
+    cols.push(`<div class="col"><div class="yt" style="height:${(yt / maxYt) * 82}%"></div>${rec ? `<div class="lv" style="bottom:${14 + rec.end * 0.8}%"></div>` : ''}<div class="d">${dt.getDate()}.</div></div>`);
     dt.setDate(dt.getDate() + 1);
   }
   $('chart').innerHTML = cols.join('');
-  const L = S.learned.slice(-8).reverse();
-  $('learned-card').hidden = !L.length;
-  $('learned-list').innerHTML = L.map((x) => `<li><span class="muted small">${esc(x.d.slice(8, 10) + '.' + x.d.slice(5, 7) + '.')}</span> ${esc(x.t)}</li>`).join('');
 }
 
 /* ---------------- Dialog ---------------- */
@@ -188,141 +169,126 @@ function ask({ title, text = '', placeholder = '', type = 'text', value = '', se
   });
 }
 
-async function learnFlow() {
-  const t = await ask({ title: 'Was hast du gelernt? 🧠', text: 'Schreib einen Satz. Dein Gehirn freut sich (+3 %).', placeholder: 'Heute habe ich gelernt, dass …' });
-  if (t === null) return;
-  if (t.trim().length < 5) { toast('Schreib ruhig ein bisschen mehr 🙂'); return; }
-  S.learned.push({ d: dayStr(), t: t.trim().slice(0, 300) });
-  const b = addBonus(3);
-  toast(b > 0 ? `Super! +${round1(b)} % 🎉` : 'Gespeichert! (Heute schon +15 % Bonus erreicht)');
-  renderGehirn();
-}
-async function manualFlow() {
-  const d = today();
-  const v = await ask({
-    title: 'Bildschirmzeit heute',
-    text: 'Schau in Einstellungen › Bildschirmzeit und trag die Gesamtzeit von heute in Minuten ein (z. B. 2 Std 30 Min = 150). Was schon abgezogen wurde, wird nicht doppelt gezählt.',
-    type: 'number', placeholder: 'Minuten', value: d.manual ?? '',
-  });
-  if (v === null || v === '') return;
-  const min = Number(v);
-  if (!isFinite(min) || min < 0 || min > 1440) { toast('Bitte eine Zahl zwischen 0 und 1440'); return; }
-  d.manual = min;
-  const extra = min / 10 - d.deducted;
-  if (extra > 0) { d.deducted += extra; changeLevel(-extra); toast(`Gehirn −${round1(extra)} %`); }
-  else { save(); toast('Passt, nichts mehr abgezogen.'); }
-  renderGehirn();
-}
-
-/* ---------------- Wartezeit (Cooldown) ---------------- */
+/* ---------------- Wartezeit ---------------- */
 const FACTS = [
   ['Wie viele Nervenzellen hat ein Gehirn ungefähr?', 'Etwa 86 Milliarden.'],
-  ['Wie viel Prozent der Energie deines Körpers verbraucht das Gehirn?', 'Rund 20 %, obwohl es nur ca. 2 % des Körpergewichts ausmacht.'],
-  ['Was hilft dem Gedächtnis beim Lernen am meisten?', 'Schlaf! Im Schlaf wird Gelerntes gefestigt.'],
-  ['Hauptstadt von Australien?', 'Canberra (nicht Sydney).'],
+  ['Wie viel Energie des Körpers verbraucht das Gehirn?', 'Rund 20 %, obwohl es nur ca. 2 % des Körpergewichts ausmacht.'],
+  ['Was hilft dem Gedächtnis beim Lernen am meisten?', 'Schlaf. Im Schlaf wird Gelerntes gefestigt.'],
+  ['Hauptstadt von Australien?', 'Canberra, nicht Sydney.'],
   ['Wie viele Knochen hat ein erwachsener Mensch?', '206.'],
-  ['Was ist schneller: Licht oder Schall?', 'Licht – etwa 900.000-mal schneller.'],
-  ['Woraus besteht Wasser?', 'Aus Wasserstoff und Sauerstoff (H₂O).'],
-  ['Wie heißt der größte Planet unseres Sonnensystems?', 'Jupiter.'],
-  ['Was passiert im Gehirn bei kurzen Videos wie Shorts?', 'Jedes neue Video kann einen kleinen Dopamin-Kick auslösen. Darum fällt Aufhören so schwer.'],
-  ['Wie lange dauert es ungefähr, bis eine neue Gewohnheit sitzt?', 'Im Schnitt etwa 2 Monate, je nach Person sehr unterschiedlich.'],
+  ['Was ist schneller, Licht oder Schall?', 'Licht, etwa 900.000-mal schneller.'],
+  ['Größter Planet unseres Sonnensystems?', 'Jupiter.'],
+  ['Warum fällt Aufhören bei kurzen Videos so schwer?', 'Jedes neue Video kann einen kleinen Belohnungs-Kick auslösen. Das Gehirn will den nächsten.'],
+  ['Wie lange braucht eine neue Gewohnheit ungefähr?', 'Im Schnitt etwa zwei Monate, je nach Person sehr unterschiedlich.'],
 ];
 let cdTimer = null;
-function cooldownSeconds() {
-  return Math.round(S.settings.cooldown + (100 - S.level) * 0.45);
-}
+function cooldownSeconds() { return Math.round(S.settings.cooldown + (100 - S.level) * 0.45); }
 function showCard() {
   const pool = S.cards.length ? S.cards.map((c) => [c.q, c.a]) : FACTS;
   const [q, a] = pool[Math.floor(Math.random() * pool.length)];
-  $('cd-card').innerHTML = `<div class="q">${esc(q)}</div><button class="btn">Antwort zeigen</button><div class="a" hidden>${esc(a)}</div>`;
+  $('cd-card').innerHTML = `<div class="q">${esc(q)}</div><div class="a" hidden>${esc(a)}</div><button class="btn tinted">Antwort zeigen</button>`;
   const btn = $('cd-card').querySelector('button');
   btn.onclick = () => { btn.hidden = true; $('cd-card').querySelector('.a').hidden = false; };
 }
 function startCount(sec, onDone) {
   clearInterval(cdTimer);
-  let left = sec; $('cd-count').textContent = left;
+  let left = sec; $('cd-count').textContent = left; setRing($('cd-ring'), 1, 'var(--blue)');
   cdTimer = setInterval(() => {
     left--; $('cd-count').textContent = Math.max(0, left);
+    setRing($('cd-ring'), left / sec);
     if (left <= 0) { clearInterval(cdTimer); onDone(); }
   }, 1000);
 }
+/* Wurde YouTube beim letzten Mal nicht ordentlich geschlossen gemeldet? Dann Zeit bis jetzt zählen (max. 60 Min). */
+function settleOpenSession() {
+  if (S.settings.mode !== 'genau' || !S.passStart) return;
+  const min = clamp(Math.round((Date.now() - S.passStart) / 60000), 0, RULES.maxUnclosed);
+  S.passStart = null;
+  if (min > 0) deductMinutes(min);
+}
 function openCooldown() {
+  settleOpenSession();
   const d = today(); d.opens++; save();
-  const l = S.level, blocked = S.settings.hard || l < S.settings.threshold;
+  const l = S.level, blocked = S.settings.hard || l < S.settings.threshold || l <= 0;
   drawBrain($('cd-brain'), l);
   $('cooldown').hidden = false;
   $('cd-go').disabled = true; $('cd-go').hidden = blocked;
-  $('cd-emerg').hidden = true; $('cd-direct').hidden = true;
+  $('cd-emerg').hidden = true;
+  $('cd-no').textContent = blocked ? 'Okay' : 'Lieber nicht';
   showCard();
-  $('cd-no').textContent = blocked ? 'Okay, dann nicht 💪' : 'Lieber nicht 💪';
   if (blocked) {
-    $('cd-title').textContent = S.settings.hard ? 'YouTube ist gesperrt 🚫' : 'Dein Gehirn braucht Pause 🚫';
+    clearInterval(cdTimer);
+    $('cd-title').textContent = S.settings.hard ? 'YouTube ist gesperrt' : 'Dein Gehirn braucht Pause';
     $('cd-sub').textContent = S.settings.hard
       ? 'Du hast die Komplett-Sperre eingeschaltet.'
-      : `Gehirn bei ${fmtPct(l)} – unter deiner Grenze von ${S.settings.threshold} %. Morgen gibt's +10 %, oder lern was mit Claude.`;
-    $('cd-count').textContent = '🛑';
-    clearInterval(cdTimer);
-    if (!S.settings.hard) $('cd-emerg').hidden = false;
+      : `Gehirn bei ${fmtPct(l)}, unter deiner Grenze von ${S.settings.threshold} %. Morgen gibt es +50\u00a0%.`;
+    $('cd-count').textContent = '–'; setRing($('cd-ring'), 0);
+    if (!S.settings.hard && l > 0) $('cd-emerg').hidden = false;
     return;
   }
-  const sec = cooldownSeconds();
-  $('cd-title').textContent = 'Kurz durchatmen …';
-  $('cd-sub').textContent = `Gehirn bei ${fmtPct(l)}. Willst du wirklich YouTube öffnen?` + (S.settings.mode === 'pauschal' ? ' (kostet 1 %)' : '');
-  startCount(sec, () => { $('cd-go').disabled = false; $('cd-direct').hidden = false; });
+  $('cd-title').textContent = 'Kurz durchatmen';
+  $('cd-sub').textContent = `Gehirn bei ${fmtPct(l)}. Jede Minute YouTube kostet 1\u00a0%.` + (S.settings.mode === 'pauschal' ? ' Ohne Schließen-Automation zählt das Öffnen 10 Minuten.' : '');
+  startCount(cooldownSeconds(), () => { $('cd-go').disabled = false; });
 }
 function closeCooldown() { clearInterval(cdTimer); $('cooldown').hidden = true; renderGehirn(); }
-function goYouTube() {
+$('cd-go').onclick = () => {
   S.passStart = Date.now();
-  if (S.settings.mode === 'pauschal') deductMinutes(10);
-  save();
-  closeCooldown();
+  if (S.settings.mode === 'pauschal') deductMinutes(RULES.pauschalMin);
+  save(); closeCooldown();
   location.href = 'shortcuts://run-shortcut?name=' + encodeURIComponent(SHORTCUT_NAME);
-}
-$('cd-go').onclick = goYouTube;
-$('cd-direct').onclick = () => { S.passStart = Date.now(); if (S.settings.mode === 'pauschal') deductMinutes(10); save(); };
-$('cd-no').onclick = () => {
-  const d = today(); d.resist++;
-  const b = addBonus(1);
-  closeCooldown();
-  toast(b > 0 ? 'Stark! +1 % 💪' : 'Stark! 💪');
 };
+$('cd-no').onclick = () => { today().resist++; save(); closeCooldown(); };
 $('cd-emerg').onclick = () => {
   $('cd-emerg').hidden = true;
   $('cd-title').textContent = 'Notfall-Freigabe';
   $('cd-sub').textContent = 'Wenn du nach 2 Minuten immer noch willst, darfst du.';
-  startCount(120, () => { $('cd-go').hidden = false; $('cd-go').disabled = false; $('cd-direct').hidden = false; });
+  startCount(120, () => { $('cd-go').hidden = false; $('cd-go').disabled = false; });
 };
 
-/* YouTube wurde geschlossen (genaue Zeitmessung) */
+/* YouTube wurde geschlossen: echte Minuten zählen */
 function ytClosed() {
   if (!S.passStart) return;
-  const min = clamp(Math.round((Date.now() - S.passStart) / 60000), 0, 300);
+  const min = clamp(Math.round((Date.now() - S.passStart) / 60000), 0, 600);
   const wasPauschal = S.settings.mode === 'pauschal';
   S.passStart = null;
-  if (wasPauschal) { S.settings.mode = 'genau'; }
-  const extra = wasPauschal ? Math.max(0, min - 10) : min;
-  const pen = extra > 0 ? deductMinutes(extra) : 0;
-  if (wasPauschal && min < 10) { today().yt -= (10 - min); today().deducted -= (10 - min) / 10; changeLevel((10 - min) / 10); }
-  save();
-  renderGehirn();
-  toast(`${min} Min YouTube → Gehirn ${pen > 0 ? '−' + round1(pen) : '±0'} %`, 4000);
+  S.settings.mode = 'genau';
+  // Beim ersten Mal war schon pauschal abgezogen: nur die Differenz verrechnen
+  const delta = wasPauschal ? min - RULES.pauschalMin : min;
+  if (delta >= 0) deductMinutes(delta);
+  else { today().yt += delta; changeLevel(-delta * RULES.perMin); }
+  save(); renderGehirn();
+  toast(`${min} Min YouTube · Gehirn jetzt ${fmtPct(S.level)}`, 4000);
 }
 
 /* ---------------- Einstellungen ---------------- */
 function renderMehr() {
-  $('set-goal').value = S.settings.goal;
-  $('set-threshold').value = S.settings.threshold;
-  $('set-cooldown').value = S.settings.cooldown;
-  $('set-hard').checked = S.settings.hard;
-  $('set-mode').value = S.settings.mode;
-  $('card-list').innerHTML = S.cards.map((c, i) => `<li>${esc(c.q)} → <span class="muted">${esc(c.a)}</span> <button data-i="${i}">✕</button></li>`).join('') || '<li class="muted">Noch keine eigenen Karten – es werden Wissens-Fakten gezeigt.</li>';
+  const v = (k) => (k in S.pending ? S.pending[k] : S.settings[k]);
+  $('set-goal').value = v('goal');
+  $('set-threshold').value = v('threshold');
+  $('set-cooldown').value = v('cooldown');
+  $('set-hard').checked = v('hard');
+  $('card-list').innerHTML = S.cards.map((c, i) => `<div class="cell"><span>${esc(c.q)} <b>· ${esc(c.a)}</b></span><button class="del" data-i="${i}">Löschen</button></div>`).join('');
+  $('card-list').hidden = !S.cards.length;
 }
-function bindNum(id, key, lo, hi) {
-  $(id).onchange = () => { const v = Number($(id).value); if (isFinite(v)) { S.settings[key] = clamp(Math.round(v), lo, hi); save(); } renderMehr(); };
+/* Strenger: sofort. Lockerer: erst ab morgen (gegen Schummeln). */
+function setSetting(key, val, stricter) {
+  if (stricter) { S.settings[key] = val; delete S.pending[key]; }
+  else if (val !== S.settings[key]) { S.pending[key] = val; toast('Gilt ab morgen'); }
+  else delete S.pending[key];
+  save(); renderMehr();
 }
-bindNum('set-goal', 'goal', 0, 600); bindNum('set-threshold', 'threshold', 0, 100); bindNum('set-cooldown', 'cooldown', 3, 300);
-$('set-hard').onchange = () => { S.settings.hard = $('set-hard').checked; save(); };
-$('set-mode').onchange = () => { S.settings.mode = $('set-mode').value; save(); };
+function bindNum(id, key, lo, hi, stricterIfLower) {
+  $(id).onchange = () => {
+    const raw = Number($(id).value);
+    if (!isFinite(raw)) return renderMehr();
+    const val = clamp(Math.round(raw), lo, hi);
+    setSetting(key, val, stricterIfLower ? val <= S.settings[key] : val >= S.settings[key]);
+  };
+}
+bindNum('set-goal', 'goal', 0, 600, true);
+bindNum('set-threshold', 'threshold', 0, 100, false);
+bindNum('set-cooldown', 'cooldown', 3, 300, false);
+$('set-hard').onchange = () => setSetting('hard', $('set-hard').checked, $('set-hard').checked);
 $('btn-addcard').onclick = () => {
   const q = $('card-q').value.trim(), a = $('card-a').value.trim();
   if (!q || !a) return toast('Frage und Antwort ausfüllen');
@@ -330,12 +296,6 @@ $('btn-addcard').onclick = () => {
 };
 $('card-list').onclick = (e) => { const i = e.target.dataset.i; if (i !== undefined) { S.cards.splice(+i, 1); save(); renderMehr(); } };
 $('btn-test-yt').onclick = () => openCooldown();
-$('btn-reset').onclick = async () => {
-  const v = await ask({ title: 'Wirklich zurücksetzen?', text: 'Gehirn, Verlauf und Gelerntes werden gelöscht. Fotos bleiben. Tippe JA.', placeholder: 'JA' });
-  if (v && v.trim().toUpperCase() === 'JA') { const keep = S.cards; S = defaultState(); S.cards = keep; save(); renderAll(); toast('Zurückgesetzt'); }
-};
-$('btn-learn').onclick = learnFlow;
-$('btn-manual').onclick = manualFlow;
 
 /* ---------------- Mappe: Fotos, Notizen, Malen (offen oder geheim) ---------------- */
 const META_KEY = 'tresor.meta';
@@ -410,7 +370,8 @@ $('kinds').onclick = (e) => { const k = e.target.closest('button'); if (k) { kin
 
 async function renderTresor() {
   const meta = getMeta(), sec = mode === 'sec';
-  $('btn-mode').textContent = sec ? '🔐 Geheim' : '🔓 Offen';
+  $('btn-mode').querySelector('span').textContent = sec ? 'Geheim' : 'Offen';
+  $('btn-mode').querySelector('use').setAttribute('href', sec ? '#i-lock' : '#i-unlock');
   $('btn-mode').classList.toggle('sec', sec);
   document.querySelectorAll('#kinds button').forEach((b) => b.classList.toggle('on', b.dataset.k === kind));
   $('tresor-setup').hidden = !sec || !!meta;
@@ -483,7 +444,7 @@ async function addFiles(files) {
     try { const img = await loadImage(f); await saveImage('photo', img, img.naturalWidth, img.naturalHeight); n++; }
     catch (e) { toast('Fehler: ' + e.message); }
   }
-  if (n) toast(`${n} Foto${n === 1 ? '' : 's'} gespeichert ${mode === 'sec' ? '🔐' : '✅'}`);
+  if (n) toast(`${n} Foto${n === 1 ? '' : 's'} gespeichert`);
   renderList();
 }
 $('cam').onchange = (e) => { addFiles([...e.target.files]); e.target.value = ''; };
@@ -495,7 +456,7 @@ async function openViewer(id) {
   const u = URL.createObjectURL(new Blob([await unpack(p.main)], { type: 'image/jpeg' })); urls.push(u);
   $('viewer-img').src = u;
   $('viewer-note').value = await unpackText(p.note);
-  $('viewer-move').textContent = p.sec ? '🔓 Nach offen' : '🔐 Geheim';
+  $('viewer-move').textContent = p.sec ? 'Nach offen' : 'Geheim machen';
   $('viewer').hidden = false;
 }
 $('grid').onclick = (e) => { const id = e.target.dataset && e.target.dataset.id; if (id) openViewer(id); };
@@ -522,12 +483,12 @@ $('viewer-paint').onclick = async () => {
 async function moveItem(p) {
   const toSec = !p.sec;
   if (!vaultKey) {
-    toast(getMeta() ? 'Erst den geheimen Bereich öffnen (oben auf 🔓 tippen)' : 'Erst einen Code anlegen (oben auf 🔓 tippen)', 3500);
+    toast(getMeta() ? 'Erst den geheimen Bereich öffnen (oben rechts auf „Offen“ tippen)' : 'Erst einen Code anlegen (oben rechts auf „Offen“ tippen)', 3500);
     return false;
   }
   for (const f of ['main', 'thumb', 'note']) if (p[f]) p[f] = await pack(toSec, await unpack(p[f]));
   p.sec = toSec; await putItem(p);
-  toast(toSec ? 'In den geheimen Bereich verschoben 🔐' : 'In den offenen Bereich verschoben 🔓');
+  toast(toSec ? 'In den geheimen Bereich verschoben' : 'In den offenen Bereich verschoben');
   return true;
 }
 $('viewer-move').onclick = async () => { await saveViewerNote(); if (await moveItem(current)) { closeOverlays(); renderList(); } };
@@ -539,7 +500,7 @@ async function openEditor(id) {
   current = p || { id: newId(), t: Date.now(), kind: 'note', sec: mode === 'sec', isNew: true };
   $('ed-title').value = n.title || '';
   $('ed-body').innerHTML = n.html || '';
-  $('ed-move').textContent = current.sec ? '🔓 Nach offen' : '🔐 Geheim';
+  $('ed-move').textContent = current.sec ? 'Nach offen' : 'Geheim machen';
   $('editor').hidden = false;
   if (!p) setTimeout(() => $('ed-title').focus(), 50);
 }
@@ -661,7 +622,7 @@ $('pt-save').onclick = async () => {
   const m = mode; mode = pSec ? 'sec' : 'open';
   await saveImage('drawing', cv, cv.width, cv.height, pEdit);
   mode = m; closeOverlays();
-  kind = 'drawing'; renderTresor(); toast('Bild gespeichert 🎨');
+  kind = 'drawing'; renderTresor(); toast('Zeichnung gesichert');
 };
 $('btn-newdraw').onclick = () => openPaint(null, null, mode === 'sec');
 
@@ -674,7 +635,7 @@ $('btn-setpin').onclick = async () => {
   const { meta, key } = await makeMeta(p1);
   localStorage.setItem(META_KEY, JSON.stringify(meta));
   vaultKey = key; $('pin1').value = $('pin2').value = '';
-  touchIdle(); renderTresor(); toast('Geheimer Bereich angelegt ✅');
+  touchIdle(); renderTresor(); toast('Geheimer Bereich angelegt');
 };
 async function tryUnlock() {
   const now = Date.now();
@@ -701,7 +662,7 @@ $('btn-changepin').onclick = async () => {
     await putItem(p);
   }
   localStorage.setItem(META_KEY, JSON.stringify(meta)); vaultKey = key;
-  toast('Code geändert ✅');
+  toast('Code geändert');
 };
 
 /* ---- Backup ---- */
@@ -746,7 +707,6 @@ $('importfile').onchange = async (e) => {
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 /* ---------------- Navigation & Start ---------------- */
-const STANDALONE = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 function showTab() {
   // Als Home-Bildschirm-App nur der Tresor (eigener, sicherer Speicher). Gehirn läuft in Safari.
   const tab = STANDALONE ? 'tresor' : (location.hash || '#gehirn').slice(1);
@@ -768,7 +728,6 @@ function handleEvent() {
   history.replaceState(null, '', location.pathname + location.hash);
   if (e === 'yt') openCooldown();
   else if (e === 'ytzu') ytClosed();
-  else if (e === 'claude') setTimeout(learnFlow, 300);
 }
 
 rollover();

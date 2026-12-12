@@ -4,202 +4,212 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Gehirn</title>
-<meta name="claude:search" content="Eine persönliche Handy-Web-App mit einem Gehirn-Haustier, das bei viel YouTube traurig wird und beim Lernen glücklich. Dazu eine Wartezeit vor YouTube und eine Mappe für Fotos, Notizen mit Tabellen und Zeichnungen, optional mit Code verschlüsselt. Dunkles, verspieltes Design mit rosa Gehirn-Figur.">
-<meta name="theme-color" content="#1b1530">
+<meta name="claude:search" content="Eine persönliche Handy-Web-App im Stil einer iPhone-App: ein Gehirn-Ring zeigt, wie fit man ist, und sinkt mit jeder Minute YouTube. Dazu eine Wartezeit vor YouTube und eine Mappe für Fotos, Notizen mit Tabellen und Zeichnungen, optional mit Code verschlüsselt.">
+<meta name="theme-color" content="#f2f2f7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Mappe">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M9 3a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 1 5 3 3 0 0 0 4 3V3Zm6 0a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-1 5 3 3 0 0 1-4 3V3Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 6.5A1.5 1.5 0 0 1 4.5 5h4l2 2h9A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+  <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 10.5V7.5a4 4 0 0 1 7.7-1.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+  <symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l1.5-2h7L17 8h3v11H4Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="1.8"/></symbol>
+</svg>
+
 <main id="app">
 
   <!-- GEHIRN -->
   <section id="view-gehirn" class="view">
-    <header class="top"><h1>Dein Gehirn</h1><span id="streak" class="pill"></span></header>
-    <div class="brain-wrap">
-      <svg id="brain" viewBox="0 0 200 170" aria-hidden="true"></svg>
-      <div id="level" class="level">100 %</div>
-      <div id="mood" class="mood"></div>
-      <div class="bar"><div id="levelbar"></div></div>
+    <header class="large"><p id="today-date" class="kicker"></p><h1>Gehirn</h1></header>
+    <div class="group hero">
+      <div class="ring-box">
+        <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="ring-fg" cx="60" cy="60" r="52" class="ring-fg"/></svg>
+        <svg id="brain" class="face" viewBox="0 0 200 170" aria-hidden="true"></svg>
+      </div>
+      <div class="hero-txt">
+        <div id="level" class="level">100 %</div>
+        <div id="mood" class="mood"></div>
+        <div id="streak" class="streak"></div>
+      </div>
     </div>
-    <div class="cards">
-      <div class="card stat"><b id="st-yt">0</b><span>Min YouTube heute</span></div>
-      <div class="card stat"><b id="st-opens">0</b><span>mal geöffnet</span></div>
-      <div class="card stat"><b id="st-resist">0</b><span>mal widerstanden</span></div>
+
+    <h2 class="sec-h">Heute</h2>
+    <div class="group list">
+      <div class="cell"><span>YouTube</span><b id="st-yt">0 Min</b></div>
+      <div class="cell"><span>Geöffnet</span><b id="st-opens">0</b></div>
+      <div class="cell"><span>Widerstanden</span><b id="st-resist">0</b></div>
+      <div class="cell col"><div class="cell-row"><span>Tagesziel</span><b id="goal-txt"></b></div><div class="bar"><div id="goalbar"></div></div></div>
     </div>
-    <div class="card">
-      <div class="row"><span>Tagesziel</span><span id="goal-txt"></span></div>
-      <div class="bar small"><div id="goalbar"></div></div>
-    </div>
-    <div class="btns">
-      <button id="btn-learn" class="btn good">🧠 Ich habe mit Claude gelernt</button>
-      <button id="btn-manual" class="btn">⏱️ Bildschirmzeit eintragen</button>
-    </div>
-    <div class="card">
-      <h3>Letzte 14 Tage</h3>
+    <p id="measure-note" class="foot"></p>
+
+    <h2 class="sec-h">Letzte 14 Tage</h2>
+    <div class="group pad">
       <div id="chart" class="chart"></div>
-      <div class="legend"><span class="lg yt"></span>YouTube-Minuten <span class="lg lv"></span>Gehirn am Abend</div>
-    </div>
-    <div class="card" id="learned-card">
-      <h3>Das hast du gelernt</h3>
-      <ul id="learned-list" class="list"></ul>
+      <div class="legend"><span class="lg yt"></span>YouTube-Minuten<span class="lg lv"></span>Gehirn am Abend</div>
     </div>
   </section>
 
-  <!-- MAPPE (Fotos, Notizen, Malen) -->
+  <!-- MAPPE -->
   <section id="view-tresor" class="view" hidden>
-    <header class="top"><h1>Mappe</h1><button id="btn-mode" class="pill-btn">🔓 Offen</button></header>
+    <header class="large row-h"><h1>Mappe</h1><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
     <div class="seg" id="kinds">
-      <button data-k="photo" class="on">📷 Fotos</button><button data-k="note">📝 Notizen</button><button data-k="drawing">🎨 Malen</button>
+      <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Zeichnungen</button>
     </div>
-    <div id="sec-banner" class="secret-banner" hidden><span>🔐 Geheimer Bereich (verschlüsselt)</span><button id="btn-lock" class="mini">Sperren</button></div>
-    <div id="tresor-setup" class="card" hidden>
-      <h3>Code für den geheimen Bereich</h3>
-      <p class="muted">Alles im geheimen Bereich wird mit diesem Code verschlüsselt. Der offene Bereich braucht keinen Code.</p>
-      <p class="warn">⚠️ Code vergessen = geheime Sachen für immer weg. Niemand kann sie zurückholen.</p>
-      <input id="pin1" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code (mind. 4 Ziffern)">
-      <input id="pin2" class="input" type="password" inputmode="numeric" autocomplete="off" placeholder="Code wiederholen">
-      <button id="btn-setpin" class="btn good">Geheimen Bereich anlegen</button>
-      <p id="setup-msg" class="msg"></p>
+    <div id="sec-banner" class="banner" hidden><svg><use href="#i-lock"/></svg><span>Geheimer Bereich · verschlüsselt</span><button id="btn-lock" class="link">Sperren</button></div>
+
+    <div id="tresor-setup" hidden>
+      <h2 class="sec-h">Geheimer Bereich</h2>
+      <div class="group pad">
+        <p class="txt">Alles hier wird mit deinem Code verschlüsselt. Der offene Bereich braucht keinen Code.</p>
+        <input id="pin1" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Code (mind. 4 Ziffern)">
+        <input id="pin2" class="field" type="password" inputmode="numeric" autocomplete="off" placeholder="Code wiederholen">
+        <button id="btn-setpin" class="btn primary">Code festlegen</button>
+        <p id="setup-msg" class="msg"></p>
+      </div>
+      <p class="foot warn">Code vergessen heißt: die geheimen Inhalte sind für immer weg.</p>
     </div>
-    <div id="tresor-lock" class="card center" hidden>
-      <div class="lock-ico">🔐</div>
-      <input id="pin" class="input big" type="password" inputmode="numeric" autocomplete="off" placeholder="Code">
-      <button id="btn-unlock" class="btn good">Öffnen</button>
+    <div id="tresor-lock" class="lockscreen" hidden>
+      <svg class="lock-ico"><use href="#i-lock"/></svg>
+      <p class="txt center">Code eingeben</p>
+      <input id="pin" class="field big" type="password" inputmode="numeric" autocomplete="off">
+      <button id="btn-unlock" class="btn primary">Entsperren</button>
       <p id="lock-msg" class="msg"></p>
     </div>
+
     <div id="tresor-open" hidden>
-      <div id="act-photo">
-        <label class="btn good camera">📷 Foto machen<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
-        <label class="btn">🖼️ Bild aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
+      <div id="act-photo" class="actions">
+        <label class="btn primary"><svg><use href="#i-camera"/></svg>Foto aufnehmen<input id="cam" type="file" accept="image/*" capture="environment" hidden></label>
+        <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
       </div>
-      <div id="act-note" hidden><button id="btn-newnote" class="btn good">＋ Neue Notiz</button></div>
-      <div id="act-drawing" hidden><button id="btn-newdraw" class="btn good">＋ Neues Bild malen</button></div>
-      <p id="tresor-info" class="muted small"></p>
+      <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button></div>
+      <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
+      <p id="tresor-info" class="foot"></p>
       <div id="grid" class="grid"></div>
-      <div id="notelist"></div>
-      <details class="card">
-        <summary>Einstellungen &amp; Backup</summary>
-        <button id="btn-changepin" class="btn">Code ändern</button>
-        <button id="btn-export" class="btn">Backup speichern (alles)</button>
-        <label class="btn">Backup wiederherstellen<input id="importfile" type="file" accept=".json,application/json" hidden></label>
-        <p class="muted small">Geheime Sachen bleiben im Backup verschlüsselt. Beim Speichern „Auf meinem iPhone“ wählen, wenn es nicht in iCloud landen soll.</p>
-      </details>
+      <div id="notelist" class="group list"></div>
+      <h2 class="sec-h">Sicherung</h2>
+      <div class="group list">
+        <button id="btn-changepin" class="cell btn-cell">Code ändern</button>
+        <button id="btn-export" class="cell btn-cell">Backup sichern</button>
+        <label class="cell btn-cell">Backup wiederherstellen<input id="importfile" type="file" accept=".json,application/json" hidden></label>
+      </div>
+      <p class="foot">Geheime Inhalte bleiben im Backup verschlüsselt. Zum Sichern „Auf meinem iPhone“ wählen, wenn nichts in iCloud landen soll.</p>
     </div>
-    <p id="tresor-safari" class="warn" hidden>Wichtig: Benutze die Mappe über das „Mappe“-Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari selbst können Webseiten-Daten nach einiger Zeit gelöscht werden.</p>
+    <p id="tresor-safari" class="foot warn" hidden>Nutze die Mappe über das Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari können Daten nach einiger Zeit gelöscht werden.</p>
   </section>
 
-  <!-- MEHR -->
+  <!-- EINSTELLUNGEN -->
   <section id="view-mehr" class="view" hidden>
-    <header class="top"><h1>Einstellungen</h1></header>
-    <div class="card">
-      <label class="row">Tagesziel YouTube (Minuten)<input id="set-goal" class="input num" type="number" min="0" max="600"></label>
-      <label class="row">Sperre unter (Gehirn %)<input id="set-threshold" class="input num" type="number" min="0" max="100"></label>
-      <label class="row">Grund-Wartezeit (Sekunden)<input id="set-cooldown" class="input num" type="number" min="3" max="300"></label>
-      <label class="row">YouTube komplett sperren<input id="set-hard" type="checkbox" class="switch"></label>
-      <label class="row">Zeitmessung<select id="set-mode" class="input"><option value="pauschal">pauschal 10 Min pro Öffnen</option><option value="genau">genau (mit Schließen-Automation)</option></select></label>
-      <p class="muted small">Die Wartezeit wird länger, je trauriger dein Gehirn ist.</p>
+    <header class="large"><h1>Einstellungen</h1></header>
+    <h2 class="sec-h">YouTube</h2>
+    <div class="group list">
+      <label class="cell"><span>Tagesziel (Minuten)</span><input id="set-goal" class="num" type="number" min="0" max="600"></label>
+      <label class="cell"><span>Sperre unter (Gehirn %)</span><input id="set-threshold" class="num" type="number" min="0" max="100"></label>
+      <label class="cell"><span>Wartezeit (Sekunden)</span><input id="set-cooldown" class="num" type="number" min="3" max="300"></label>
+      <label class="cell"><span>YouTube komplett sperren</span><input id="set-hard" type="checkbox" class="toggle"></label>
     </div>
-    <div class="card">
-      <h3>Eigene Lernkarten</h3>
-      <p class="muted small">Werden während der Wartezeit gezeigt.</p>
-      <input id="card-q" class="input" placeholder="Frage">
-      <input id="card-a" class="input" placeholder="Antwort">
-      <button id="btn-addcard" class="btn">Karte hinzufügen</button>
-      <ul id="card-list" class="list"></ul>
+    <p class="foot">Je leerer dein Gehirn, desto länger die Wartezeit. Strenger stellen geht sofort, lockern erst ab morgen.</p>
+
+    <h2 class="sec-h">Lernkarten in der Wartezeit</h2>
+    <div class="group pad">
+      <input id="card-q" class="field" placeholder="Frage">
+      <input id="card-a" class="field" placeholder="Antwort">
+      <button id="btn-addcard" class="btn tinted">Karte hinzufügen</button>
     </div>
-    <div class="card">
-      <h3>So funktioniert dein Gehirn</h3>
-      <ul class="list plain">
-        <li>Start: 100 %</li>
-        <li>10 Minuten YouTube oder Bildschirmzeit = −1 %</li>
-        <li>Jeder neue Tag = +10 %</li>
-        <li>Mit Claude gelernt = +3 % (max. +15 % pro Tag)</li>
-        <li>Bei der Wartezeit „Lieber nicht“ gedrückt = +1 %</li>
-      </ul>
+    <div id="card-list" class="group list"></div>
+
+    <h2 class="sec-h">Regeln</h2>
+    <div class="group list">
+      <div class="cell"><span>Start</span><b>100 %</b></div>
+      <div class="cell"><span>1 Minute YouTube</span><b>−1 %</b></div>
+      <div class="cell"><span>Neuer Tag</span><b>+50 %</b></div>
+      <div class="cell"><span>Höchstens</span><b>100 %</b></div>
     </div>
-    <a class="btn good" href="anleitung.html">📖 Anleitung: Kurzbefehle einrichten</a>
-    <div class="card">
-      <h3>Test (ohne Kurzbefehle)</h3>
-      <button id="btn-test-yt" class="btn">Wartezeit ausprobieren</button>
-      <button id="btn-reset" class="btn bad">Gehirn-Daten zurücksetzen</button>
+
+    <h2 class="sec-h">Hilfe</h2>
+    <div class="group list">
+      <a class="cell btn-cell chev" href="anleitung.html">Kurzbefehle einrichten</a>
+      <button id="btn-test-yt" class="cell btn-cell">Wartezeit ausprobieren</button>
     </div>
-    <p class="muted small center">Alle Daten bleiben nur auf diesem iPhone.</p>
+    <p class="foot center">Alle Daten bleiben nur auf diesem iPhone.</p>
   </section>
 </main>
 
 <nav class="tabs">
-  <a href="#gehirn" data-tab="gehirn">🧠<span>Gehirn</span></a>
-  <a href="#tresor" data-tab="tresor">📒<span>Mappe</span></a>
-  <a href="#mehr" data-tab="mehr">⚙️<span>Mehr</span></a>
+  <a href="#gehirn" data-tab="gehirn"><svg><use href="#i-brain"/></svg><span>Gehirn</span></a>
+  <a href="#tresor" data-tab="tresor"><svg><use href="#i-folder"/></svg><span>Mappe</span></a>
+  <a href="#mehr" data-tab="mehr"><svg><use href="#i-gear"/></svg><span>Einstellungen</span></a>
 </nav>
 
-<!-- Cooldown overlay -->
-<div id="cooldown" class="overlay" hidden>
+<!-- Wartezeit -->
+<div id="cooldown" class="sheet" hidden>
   <div class="cd-inner">
-    <svg id="cd-brain" viewBox="0 0 200 170" class="cd-brain"></svg>
-    <h2 id="cd-title">Kurz durchatmen …</h2>
-    <p id="cd-sub" class="muted"></p>
-    <div class="ring"><div id="breath" class="breath"></div><span id="cd-count">15</span></div>
-    <div id="cd-card" class="card flash"></div>
-    <button id="cd-go" class="btn" disabled>Weiter zu YouTube</button>
-    <button id="cd-no" class="btn good">Lieber nicht 💪</button>
-    <button id="cd-emerg" class="btn link" hidden>Notfall-Freigabe (2 Minuten warten)</button>
-    <a id="cd-direct" class="tiny" href="youtube://" hidden>Kurzbefehl fehlt? YouTube direkt öffnen</a>
+    <div class="ring-box small">
+      <svg class="ring" viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" class="ring-bg"/><circle id="cd-ring" cx="60" cy="60" r="52" class="ring-fg"/></svg>
+      <span id="cd-count" class="cd-count">15</span>
+    </div>
+    <h2 id="cd-title" class="cd-title">Kurz durchatmen</h2>
+    <p id="cd-sub" class="txt center"></p>
+    <div id="cd-card" class="group pad flash"></div>
+    <div class="cd-btns">
+      <button id="cd-no" class="btn primary">Lieber nicht</button>
+      <button id="cd-go" class="btn tinted" disabled>Weiter zu YouTube</button>
+      <button id="cd-emerg" class="btn plain" hidden>Notfall-Freigabe (2 Minuten warten)</button>
+    </div>
+    <svg id="cd-brain" class="face mini-face" viewBox="0 0 200 170"></svg>
   </div>
 </div>
 
 <!-- Dialog -->
-<div id="dialog" class="overlay" hidden>
-  <div class="dialog card">
+<div id="dialog" class="alert-bg" hidden>
+  <div class="alert">
     <h3 id="dlg-title"></h3>
-    <p id="dlg-text" class="muted"></p>
-    <input id="dlg-input" class="input">
-    <input id="dlg-input2" class="input" hidden>
-    <div class="row gap"><button id="dlg-cancel" class="btn">Abbrechen</button><button id="dlg-ok" class="btn good">OK</button></div>
+    <p id="dlg-text"></p>
+    <input id="dlg-input" class="field">
+    <input id="dlg-input2" class="field" hidden>
+    <div class="alert-btns"><button id="dlg-cancel">Abbrechen</button><button id="dlg-ok"><b>OK</b></button></div>
   </div>
 </div>
 
 <!-- Foto ansehen -->
-<div id="viewer" class="overlay dark" hidden>
-  <img id="viewer-img" alt="">
-  <textarea id="viewer-note" class="input" rows="3" placeholder="Notiz zu diesem Bild …"></textarea>
-  <div class="viewer-bar">
-    <button id="viewer-paint" class="btn">🎨 Bemalen</button>
-    <button id="viewer-move" class="btn">🔐</button>
-    <button id="viewer-del" class="btn bad">🗑️</button>
-    <button id="viewer-close" class="btn good">Fertig</button>
-  </div>
+<div id="viewer" class="sheet dark" hidden>
+  <div class="nav-bar"><button id="viewer-close" class="link">Fertig</button><span></span><button id="viewer-move" class="link"></button></div>
+  <div class="viewer-img"><img id="viewer-img" alt=""></div>
+  <textarea id="viewer-note" class="field" rows="2" placeholder="Notiz hinzufügen …"></textarea>
+  <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-del" class="link danger">Löschen</button></div>
 </div>
 
 <!-- Notiz-Editor -->
-<div id="editor" class="overlay editor" hidden>
-  <div class="ed-top">
-    <button id="ed-close" class="btn good mini">Fertig</button>
-    <input id="ed-title" class="input" placeholder="Titel">
-  </div>
-  <div class="toolbar" id="ed-tools">
-    <button data-c="bold"><b>F</b></button><button data-c="italic"><i>K</i></button><button data-c="underline"><u>U</u></button>
-    <button data-c="h2">Ü</button><button data-c="insertUnorderedList">• Liste</button><button data-c="check">☑︎</button>
-    <button data-c="table">▦ Tabelle</button><button data-c="row">＋Zeile</button><button data-c="col">＋Spalte</button>
-    <button data-c="hl">🖍️</button><button data-c="undo">↶</button>
+<div id="editor" class="sheet" hidden>
+  <div class="nav-bar"><button id="ed-move" class="link"></button><span></span><button id="ed-close" class="link"><b>Fertig</b></button></div>
+  <input id="ed-title" class="title-field" placeholder="Titel">
+  <div class="tools" id="ed-tools">
+    <button data-c="bold"><b>B</b></button><button data-c="italic"><i>I</i></button><button data-c="underline"><u>U</u></button>
+    <button data-c="h2">Titel</button><button data-c="insertUnorderedList">Liste</button><button data-c="check">Checkliste</button>
+    <button data-c="table">Tabelle</button><button data-c="row">+ Zeile</button><button data-c="col">+ Spalte</button>
+    <button data-c="hl">Markieren</button><button data-c="undo">Zurück</button>
   </div>
   <div id="ed-body" class="ed-body" contenteditable="true"></div>
-  <div class="ed-bottom"><button id="ed-move" class="btn mini">🔐</button><button id="ed-del" class="btn bad mini">🗑️ Löschen</button></div>
+  <div class="toolbar-bottom"><span></span><button id="ed-del" class="link danger">Notiz löschen</button></div>
 </div>
 
-<!-- Malen -->
-<div id="paint" class="overlay editor" hidden>
-  <div class="ed-top"><button id="pt-close" class="btn mini">Abbrechen</button><button id="pt-save" class="btn good mini">Speichern</button></div>
+<!-- Zeichnen -->
+<div id="paint" class="sheet" hidden>
+  <div class="nav-bar"><button id="pt-close" class="link">Abbrechen</button><span>Zeichnen</span><button id="pt-save" class="link"><b>Sichern</b></button></div>
   <div class="canvas-wrap"><canvas id="pt-canvas"></canvas></div>
-  <div class="toolbar" id="pt-colors"></div>
-  <div class="toolbar">
-    <button data-s="4" class="on">dünn</button><button data-s="12">mittel</button><button data-s="30">dick</button>
-    <button id="pt-eraser">🧽 Radierer</button><button id="pt-undo">↶</button><button id="pt-clear">Leeren</button>
+  <div class="tools" id="pt-colors"></div>
+  <div class="tools">
+    <button data-s="4" class="on">Dünn</button><button data-s="12">Mittel</button><button data-s="30">Dick</button>
+    <button id="pt-eraser">Radierer</button><button id="pt-undo">Zurück</button><button id="pt-clear">Leeren</button>
   </div>
 </div>
 

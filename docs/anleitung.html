@@ -8,17 +8,20 @@
 <style>
   #app{padding-bottom:40px}
   ol,ul{padding-left:22px} li{margin:6px 0}
-  code{background:var(--bg2);padding:2px 6px;border-radius:6px;font-size:14px;word-break:break-all}
+  code{background:var(--fill);padding:2px 6px;border-radius:6px;font-size:14px;word-break:break-all}
   .step{background:var(--card);border-radius:18px;padding:14px;margin:14px 0}
   .step h2{font-size:20px;margin:0 0 8px}
-  .tag{display:inline-block;font-size:12px;background:var(--line);border-radius:10px;padding:2px 8px;margin-left:6px;vertical-align:2px}
-  .box{border-left:4px solid var(--good);padding:6px 10px;background:var(--bg2);border-radius:8px;margin:8px 0}
-  a{color:var(--pink)}
+  .tag{display:inline-block;font-size:12px;background:var(--fill);border-radius:10px;padding:2px 8px;margin-left:6px;vertical-align:2px}
+  .box{border-left:4px solid var(--green);padding:6px 10px;background:var(--fill);border-radius:8px;margin:8px 0}
+  a{color:var(--blue)}
+  h1{font-size:34px;margin:6px 0}
+  .muted{color:var(--sec)}.small{font-size:13px}
+  .step{border-radius:12px}
 </style>
 </head>
 <body>
 <main id="app">
-<p><a href="./#mehr">← zurück zur App</a></p>
+<p><a href="./#mehr">‹ Zurück</a></p>
 <h1>So richtest du alles ein</h1>
 <p class="muted">Für iPhone mit iOS 18. Dauert ungefähr 15 Minuten. Die Namen der Knöpfe können auf deinem iPhone minimal anders heißen.</p>
 
@@ -72,8 +75,8 @@
 </div>
 
 <div class="step">
-<h2>4. Genaue YouTube-Zeit messen <span class="tag">optional</span></h2>
-<p>Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −1 %). Mit diesem Schritt misst die App die echte Zeit.</p>
+<h2>4. YouTube-Zeit genau messen <span class="tag">wichtig</span></h2>
+<p>Damit misst die App die echten Minuten vom Öffnen bis zum Schließen. Ohne diesen Schritt zählt jedes Öffnen pauschal 10 Minuten (= −10 %).</p>
 <ol>
   <li>Neue Automation › <b>App</b> › YouTube › nur <b>Wird geschlossen</b> anhaken (Wird geöffnet aus) › <b>Sofort ausführen</b>.</li>
   <li><b>Datei abrufen</b> (<code>gehirn.txt</code>, Fehler aus) › <b>Text aus Eingabe abrufen</b>.</li>
@@ -84,23 +87,14 @@
 </div>
 
 <div class="step">
-<h2>5. Claude macht dein Gehirn glücklich <span class="tag">optional</span></h2>
-<ol>
-  <li>Neue Automation › <b>App</b> › <b>Claude</b> › nur <b>Wird geschlossen</b> › <b>Sofort ausführen</b>.</li>
-  <li>Aktion <b>URL öffnen</b> mit:<br><code id="url4"></code></li>
-</ol>
-<p>Wenn du Claude schließt, fragt dein Gehirn: „Was hast du gelernt?“ Ein Satz = +3 % (höchstens +15 % am Tag). Du kannst das auch jederzeit mit dem grünen Knopf in der App machen.</p>
-</div>
-
-<div class="step">
-<h2>6. YouTube ganz sperren <span class="tag">optional</span></h2>
-<p><b>Variante A, in der App:</b> Mehr › „YouTube komplett sperren“ einschalten. Oder automatisch: Unter der Grenze (Standard 25 %) gibt es keinen „Weiter“-Knopf mehr.</p>
+<h2>5. YouTube ganz sperren <span class="tag">optional</span></h2>
+<p><b>Variante A, in der App:</b> Einstellungen › „YouTube komplett sperren“ einschalten. Oder automatisch: Unter der Grenze (Standard 20 %) gibt es keinen „Weiter“-Knopf mehr.</p>
 <p><b>Variante B, ganz hart:</b> Neue Automation › App › YouTube › Wird geöffnet › Sofort ausführen › Aktion <b>Zum Home-Bildschirm wechseln</b>. Dann fliegt man sofort raus. Schalte dafür die Automation aus Schritt 3 aus. Zum Entsperren die Automation wieder ausschalten.</p>
 <p class="muted small">Ehrlich gesagt: Du kannst Automationen jederzeit selbst ausschalten. Die Sperre ist eine Bremse für dich, kein Tresor.</p>
 </div>
 
 <div class="step">
-<h2>7. Gehirn-Symbol auf den Home-Bildschirm</h2>
+<h2>6. Gehirn-Symbol auf den Home-Bildschirm</h2>
 <ol>
   <li>Kurzbefehle › <b>+</b> › Name <code>Gehirn</code> › Aktion <b>URL öffnen</b> mit:<br><code id="url5"></code></li>
   <li>Oben auf den Namen › <b>Zum Home-Bildschirm</b>. Fertig, jetzt hast du ein Gehirn-Symbol.</li>
@@ -108,15 +102,12 @@
 </div>
 
 <div class="step">
-<h2>8. Abends: echte Bildschirmzeit <span class="tag">optional</span></h2>
-<p>Einstellungen › Bildschirmzeit › Gesamtzeit von heute ablesen, dann in der App „Bildschirmzeit eintragen“ (in Minuten). 10 Minuten = −1 %. Was durch YouTube schon abgezogen wurde, zählt nicht doppelt.</p>
-</div>
-
-<div class="step">
 <h2>Gut zu wissen</h2>
 <ul>
   <li>YouTube Shorts kann man in der YouTube-App leider nicht einzeln sperren. Das lässt Apple/YouTube nicht zu.</li>
-  <li>Jeder neue Tag gibt +10 %. Höchstens 100 %.</li>
+  <li>1 Minute YouTube = −1 %. Jeder neue Tag gibt +50 %, höchstens 100 %.</li>
+  <li>Die echte iOS-Bildschirmzeit darf eine Web-App nicht lesen (das erlaubt Apple nur echten App-Store-Apps). Darum misst die App YouTube selbst über die Kurzbefehle. Eintippen kann man nichts.</li>
+  <li>Einstellungen strenger machen geht sofort, lockerer erst ab dem nächsten Tag.</li>
   <li>Alles bleibt nur auf deinem iPhone. Keine Cloud, kein Konto.</li>
   <li>Safari öffnet für jede Wartezeit einen neuen Tab. Ab und zu Tabs schließen (lange auf das Tab-Symbol drücken › „Alle Tabs schließen“).</li>
 </ul>
@@ -126,7 +117,7 @@
   const base = location.href.replace(/anleitung\.html.*$/, '');
   const set = (id, v) => { document.getElementById(id).textContent = v; };
   set('url1', base); set('url2', base + '?e=yt'); set('url3', base + '?e=ytzu');
-  set('url4', base + '?e=claude'); set('url5', base);
+  set('url5', base);
 </script>
 </body>
 </html>
