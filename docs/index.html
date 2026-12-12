@@ -90,9 +90,10 @@
   <section id="view-tresor" class="view" hidden>
     <header class="large row-h"><h1>Mappe</h1><button id="btn-mode" class="chip"><svg><use href="#i-unlock"/></svg><span>Offen</span></button></header>
     <div class="seg" id="kinds">
-      <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Zeichnungen</button>
+      <button data-k="photo" class="on">Fotos</button><button data-k="note">Notizen</button><button data-k="drawing">Zeichnungen</button><button data-k="chat">Chats</button>
     </div>
-    <div id="sec-banner" class="banner" hidden><svg><use href="#i-lock"/></svg><span>Geheimer Bereich · verschlüsselt</span><button id="btn-lock" class="link">Sperren</button></div>
+    <div class="folder-row"><div id="folders" class="is-chips folders"></div><button id="folder-more" class="link folder-more" type="button" aria-label="Mappe bearbeiten" hidden>⋯</button></div>
+    <div id="sec-banner" class="banner" hidden><svg><use href="#i-lock"/></svg><span>Verschlüsselt</span><button id="btn-changepin" class="link">Code ändern</button><button id="btn-lock" class="link">Sperren</button></div>
 
     <div id="tresor-setup" hidden>
       <h2 class="sec-h">Geheimer Bereich</h2>
@@ -119,25 +120,19 @@
         <label class="btn tinted">Aus Dateien<input id="filepick" type="file" accept="image/*" multiple hidden></label>
       </div>
       <div id="act-note" class="actions" hidden><button id="btn-newnote" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Notiz</button><input id="note-search" class="field search" type="search" placeholder="Notizen durchsuchen"></div>
+      <div id="act-chat" class="actions" hidden><p class="foot">Im Chat oben auf 💾 tippen, um einen Chat hier zu speichern. Antippen = weiterchatten. Löschen = sofort für immer weg.</p></div>
       <div id="act-drawing" class="actions" hidden><button id="btn-newdraw" class="btn primary"><svg><use href="#i-plus"/></svg>Neue Zeichnung</button></div>
       <p id="tresor-info" class="foot"></p>
       <div id="empty" class="empty" hidden><svg id="empty-m" class="mascot" viewBox="0 0 200 180"></svg><b id="empty-t"></b><span id="empty-s"></span></div>
       <div id="grid" class="grid"></div>
       <div id="notelist" class="group list"></div>
-      <h2 class="sec-h">Sicherung</h2>
-      <div class="group list">
-        <button id="btn-changepin" class="cell btn-cell">Code ändern</button>
-        <button id="btn-export" class="cell btn-cell">Backup sichern</button>
-        <label class="cell btn-cell">Backup wiederherstellen<input id="importfile" type="file" accept=".json,application/json" hidden></label>
-      </div>
-      <p class="foot">Geheime Inhalte bleiben im Backup verschlüsselt. Zum Sichern „Auf meinem iPhone“ wählen, wenn nichts in iCloud landen soll.</p>
     </div>
     <p id="tresor-safari" class="foot warn" hidden>Nutze die Mappe über das Symbol auf dem Home-Bildschirm (Safari › Teilen › Zum Home-Bildschirm). In Safari können Daten nach einiger Zeit gelöscht werden.</p>
   </section>
 
   <!-- CHAT -->
   <section id="view-chat" class="view chat-view" hidden>
-    <header class="chat-head"><div class="bot-ava"><svg><use href="#i-brain"/></svg></div><div><b>Chatyashhehi</b><span id="chat-status">online · sehr klein</span></div><button id="chat-voice" class="link voice-hd" type="button" aria-label="Stimme">🔊</button><button id="chat-clear" class="link">Leeren</button></header>
+    <header class="chat-head"><div class="bot-ava"><svg><use href="#i-brain"/></svg></div><div><b>Chatyashhehi</b><span id="chat-status">online · sehr klein</span></div><button id="chat-savebtn" class="link voice-hd" type="button" aria-label="Chat in Mappe speichern">💾</button><button id="chat-voice" class="link voice-hd" type="button" aria-label="Stimme">🔊</button><button id="chat-clear" class="link">Leeren</button></header>
     <div class="seg chat-seg" id="chat-seg"><button type="button" data-v="chat" class="on">Chat</button><button type="button" data-v="img">Bilder 🎨</button><button type="button" data-v="code">Code-KI 🧪</button></div>
     <div id="img-view" class="img-view" hidden>
       <div class="group pad is-box">
@@ -197,6 +192,7 @@
         <button id="pk-load" class="cell btn-cell">Privat-KI laden</button>
         <button id="pk-del" class="cell btn-cell danger" hidden>Privat-KI löschen</button>
       </div>
+      <button id="btn-persona" class="cell btn-cell chev" type="button">KI-Charakter selbst einstellen</button>
       <button id="btn-voice" class="cell btn-cell chev" type="button">Stimme zum Vorlesen</button>
       <label class="cell"><span>Chat nicht speichern</span><input id="set-nosave" type="checkbox" class="toggle"></label>
       <label class="cell"><span>Coach-Sprüche von der schnellen KI</span><input id="set-coachki" type="checkbox" class="toggle"></label>
@@ -287,7 +283,7 @@
   <div class="nav-bar"><button id="viewer-close" class="link">Fertig</button><span></span><button id="viewer-move" class="link"></button></div>
   <div class="viewer-img" id="viewer-wrap"><img id="viewer-img" alt=""><span id="viewer-pos" class="viewer-pos"></span></div>
   <textarea id="viewer-note" class="field" rows="2" placeholder="Notiz hinzufügen …"></textarea>
-  <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-share" class="link">Teilen</button><button id="viewer-del" class="link danger">Löschen</button></div>
+  <div class="toolbar-bottom"><button id="viewer-paint" class="link">Bemalen</button><button id="viewer-folder" class="link">📁 Mappe</button><button id="viewer-share" class="link">Teilen</button><button id="viewer-del" class="link danger">Löschen</button></div>
 </div>
 
 <!-- Notiz-Editor -->
@@ -301,7 +297,7 @@
     <button data-c="hl">Markieren</button><button data-c="undo">Zurück</button><button id="ed-hand" type="button">✍️ Von Hand</button>
   </div>
   <div id="ed-body" class="ed-body" contenteditable="true"></div>
-  <div class="toolbar-bottom"><button id="ed-pin" class="link">📌 Anheften</button><button id="ed-pdf" class="link">Als PDF teilen</button><button id="ed-del" class="link danger">Notiz löschen</button></div>
+  <div class="toolbar-bottom"><button id="ed-pin" class="link">📌 Anheften</button><button id="ed-folder" class="link">📁 Mappe</button><button id="ed-pdf" class="link">Als PDF teilen</button><button id="ed-del" class="link danger">Notiz löschen</button></div>
 </div>
 
 <!-- Zeichnen -->

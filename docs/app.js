@@ -714,7 +714,11 @@ async function tx(m, fn) {
 const allItems = () => tx('readonly', (st) => st.getAll());
 const getItem = (id) => tx('readonly', (st) => st.get(id));
 const putItem = (p) => tx('readwrite', (st) => st.put(p));
-const delItem = (id) => tx('readwrite', (st) => st.delete(id));
+// Löschen = endgültig: erst Inhalt mit Nullen überschreiben, dann den Eintrag entfernen. Kein Papierkorb, keine Kopie.
+async function delItem(id) {
+  try { const it = await getItem(id); if (it) { await tx('readwrite', (st) => st.put({ id, kind: 'x', t: 0, main: { d: new ArrayBuffer(16) } })); } } catch { /* egal */ }
+  return tx('readwrite', (st) => st.delete(id));
+}
 
 async function deriveKey(pin, salt, iter = ITER) {
   const base = await crypto.subtle.importKey('raw', te.encode(pin), 'PBKDF2', false, ['deriveKey']);
@@ -759,6 +763,54 @@ document.addEventListener('visibilitychange', async () => {
 ['click', 'touchstart'].forEach((ev) => document.addEventListener(ev, touchIdle, { passive: true }));
 
 $('btn-mode').onclick = () => { mode = mode === 'open' ? 'sec' : 'open'; renderTresor(); };
+/* Mehrere Mappen: frei benennbar. Alte Sachen ohne Mappe liegen in „Allgemein“, es geht nichts verloren. */
+const FOLDER_KEY = 'mappe.folders';
+function folders() { let l = []; try { l = JSON.parse(localStorage.getItem(FOLDER_KEY) || '[]'); } catch { l = []; } if (!l.some((f) => f.id === 'main')) l.unshift({ id: 'main', name: 'Allgemein' }); return l; }
+function saveFolders(l) { try { localStorage.setItem(FOLDER_KEY, JSON.stringify(l)); } catch { /* egal */ } }
+const folderName = (id) => (folders().find((f) => f.id === (id || 'main')) || { name: 'Allgemein' }).name;
+let curFolder = 'all', forceFolder = null;
+const saveFolderId = () => forceFolder || (curFolder === 'all' ? 'main' : curFolder);
+async function newFolder() {
+  const n = await ask({ title: 'Neue Mappe', text: 'Wie soll die Mappe heißen?', placeholder: 'z. B. Schule, Urlaub, Ideen' });
+  if (!n || !n.trim()) return null;
+  const l = folders(); const f = { id: newId(), name: n.trim().slice(0, 30) }; l.push(f); saveFolders(l); return f.id;
+}
+function renderFolders() {
+  const l = folders();
+  $('folders').innerHTML = [['all', 'Alle'], ...l.map((f) => [f.id, '📁 ' + f.name]), ['+', '＋ Neue Mappe']].map(([id, n]) => `<button type="button" data-f="${esc(id)}"${id === curFolder ? ' class="on"' : ''}>${esc(n)}</button>`).join('');
+  $('folder-more').hidden = curFolder === 'all';
+}
+$('folders').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.f === '+') { const id = await newFolder(); if (id) curFolder = id; } else curFolder = b.dataset.f;
+  renderFolders(); renderList();
+};
+$('folder-more').onclick = (e) => {
+  const f = folders().find((x) => x.id === curFolder); if (!f) return;
+  openDetail(e.currentTarget, '📁 ' + f.name, `<div class="group list"><button id="fo-ren" class="cell btn-cell" type="button">Umbenennen</button>${f.id === 'main' ? '' : '<button id="fo-del" class="cell btn-cell danger" type="button">Mappe löschen</button>'}</div><p class="foot">Beim Löschen einer Mappe bleibt der Inhalt erhalten: Er kommt nach „Allgemein“.</p>`);
+  $('fo-ren').onclick = async () => { const n = await ask({ title: 'Umbenennen', placeholder: 'Name', value: f.name }); if (!n || !n.trim()) return; const l = folders(); l.find((x) => x.id === f.id).name = n.trim().slice(0, 30); saveFolders(l); closeDetail(); renderFolders(); };
+  const d = $('fo-del'); if (d) d.onclick = async () => {
+    if (d.dataset.sure !== '1') { d.dataset.sure = '1'; d.textContent = 'Wirklich löschen? Nochmal tippen'; return; }
+    for (const it of (await allItems()).filter((x) => x.folder === f.id)) { it.folder = 'main'; await putItem(it); }
+    saveFolders(folders().filter((x) => x.id !== f.id)); curFolder = 'all'; closeDetail(); renderFolders(); renderList(); toast('Mappe gelöscht, Inhalt liegt jetzt in „Allgemein“');
+  };
+};
+function pickFolder(title = 'In welche Mappe?', from = null) {
+  return new Promise((resolve) => {
+    let done = false; const fin = (v) => { if (done) return; done = true; clearInterval(w); resolve(v); };
+    openDetail(from, title, `<div class="group list">${folders().map((f) => `<button type="button" class="cell btn-cell" data-pf="${esc(f.id)}">📁 ${esc(f.name)}</button>`).join('')}<button type="button" class="cell btn-cell" data-pf="+">＋ Neue Mappe …</button></div>`);
+    $('detail-body').onclick = async (e) => {
+      const b = e.target.closest('[data-pf]'); if (!b) return;
+      let id = b.dataset.pf; if (id === '+') { id = await newFolder(); if (!id) return; }
+      fin(id); closeDetail();
+    };
+    const w = setInterval(() => { if ($('detail').hidden || !$('detail').classList.contains('open')) fin(null); }, 400);
+  });
+}
+async function moveToFolder(item, from) {
+  const id = await pickFolder('Verschieben in …', from); if (!id || !item) return;
+  item.folder = id; if (!item.isNew) await putItem(item); toast('In „' + folderName(id) + '“'); renderList();
+}
 $('kinds').onclick = (e) => { const k = e.target.closest('button'); if (k) { kind = k.dataset.k; renderTresor(); } };
 
 async function renderTresor() {
@@ -774,28 +826,35 @@ async function renderTresor() {
   $('sec-banner').hidden = !(sec && vaultKey);
   $('btn-changepin').hidden = !vaultKey;
   $('tresor-safari').hidden = STANDALONE;
-  for (const k of ['photo', 'note', 'drawing']) $('act-' + k).hidden = k !== kind;
+  for (const k of ['photo', 'note', 'drawing', 'chat']) $('act-' + k).hidden = k !== kind;
   if (open) await renderList();
 }
 async function renderList() {
   urls.forEach((u) => URL.revokeObjectURL(u)); urls.length = 0;
   const sec = mode === 'sec';
   let list;
-  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
+  renderFolders();
+  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec && (curFolder === 'all' || (x.folder || 'main') === curFolder)).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
   catch { $('tresor-info').textContent = 'Speicher nicht verfügbar. In Safari: privates Surfen ausschalten.'; return; }
   const q = kind === 'note' ? $('note-search').value.trim().toLowerCase() : '';
-  const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'] }[kind];
+  const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'], chat: ['Chat', 'Chats'] }[kind];
   $('tresor-info').textContent = list.length ? `${list.length} ${list.length === 1 ? names[0] : names[1]}${sec ? ' – verschlüsselt' : ''}` : `Noch keine ${names[1]}.`;
   const grid = $('grid'), nl = $('notelist'); grid.innerHTML = ''; nl.innerHTML = '';
   viewOrder = list.map((x) => x.id);
   const E = { photo: ['Noch keine Fotos', 'Tippe auf „Foto aufnehmen“. Die Fotos landen nur hier, nicht in deiner Fotos-App.'],
     note: ['Noch keine Notizen', 'Schreib deine erste Notiz. Mit Listen, Häkchen und Tabellen.'],
-    drawing: ['Noch keine Zeichnungen', 'Mal was! Oder öffne ein Foto und tippe auf „Bemalen“.'] }[kind];
+    drawing: ['Noch keine Zeichnungen', 'Mal was! Oder öffne ein Foto und tippe auf „Bemalen“.'],
+    chat: ['Noch keine Chats', 'Tippe im Chat oben auf 💾, dann landet der Chat hier.'] }[kind];
   $('empty').hidden = !!list.length;
   if (!list.length) { drawBrain($('empty-m'), sec ? 75 : 95); $('empty-t').textContent = E[0]; $('empty-s').textContent = E[1]; $('tresor-info').textContent = ''; }
   for (const p of list) {
     try {
-      if (kind === 'note') {
+      if (kind === 'chat') {
+        const c = JSON.parse(await unpackText(p.main));
+        const div = document.createElement('div'); div.className = 'notecard'; div.dataset.chat = p.id;
+        div.innerHTML = `<b>💬 ${esc(c.title || 'Chat')}</b><span>${new Date(p.t).toLocaleString('de-DE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} · ${(c.log || []).length} Nachrichten</span><button type="button" class="chat-del" data-chatdel="${p.id}">Löschen</button>`;
+        nl.appendChild(div);
+      } else if (kind === 'note') {
         const n = JSON.parse(await unpackText(p.main));
         const tmp = document.createElement('div'); tmp.innerHTML = n.html || '';
         if (q && !((n.title || '') + ' ' + tmp.textContent).toLowerCase().includes(q)) continue;
@@ -836,7 +895,7 @@ async function saveImage(k, src, w, h, existing) {
   const sec = existing ? !!existing.sec : mode === 'sec';
   const full = await (await toJpeg(src, w, h, 2400, 0.88)).arrayBuffer();
   const th = await (await thumbOf(src, w, h)).arrayBuffer();
-  const item = existing || { id: newId(), t: Date.now(), kind: k, sec };
+  const item = existing || { id: newId(), t: Date.now(), kind: k, sec, folder: saveFolderId() };
   item.main = await pack(sec, full); item.thumb = await pack(sec, th);
   await putItem(item);
   return item;
@@ -930,7 +989,7 @@ $('viewer-move').onclick = async () => { await saveViewerNote(); if (await moveI
 async function openEditor(id) {
   let p = id ? await getItem(id) : null, n = { title: '', html: '' };
   if (p) n = JSON.parse(await unpackText(p.main));
-  current = p || { id: newId(), t: Date.now(), kind: 'note', sec: mode === 'sec', isNew: true };
+  current = p || { id: newId(), t: Date.now(), kind: 'note', sec: mode === 'sec', isNew: true, folder: saveFolderId() };
   $('ed-title').value = n.title || '';
   $('ed-body').innerHTML = n.html || '';
   $('ed-move').textContent = current.sec ? 'Nach offen' : 'Geheim machen';
@@ -952,9 +1011,20 @@ $('note-search').oninput = () => renderList();
 let autoT = null;
 $('ed-body').addEventListener('input', () => { clearTimeout(autoT); autoT = setTimeout(saveEditor, 1500); });
 $('ed-title').addEventListener('input', () => { clearTimeout(autoT); autoT = setTimeout(saveEditor, 1500); });
-$('notelist').onclick = (e) => { const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id); };
+$('notelist').onclick = async (e) => {
+  const del = e.target.closest('[data-chatdel]');
+  if (del) {
+    if (del.dataset.sure !== '1') { del.dataset.sure = '1'; del.textContent = 'Für immer löschen?'; del.classList.add('sure'); setTimeout(() => { del.dataset.sure = ''; del.textContent = 'Löschen'; del.classList.remove('sure'); }, 3500); return; }
+    const id = del.dataset.chatdel;
+    await delItem(id); if (chatSavedId === id) chatSavedId = null; renderList(); toast('Chat endgültig gelöscht'); return;
+  }
+  const ch = e.target.closest('[data-chat]'); if (ch) { openSavedChat(ch.dataset.chat); return; }
+  const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id);
+};
 $('ed-close').onclick = async () => { await saveEditor(); closeOverlays(); renderList(); };
 $('ed-hand').onclick = async () => { await saveEditor(); const n = current; await openPaint(null, null, n.sec); const c = $('pt-canvas'); c.width = 1080; c.height = 720; paintBase(); noteDraw = n; };
+$('ed-folder').onclick = async (e) => { await saveEditor(); await moveToFolder(current, e.currentTarget); };
+$('viewer-folder').onclick = (e) => moveToFolder(current, e.currentTarget);
 $('ed-pin').onclick = async () => {
   const p = current; if (!p) return;
   p.pin = !p.pin; if (p.isNew) { await saveEditor(); } else await putItem(p);
@@ -1151,42 +1221,7 @@ $('btn-changepin').onclick = async () => {
 /* ---- Backup ---- */
 const ser = (p) => (p ? { iv: p.iv ? b64(p.iv) : null, d: b64(p.d) } : null);
 const deser = (p) => (p ? (p.iv ? { iv: new Uint8Array(unb64(p.iv)), d: unb64(p.d) } : { d: unb64(p.d) }) : null);
-$('btn-export').onclick = async () => {
-  const list = await allItems();
-  const out = { app: 'gehirn-mappe', v: 1, meta: getMeta(), items: list.map((p) => ({ id: p.id, t: p.t, kind: p.kind, sec: !!p.sec, main: ser(p.main), thumb: ser(p.thumb), note: ser(p.note), pin: !!p.pin })) };
-  const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
-  const file = new File([blob], `mappe-backup-${dayStr()}.json`, { type: 'application/json' });
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file] }); return; } catch (e) { if (e.name === 'AbortError') return; }
-  }
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
-};
-$('importfile').onchange = async (e) => {
-  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-  try {
-    const j = JSON.parse(await f.text());
-    if (j.app !== 'gehirn-mappe') throw new Error('Keine Mappe-Backup-Datei');
-    const hasSec = j.items.some((x) => x.sec);
-    let oldKey = null;
-    if (hasSec) {
-      if (!vaultKey) return toast('Das Backup hat geheime Sachen: erst den geheimen Bereich anlegen/öffnen', 4000);
-      const pin = await ask({ title: 'Code des Backups', text: 'Mit welchem Code wurde das Backup gemacht?', type: 'password', placeholder: 'Code' });
-      if (!pin) return;
-      oldKey = await keyFromPin(pin, j.meta);
-      if (!oldKey) return toast('Falscher Code für dieses Backup');
-    }
-    let n = 0;
-    for (const x of j.items) {
-      const p = { id: x.id, t: x.t, kind: x.kind, sec: x.sec, pin: !!x.pin };
-      for (const fld of ['main', 'thumb', 'note']) {
-        const v = deser(x[fld]); if (!v) continue;
-        p[fld] = x.sec ? await encWith(vaultKey, await unpack(v, oldKey)) : v;
-      }
-      await putItem(p); n++;
-    }
-    toast(`${n} Sachen wiederhergestellt`); renderTresor();
-  } catch (err) { toast('Fehler: ' + err.message); }
-};
+/* Keine Backup-Funktion (Wunsch): Gelöschtes ist immer endgültig weg. */
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
 /* ---------------- Chatyashhehi (Spaß-KI; optional echte Gratis-KI über Pollinations) ---------------- */
@@ -1301,7 +1336,30 @@ const kiMode = () => chatMeta.ki;
 const kiOn = () => chatMeta.ki !== 'off';
 const KI_URL = 'https://text.pollinations.ai/openai';
 const IMG_URL = 'https://image.pollinations.ai/prompt/';
+/* KI-Charakter: alles selbst einstellbar, nichts vorgegeben. Leer = Standard-Chatyashhehi. */
+const PERSONA_TPL = [
+  ['🧑‍🏫 Erklär-Lehrer', 'Du erklärst alles so einfach wie möglich, mit Beispielen aus dem Alltag, und fragst am Ende, ob es klar ist.'],
+  ['😎 Lustiger Kumpel', 'Du bist locker, machst gern Witze und redest wie ein guter Freund.'],
+  ['🏴‍☠️ Pirat', 'Du redest wie ein Pirat, mit „Arrr“ und Seemannssprache, bleibst aber hilfsbereit.'],
+  ['⚽ Sport-Coach', 'Du bist ein motivierender Sport-Coach: kurze, energische Sätze und konkrete Tipps.'],
+  ['📚 Lexikon', 'Du antwortest sachlich und genau wie ein Lexikon, ohne Witze.'],
+  ['📖 Geschichtenerzähler', 'Du antwortest gern mit kleinen, spannenden Geschichten.'],
+];
+function persona() { return Object.assign({ name: '', emoji: '', text: '', len: '', lang: '', temp: 0.7 }, chatMeta.persona || {}); }
+function botName() { const p = persona(); return (p.emoji ? p.emoji + ' ' : '') + (p.name.trim() || 'Chatyashhehi'); }
+function personaSystem() {
+  const p = persona(); if (!p.text.trim() && !p.name.trim() && !p.len && !p.lang.trim()) return '';
+  const lenTxt = { kurz: 'Antworte sehr kurz: 1 bis 2 Sätze.', mittel: 'Antworte mittellang: etwa 3 bis 6 Sätze.', lang: 'Antworte ausführlich und gründlich.' }[p.len] || '';
+  return [
+    `Dein Name ist ${p.name.trim() || 'Chatyashhehi'}.`,
+    p.text.trim(),
+    lenTxt,
+    p.lang.trim() ? `Antworte auf ${p.lang.trim()}.` : 'Antworte in der Sprache, in der man dir schreibt.',
+    'Bleib jugendfrei. Wenn du etwas nicht sicher weißt, sag es ehrlich.', // fest eingebaut, steht so auch in den Einstellungen
+  ].filter(Boolean).join(' ');
+}
 function kiSystem(short) {
+  const ps = personaSystem(); if (ps) return ps;
   const l = Math.round(S.level);
   const base = [
     'Du bist Chatyashhehi, eine kleine, witzige Chat-KI in einer privaten iPhone-App eines Jugendlichen.',
@@ -1441,7 +1499,8 @@ async function askPrivate(onPart) {
   const w = await pkLoad();
   $('chat-status').textContent = 'Privat-KI denkt …';
   const messages = [{ role: 'system', content: kiSystem(true) }, ...kiHistory(6, 2500)];
-  const it = await w.createChatCompletion({ messages, max_tokens: 220, temperature: 0.6, stream: true });
+  const pp = persona();
+  const it = await w.createChatCompletion({ messages, max_tokens: { kurz: 120, mittel: 260, lang: 600 }[pp.len] || 220, temperature: clamp(+pp.temp || 0.7, 0, 1.5), stream: true });
   let t = '';
   for await (const ch of it) {
     const d = ch && ch.choices && ch.choices[0] && ch.choices[0].delta;
@@ -1479,6 +1538,8 @@ function imageReply(what) {
   return { t: `„${what}“ 🎨`, img: url, tag: 'Bild-KI · online erzeugt' };
 }
 async function saveChatImage(url, btn) {
+  const fid = await pickFolder('In welche Mappe?', btn); if (!fid) return;
+  forceFolder = fid;
   btn.disabled = true; btn.textContent = 'Speichere …';
   const prev = mode;
   try {
@@ -1487,9 +1548,9 @@ async function saveChatImage(url, btn) {
     const img = await loadImage(blob);
     mode = 'open';
     await saveImage('photo', img, img.naturalWidth, img.naturalHeight);
-    btn.textContent = 'In der Mappe gespeichert ✓';
+    btn.textContent = `In „${folderName(fid)}“ gespeichert ✓`;
   } catch { btn.disabled = false; btn.textContent = 'Speichern ging nicht. Nochmal?'; }
-  finally { mode = prev; }
+  finally { mode = prev; forceFolder = null; }
 }
 
 // Mit echter KI bleiben nur die Spiele/Gags lokal (Name, Würfel, Münze, Uhrzeit, Datum, Schnick, Rechnen)
@@ -1530,6 +1591,7 @@ async function chatReply(txt, onPart) {
   for (const [re, fn] of RULES_CHAT) {
     if (re === Q_GENERIC) break; // allgemeine Fragen zuerst bei KI/Wikipedia versuchen
     if (kiActive() && !KI_LOCAL.some((k) => re.source.includes(k))) continue;
+    if (kiActive() && personaSystem() && re.source.includes('wer bist du')) continue; // eigener Charakter stellt sich selbst vor
     const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; }
   }
   const offline = navigator.onLine === false;
@@ -1634,6 +1696,7 @@ function bubble(m) {
 }
 function renderChat() {
   const log = $('chat-log'); log.innerHTML = '';
+  if (!chatLog.length && personaSystem()) chatLog.push({ t: `Hi, ich bin ${botName()}. Frag mich was!` });
   if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chatyashhehi 🤏 Frag mich was, z. B. „Was ist ein Vulkan?“, schreib „Bild von einem Hund mit Sonnenbrille“, „Video von einem Raumschiff“ oder „PDF über Vulkane“.' });
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
@@ -1664,6 +1727,7 @@ function sendChat(txt) {
     typing.remove(); chatStatus(); chatBusy = false;
     chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
     chatSugg(r);
+    if (chatSavedId) getItem(chatSavedId).then((it) => { if (it && (!it.sec || vaultKey)) storeChat(it); }).catch(() => {});
     if (voiceCfg().auto) speak(r.say || (r.anim || r.img ? '' : r.t));
   }, Math.max(0, (600 + Math.random() * 500) - (Date.now() - started))));
 }
@@ -1720,7 +1784,29 @@ $('set-nosave').onchange = () => {
 };
 $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked; saveMeta(); };
 renderKiSettings();
-$('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
+$('chat-clear').onclick = () => { chatLog = []; chatSavedId = null; saveChat(); renderChat(); };
+/* Chats in der Mappe: speichern, später weiterchatten. Gespeicherte Chats aktualisieren sich danach selbst. */
+let chatSavedId = null;
+function chatPayload() { const log = chatLog.filter((m) => m && m.t && !m.anim).slice(-60).map((m) => ({ t: m.t, me: !!m.me, tag: m.tag || undefined })); const first = log.find((m) => m.me); return { title: first ? shortText(first.t, 40) : 'Chat', log }; }
+async function storeChat(item) { item.t = Date.now(); item.main = await packText(item.sec, JSON.stringify(chatPayload())); await putItem(item); }
+$('chat-savebtn').onclick = async (e) => {
+  if (!chatLog.some((m) => m.me)) { toast('Schreib erst etwas, dann kannst du den Chat speichern.'); return; }
+  if (chatSavedId) { const it = await getItem(chatSavedId); if (it) { await storeChat(it); toast('Chat aktualisiert'); return; } }
+  const fid = await pickFolder('Chat speichern in …', e.currentTarget); if (!fid) return;
+  let sec = false;
+  if (vaultKey) sec = !!(await ask({ title: 'Geheim speichern?', text: 'Der geheime Bereich ist gerade offen. Tippe JA, um den Chat verschlüsselt im geheimen Bereich zu speichern. Leer lassen = offen.', placeholder: 'JA oder leer' }) || '').trim().toUpperCase().startsWith('J');
+  const item = { id: newId(), t: Date.now(), kind: 'chat', sec, folder: fid };
+  try { await storeChat(item); chatSavedId = item.id; toast(`Chat in „${folderName(fid)}“ gespeichert. Ab jetzt speichert er sich selbst weiter.`, 3500); }
+  catch { toast('Speichern ging nicht.'); }
+};
+async function openSavedChat(id) {
+  try {
+    const it = await getItem(id); if (!it) return;
+    const c = JSON.parse(await unpackText(it.main));
+    chatLog = (c.log || []).map((m) => ({ t: m.t, me: m.me, tag: m.tag })); chatSavedId = id;
+    location.hash = '#chat'; setTimeout(() => { document.querySelector('#chat-seg button[data-v="chat"]').click(); renderChat(); toast('Weiterchatten: Änderungen werden im gespeicherten Chat gesichert.'); }, 50);
+  } catch { toast('Der Chat lässt sich nicht öffnen (geheimen Bereich entsperren?).'); }
+}
 
 /* ---------------- Code-KI / Werkstatt: leere Fläche + KI, Malen, Code, Blöcke ----------------
    Projekte laufen in einem abgeschotteten iframe (sandbox ohne allow-same-origin + CSP ohne Netz):
@@ -2436,6 +2522,34 @@ function openVoice(fromEl) {
 if ('speechSynthesis' in window) { try { speechSynthesis.onvoiceschanged = () => {}; allVoices(); } catch { /* egal */ } }
 $('chat-voice').onclick = (e) => openVoice(e.currentTarget);
 $('btn-voice').onclick = (e) => openVoice(e.currentTarget);
+$('btn-persona').onclick = (e) => {
+  const p = persona();
+  openDetail(e.currentTarget, 'KI-Charakter', `
+    <p class="foot">Hier legst du selbst fest, wie die KI ist. Alles ist leer, bis du etwas einträgst. Gilt für die schnelle und die Privat-KI.</p>
+    <div class="group list">
+      <label class="cell col"><span>Name</span><input id="pe-name" class="field" maxlength="30" placeholder="Chatyashhehi" value="${esc(p.name)}"></label>
+      <label class="cell col"><span>Emoji</span><input id="pe-emoji" class="field" maxlength="12" placeholder="z. B. 🤖" value="${esc(p.emoji)}"></label>
+      <label class="cell col"><span>Wie soll sie sein? (deine eigene Anweisung)</span><textarea id="pe-text" class="field" rows="5" maxlength="2000" placeholder="z. B. Du bist ein Weltraum-Fan und erklärst alles mit Planeten.">${esc(p.text)}</textarea></label>
+      <div class="cell col"><span>Vorlagen zum Antippen (fügen Text oben ein)</span><div id="pe-tpl" class="is-chips">${PERSONA_TPL.map(([n], i) => `<button type="button" data-i="${i}">${esc(n)}</button>`).join('')}</div></div>
+      <div class="cell col"><span>Antwortlänge</span><div class="seg" id="pe-len"><button data-l="">Egal</button><button data-l="kurz">Kurz</button><button data-l="mittel">Mittel</button><button data-l="lang">Lang</button></div></div>
+      <label class="cell col"><span>Sprache</span><input id="pe-lang" class="field" maxlength="30" placeholder="leer = wie du schreibst" value="${esc(p.lang)}"></label>
+      <label class="cell col"><span>Kreativität <b id="pe-tv"></b></span><input id="pe-temp" type="range" min="0" max="1.5" step="0.1" value="${p.temp}"></label>
+    </div>
+    <p class="foot">Kreativität wirkt nur bei der Privat-KI (die schnelle Gratis-KI ignoriert sie). Fest eingebaut und nicht abschaltbar: jugendfrei bleiben und ehrlich sagen, wenn sie etwas nicht weiß. Außerdem hat jede KI eigene Regeln, die man nicht ausschalten kann.</p>
+    <button id="pe-reset" class="btn" type="button">Alles zurücksetzen</button>`);
+  const save = () => {
+    chatMeta.persona = { name: $('pe-name').value, emoji: $('pe-emoji').value.trim(), text: $('pe-text').value, len: ($('pe-len').querySelector('.on') || {}).dataset?.l || '', lang: $('pe-lang').value, temp: +$('pe-temp').value };
+    saveMeta(); $('pe-tv').textContent = (+$('pe-temp').value).toFixed(1); renderBotName();
+  };
+  $('pe-len').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.l === p.len));
+  $('pe-tv').textContent = (+p.temp).toFixed(1);
+  for (const id of ['pe-name', 'pe-emoji', 'pe-text', 'pe-lang', 'pe-temp']) $(id).oninput = save;
+  $('pe-len').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('pe-len').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); save(); };
+  $('pe-tpl').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; const t = PERSONA_TPL[+b.dataset.i][1]; const ta = $('pe-text'); ta.value = (ta.value.trim() ? ta.value.trim() + ' ' : '') + t; save(); };
+  $('pe-reset').onclick = () => { delete chatMeta.persona; saveMeta(); renderBotName(); closeDetail(); toast('Zurückgesetzt'); };
+};
+function renderBotName() { const b = document.querySelector('.chat-head b'); if (b) b.textContent = botName(); }
+renderBotName();
 
 /* ---------------- PDF: Notizen (und KI-Texte) lokal als PDF, ohne Internet ---------------- */
 let jspdfP = null;
@@ -2636,7 +2750,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '34';
+const APP_VERSION = '35';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2659,6 +2773,10 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [35, '🎭', 'KI-Charakter', 'Einstellungen › KI-Charakter: Name, Emoji, eigene Anweisung, Länge, Sprache, Kreativität. Alles leer, bis du es einstellst.'],
+  [35, '📁', 'Mehrere Mappen', 'In der Mappe oben: eigene Mappen anlegen, umbenennen, löschen. Beim Speichern wählst du die Mappe.'],
+  [35, '🗑️', 'Löschen ist endgültig', 'Kein Papierkorb, keine versteckten Kopien, die Backup-Knöpfe sind weg. „Code ändern“ findest du jetzt im lila Geheim-Balken.'],
+  [35, '💬', 'Chats speichern', 'Im Chat oben 💾: Chat in eine Mappe legen und später weiterchatten. Löschen = sofort für immer weg.'],
   [34, '⏱️', 'Gratis-KI im Takt', 'Der Gratis-Dienst erlaubt nur alle 45 Sekunden eine Antwort und ein Bild (Text: 100 pro Tag). Die App stellt alles in eine Warteschlange und zeigt die Wartezeit, statt Fehler zu zeigen.'],
   [32, '🎨', 'Bild-Studio', 'Im Chat-Tab unter „Bilder“: Stile, Formate, mehrere Varianten, „Ähnlich nochmal“, Ändern und Speichern in die Mappe.'],
   [31, '🎯', 'Tagesmission', 'Jeden Tag eine kleine Aufgabe im Gehirn-Tab. Gibt Abzeichen, ändert keine Prozente.'],
