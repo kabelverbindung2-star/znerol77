@@ -1077,7 +1077,6 @@ const RULES_CHAT = [
       if (!/^[\d\s+\-*/().]+$/.test(txt)) throw 0;
       const r = Function('"use strict";return (' + txt + ')')();
       if (!isFinite(r)) return 'Das ist mir zu unendlich.';
-      if (r === 67 || r === 6.7) return { t: '6-7', big: true, boom: true };
       return `${txt.trim()} = ${Math.round(r * 1000) / 1000}. Aber eigentlich ist alles 6-7.`;
     } catch { return 'Rechnen ist nicht so meins.'; }
   }],
@@ -1293,7 +1292,6 @@ function mathAnswer(txt) {
   try { r = Function('"use strict";return (' + expr + ')')(); } catch { return { t: 'Die Rechnung verstehe ich nicht ganz. Schreib sie z. B. so: 12 + 3 * 4' }; }
   if (typeof r !== 'number' || Number.isNaN(r)) return { t: 'Die Rechnung verstehe ich nicht ganz. Schreib sie z. B. so: 12 + 3 * 4' };
   if (!isFinite(r)) return { t: 'Das ist mir zu unendlich. (Durch 0 teilen geht nicht.)' };
-  if (r === 67 || r === 6.7) return { t: '6-7', big: true, boom: true };
   const show = (n) => (Math.abs(n) >= 1e15 || (Math.abs(n) < 1e-6 && n !== 0) ? n.toExponential(4) : (Math.round(n * 1e6) / 1e6).toLocaleString('de-DE', { maximumFractionDigits: 6 }));
   const pretty = expr.replace(/\*\*/g, '^').replace(/\*/g, '·').replace(/\s+/g, ' ').replace(/\s*([-+·/^])\s*/g, ' $1 ').replace(/(\d)\.(\d)/g, '$1,$2').trim();
   return { t: `${pretty} = ${show(r)}` + (Math.random() < 0.15 ? ' 🧮' : '') };
@@ -1367,7 +1365,7 @@ function renderChat() {
   chatLog.forEach((m) => log.appendChild(bubble(m)));
   if (PREVIEW) { const n = document.createElement('div'); n.className = 'chat-note'; n.textContent = NOTE_PREVIEW; log.appendChild(n); }
   log.scrollTop = log.scrollHeight;
-  $('chat-sugg').innerHTML = ['6-7', 'Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+  $('chat-sugg').innerHTML = ['6-7', 'Bild von einer Katze im Weltall', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Würfel', 'Schnick Schnack Schnuck', '12 x 8'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
   chatStatus();
 }
 let chatBusy = false;
