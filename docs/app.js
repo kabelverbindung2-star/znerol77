@@ -834,17 +834,100 @@ $('importfile').onchange = async (e) => {
 };
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 
+/* ---------------- Chat 6-7 (Spaß-KI, komplett offline) ---------------- */
+const CHAT_KEY = 'chat67.v1';
+let chatLog = [];
+try { chatLog = JSON.parse(localStorage.getItem(CHAT_KEY) || '[]'); } catch { chatLog = []; }
+const pick = (a) => a[Math.floor(Math.random() * a.length)];
+const SIXSEVEN = /(^|[^0-9])6\s*[-–—.,/x ]?\s*7([^0-9]|$)|sechs\s*-?\s*sieben|six\s*-?\s*seven|sixseven/i;
+const JOKES = [
+  'Warum ging das Gehirn zum Arzt? Es hatte zu viele Shorts im Kopf.',
+  'Was macht ein Gehirn im Fitnessstudio? Gedanken-Liegestütze.',
+  'Ich bin so klein, mein Lieblingsessen ist ein Byte.',
+  'Treffen sich zwei Gehirne. Sagt das eine: „Du siehst aber matschig aus.“ Sagt das andere: „Zu viel YouTube.“',
+  'Warum sind Fische so schlau? Weil sie in Schulen gehen.',
+  'Was ist grün und klopft an die Tür? Ein Klopfsalat.',
+  'Wie nennt man einen Bumerang, der nicht zurückkommt? Stock.',
+];
+const RULES_CHAT = [
+  [SIXSEVEN, () => ({ t: '6-7', big: true, boom: true })],
+  [/^(hi|hallo|hey|moin|servus|yo|na)\b/i, () => pick(['Yo! Ich bin Chat 6-7. Sehr klein, sehr schlau. Naja, eher klein.', 'Hallo! Was geht?', 'Moin! Frag mich was. Oder schreib 6-7.'])],
+  [/gehirn|hirn|prozent|level/i, () => {
+    const l = Math.round(S.level);
+    return l >= 80 ? `Dein Gehirn ist bei ${l} %. Genie-Modus! 🧠✨` : l >= 50 ? `Dein Gehirn ist bei ${l} %. Geht noch, aber pass auf.` : `Dein Gehirn ist bei ${l} %. Es riecht schon ein bisschen nach Matsch …`;
+  }],
+  [/wie geht.*(dir|s)|alles gut|was geht/i, () => pick(['Mir geht\'s 6-7 von 10.', 'Gut! Ich bin nur 6,7 Kilobyte groß, da hat man keine Sorgen.', 'Läuft. Und bei dir?'])],
+  [/youtube|shorts|tiktok|reels/i, () => pick(['YouTube? Dein Gehirn guckt gerade ganz böse.', 'Jede Minute kostet 1 %. Nur so als Erinnerung 👀', 'Wie wär\'s stattdessen mit 6-7 Liegestützen?'])],
+  [/witz|joke|lustig|lach/i, () => pick(JOKES)],
+  [/wer bist du|was bist du|dein name|wie heißt du/i, () => 'Ich bin Chat 6-7, die kleinste KI der Welt. Ich wohne in deiner App und kann fast nichts. Außer 6-7.'],
+  [/danke|thx|merci/i, () => pick(['Gern! 6-7 Punkte für dich.', 'Kein Ding.', 'Immer wieder gerne.'])],
+  [/langweilig|boring|was soll ich machen/i, () => pick(['Geh raus, mach ein Foto für deine Mappe.', 'Mal was in der Mappe! Zeichnen macht schlau.', 'Mach 67 Hampelmänner. Ich zähl mit. Nicht.'])],
+  [/hausaufgabe|schule|lernen|mathe/i, () => pick(['Ich bin zu klein für Hausaufgaben. Aber du schaffst das!', 'Lernen macht dein Gehirn stärker als jede Wartezeit.'])],
+  [/^\s*[\d\s+\-*/().]+\s*$/, (m, txt) => {
+    try {
+      if (!/^[\d\s+\-*/().]+$/.test(txt)) throw 0;
+      const r = Function('"use strict";return (' + txt + ')')();
+      if (!isFinite(r)) return 'Das ist mir zu unendlich.';
+      if (r === 67 || r === 6.7) return { t: '6-7', big: true, boom: true };
+      return `${txt.trim()} = ${Math.round(r * 1000) / 1000}. Aber eigentlich ist alles 6-7.`;
+    } catch { return 'Rechnen ist nicht so meins.'; }
+  }],
+  [/\?$/, () => pick(['Gute Frage. Die Antwort ist wahrscheinlich 6-7.', 'Hmm … ja. Oder nein. Oder 6-7.', 'Das weiß ich nicht. Ich bin wirklich sehr klein.', 'Frag mich in 6-7 Minuten nochmal.'])],
+];
+const FALLBACK = ['Okay.', 'Interessant. Erzähl mehr.', 'Ich hab nur „6-7“ verstanden.', 'Bruh.', 'Krass.', 'Hm. 🤔', 'Das merke ich mir. Nicht.', 'Ich bin nur eine winzige KI, aber: Respekt.'];
+function chatReply(txt) {
+  for (const [re, fn] of RULES_CHAT) { const m = txt.match(re); if (m) { const r = fn(m, txt); return typeof r === 'string' ? { t: r } : r; } }
+  return { t: pick(FALLBACK) };
+}
+function saveChat() { chatLog = chatLog.slice(-60); try { localStorage.setItem(CHAT_KEY, JSON.stringify(chatLog)); } catch { /* egal */ } }
+function bubble(m) {
+  const d = document.createElement('div');
+  d.className = 'msg-b ' + (m.me ? 'me' : 'bot') + (m.big ? ' big' : '');
+  d.textContent = m.t; return d;
+}
+function renderChat() {
+  const log = $('chat-log'); log.innerHTML = '';
+  if (!chatLog.length) chatLog.push({ t: 'Hi, ich bin Chat 6-7 🤏 Die kleinste KI der Welt. Schreib mir was!' });
+  chatLog.forEach((m) => log.appendChild(bubble(m)));
+  log.scrollTop = log.scrollHeight;
+  $('chat-sugg').innerHTML = ['6-7', 'Erzähl einen Witz', 'Wie geht\'s meinem Gehirn?', 'Wer bist du?', '60+7'].map((x) => `<button type="button">${esc(x)}</button>`).join('');
+}
+function sendChat(txt) {
+  txt = txt.trim(); if (!txt) return;
+  chatLog.push({ t: txt, me: true }); saveChat();
+  const log = $('chat-log'); log.appendChild(bubble({ t: txt, me: true }));
+  const typing = document.createElement('div'); typing.className = 'msg-b bot typing'; typing.innerHTML = '<span></span><span></span><span></span>';
+  log.appendChild(typing); log.scrollTop = log.scrollHeight;
+  $('chat-status').textContent = 'schreibt …';
+  const r = chatReply(txt);
+  setTimeout(() => {
+    typing.remove(); $('chat-status').textContent = 'online · sehr klein';
+    chatLog.push(r); saveChat(); log.appendChild(bubble(r)); log.scrollTop = log.scrollHeight;
+    if (r.boom) {
+      const b = $('boom'); b.hidden = true; void b.offsetWidth; b.hidden = false;
+      $('view-chat').classList.remove('shake'); void $('view-chat').offsetWidth; $('view-chat').classList.add('shake');
+      setTimeout(() => (b.hidden = true), 1250);
+    }
+  }, r.big ? 350 : 500 + Math.random() * 700);
+}
+$('chat-form').onsubmit = (e) => { e.preventDefault(); sendChat($('chat-in').value); $('chat-in').value = ''; };
+$('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (b) sendChat(b.textContent); };
+$('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
+
 /* ---------------- Navigation & Start ---------------- */
 function showTab() {
   // Als Home-Bildschirm-App nur der Tresor (eigener, sicherer Speicher). Gehirn läuft in Safari.
-  const tab = STANDALONE ? 'tresor' : (location.hash || '#gehirn').slice(1);
-  document.querySelector('.tabs').hidden = STANDALONE;
-  const t = ['gehirn', 'tresor', 'mehr'].includes(tab) ? tab : 'gehirn';
-  for (const v of ['gehirn', 'tresor', 'mehr']) $('view-' + v).hidden = v !== t;
+  const ALL = ['gehirn', 'tresor', 'chat', 'mehr'];
+  const allowed = STANDALONE ? ['tresor', 'chat'] : ALL;
+  const tab = (location.hash || '#').slice(1);
+  const t = allowed.includes(tab) ? tab : allowed[0];
+  document.querySelectorAll('.tabs a').forEach((a) => (a.hidden = !allowed.includes(a.dataset.tab)));
+  for (const v of ALL) $('view-' + v).hidden = v !== t;
   document.querySelectorAll('.tabs a').forEach((a) => a.classList.toggle('on', a.dataset.tab === t));
   if (t === 'gehirn') renderGehirn();
   if (t === 'tresor') renderTresor();
   if (t === 'mehr') renderMehr();
+  if (t === 'chat') renderChat();
 }
 function renderAll() { showTab(); }
 window.addEventListener('hashchange', showTab);
