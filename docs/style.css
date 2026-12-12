@@ -360,3 +360,5 @@ html,body{min-height:100dvh}
 .msg-b.typing.live{white-space:pre-wrap}
 .chat-note{align-self:center;max-width:90%;margin:8px auto;padding:8px 12px;border-radius:12px;background:var(--fill);color:var(--sec);font-size:13px;line-height:1.35;text-align:center}
 .bot-ava svg{width:24px;height:24px;color:#fff}
+.pk-size{margin:0 0 6px}
+.pk-note{font-size:13px;color:var(--sec);line-height:1.35}

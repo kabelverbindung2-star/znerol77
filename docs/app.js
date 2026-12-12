@@ -1195,7 +1195,13 @@ async function askKI() {
 }
 
 /* Privat-KI (wllama). Wird nur geladen, wenn man es in den Einstellungen will. */
-const PK = { url: 'https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_K_M.gguf', mb: 240 };
+const PK_MODELS = {
+  mini: { name: 'Mini', mb: 105, url: 'https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF/resolve/main/SmolLM2-135M-Instruct-Q4_K_M.gguf', note: 'Sehr klein, aber kann fast nur Englisch. Auf Deutsch kommt oft Quatsch.' },
+  klein: { name: 'Klein', mb: 183, url: 'https://huggingface.co/unsloth/gemma-3-270m-it-GGUF/resolve/main/gemma-3-270m-it-UD-IQ2_M.gguf', note: 'Versteht Deutsch, ist aber stark zusammengedrückt und macht dadurch mehr Fehler.' },
+  normal: { name: 'Normal', mb: 220, url: 'https://huggingface.co/LiquidAI/LFM2-350M-GGUF/resolve/main/LFM2-350M-Q4_0.gguf', note: 'Kann Deutsch am besten von den dreien. Empfohlen.' },
+};
+if (!PK_MODELS[chatMeta.pkModel]) { chatMeta.pkModel = 'normal'; saveMeta(); }
+const pkModel = () => PK_MODELS[chatMeta.pkModel];
 // Die KI-Bibliothek (wllama, MIT) liegt in der App selbst: kein fremder Server außer einmal Hugging Face für das Modell.
 const WL_DIR = new URL('wllama/', location.href).href;
 let wl = null, wlLoading = null;
@@ -1207,7 +1213,7 @@ async function pkLoad(onProg) {
     const w = new Wllama({ default: WL_DIR + 'wllama.wasm' }, { suppressNativeLog: true });
     w.setCompat({ wasm: WL_DIR + 'compat.wasm' }); // Safari/iPhone braucht die Compat-Version
     // Direkter Link: liegt das Modell schon im Speicher, wird gar nichts mehr geladen
-    await w.loadModelFromUrl(PK.url, {
+    await w.loadModelFromUrl(pkModel().url, {
       n_ctx: 2048,
       progressCallback: ({ loaded, total }) => { if (onProg && total) onProg(loaded / total); },
     });
@@ -1395,14 +1401,19 @@ function chatStatus() {
 const KI_DESC = {
   off: '<b>Aus.</b> Nur Spaß-Antworten und Wikipedia. Nichts geht an eine KI.',
   fast: '<b>Schnell und schlauer.</b> Gratis über den freien Dienst Pollinations, ohne Konto. Deine Nachrichten gehen dorthin, also nichts Privates schreiben. Kann mal langsam oder weg sein. Bilder malen geht nur hier.',
-  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (ca. 240 MB, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
+  private: '<b>Privat.</b> Eine kleine KI läuft direkt auf deinem iPhone. Deine Nachrichten verlassen nie das Gerät, auch Coach, Wikipedia und Bilder bleiben aus. Nur einmal wird das Modell (105 bis 220 MB, je nach Größe, am besten im WLAN) von Hugging Face geladen, danach geht es sogar ohne Internet. Sie ist langsamer und deutlich weniger schlau. Experiment: ob dein iPhone genug Speicher hat, kann ich nicht garantieren.',
 };
 function renderKiSettings() {
   document.querySelectorAll('#ki-mode button').forEach((b) => b.classList.toggle('on', b.dataset.m === kiMode()));
   $('ki-desc').innerHTML = (PREVIEW ? '<b>Vorschau:</b> hier ist jede KI aus, auf dem iPhone-Link geht sie.<br>' : '') + KI_DESC[kiMode()];
   $('pk-box').hidden = kiMode() !== 'private';
-  $('pk-state').textContent = wl ? 'bereit' : chatMeta.pk ? 'geladen' : 'nicht geladen';
-  $('pk-load').hidden = !!(chatMeta.pk || wl); $('pk-del').hidden = !(chatMeta.pk || wl);
+  const has = !!(chatMeta.pk || wl), M = pkModel();
+  $('pk-load').hidden = has; $('pk-del').hidden = !has;
+  $('pk-pick').hidden = has;
+  document.querySelectorAll('#pk-size button').forEach((b) => b.classList.toggle('on', b.dataset.s === chatMeta.pkModel));
+  $('pk-note').textContent = `${M.name}: ca. ${M.mb} MB. ${M.note}`;
+  if (!$('pk-load').disabled) $('pk-load').textContent = `${M.name} laden (ca. ${M.mb} MB)`;
+  $('pk-state').textContent = wl ? `${M.name} · bereit` : chatMeta.pk ? `${M.name} · geladen` : 'nicht geladen';
   $('set-coachki').checked = !!chatMeta.coachKi && kiMode() === 'fast'; $('set-coachki').disabled = kiMode() !== 'fast';
   chatStatus();
 }
@@ -1422,9 +1433,10 @@ $('pk-load').onclick = async () => {
   } catch (e) {
     toast('Laden hat nicht geklappt' + (/memory|speicher|oom/i.test(String(e && e.message)) ? ': zu wenig Speicher.' : '.'), 4000);
   }
-  $('pk-load').disabled = false; $('pk-load').textContent = `Privat-KI laden (ca. ${PK.mb} MB)`; $('pk-prog').hidden = true;
+  $('pk-load').disabled = false; $('pk-prog').hidden = true;
   renderKiSettings();
 };
+$('pk-size').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; chatMeta.pkModel = b.dataset.s; saveMeta(); renderKiSettings(); };
 $('pk-del').onclick = async () => { await pkDelete(); toast('Privat-KI gelöscht.'); renderKiSettings(); };
 $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked; saveMeta(); };
 renderKiSettings();
