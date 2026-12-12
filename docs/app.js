@@ -1086,7 +1086,7 @@ $('btn-newdraw').onclick = () => openPaint(null, null, mode === 'sec');
 /* ---- Code ---- */
 $('btn-setpin').onclick = async () => {
   const p1 = $('pin1').value, p2 = $('pin2').value;
-  if (!/^\d{4,}$/.test(p1)) return ($('setup-msg').textContent = 'Mindestens 4 Ziffern.');
+  if (!/^\d{6,}$/.test(p1)) return ($('setup-msg').textContent = 'Mindestens 6 Ziffern.');
   if (p1 !== p2) return ($('setup-msg').textContent = 'Die Codes stimmen nicht überein.');
   $('setup-msg').textContent = '';
   const { meta, key } = await makeMeta(p1);
@@ -1099,7 +1099,15 @@ async function tryUnlock() {
   if (now < failUntil) { $('lock-msg').textContent = `Bitte ${Math.ceil((failUntil - now) / 1000)} s warten.`; return; }
   const pin = $('pin').value; if (!pin) return;
   $('lock-msg').textContent = '…';
-  const key = await keyFromPin(pin, getMeta());
+  let key = await keyFromPin(pin, getMeta());
+  const pend = (() => { try { return JSON.parse(localStorage.getItem(META_KEY + '.neu') || 'null'); } catch { return null; } })();
+  if (pend) { // ein Code-Wechsel wurde unterbrochen: herausfinden, welcher Schlüssel wirklich gilt
+    const k2 = await keyFromPin(pin, pend);
+    const probe = (await allItems()).find((x) => x.sec && x.main);
+    const works = async (k) => { if (!k || !probe) return !!k; try { await unpack(probe.main, k); return true; } catch { return false; } };
+    if (await works(k2) && !(key && await works(key))) { localStorage.setItem(META_KEY, JSON.stringify(pend)); key = k2; }
+    if (key) localStorage.removeItem(META_KEY + '.neu');
+  }
   $('pin').value = '';
   if (!key) { failCount++; failUntil = Date.now() + (failCount >= 3 ? 2 ** (failCount - 2) * 1000 : 0); $('lock-msg').textContent = 'Falscher Code.'; return; }
   failCount = 0; $('lock-msg').textContent = '';
@@ -1109,17 +1117,35 @@ $('btn-unlock').onclick = tryUnlock;
 $('pin').onkeydown = (e) => { if (e.key === 'Enter') tryUnlock(); };
 $('btn-lock').onclick = () => { lockVault(); };
 $('btn-changepin').onclick = async () => {
-  const r = await ask({ title: 'Neuer Code', text: 'Mindestens 4 Ziffern.', type: 'password', placeholder: 'Neuer Code', second: 'Wiederholen' });
+  const meta = getMeta(); if (!meta) return toast('Leg zuerst einen geheimen Bereich an.');
+  const old = await ask({ title: 'Code ändern', text: 'Gib zuerst deinen jetzigen Code ein.', type: 'password', placeholder: 'Jetziger Code' });
+  if (!old) return;
+  const oldKey = await keyFromPin(old, meta);
+  if (!oldKey) return toast('Der jetzige Code stimmt nicht.');
+  const r = await ask({ title: 'Neuer Code', text: 'Mindestens 6 Ziffern. Je länger, desto sicherer. Merk ihn dir gut: ohne Code sind die geheimen Sachen für immer weg.', type: 'password', placeholder: 'Neuer Code', second: 'Neuen Code wiederholen' });
   if (!r) return;
-  if (!/^\d{4,}$/.test(r[0]) || r[0] !== r[1]) return toast('Codes ungültig oder verschieden');
-  toast('Wird umgeschlüsselt …', 10000);
-  const { meta, key } = await makeMeta(r[0]);
-  for (const p of (await allItems()).filter((x) => x.sec)) {
-    for (const f of ['main', 'thumb', 'note']) if (p[f]) p[f] = await encWith(key, await unpack(p[f]));
-    await putItem(p);
+  if (!/^\d{6,}$/.test(r[0])) return toast('Der neue Code braucht mindestens 6 Ziffern.');
+  if (r[0] !== r[1]) return toast('Die beiden neuen Codes sind verschieden.');
+  toast('Wird umgeschlüsselt … App bitte offen lassen.', 15000);
+  try {
+    const { meta: nm, key } = await makeMeta(r[0]);
+    // Erst alles im Speicher umschlüsseln, dann in EINEM Schritt speichern: bricht etwas ab, bleibt alles beim alten Code
+    const todo = [];
+    for (const p of (await allItems()).filter((x) => x.sec)) {
+      const q = Object.assign({}, p);
+      for (const f of ['main', 'thumb', 'note']) if (p[f]) q[f] = await encWith(key, await unpack(p[f], oldKey));
+      todo.push(q);
+    }
+    localStorage.setItem(META_KEY + '.neu', JSON.stringify(nm)); // falls genau jetzt abgebrochen wird, findet das Entsperren den neuen Code trotzdem
+    const d = await db();
+    await new Promise((res, rej) => { const t = d.transaction('items', 'readwrite'); const st = t.objectStore('items'); todo.forEach((q) => st.put(q)); t.oncomplete = res; t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); });
+    localStorage.setItem(META_KEY, JSON.stringify(nm)); localStorage.removeItem(META_KEY + '.neu');
+    vaultKey = key; touchIdle();
+    toast(`Code geändert. ${todo.length} geheime ${todo.length === 1 ? "Sache" : "Sachen"} neu verschlüsselt.`, 3500);
+  } catch {
+    localStorage.removeItem(META_KEY + '.neu');
+    toast('Hat nicht geklappt. Es gilt weiter dein alter Code.', 4000);
   }
-  localStorage.setItem(META_KEY, JSON.stringify(meta)); vaultKey = key;
-  toast('Code geändert');
 };
 
 /* ---- Backup ---- */
@@ -2582,7 +2608,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '32';
+const APP_VERSION = '33';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
