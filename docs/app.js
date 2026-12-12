@@ -1295,7 +1295,7 @@ async function askWiki(q) {
 if (chatMeta.ki === true) chatMeta.ki = 'fast';
 if (chatMeta.ki === false) chatMeta.ki = 'off';
 if (!['off', 'fast', 'private'].includes(chatMeta.ki)) chatMeta.ki = 'fast';
-if (chatMeta.coachKi === undefined) chatMeta.coachKi = true;
+if (chatMeta.coachKi === undefined || !chatMeta.coachKi2) { chatMeta.coachKi = false; chatMeta.coachKi2 = true; saveMeta(); } // spart Gratis-Antworten: standardmäßig aus
 saveMeta();
 const kiMode = () => chatMeta.ki;
 const kiOn = () => chatMeta.ki !== 'off';
@@ -1334,37 +1334,76 @@ function kiClean(t) {
   if (ad > 0) t = t.slice(0, ad).trim();
   return t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/^#+\s*/gm, '');
 }
-async function kiFetch(body, ms = 30000) {
-  const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
-  try { return await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }); }
-  finally { clearTimeout(tm); }
+/* Gratis-Takt: Der kostenlose Dienst erlaubt pro Internet-Anschluss nur EINE Anfrage gleichzeitig, mindestens 45 Sekunden
+   auseinander (Text und Bilder getrennt), Text höchstens 100 Antworten am Tag. Darum stellt die App alles in eine Warteschlange
+   und zeigt die Wartezeit an, statt Fehler zu bekommen. */
+const KI_GAP = +localStorage.getItem('ki.testgap') || 47000; // nur für Tests änderbar
+const KI_SLOT_KEY = 'ki.slots';
+function kiSlots() { try { return JSON.parse(localStorage.getItem(KI_SLOT_KEY) || '{}'); } catch { return {}; } }
+function kiMark(kind, at, count) { const s = kiSlots(); if (at) s[kind] = at; if (count) { const d = new Date().toISOString().slice(0, 10); if (s.day !== d) { s.day = d; s.n = 0; } s.n = (s.n || 0) + 1; } try { localStorage.setItem(KI_SLOT_KEY, JSON.stringify(s)); } catch { /* egal */ } }
+function kiLeft(kind) { return Math.max(0, (kiSlots()[kind] || 0) + KI_GAP - Date.now()); }
+function kiTodayCount() { const s = kiSlots(); return s.day === new Date().toISOString().slice(0, 10) ? (s.n || 0) : 0; }
+const kiChain = { text: Promise.resolve(), img: Promise.resolve() };
+let kiWaiting = { text: 0, img: 0 };
+function kiTurn(kind, fn, onWait) { // fn(): Promise<Response>; wartet auf den freien Platz, wiederholt bei 402/429 bis zu 2-mal
+  const run = async () => {
+    for (let tries = 0; ; tries++) {
+      for (let left = kiLeft(kind); left > 0; left = kiLeft(kind)) { if (onWait) onWait(Math.ceil(left / 1000)); await sleep(Math.min(1000, left)); }
+      kiMark(kind, Date.now());
+      const r = await fn();
+      if ((r.status === 402 || r.status === 429) && tries < 2) {
+        const ra = parseInt(r.headers.get('Retry-After'), 10);
+        kiMark(kind, Date.now() - KI_GAP + (ra > 0 ? Math.min(ra, 600) * 1000 + 1500 : KI_GAP));
+        continue;
+      }
+      if (r.ok && kind === 'text') kiMark(kind, 0, true);
+      return r;
+    }
+  };
+  kiWaiting[kind]++;
+  const p = kiChain[kind].then(run, run);
+  kiChain[kind] = p.then(() => {}, () => {}).finally(() => { kiWaiting[kind]--; });
+  return p;
+}
+async function kiFetch(body, ms = 30000, onWait) {
+  return kiTurn('text', async () => {
+    const ctl = new AbortController(); const tm = setTimeout(() => ctl.abort(), ms);
+    try { return await fetch(KI_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal }); }
+    finally { clearTimeout(tm); }
+  }, onWait);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function fastKI(messages, onWait, opts = {}) {
-  const ms = opts.ms || 30000;
-  let body = { model: 'openai-fast', messages, private: true, ...(opts.extra || {}) };
-  let r;
-  try { r = await kiFetch(body, ms); }
-  catch (e) { if (!opts.extra) throw e; body = { model: 'openai-fast', messages, private: true }; r = await kiFetch(body, ms); } // Zeitüberschreitung: einmal schlicht nochmal
-  if (r.status >= 500) { if (onWait) onWait(); await sleep(4000); r = await kiFetch(body, ms); }
-  if (opts.extra && r.status === 400) { body = { model: 'openai-fast', messages, private: true }; r = await kiFetch(body, ms); } // Zusatz-Einstellung nicht erlaubt
-  if (r.status === 402 || r.status === 429) { // Gratis-Limit: kurz warten, einmal nochmal
-    const wait = Math.min(30, parseInt(r.headers.get('Retry-After'), 10) || 10);
-    if (onWait) onWait();
-    await sleep(wait * 1000); r = await kiFetch(body, ms);
-  }
-  if (r.status === 400 || r.status === 404) { body = { messages }; r = await kiFetch(body, ms); } // Modellname nicht (mehr) bekannt
+  if (opts.noQueue && (kiLeft('text') > 0 || kiWaiting.text > 0)) throw new Error('KI belegt'); // z. B. Coach: nicht drängeln
+  const ms = opts.ms || 60000;
+  // Der Gratis-Dienst nimmt höchstens etwa 16.000 Zeichen: zu lange Verläufe vorne kürzen
+  let msgs = messages.slice();
+  while (msgs.length > 2 && JSON.stringify(msgs).length > 15000) msgs.splice(1, 1);
+  const body = { model: 'openai-fast', messages: msgs, private: true };
+  const r = await kiFetch(body, ms, onWait);
+  if (r.status === 413) throw new Error('KI zu lang');
+  if (r.status === 402 || r.status === 429) throw new Error('KI Limit');
   if (!r.ok) throw new Error('KI ' + r.status);
-  const raw = await r.text(); let t = raw;
-  try { const j = JSON.parse(raw); const m = j.choices && j.choices[0] && j.choices[0].message; t = (m && m.content) || j.content || j.text || ''; if (!t && m && /```|<html/i.test(m.reasoning_content || '')) t = m.reasoning_content; } catch { /* reiner Text */ }
-  let finish = '';
-  try { const j = JSON.parse(raw); finish = (j.choices && j.choices[0] && j.choices[0].finish_reason) || ''; } catch { /* egal */ }
+  const raw = await r.text(); let t = raw, finish = '';
+  try { const j = JSON.parse(raw); const m = j.choices && j.choices[0] && j.choices[0].message; t = (m && m.content) || j.content || j.text || ''; finish = (j.choices && j.choices[0] && j.choices[0].finish_reason) || ''; } catch { /* reiner Text */ }
   if (!opts.raw) t = kiClean(t);
   if (!t || !String(t).trim()) throw new Error('KI leer');
   return opts.full ? { t: String(t), finish } : t;
 }
+/* Bilder: gleiche Regeln, eigener Takt. Holt das Bild als Datei, damit ein Wartehinweis nicht als „Bild“ angezeigt wird. */
+const imgBlobs = new Map();
+async function imgFetch(url, onWait) {
+  if (imgBlobs.has(url)) return imgBlobs.get(url);
+  const r = await kiTurn('img', () => fetch(url), onWait);
+  if (!r.ok) throw new Error('Bild ' + r.status);
+  const b = await r.blob(); if (!/^image\//.test(b.type || 'image/jpeg')) throw new Error('kein Bild');
+  const u = URL.createObjectURL(b); const o = { blob: b, url: u };
+  imgBlobs.set(url, o); if (imgBlobs.size > 40) { const k = imgBlobs.keys().next().value; URL.revokeObjectURL(imgBlobs.get(k).url); imgBlobs.delete(k); }
+  return o;
+}
+function kiWaitText(sec) { return `Gratis-KI ist im Takt: noch ${sec} s …`; }
 async function askKI() {
-  const t = await fastKI([{ role: 'system', content: kiSystem() }, ...kiHistory()], () => ($('chat-status').textContent = 'KI wartet kurz …'));
+  const t = await fastKI([{ role: 'system', content: kiSystem() }, ...kiHistory()], (sec) => ($('chat-status').textContent = kiWaitText(sec)));
   return { t: t.length > 1500 ? shortText(t, 1500) : t, tag: 'Schnelle KI · kann sich irren' };
 }
 
@@ -1443,8 +1482,9 @@ async function saveChatImage(url, btn) {
   btn.disabled = true; btn.textContent = 'Speichere …';
   const prev = mode;
   try {
-    const r = await fetch(url); if (!r.ok) throw new Error(r.status);
-    const img = await loadImage(await r.blob());
+    const c = imgBlobs.get(url); let blob = c && c.blob;
+    if (!blob) { const r = await fetch(url); if (!r.ok) throw new Error(r.status); blob = await r.blob(); }
+    const img = await loadImage(blob);
     mode = 'open';
     await saveImage('photo', img, img.naturalWidth, img.naturalHeight);
     btn.textContent = 'In der Mappe gespeichert ✓';
@@ -1556,8 +1596,10 @@ function bubble(m) {
     });
     d.append(fr, cap, row);
   } else if (m.img) {
-    const im = document.createElement('img'); im.className = 'loading'; im.alt = m.t; im.src = m.img;
+    const im = document.createElement('img'); im.className = 'loading'; im.alt = m.t;
     im.onload = () => im.classList.remove('loading');
+    imgFetch(m.img, (sec) => { cap.textContent = `${m.t} · Gratis-Bilder gibt es nur alle 45 s: noch ${sec} s`; })
+      .then((o) => { im.src = o.url; cap.textContent = m.t; }, () => im.onerror());
     im.onerror = () => { im.remove(); cap.textContent = 'Das Bild kam gerade nicht an. Der Gratis-Dienst ist vielleicht überlastet, versuch es gleich nochmal.'; sv.remove(); };
     const cap = document.createElement('div'); cap.className = 'cap'; cap.textContent = m.t;
     const sv = document.createElement('button'); sv.type = 'button'; sv.className = 'pic-save'; sv.textContent = 'In Mappe speichern';
@@ -1628,7 +1670,7 @@ function sendChat(txt) {
 $('chat-form').onsubmit = (e) => { e.preventDefault(); voiceUnlock(); if (chatBusy) return; sendChat($('chat-in').value); $('chat-in').value = ''; };
 $('chat-sugg').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b.textContent === 'Neues Thema') { chatSugg(null); $('chat-in').focus(); return; } sendChat(b.textContent); };
 function chatStatus() {
-  $('chat-status').textContent = PREVIEW ? 'Vorschau · KI aus' : { off: 'online · sehr klein', fast: 'schnelle KI · online', private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
+  $('chat-status').textContent = PREVIEW ? 'Vorschau · KI aus' : { off: 'online · sehr klein', fast: `schnelle KI · heute ${kiTodayCount()} von 100 Gratis-Antworten`, private: 'Privat-KI · nur auf dem iPhone' }[kiMode()];
 }
 /* Einstellungen der KI */
 const KI_DESC = {
@@ -1689,7 +1731,7 @@ const CODE_SYS = [
   'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis. Töne nur mit der Web Audio API.',
   'Für ein iPhone im Hochformat: füllt den Bildschirm, große Knöpfe, Steuerung per Antippen oder Wischen (keine Tastatur nötig). Kein Zoomen und Scrollen beim Spielen.',
   'Alle Texte im Spiel auf Deutsch. Bei Spielen: Punktestand, Rekord (mit localStorage speichern, das funktioniert) und Neustart-Knopf. Jugendfrei.',
-  'Halte den Code kurz und fehlerfrei, höchstens etwa 200 Zeilen. Keine Kommentare, keine Wiederholungen, keine Erklärung vor dem Code. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
+  'Halte den Code kurz und fehlerfrei, höchstens etwa 120 Zeilen (deine Antwort darf nicht länger als ca. 1500 Wörter sein). Keine Kommentare, keine Wiederholungen, keine Erklärung vor dem Code. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
   'Falls der Nutzer gemalt hat, gibt es im Projekt zur Laufzeit: window.ZEICHNUNG (Bild der Zeichnung als data-URL, für new Image() oder CSS-Hintergrund) und window.FORMEN (Liste der gezeichneten Formen: {art, farbe, x, y, b, h, punkte}; alle Werte in Prozent der Bildschirmbreite/-höhe). Nutze sie, wenn der Nutzer das möchte, z. B. Linien als Plattformen oder Kreise als Münzen.',
 ].join(' ');
 const SANDBOX_HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
@@ -1735,14 +1777,7 @@ function scriptError(html) {
   return '';
 }
 async function kiCode(messages, onWait, ms) {
-  const X = { reasoning_effort: 'low' }; // weniger Nachdenken = mehr Platz für den Code
-  let first;
-  try { first = await fastKI(messages, onWait, { raw: true, ms, full: true, extra: X }); }
-  catch (e) { // leer (z. B. nur nachgedacht) oder Fehler: einmal mit kürzerem Auftrag
-    if (!/leer|KI 5|abort/i.test(String(e && (e.message || e.name)))) throw e;
-    first = await fastKI([...messages.slice(0, -1), { role: 'user', content: messages[messages.length - 1].content + '\nWICHTIG: Denk nicht lange nach, schreib sofort den Code. Lieber einfacher, dafür vollständig.' }], onWait, { raw: true, ms, full: true, extra: X });
-  }
-  let { t, finish } = first;
+  let { t, finish } = await fastKI(messages, onWait, { raw: true, ms, full: true });
   t = collapseRepeats(t);
   for (let i = 0; i < 2 && (finish === 'length' || codeCut(t)); i++) {
     const c = await fastKI([...messages, { role: 'assistant', content: t }, { role: 'user', content: 'Deine Antwort wurde abgeschnitten. Schreib GENAU ab dem letzten Zeichen weiter, ohne Einleitung und ohne etwas zu wiederholen. Schließe am Ende den Codeblock mit ```.' }], onWait, { raw: true, ms, full: true });
@@ -1752,7 +1787,7 @@ async function kiCode(messages, onWait, ms) {
   const err = html && scriptError(html);
   if (err) {
     try {
-      const r = await fastKI([...messages, { role: 'assistant', content: '```html\n' + html + '\n```' }, { role: 'user', content: `Dein Code hat einen Syntaxfehler: ${err}. Gib das komplette, korrigierte HTML-Dokument zurück.` }], onWait, { raw: true, ms, full: true });
+      const r = await fastKI([messages[0], { role: 'user', content: '```html\n' + html + '\n```\n' + `Dieser Code hat einen Syntaxfehler: ${err}. Gib das komplette, korrigierte HTML-Dokument zurück.` }], onWait, { raw: true, ms, full: true });
       const h2 = extractHtml(collapseRepeats(r.t));
       if (h2 && !scriptError(h2)) { html = h2; t = r.t; }
     } catch { /* dann eben die erste Fassung */ }
@@ -2089,7 +2124,7 @@ async function wsAsk(want, opts = {}) {
   if (!opts.auto) wsLogAdd({ t: opts.label || want, me: true });
   if (PREVIEW) { wsLogAdd({ t: 'In der Vorschau kann ich nichts bauen, das geht nur auf dem iPhone-Link. Malen, Code und Blöcke funktionieren hier aber schon!' }); return false; }
   if (navigator.onLine === false) { wsLogAdd({ t: 'Du bist offline. Ich brauche Internet. Malen, Code und Blöcke gehen aber auch ohne mich.' }); return false; }
-  if (wsP.html && wsP.html.length > 12000) { wsLogAdd({ t: 'Das Projekt ist zu groß für die Gratis-KI. Fang ein neues Projekt an oder ändere den Code selbst.' }); if (wsAuto) wsAuto.stop = true; return false; }
+  if (wsP.html && wsP.html.length > 10000) { wsLogAdd({ t: 'Das Projekt ist zu groß für die Gratis-KI. Fang ein neues Projekt an oder ändere den Code selbst.' }); if (wsAuto) wsAuto.stop = true; return false; }
   const withDraw = (wsP.strokes.length || wsP.texts.length) && $('ws-withdraw').checked;
   let user = '';
   if (wsP.html) user += `Hier ist das aktuelle Projekt:\n\`\`\`html\n${wsP.html}\n\`\`\`\n`;
@@ -2098,7 +2133,7 @@ async function wsAsk(want, opts = {}) {
   wsBusy = true; $('ws-in').disabled = true;
   const wait = document.createElement('div'); wait.className = 'msg-b bot typing'; wait.innerHTML = '<span></span><span></span><span></span>'; $('ws-log').appendChild(wait); $('ws-log').scrollTop = 1e6;
   try {
-    const { raw, html } = await kiCode([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => { wait.textContent = 'Die Gratis-KI braucht kurz Pause …'; }, 120000);
+    const { raw, html } = await kiCode([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], (sec) => { wait.textContent = kiWaitText(sec); }, 120000);
     if (!html) throw new Error('kein Code');
     if (wsP.html && html.trim() === wsP.html.trim()) throw new Error('gleich');
     const note = raw.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
@@ -2173,7 +2208,7 @@ async function wsAutoRun(rounds) {
     }
     fails = ok ? 0 : fails + 1;
     if (fails >= 2) { wsLogAdd({ t: 'Die Gratis-KI hat zweimal hintereinander nicht geklappt, darum höre ich hier auf. Versuch es später nochmal.' }); break; }
-    if (wsAuto && !wsAuto.stop && r < rounds) await sleep(25000); // Gratis-Limit: Pause zwischen den Runden
+    // Pausen macht die Warteschlange selbst (Gratis-Takt)
   }
   if (wsAuto) wsLogAdd({ t: wsAuto.stop ? 'Weiterbauen gestoppt.' : 'Weiterbauen fertig. Schau es dir an!' });
   wsAuto = null; wsAutoBtn();
@@ -2182,7 +2217,7 @@ function wsAutoBtn() { $('ws-auto').textContent = wsAuto ? `⏹ Stopp (noch ${ws
 $('ws-auto').onclick = async () => {
   if (wsAuto) { wsAuto.stop = true; $('ws-auto').textContent = 'Stoppe …'; return; }
   if (PREVIEW) { wsLogAdd({ t: 'Weiterbauen geht nur auf dem iPhone-Link.' }); return; }
-  const v = await ask({ title: 'Weiterbauen', text: 'Wie viele Runden soll die KI selbst weiterbauen? Jede Runde dauert etwa eine halbe Minute. Lass die App dabei offen.', type: 'number', value: '5', placeholder: 'Runden (1 bis 20)' });
+  const v = await ask({ title: 'Weiterbauen', text: 'Wie viele Runden soll die KI selbst weiterbauen? Die Gratis-KI darf nur alle 45 Sekunden antworten, eine Runde dauert also etwa 1 Minute. Lass die App dabei offen.', type: 'number', value: '5', placeholder: 'Runden (1 bis 20)' });
   if (!v) return; const n = clamp(parseInt(v) || 5, 1, 20);
   wsAutoRun(n);
 };
@@ -2225,7 +2260,7 @@ const IS_STYLES = [
   ['✏️ Skizze', 'pencil sketch, black and white, hand drawn'], ['🌃 Neon', 'neon cyberpunk, glowing lights, night'],
   ['🧱 Klötzchen', 'made of toy bricks, plastic, studio photo'], ['🏰 Fantasy', 'epic fantasy art, magical atmosphere'],
 ];
-const IS_FMT = { q: [768, 768], h: [576, 1024], w: [1024, 576] };
+const IS_FMT = { q: [768, 768], h: [576, 1024], w: [1024, 576] }; // der Dienst verkleinert auf max. 768×768 Fläche, Seitenverhältnis bleibt
 let isStyle = 0, isHist = [], isCur = null, isBusy = false;
 function isInit() {
   if ($('is-style').childElementCount) return;
@@ -2250,39 +2285,32 @@ async function isEnglish(txt) { // Bild-KIs verstehen Englisch am besten. Klappt
     return t.replace(/^["'„]|["'“]$/g, '').trim().slice(0, 400) || txt;
   } catch { return txt; }
 }
-// Bilder nacheinander laden, damit der Gratis-Dienst nicht überlastet
-let isQueue = Promise.resolve();
+// Bilder nacheinander laden: der Gratis-Dienst erlaubt nur ein Bild alle 45 Sekunden
 function isLoad(it, img) {
-  isQueue = isQueue.then(() => new Promise((done) => {
-    let tries = 0;
-    const go = () => { img.src = isUrl(it); };
-    img.onload = () => { it.ok = true; img.parentElement && img.parentElement.classList.remove('wait'); done(); };
-    img.onerror = () => {
-      if (++tries <= 2) { it.retry = tries; setTimeout(go, 6000 * tries); if (img.parentElement) img.parentElement.dataset.msg = 'Dienst ist voll, ich warte kurz …'; return; }
-      it.fail = true; if (img.parentElement) { img.parentElement.classList.add('fail'); img.parentElement.dataset.msg = 'Ging nicht. Tippen = nochmal'; } done();
-    };
-    go();
-  }));
+  const tile = () => img.parentElement;
+  imgFetch(isUrl(it), (sec) => { if (tile()) tile().dataset.msg = sec > 1 ? `In der Warteschlange: noch ${sec} s` : 'Wird gemalt …'; })
+    .then((o) => { it.ok = true; it.fail = false; img.src = o.url; if (tile()) tile().classList.remove('wait'); },
+      () => { it.fail = true; if (tile()) { tile().classList.remove('wait'); tile().classList.add('fail'); tile().dataset.msg = 'Ging nicht. Tippen = nochmal'; } });
 }
 function isTile(it) {
   const d = document.createElement('button'); d.type = 'button'; d.className = 'is-tile wait ' + it.fmt; d.dataset.msg = 'Wird gemalt …';
   const img = document.createElement('img'); img.alt = it.text; d.appendChild(img);
   d.onclick = () => {
-    if (it.fail) { it.fail = false; it.retry = (it.retry || 0) + 3; d.classList.remove('fail'); d.classList.add('wait'); d.dataset.msg = 'Wird gemalt …'; isLoad(it, img); return; }
+    if (it.fail) { it.fail = false; it.retry = (it.retry || 0) + 1; d.classList.remove('fail'); d.classList.add('wait'); d.dataset.msg = 'Wird gemalt …'; isLoad(it, img); return; }
     if (it.ok) isOpen(it);
   };
   it.img = img; return d;
 }
 function isRender() {
   const g = $('is-grid'); g.innerHTML = '';
-  for (const it of isHist) { const t = isTile(it); g.appendChild(t); if (it.ok) { t.classList.remove('wait'); it.img.src = isUrl(it); } else if (!it.fail) isLoad(it, it.img); else { t.classList.add('fail'); t.dataset.msg = 'Ging nicht. Tippen = nochmal'; } }
+  for (const it of isHist) { const t = isTile(it); g.appendChild(t); if (it.ok) { t.classList.remove('wait'); isLoad(it, it.img); } else if (!it.fail) isLoad(it, it.img); else { t.classList.add('fail'); t.dataset.msg = 'Ging nicht. Tippen = nochmal'; } }
 }
 async function isMake(text, opts = {}) {
   const why = isBlocked(); if (why) { toast(why, 4500); return; }
   if (isBusy) return; isBusy = true; $('is-go').disabled = true; $('is-go').textContent = 'Bereite vor …';
   try {
     const st = IS_STYLES[opts.style != null ? opts.style : isStyle][1];
-    const en = opts.en || await isEnglish(text);
+    const en = opts.en || ((kiLeft('text') === 0 && !kiWaiting.text) ? await isEnglish(text) : text); // Übersetzen nur, wenn die Text-KI gerade frei ist
     const prompt = st ? `${en}, ${st}` : en;
     const fmt = opts.fmt || ($('is-fmt').querySelector('.on') || {}).dataset?.f || 'q';
     const n = opts.n || +(($('is-n').querySelector('.on') || {}).dataset?.n || 2);
@@ -2308,7 +2336,7 @@ $('is-magic').onclick = async () => {
   b.disabled = false; b.classList.remove('busy');
 };
 function isOpen(it) {
-  isCur = it; $('is-img').src = isUrl(it); $('is-cap').textContent = shortText(it.text, 40);
+  isCur = it; const c = imgBlobs.get(isUrl(it)); $('is-img').src = c ? c.url : ''; $('is-cap').textContent = shortText(it.text, 40);
   $('is-save').disabled = false; $('is-save').textContent = 'In Mappe speichern'; $('is-ov').hidden = false;
 }
 $('is-close').onclick = () => { $('is-ov').hidden = true; isCur = null; };
@@ -2324,7 +2352,7 @@ $('is-edit').onclick = async () => {
 $('is-share').onclick = async () => {
   if (!isCur) return;
   try {
-    const r = await fetch(isUrl(isCur)); const f = new File([await r.blob()], 'bild.jpg', { type: 'image/jpeg' });
+    const o = await imgFetch(isUrl(isCur)); const f = new File([o.blob], 'bild.jpg', { type: 'image/jpeg' });
     if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
     const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
   } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen ging gerade nicht.'); }
@@ -2345,7 +2373,7 @@ async function videoReply(what) {
   if (navigator.onLine === false) return { t: 'Für Zeichenvideos brauche ich Internet.' };
   $('chat-status').textContent = 'zeichnet ein Video …';
   try {
-    const raw = await fastKI([{ role: 'system', content: ANIM_SYS }, { role: 'user', content: `Zeichenvideo: ${what}` }], () => ($('chat-status').textContent = 'KI wartet kurz …'), { raw: true, ms: 120000 });
+    const raw = await fastKI([{ role: 'system', content: ANIM_SYS }, { role: 'user', content: `Zeichenvideo: ${what}` }], (sec) => ($('chat-status').textContent = kiWaitText(sec)), { raw: true, ms: 120000 });
     const html = extractHtml(String(raw));
     if (!html) throw new Error('kein Code');
     const nar = String(raw).match(/```(?:text|txt)\s*([\s\S]*?)```/i);
@@ -2532,7 +2560,7 @@ function coachTemplate(st) {
 async function coachFromKI(st) {
   const info = `Uhrzeit: ${st.hour} Uhr. Heute in Apps: ${st.min} Minuten (Ziel: höchstens ${st.goal}). ${st.apps.length ? 'Davon: ' + st.apps.join(', ') + '. ' : ''}Gehirn-Level: ${st.level} %. Heute ${st.opens}× eine App geöffnet, ${st.resist}× widerstanden. ${st.yMin !== null ? 'Gestern: ' + st.yMin + ' Minuten. ' : ''}${st.streak ? 'Serie im Ziel: ' + st.streak + ' Tage.' : ''}`;
   const sys = 'Du bist ein freundlicher, ehrlicher Gesundheits-Coach in einer Bildschirmzeit-App für Jugendliche. Schreib genau einen kurzen Coach-Spruch (höchstens 2 Sätze, unter 200 Zeichen) auf Deutsch in Du-Form. Sag ehrlich, wie der Tag bisher läuft, ohne zu beschämen, und gib einen konkreten, machbaren Tipp passend zur Uhrzeit (z. B. rausgehen, Freunde treffen, Sport, lesen, schlafen). Keine Emojis außer höchstens einem. Keine Anführungszeichen.';
-  const t = await fastKI([{ role: 'system', content: sys }, { role: 'user', content: info }]);
+  const t = await fastKI([{ role: 'system', content: sys }, { role: 'user', content: info }], null, { noQueue: true });
   return shortText(t.replace(/^["„]|["“]$/g, ''), 240);
 }
 let coachBusy = false;
@@ -2608,7 +2636,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '33';
+const APP_VERSION = '34';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2631,6 +2659,7 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
+  [34, '⏱️', 'Gratis-KI im Takt', 'Der Gratis-Dienst erlaubt nur alle 45 Sekunden eine Antwort und ein Bild (Text: 100 pro Tag). Die App stellt alles in eine Warteschlange und zeigt die Wartezeit, statt Fehler zu zeigen.'],
   [32, '🎨', 'Bild-Studio', 'Im Chat-Tab unter „Bilder“: Stile, Formate, mehrere Varianten, „Ähnlich nochmal“, Ändern und Speichern in die Mappe.'],
   [31, '🎯', 'Tagesmission', 'Jeden Tag eine kleine Aufgabe im Gehirn-Tab. Gibt Abzeichen, ändert keine Prozente.'],
   [31, '🎧', 'Fokus-Zeit', 'Handy weglegen, Timer läuft weiter, auch wenn die App zu ist.'],
