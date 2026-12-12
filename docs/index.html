@@ -133,15 +133,14 @@
     <header class="chat-head"><div class="bot-ava"><svg><use href="#i-brain"/></svg></div><div><b>Chatyashhehi</b><span id="chat-status">online · sehr klein</span></div><button id="chat-voice" class="link voice-hd" type="button" aria-label="Stimme">🔊</button><button id="chat-clear" class="link">Leeren</button></header>
     <div class="seg chat-seg" id="chat-seg"><button type="button" data-v="chat" class="on">Chat</button><button type="button" data-v="code">Code-KI 🧪</button></div>
     <div id="code-view" class="code-view" hidden>
-      <p class="code-hint">Beschreib ein kleines Spiel. Die KI programmiert es, und du kannst es gleich hier spielen. Es läuft abgeschottet und kann deine App, dein Gehirn und deine Mappe nicht verändern. Die Code-KI läuft online über die schnelle Gratis-KI.</p>
-      <textarea id="code-in" class="field code-in" rows="3" placeholder="z. B. Ein Spiel, bei dem man fallende Sterne fängt"></textarea>
-      <div class="code-btns"><button id="code-go" class="btn primary" type="button">Erstellen</button><button id="code-new" class="btn plain" type="button" hidden>Neu anfangen</button></div>
-      <div id="code-status" class="code-status"></div>
-      <div id="code-stage" class="code-stage" hidden>
-        <iframe id="code-frame" class="code-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Spiel"></iframe>
-        <div class="code-row"><button id="code-full" class="link" type="button">Vollbild</button><button id="code-restart" class="link" type="button">Neu starten</button><button id="code-save" class="link" type="button">Speichern</button></div>
+      <div class="ws-intro">
+        <div class="ws-intro-ico">🧪</div>
+        <b>Deine Werkstatt</b>
+        <p>Eine leere Fläche und daneben die KI. Male, programmiere oder bau mit Blöcken, und lass die KI daraus Spiele machen. Alles läuft abgeschottet und kann deine App, dein Gehirn und deine Mappe nicht verändern.</p>
+        <button id="ws-new" class="btn primary" type="button">Neues Projekt</button>
+        <button id="ws-demo" class="btn plain" type="button">Beispiel-Spiel ansehen</button>
       </div>
-      <h2 class="sec-h" id="code-saved-h" hidden>Gespeicherte Spiele und Videos</h2>
+      <h2 class="sec-h" id="code-saved-h" hidden>Deine Projekte</h2>
       <div id="code-list" class="group list"></div>
     </div>
     <div id="chat-log" class="chat-log"></div>
@@ -300,6 +299,36 @@
   <div id="detail-card" class="detail-card">
     <div class="detail-top"><span id="detail-title"></span><button id="detail-close" class="detail-x" aria-label="Schließen">✕</button></div>
     <div id="detail-body" class="detail-body"></div>
+  </div>
+</div>
+
+<!-- Werkstatt (Code-KI) -->
+<div id="ws" class="ws" hidden>
+  <div class="ws-bar">
+    <button id="ws-close" class="link" type="button"><b>Fertig</b></button>
+    <div class="seg ws-tabs" id="ws-tabs"><button type="button" data-p="play" class="on">▶︎ Spiel</button><button type="button" data-p="draw">✏️ Malen</button><button type="button" data-p="code">{ } Code</button><button type="button" data-p="blocks">🧩 Blöcke</button></div>
+    <button id="ws-bg" class="link ws-bgbtn" type="button" aria-label="Hell oder dunkel">🌓</button>
+  </div>
+  <div class="ws-main">
+    <div id="ws-play" class="ws-pane"><iframe id="ws-frame" sandbox="allow-scripts" referrerpolicy="no-referrer" title="Dein Projekt"></iframe><div id="ws-empty" class="ws-empty">Leere Fläche.<br>Sag der KI unten, was hier entstehen soll, oder male und bau selbst.</div><button id="ws-full" class="ws-fab" type="button" aria-label="Vollbild">⤢</button></div>
+    <div id="ws-draw" class="ws-pane" hidden>
+      <canvas id="ws-canvas"></canvas>
+      <div class="ws-tools" id="ws-dtools">
+        <button type="button" data-col="#111" class="dot on" style="--c:#111"></button><button type="button" data-col="#ffffff" class="dot" style="--c:#fff"></button><button type="button" data-col="#ff3b30" class="dot" style="--c:#ff3b30"></button><button type="button" data-col="#ff9500" class="dot" style="--c:#ff9500"></button><button type="button" data-col="#34c759" class="dot" style="--c:#34c759"></button><button type="button" data-col="#0a84ff" class="dot" style="--c:#0a84ff"></button><button type="button" data-col="#af52de" class="dot" style="--c:#af52de"></button>
+        <button type="button" data-w="4" class="wbtn">dünn</button><button type="button" data-w="10" class="wbtn on">dick</button>
+        <button type="button" data-t="text" class="wbtn">T Text</button><button type="button" data-t="undo" class="wbtn">↩︎</button><button type="button" data-t="clear" class="wbtn">🗑</button>
+      </div>
+    </div>
+    <div id="ws-code" class="ws-pane" hidden><textarea id="ws-src" class="ws-src" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="<!-- Hier steht der Code deines Projekts. Du kannst ihn selbst ändern. -->"></textarea><div class="ws-tools"><button id="ws-run" class="btn primary" type="button">▶︎ Ausführen</button></div></div>
+    <div id="ws-blocks" class="ws-pane" hidden><div id="ws-blist" class="ws-blist"></div><p class="ws-sub">Block hinzufügen:</p><div class="ws-pal" id="ws-pal"></div><button id="ws-build" class="btn primary" type="button">🧩 Spiel bauen</button></div>
+  </div>
+  <div id="ws-ki" class="ws-ki">
+    <button id="ws-handle" class="ws-handle" type="button" aria-label="KI ein- oder ausklappen"><span></span></button>
+    <div id="ws-log" class="ws-log"></div>
+    <label id="ws-senddraw" class="ws-chk" hidden><input type="checkbox" id="ws-withdraw" checked> Meine Zeichnung mitschicken</label>
+    <div class="ws-actions"><button id="ws-auto" type="button" class="wbtn">🔁 Weiterbauen</button><button id="ws-undo" type="button" class="wbtn" hidden>↶ Vorherige Version</button></div>
+    <div class="chat-sugg" id="ws-chips"></div>
+    <form id="ws-form" class="chat-form"><input id="ws-in" class="field" autocomplete="off" placeholder="Sag der KI, was sie bauen oder ändern soll …"><button class="send" aria-label="Senden"><svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></form>
   </div>
 </div>
 

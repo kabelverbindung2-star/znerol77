@@ -1502,25 +1502,26 @@ $('set-coachki').onchange = () => { chatMeta.coachKi = $('set-coachki').checked;
 renderKiSettings();
 $('chat-clear').onclick = () => { chatLog = []; saveChat(); renderChat(); };
 
-/* ---------------- Code-KI: kleine Spiele bauen lassen (Spielwiese) ----------------
-   Das Spiel läuft in einem abgeschotteten iframe (sandbox ohne allow-same-origin + CSP ohne Netz):
+/* ---------------- Code-KI / Werkstatt: leere Fläche + KI, Malen, Code, Blöcke ----------------
+   Projekte laufen in einem abgeschotteten iframe (sandbox ohne allow-same-origin + CSP ohne Netz):
    kein Zugriff auf Gehirn, Mappe, Chat oder Speicher der App, kein Internet. */
 const CODE_KEY = 'codeki.v1';
-let codeCur = null; // { id, title, html }
 const CODE_SYS = [
-  'Du bist ein Spiele-Programmierer. Antworte NUR mit einem einzigen, vollständigen HTML-Dokument in einem ```html Codeblock, ohne Erklärung davor oder danach.',
-  'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis.',
+  'Du bist ein Spiele-Programmierer in einer Werkstatt-App. Antworte mit einem einzigen, vollständigen HTML-Dokument in einem ```html Codeblock und danach mit EINEM kurzen deutschen Satz, was du gemacht hast.',
+  'Alles in einer Datei: CSS in <style>, JavaScript in <script>. Keine externen Dateien, keine Bibliotheken, keine Bilder-URLs, kein fetch, kein Internet. Grafik mit Canvas, CSS oder Emojis. Töne nur mit der Web Audio API.',
   'Für ein iPhone im Hochformat: füllt den Bildschirm, große Knöpfe, Steuerung per Antippen oder Wischen (keine Tastatur nötig). Kein Zoomen und Scrollen beim Spielen.',
-  'Alle Texte im Spiel auf Deutsch. Mit Punktestand und Neustart-Knopf. Jugendfrei.',
-  'Halte den Code kurz und fehlerfrei, höchstens etwa 250 Zeilen.',
+  'Alle Texte im Spiel auf Deutsch. Bei Spielen: Punktestand und Neustart-Knopf. Jugendfrei.',
+  'Halte den Code kurz und fehlerfrei, höchstens etwa 250 Zeilen. Wenn du ein bestehendes Projekt ändern sollst, behalte alles bei, was nicht geändert werden soll.',
+  'Falls der Nutzer gemalt hat, gibt es im Projekt zur Laufzeit: window.ZEICHNUNG (Bild der Zeichnung als data-URL, für new Image() oder CSS-Hintergrund) und window.FORMEN (Liste der gezeichneten Formen: {art, farbe, x, y, b, h, punkte}; alle Werte in Prozent der Bildschirmbreite/-höhe). Nutze sie, wenn der Nutzer das möchte, z. B. Linien als Plattformen oder Kreise als Münzen.',
 ].join(' ');
 const SANDBOX_HEAD = '<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">'
   + '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; script-src \'unsafe-inline\'; style-src \'unsafe-inline\'; img-src data: blob:; media-src data: blob:; font-src data:">'
   + '<script>(function(){var m={},s={getItem:function(k){return k in m?m[k]:null},setItem:function(k,v){m[k]=String(v)},removeItem:function(k){delete m[k]},clear:function(){m={}},key:function(i){return Object.keys(m)[i]||null},get length(){return Object.keys(m).length}};try{window.localStorage.length}catch(e){try{Object.defineProperty(window,"localStorage",{value:s});Object.defineProperty(window,"sessionStorage",{value:s})}catch(e2){}}})();<\/script>';
-function sandboxDoc(html) {
-  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + SANDBOX_HEAD);
-  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + '<head>' + SANDBOX_HEAD + '</head>');
-  return '<!DOCTYPE html><html><head>' + SANDBOX_HEAD + '</head><body>' + html + '</body></html>';
+function sandboxDoc(html, extra) {
+  const head = SANDBOX_HEAD + (extra ? '<script>' + extra.replace(/<\/script/gi, '<\\/script') + '<\/script>' : '');
+  if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + head);
+  if (/<html[^>]*>/i.test(html)) return html.replace(/<html[^>]*>/i, (m) => m + '<head>' + head + '</head>');
+  return '<!DOCTYPE html><html><head>' + head + '</head><body>' + html + '</body></html>';
 }
 function extractHtml(t) {
   const fence = t.match(/```html\s*([\s\S]*?)```/i) || t.match(/```\s*(<[\s\S]*?)```/i);
@@ -1547,72 +1548,353 @@ function loop(){if(run){if(++t%40===0)spawn();for(const s of stars){s.y+=s.v;s.e
 document.getElementById('again').onclick=()=>{stars.forEach(s=>s.e.remove());stars=[];pts=0;lives=3;run=true;document.getElementById('end').style.display='none';show();};
 loop();
 <\/script></body></html>`;
-function codeShow() {
-  const has = !!codeCur;
-  $('code-stage').hidden = !has; $('code-new').hidden = !has;
-  $('code-go').textContent = has ? 'Ändern' : 'Erstellen';
-  $('code-in').placeholder = has ? 'Was soll anders sein? z. B. Mach es schneller und füge Herzen hinzu' : 'z. B. Ein Spiel, bei dem man fallende Sterne fängt';
-  if (has) $('code-frame').srcdoc = sandboxDoc(codeCur.html);
-  codeRenderList();
-}
 function codeSaved() { try { return JSON.parse(localStorage.getItem(CODE_KEY) || '[]'); } catch { return []; } }
+function codeStore(list) { try { localStorage.setItem(CODE_KEY, JSON.stringify(list.slice(0, 30))); return true; } catch { toast('Speicher ist voll. Lösch ein altes Projekt.'); return false; } }
 function codeRenderList() {
   const list = codeSaved();
   $('code-saved-h').hidden = !list.length;
   $('code-list').innerHTML = list.map((g) => `<div class="cell"><button type="button" class="link" data-open="${g.id}">${esc(g.title)}</button><button type="button" class="del" data-del="${g.id}">Löschen</button></div>`).join('');
 }
-async function codeGenerate() {
-  const want = $('code-in').value.trim();
-  if (!want) { $('code-in').focus(); return; }
-  if (PREVIEW) { $('code-status').textContent = 'In der Vorschau geht die Code-KI nicht, nur auf dem iPhone-Link. Probier hier das Demo-Spiel: schreib „Demo“.'; if (/demo/i.test(want)) { codeCur = { id: newId(), title: 'Sterne fangen (Demo)', html: DEMO_GAME }; codeShow(); $('code-status').textContent = 'Demo-Spiel: Tippe die Sterne an, nicht die Bomben!'; } return; }
-  if (navigator.onLine === false) { $('code-status').textContent = 'Du bist offline. Die Code-KI braucht Internet.'; return; }
-  if (codeCur && codeCur.html.length > 12000) { $('code-status').textContent = 'Das Spiel ist zu groß, um es mit der Gratis-KI zu ändern. Tippe auf „Neu anfangen“.'; return; }
-  const user = codeCur
-    ? `Hier ist mein aktuelles Spiel:\n\`\`\`html\n${codeCur.html}\n\`\`\`\nÄndere es so: ${want}\nGib das komplette, neue HTML-Dokument zurück.`
-    : `Programmiere dieses Spiel: ${want}`;
-  $('code-go').disabled = true; $('code-status').className = 'code-status busy';
-  $('code-status').textContent = codeCur ? 'Die KI baut dein Spiel um … (kann bis zu einer Minute dauern)' : 'Die KI programmiert dein Spiel … (kann bis zu einer Minute dauern)';
-  try {
-    const raw = await fastKI([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => ($('code-status').textContent = 'Die Gratis-KI braucht kurz Pause, gleich geht\'s weiter …'), { raw: true, ms: 120000 });
-    const html = extractHtml(String(raw));
-    if (!html) throw new Error('kein Code');
-    codeCur = { id: codeCur ? codeCur.id : newId(), title: codeCur ? codeCur.title : shortText(want, 40), html };
-    $('code-in').value = '';
-    codeShow();
-    $('code-status').className = 'code-status';
-    $('code-status').textContent = 'Fertig! Spiel es unten. Wenn etwas nicht klappt, schreib, was anders sein soll.';
-  } catch (e) {
-    $('code-status').className = 'code-status';
-    $('code-status').textContent = String(e && e.message) === 'kein Code'
-      ? 'Die KI hat diesmal keinen brauchbaren Code geschickt. Versuch es nochmal, vielleicht etwas einfacher beschrieben.'
-      : 'Die Gratis-KI antwortet gerade nicht. Probier es in einer Minute nochmal.';
-  }
-  $('code-go').disabled = false;
+
+/* --- Projekt --- */
+let wsP = null; // { id, title, html, strokes, texts, blocks, dark, t }
+let wsPane = 'play';
+const newProject = () => ({ id: newId(), title: 'Projekt ' + new Date().toLocaleDateString('de-DE', { day: 'numeric', month: 'short' }) + ' ' + new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }), html: '', strokes: [], texts: [], blocks: [], dark: false, log: [] });
+function wsSave() {
+  if (!wsP) return;
+  if (!wsP.html && !wsP.strokes.length && !wsP.texts.length && !wsP.blocks.length) return; // leeres Projekt nicht speichern
+  wsP.t = Date.now();
+  const list = codeSaved().filter((g) => g.id !== wsP.id);
+  const keep = Object.assign({}, wsP, { log: (wsP.log || []).slice(-12) });
+  list.unshift(keep); codeStore(list);
 }
-$('code-go').onclick = codeGenerate;
-$('code-new').onclick = () => { codeCur = null; $('code-status').textContent = ''; $('code-frame').srcdoc = ''; codeShow(); };
-$('code-restart').onclick = () => { if (codeCur) $('code-frame').srcdoc = sandboxDoc(codeCur.html); };
-$('code-full').onclick = () => { if (!codeCur) return; $('code-frame-full').srcdoc = sandboxDoc(codeCur.html); $('code-overlay').hidden = false; };
-$('code-close').onclick = () => { $('code-overlay').hidden = true; $('code-frame-full').srcdoc = ''; };
-$('code-save').onclick = () => {
-  if (!codeCur) return;
-  const list = codeSaved().filter((g) => g.id !== codeCur.id);
-  list.unshift({ id: codeCur.id, title: codeCur.title, html: codeCur.html, t: Date.now() });
-  try { localStorage.setItem(CODE_KEY, JSON.stringify(list.slice(0, 20))); toast('Spiel gespeichert'); } catch { toast('Speicher ist voll'); }
-  codeRenderList();
+function openWorkshop(p) {
+  wsP = Object.assign(newProject(), p || {});
+  wsP.strokes = wsP.strokes || []; wsP.texts = wsP.texts || []; wsP.blocks = wsP.blocks || []; wsP.log = wsP.log || [];
+  $('ws').hidden = false;
+  wsSetDark(!!wsP.dark);
+  wsLogRender(); wsVerBtn(); wsAutoBtn();
+  wsShow('play');
+}
+function wsSetDark(d) { wsP.dark = d; $('ws').classList.toggle('dark', d); $('ws').classList.toggle('light', !d); if (wsPane === 'draw') wsDrawRender(); if (wsPane === 'play') wsRun(); }
+function wsShow(pane) {
+  wsPane = pane;
+  for (const k of ['play', 'draw', 'code', 'blocks']) $('ws-' + k).hidden = k !== pane;
+  document.querySelectorAll('#ws-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.p === pane));
+  if (pane === 'play') wsRun();
+  if (pane === 'draw') wsDrawInit();
+  if (pane === 'code') $('ws-src').value = wsP.html || '';
+  if (pane === 'blocks') wsBlocksRender();
+  wsChips();
+}
+const WS_ERR_HOOK = 'window.addEventListener("error",function(e){try{parent.postMessage({wsErr:String(e.message||"Fehler")+" (Zeile "+(e.lineno||"?")+")"},"*")}catch(_){}});';
+let wsLastErr = '';
+window.addEventListener('message', (e) => { if (e.data && e.data.wsErr && $('ws-frame') && e.source === $('ws-frame').contentWindow) wsLastErr = String(e.data.wsErr).slice(0, 300); });
+function wsExtra() {
+  const parts = [WS_ERR_HOOK];
+  if (wsP.strokes.length || wsP.texts.length) {
+    parts.push('window.FORMEN=' + JSON.stringify(wsShapes()) + ';');
+    const img = wsDrawingImage(); if (img) parts.push('window.ZEICHNUNG=' + JSON.stringify(img) + ';');
+  }
+  return parts.join('');
+}
+function wsRun() {
+  const empty = !wsP.html;
+  $('ws-empty').hidden = !empty; $('ws-full').hidden = empty;
+  wsLastErr = '';
+  $('ws-frame').srcdoc = empty ? `<body style="margin:0;background:${wsP.dark ? '#000' : '#fff'}"></body>` : sandboxDoc(wsP.html, wsExtra());
+}
+$('ws-full').onclick = () => { if (!wsP.html) return; $('code-frame-full').srcdoc = sandboxDoc(wsP.html, wsExtra()); $('code-overlay').hidden = false; };
+$('ws-tabs').onclick = (e) => { const b = e.target.closest('button'); if (b) { if (wsPane === 'code') wsTakeCode(); wsShow(b.dataset.p); } };
+$('ws-bg').onclick = () => { wsSetDark(!wsP.dark); wsSave(); };
+$('ws-close').onclick = () => { if (wsAuto) wsAuto.stop = true; if (wsPane === 'code') wsTakeCode(); wsSave(); $('ws').hidden = true; $('ws-frame').srcdoc = ''; codeRenderList(); };
+function wsTakeCode() { const v = $('ws-src').value; if (v.trim() !== (wsP.html || '')) { wsPushVersion(); wsP.html = v.trim(); wsSave(); wsVerBtn(); } }
+$('ws-run').onclick = () => { wsTakeCode(); wsShow('play'); };
+
+/* --- Malen --- */
+let wsCtx = null, wsCur = null, wsCol = '#111', wsW = 10;
+function wsDrawInit() {
+  const c = $('ws-canvas'); const r = c.getBoundingClientRect(); const dpr = Math.min(2, window.devicePixelRatio || 1);
+  c.width = Math.max(1, Math.round(r.width * dpr)); c.height = Math.max(1, Math.round(r.height * dpr));
+  wsCtx = c.getContext('2d'); wsDrawRender();
+}
+function wsPaintAll(ctx, W, H, bg) {
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const s of wsP.strokes) {
+    ctx.strokeStyle = s.c; ctx.lineWidth = s.w * (W / 400); ctx.beginPath();
+    s.p.forEach(([x, y], i) => (i ? ctx.lineTo(x * W, y * H) : ctx.moveTo(x * W, y * H)));
+    if (s.p.length === 1) ctx.lineTo(s.p[0][0] * W + 0.1, s.p[0][1] * H);
+    ctx.stroke();
+  }
+  for (const t of wsP.texts) { ctx.fillStyle = t.c; ctx.font = `bold ${Math.round(W / 16)}px -apple-system,system-ui,sans-serif`; ctx.fillText(t.s, t.x * W, t.y * H); }
+}
+function wsDrawRender() { if (!wsCtx) return; const c = $('ws-canvas'); wsPaintAll(wsCtx, c.width, c.height, wsP.dark ? '#000' : '#fff'); }
+function wsDrawingImage() {
+  if (!wsP.strokes.length && !wsP.texts.length) return '';
+  const c = document.createElement('canvas'); c.width = 600; c.height = 900;
+  wsPaintAll(c.getContext('2d'), 600, 900, wsP.dark ? '#000' : '#fff');
+  return c.toDataURL('image/png');
+}
+const wsPt = (e) => { const r = $('ws-canvas').getBoundingClientRect(); return [Math.round(((e.clientX - r.left) / r.width) * 1000) / 1000, Math.round(((e.clientY - r.top) / r.height) * 1000) / 1000]; };
+let wsTextMode = false;
+$('ws-canvas').addEventListener('pointerdown', async (e) => {
+  e.preventDefault();
+  if (wsTextMode) {
+    wsTextMode = false; document.querySelector('#ws-dtools [data-t="text"]').classList.remove('on');
+    const [x, y] = wsPt(e); const v = await ask({ title: 'Text', text: 'Was soll hier stehen? (z. B. „Start“, „Ziel“, „Gegner“)', placeholder: 'Text' });
+    if (v && v.trim()) { wsP.texts.push({ s: v.trim().slice(0, 30), x, y, c: wsCol }); wsDrawRender(); wsSave(); }
+    return;
+  }
+  $('ws-canvas').setPointerCapture(e.pointerId);
+  wsCur = { c: wsCol, w: wsW, p: [wsPt(e)] }; wsP.strokes.push(wsCur); wsDrawRender();
+});
+$('ws-canvas').addEventListener('pointermove', (e) => {
+  if (!wsCur) return;
+  const p = wsPt(e), l = wsCur.p[wsCur.p.length - 1];
+  if (Math.hypot(p[0] - l[0], p[1] - l[1]) > 0.004) { wsCur.p.push(p); wsDrawRender(); }
+});
+const wsEnd = () => { if (wsCur) { if (wsCur.p.length > 200) wsCur.p = wsCur.p.filter((_, i, a) => i % Math.ceil(a.length / 200) === 0 || i === a.length - 1); wsCur = null; wsSave(); wsChips(); } };
+$('ws-canvas').addEventListener('pointerup', wsEnd); $('ws-canvas').addEventListener('pointercancel', wsEnd);
+$('ws-dtools').onclick = async (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.col) { wsCol = b.dataset.col; document.querySelectorAll('#ws-dtools .dot').forEach((x) => x.classList.toggle('on', x === b)); }
+  else if (b.dataset.w) { wsW = +b.dataset.w; document.querySelectorAll('#ws-dtools [data-w]').forEach((x) => x.classList.toggle('on', x === b)); }
+  else if (b.dataset.t === 'text') { wsTextMode = !wsTextMode; b.classList.toggle('on', wsTextMode); if (wsTextMode) toast('Tippe auf die Stelle für den Text'); }
+  else if (b.dataset.t === 'undo') { const last = [...wsP.strokes, ...wsP.texts].length; if (wsP.texts.length && (!wsP.strokes.length || wsP.lastText)) wsP.texts.pop(); else wsP.strokes.pop(); void last; wsDrawRender(); wsSave(); }
+  else if (b.dataset.t === 'clear') { if (!wsP.strokes.length && !wsP.texts.length) return; const v = await ask({ title: 'Zeichnung löschen?', text: 'Tippe JA.', placeholder: 'JA' }); if (v && v.trim().toUpperCase() === 'JA') { wsP.strokes = []; wsP.texts = []; wsDrawRender(); wsSave(); wsChips(); } }
 };
+// Zeichnung in Formen übersetzen (die Gratis-KI kann keine Bilder ansehen, darum beschreiben wir sie)
+const COLNAME = { '#111': 'schwarz', '#ffffff': 'weiß', '#ff3b30': 'rot', '#ff9500': 'orange', '#34c759': 'grün', '#0a84ff': 'blau', '#af52de': 'lila' };
+function wsShapes() {
+  const out = wsP.strokes.map((s) => {
+    const xs = s.p.map((p) => p[0]), ys = s.p.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const b = x1 - x0, h = y1 - y0, size = Math.max(b, h);
+    const a = s.p[0], z = s.p[s.p.length - 1];
+    const closed = s.p.length > 5 && Math.hypot(a[0] - z[0], a[1] - z[1]) < Math.max(0.03, size * 0.25);
+    let art;
+    if (size < 0.025) art = 'Punkt';
+    else if (closed) {
+      const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, ds = s.p.map((p) => Math.hypot((p[0] - cx) / (b || 1), (p[1] - cy) / (h || 1)));
+      const m = ds.reduce((u, v) => u + v, 0) / ds.length, dev = Math.sqrt(ds.reduce((u, v) => u + (v - m) ** 2, 0) / ds.length);
+      art = dev / m < 0.12 ? (Math.abs(b - h) < size * 0.3 ? 'Kreis' : 'Oval') : (Math.abs(b - h) < size * 0.25 ? 'Viereck' : 'Rechteck');
+    } else {
+      const L = Math.hypot(z[0] - a[0], z[1] - a[1]) || 1e-6;
+      const dev = Math.max(...s.p.map((p) => Math.abs((z[0] - a[0]) * (a[1] - p[1]) - (a[0] - p[0]) * (z[1] - a[1])) / L));
+      art = dev < Math.max(0.015, L * 0.08) ? (h < b * 0.25 ? 'waagerechte Linie' : b < h * 0.25 ? 'senkrechte Linie' : 'schräge Linie') : 'Kurve';
+    }
+    const step = Math.ceil(s.p.length / 12);
+    return { art, farbe: COLNAME[s.c] || s.c, x: Math.round(x0 * 100), y: Math.round(y0 * 100), b: Math.round(b * 100), h: Math.round(h * 100), punkte: s.p.filter((_, i) => i % step === 0).map((p) => [Math.round(p[0] * 100), Math.round(p[1] * 100)]) };
+  });
+  for (const t of wsP.texts) out.push({ art: 'Text', text: t.s, farbe: COLNAME[t.c] || t.c, x: Math.round(t.x * 100), y: Math.round(t.y * 100) });
+  return out;
+}
+function wsShapesText() {
+  return wsShapes().slice(0, 40).map((f, i) => f.art === 'Text' ? `${i + 1}. Text „${f.text}“ (${f.farbe}) bei x=${f.x}%, y=${f.y}%` : `${i + 1}. ${f.art}, ${f.farbe}, links=${f.x}%, oben=${f.y}%, Breite=${f.b}%, Höhe=${f.h}%`).join('\n');
+}
+
+/* --- Blöcke (eigener Baukasten) --- */
+const BLOCK_TYPES = {
+  titel: { name: 'Titel', color: '#8e8e93', p: { text: ['text', 'Mein Spiel'] } },
+  hg: { name: 'Hintergrund', color: '#5e5ce6', p: { farbe: ['color', '#87ceeb'] } },
+  zeichnung: { name: 'Meine Zeichnung als Hintergrund', color: '#5e5ce6', p: {} },
+  figur: { name: 'Spieler-Figur', color: '#0a84ff', p: { emoji: ['text', '🐱'] } },
+  steuer: { name: 'Steuerung', color: '#0a84ff', p: { art: ['select', 'folgt dem Finger', ['folgt dem Finger', 'links/rechts tippen', 'springt beim Tippen']] } },
+  sammeln: { name: 'Sammeln: fällt von oben', color: '#34c759', p: { emoji: ['text', '⭐'], tempo: ['number', 3], punkte: ['number', 1] } },
+  gefahr: { name: 'Gefahr: fällt von oben', color: '#ff3b30', p: { emoji: ['text', '💣'], tempo: ['number', 4] } },
+  leben: { name: 'Leben', color: '#ff9500', p: { anzahl: ['number', 3] } },
+  zeit: { name: 'Zeitlimit (Sekunden)', color: '#ff9500', p: { sek: ['number', 60] } },
+  ziel: { name: 'Gewonnen bei Punkten', color: '#ffcc00', p: { punkte: ['number', 30] } },
+  ton: { name: 'Töne an', color: '#af52de', p: {} },
+};
+function wsBlocksRender() {
+  $('ws-blist').innerHTML = wsP.blocks.length ? wsP.blocks.map((b, i) => {
+    const T = BLOCK_TYPES[b.type]; if (!T) return '';
+    const ps = Object.entries(T.p).map(([k, [kind, , opts]]) => {
+      const v = b.p[k];
+      if (kind === 'select') return `<label>${esc(k)} <select data-i="${i}" data-k="${k}">${opts.map((o) => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select></label>`;
+      return `<label>${esc(k)} <input data-i="${i}" data-k="${k}" type="${kind}" value="${esc(String(v))}"${kind === 'number' ? ' min="0" max="999"' : ' maxlength="20"'}></label>`;
+    }).join('');
+    return `<div class="blk" style="background:${T.color}"><div class="bh"><span>${esc(T.name)}</span><button type="button" data-up="${i}">↑</button><button type="button" data-x="${i}">✕</button></div>${ps ? `<div class="bp">${ps}</div>` : ''}</div>`;
+  }).join('') : '<p class="ws-sub">Noch keine Blöcke. Tippe unten auf einen Block, z. B. „Spieler-Figur“ und „Sammeln“.</p>';
+  $('ws-pal').innerHTML = Object.entries(BLOCK_TYPES).map(([k, T]) => `<button type="button" data-add="${k}" style="background:${T.color}">+ ${esc(T.name)}</button>`).join('');
+}
+$('ws-pal').onclick = (e) => {
+  const b = e.target.closest('[data-add]'); if (!b) return;
+  const T = BLOCK_TYPES[b.dataset.add]; const p = {}; for (const [k, [, def]] of Object.entries(T.p)) p[k] = def;
+  wsP.blocks.push({ type: b.dataset.add, p }); wsBlocksRender(); wsSave();
+};
+$('ws-blist').onclick = (e) => {
+  const x = e.target.closest('[data-x]'), u = e.target.closest('[data-up]');
+  if (x) { wsP.blocks.splice(+x.dataset.x, 1); wsBlocksRender(); wsSave(); }
+  if (u && +u.dataset.up > 0) { const i = +u.dataset.up; [wsP.blocks[i - 1], wsP.blocks[i]] = [wsP.blocks[i], wsP.blocks[i - 1]]; wsBlocksRender(); wsSave(); }
+};
+$('ws-blist').onchange = (e) => {
+  const el = e.target.closest('[data-k]'); if (!el) return;
+  const b = wsP.blocks[+el.dataset.i]; b.p[el.dataset.k] = el.type === 'number' ? clamp(+el.value || 0, 0, 999) : el.value; wsSave();
+};
+$('ws-build').onclick = () => {
+  if (!wsP.blocks.length) { toast('Füg erst ein paar Blöcke hinzu.'); return; }
+  wsPushVersion(); wsP.html = buildBlockGame(wsP.blocks); wsSave(); wsVerBtn();
+  wsLogAdd({ t: 'Spiel aus deinen Blöcken gebaut. Du kannst mich jetzt bitten, es zu verbessern.' });
+  wsShow('play');
+};
+function buildBlockGame(blocks) {
+  const cfg = { titel: '', hg: '#87ceeb', zeichnung: false, figur: '', steuer: 'folgt dem Finger', sammeln: [], gefahr: [], leben: 0, zeit: 0, ziel: 0, ton: false };
+  for (const b of blocks) {
+    if (b.type === 'sammeln') cfg.sammeln.push({ e: b.p.emoji || '⭐', v: +b.p.tempo || 3, pts: +b.p.punkte || 1 });
+    else if (b.type === 'gefahr') cfg.gefahr.push({ e: b.p.emoji || '💣', v: +b.p.tempo || 4 });
+    else if (b.type === 'titel') cfg.titel = b.p.text;
+    else if (b.type === 'hg') cfg.hg = b.p.farbe;
+    else if (b.type === 'zeichnung') cfg.zeichnung = true;
+    else if (b.type === 'figur') cfg.figur = b.p.emoji || '🐱';
+    else if (b.type === 'steuer') cfg.steuer = b.p.art;
+    else if (b.type === 'leben') cfg.leben = +b.p.anzahl || 0;
+    else if (b.type === 'zeit') cfg.zeit = +b.p.sek || 0;
+    else if (b.type === 'ziel') cfg.ziel = +b.p.punkte || 0;
+    else if (b.type === 'ton') cfg.ton = true;
+  }
+  return `<!DOCTYPE html><html><head><title>${esc(cfg.titel || 'Mein Spiel')}</title><style>
+html,body{margin:0;height:100%;overflow:hidden;touch-action:none;user-select:none;font-family:-apple-system,system-ui,sans-serif}
+#c{display:block;width:100vw;height:100vh}
+#hud{position:fixed;top:10px;left:0;right:0;text-align:center;font-weight:800;font-size:20px;color:#fff;text-shadow:0 2px 4px rgba(0,0,0,.5)}
+#ov{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(0,0,0,.55);color:#fff;text-align:center;padding:20px}
+#ov b{font-size:28px}#ov button{font:inherit;font-size:20px;font-weight:700;padding:14px 30px;border:0;border-radius:14px;background:#ffd60a;color:#000}
+</style></head><body><canvas id="c"></canvas><div id="hud"></div><div id="ov"><b id="ot"></b><span id="os"></span><button id="ob">Start</button></div>
+<script>
+const C=${JSON.stringify(cfg)};
+const cv=document.getElementById('c'),x=cv.getContext('2d');let W,H,bgImg=null;
+function rs(){W=cv.width=innerWidth;H=cv.height=innerHeight;}rs();addEventListener('resize',rs);
+if(C.zeichnung&&window.ZEICHNUNG){bgImg=new Image();bgImg.src=window.ZEICHNUNG;}
+let ac=null;function beep(f,d){if(!C.ton)return;try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),g=ac.createGain();o.frequency.value=f;g.gain.value=.08;o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+d);}catch(e){}}
+let P,items,pts,lives,t0,run=false,frame=0;
+function reset(){P={x:W/2,y:H-90,vy:0,tx:W/2};items=[];pts=0;lives=C.leben||0;t0=Date.now();frame=0;}
+function hud(){let s='Punkte: '+pts;if(C.leben)s+=' · Leben: '+lives;if(C.zeit)s+=' · Zeit: '+Math.max(0,Math.ceil(C.zeit-(Date.now()-t0)/1000));document.getElementById('hud').textContent=s;}
+function end(win){run=false;beep(win?880:160,.4);document.getElementById('ot').textContent=win?'Gewonnen! 🎉':'Vorbei!';document.getElementById('os').textContent=pts+' Punkte';document.getElementById('ob').textContent='Nochmal';document.getElementById('ov').style.display='flex';}
+document.getElementById('ot').textContent=C.titel||'Mein Spiel';document.getElementById('os').textContent=C.figur?'Fang die guten Sachen!':'';
+document.getElementById('ob').onclick=()=>{document.getElementById('ov').style.display='none';reset();run=true;};
+cv.addEventListener('pointerdown',e=>{if(!run)return;if(C.steuer==='springt beim Tippen'){if(P.y>=H-91){P.vy=-15;beep(520,.08);}}else if(C.steuer==='links/rechts tippen'){P.tx=P.x+(e.clientX<W/2?-W/5:W/5);}else P.tx=e.clientX;});
+cv.addEventListener('pointermove',e=>{if(run&&C.steuer==='folgt dem Finger'&&e.buttons)P.tx=e.clientX;});
+function spawn(){const all=[...C.sammeln.map(s=>({...s,good:1})),...C.gefahr.map(g=>({...g,good:0}))];if(!all.length)return;const s=all[Math.floor(Math.random()*all.length)];items.push({e:s.e,good:s.good,pts:s.pts||0,x:30+Math.random()*(W-60),y:-40,v:s.v*(1+pts/80)});}
+function loop(){requestAnimationFrame(loop);x.fillStyle=C.hg;x.fillRect(0,0,W,H);if(bgImg&&bgImg.complete)x.drawImage(bgImg,0,0,W,H);
+if(!run)return;frame++;if(frame%Math.max(18,45-pts)===0)spawn();
+P.x+=(Math.max(25,Math.min(W-25,P.tx))-P.x)*.25;if(C.steuer==='springt beim Tippen'){P.vy+=.7;P.y+=P.vy;if(P.y>H-90){P.y=H-90;P.vy=0;}}
+x.textAlign='center';x.textBaseline='middle';x.font='40px system-ui';
+for(const it of items){it.y+=it.v;x.fillText(it.e,it.x,it.y);if(C.figur&&Math.hypot(it.x-P.x,it.y-P.y)<42){it.gone=1;if(it.good){pts+=it.pts;beep(660,.07);}else{beep(200,.2);if(C.leben){lives--;if(lives<=0)return end(false);}else return end(false);}}
+if(it.y>H+40){it.gone=1;}}
+items=items.filter(i=>!i.gone);
+if(C.figur){x.font='54px system-ui';x.fillText(C.figur,P.x,P.y);}
+if(!C.figur){x.font='16px system-ui';x.fillStyle='#fff';x.fillText('Tipp: füge eine Spieler-Figur hinzu',W/2,H-40);}
+if(C.ziel&&pts>=C.ziel)return end(true);if(C.zeit&&(Date.now()-t0)/1000>=C.zeit)return end(!C.ziel);hud();}
+reset();loop();
+<\/script></body></html>`;
+}
+
+/* --- KI-Panel --- */
+function wsLogAdd(m) { wsP.log.push(m); wsP.log = wsP.log.slice(-30); wsLogRender(); }
+function wsLogRender() {
+  const log = $('ws-log'); log.innerHTML = '';
+  const items = wsP.log.length ? wsP.log : [{ t: 'Hi! Sag mir, was ich hier bauen soll. Oder male etwas und sag: „Mach daraus ein Spiel“.' }];
+  for (const m of items) { const d = document.createElement('div'); d.className = 'msg-b ' + (m.me ? 'me' : 'bot'); d.textContent = m.t; log.appendChild(d); }
+  log.scrollTop = log.scrollHeight;
+}
+function wsChips() {
+  const hasDraw = wsP.strokes.length || wsP.texts.length;
+  $('ws-senddraw').hidden = !hasDraw;
+  const chips = wsP.html ? ['Mach es schwerer', 'Füge Töne hinzu', 'Mach es bunter', 'Füge einen Highscore hinzu'] : ['Ein Spiel, bei dem man Sterne fängt', 'Ein Jump-and-Run', 'Ein Quiz über Tiere'];
+  if (hasDraw) chips.unshift(wsP.html ? 'Bau meine Zeichnung ins Spiel ein' : 'Mach aus meiner Zeichnung ein Spiel');
+  $('ws-chips').innerHTML = chips.map((c) => `<button type="button">${esc(c)}</button>`).join('');
+}
+$('ws-chips').onclick = (e) => { const b = e.target.closest('button'); if (b) wsAsk(b.textContent); };
+$('ws-handle').onclick = () => $('ws-ki').classList.toggle('min');
+$('ws-form').onsubmit = (e) => { e.preventDefault(); const v = $('ws-in').value.trim(); if (v) { $('ws-in').value = ''; wsAsk(v); } };
+let wsBusy = false;
+async function wsAsk(want, opts = {}) {
+  if (wsBusy) return false; let ok = false;
+  if (wsPane === 'code') wsTakeCode();
+  if (!opts.auto) wsLogAdd({ t: want, me: true });
+  if (PREVIEW) { wsLogAdd({ t: 'In der Vorschau kann ich nichts bauen, das geht nur auf dem iPhone-Link. Malen, Code und Blöcke funktionieren hier aber schon!' }); return false; }
+  if (navigator.onLine === false) { wsLogAdd({ t: 'Du bist offline. Ich brauche Internet. Malen, Code und Blöcke gehen aber auch ohne mich.' }); return false; }
+  if (wsP.html && wsP.html.length > 12000) { wsLogAdd({ t: 'Das Projekt ist zu groß für die Gratis-KI. Fang ein neues Projekt an oder ändere den Code selbst.' }); if (wsAuto) wsAuto.stop = true; return false; }
+  const withDraw = (wsP.strokes.length || wsP.texts.length) && $('ws-withdraw').checked;
+  let user = '';
+  if (wsP.html) user += `Hier ist das aktuelle Projekt:\n\`\`\`html\n${wsP.html}\n\`\`\`\n`;
+  if (withDraw) user += `Der Nutzer hat auf der Fläche gemalt (${wsP.dark ? 'dunkler' : 'heller'} Hintergrund). Erkannte Formen:\n${wsShapesText()}\nDie Zeichnung ist im Projekt als window.ZEICHNUNG und window.FORMEN verfügbar.\n`;
+  user += (wsP.html ? 'Ändere es so: ' : 'Baue: ') + want + '\nGib das komplette HTML-Dokument zurück.';
+  wsBusy = true; $('ws-in').disabled = true;
+  const wait = document.createElement('div'); wait.className = 'msg-b bot typing'; wait.innerHTML = '<span></span><span></span><span></span>'; $('ws-log').appendChild(wait); $('ws-log').scrollTop = 1e6;
+  try {
+    const raw = String(await fastKI([{ role: 'system', content: CODE_SYS }, { role: 'user', content: user }], () => { wait.textContent = 'Die Gratis-KI braucht kurz Pause …'; }, { raw: true, ms: 120000 }));
+    const html = extractHtml(raw); if (!html) throw new Error('kein Code');
+    const note = raw.replace(/```[\s\S]*?```/g, '').replace(/\s+/g, ' ').trim();
+    if (!wsP.html) wsP.title = shortText(want, 40);
+    wsPushVersion();
+    wsP.html = html; wsSave();
+    wait.remove(); wsLogAdd({ t: (opts.prefix || '') + (note ? shortText(note, 220) : 'Fertig! Schau es dir an.') });
+    wsShow('play');
+    ok = true;
+  } catch (e) {
+    wait.remove();
+    wsLogAdd({ t: String(e && e.message) === 'kein Code' ? 'Diesmal kam kein brauchbarer Code zurück. Versuch es nochmal, vielleicht etwas einfacher beschrieben.' : 'Die Gratis-KI antwortet gerade nicht. Probier es in einer Minute nochmal.' });
+  }
+  wsBusy = false; $('ws-in').disabled = false; wsVerBtn();
+  return ok;
+}
+/* Versionen: jede KI-Änderung merkt sich den Stand davor */
+function wsPushVersion() { if (!wsP.html) return; wsP.versions = (wsP.versions || []).concat([{ html: wsP.html, t: Date.now() }]).slice(-10); }
+function wsVerBtn() { const n = (wsP.versions || []).length; $('ws-undo').hidden = !n; $('ws-undo').textContent = `↶ Vorherige Version (${n})`; }
+$('ws-undo').onclick = () => {
+  const v = (wsP.versions || []).pop(); if (!v) return;
+  wsP.html = v.html; wsSave(); wsVerBtn(); wsLogAdd({ t: 'Zurück zur vorherigen Version.' }); wsShow('play');
+};
+/* Weiterbauen: die KI verbessert das Projekt selbstständig in Runden, repariert Fehler, jede Runde ist eine Version */
+let wsAuto = null;
+async function wsAutoRun(rounds) {
+  wsAuto = { left: rounds, stop: false }; wsAutoBtn();
+  wsLogAdd({ t: `Ich baue jetzt ${rounds} Runden selbst weiter. Du kannst jederzeit „Stopp“ tippen oder eine Version zurückgehen.` });
+  for (let r = 1; r <= rounds && wsAuto && !wsAuto.stop && !$('ws').hidden; r++) {
+    wsAuto.left = rounds - r + 1; wsAutoBtn();
+    if (!wsP.html) { await wsAsk('Baue ein kleines, lustiges Spiel.', { auto: true, prefix: `Runde ${r}: ` }); }
+    else {
+      await sleep(3500); // Spiel kurz laufen lassen, um Fehler zu sehen
+      const err = wsLastErr;
+      const task = err
+        ? `Im Spiel gibt es diesen Fehler: ${err}. Repariere ihn, ohne sonst etwas kaputt zu machen.`
+        : 'Verbessere das Projekt selbstständig um GENAU EINE sinnvolle Sache (z. B. besseres Aussehen, Animation, Töne, Schwierigkeit, Highscore, neues Element). Nichts Bestehendes entfernen.';
+      await wsAsk(task, { auto: true, prefix: `Runde ${r}${err ? ' (Fehler repariert)' : ''}: ` });
+    }
+    if (wsAuto && !wsAuto.stop && r < rounds) await sleep(25000); // Gratis-Limit: Pause zwischen den Runden
+  }
+  if (wsAuto) wsLogAdd({ t: wsAuto.stop ? 'Weiterbauen gestoppt.' : 'Weiterbauen fertig. Schau es dir an!' });
+  wsAuto = null; wsAutoBtn();
+}
+function wsAutoBtn() { $('ws-auto').textContent = wsAuto ? `⏹ Stopp (noch ${wsAuto.left})` : '🔁 Weiterbauen'; $('ws-auto').classList.toggle('on', !!wsAuto); }
+$('ws-auto').onclick = async () => {
+  if (wsAuto) { wsAuto.stop = true; $('ws-auto').textContent = 'Stoppe …'; return; }
+  if (PREVIEW) { wsLogAdd({ t: 'Weiterbauen geht nur auf dem iPhone-Link.' }); return; }
+  const v = await ask({ title: 'Weiterbauen', text: 'Wie viele Runden soll die KI selbst weiterbauen? Jede Runde dauert etwa eine halbe Minute. Lass die App dabei offen.', type: 'number', value: '5', placeholder: 'Runden (1 bis 20)' });
+  if (!v) return; const n = clamp(parseInt(v) || 5, 1, 20);
+  wsAutoRun(n);
+};
+
+/* --- Einstieg --- */
+$('ws-new').onclick = () => openWorkshop(null);
+$('ws-demo').onclick = () => openWorkshop({ title: 'Sterne fangen (Beispiel)', html: DEMO_GAME, dark: true, log: [{ t: 'Das ist ein Beispiel-Spiel. Tippe die Sterne an, nicht die Bomben! Bitte mich, etwas zu ändern.' }] });
 $('code-list').onclick = (e) => {
   const o = e.target.closest('[data-open]'), d = e.target.closest('[data-del]');
-  if (o) { const g = codeSaved().find((x) => x.id === o.dataset.open); if (g) { codeCur = { id: g.id, title: g.title, html: g.html }; $('code-status').textContent = `„${g.title}“ geladen.`; codeShow(); } }
-  if (d) { localStorage.setItem(CODE_KEY, JSON.stringify(codeSaved().filter((x) => x.id !== d.dataset.del))); codeRenderList(); }
+  if (o) { const g = codeSaved().find((x) => x.id === o.dataset.open); if (g) openWorkshop(g); }
+  if (d) { codeStore(codeSaved().filter((x) => x.id !== d.dataset.del)); codeRenderList(); }
 };
 $('chat-seg').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const code = b.dataset.v === 'code';
   document.querySelectorAll('#chat-seg button').forEach((x) => x.classList.toggle('on', x === b));
   $('code-view').hidden = !code; $('chat-log').hidden = code; $('chat-sugg').hidden = code; $('chat-form').hidden = code; $('chat-clear').hidden = code;
-  if (code) codeShow();
+  if (code) codeRenderList();
 };
+
+$('code-close').onclick = () => { $('code-overlay').hidden = true; $('code-frame-full').srcdoc = ''; };
 
 /* Zeichenvideos: die KI zeichnet eine kurze Animation als Code (SVG/Canvas), läuft abgeschottet wie die Code-KI */
 const VIDEO_RE = /^(?:(?:mach|mache|erstell|erstelle|generier|generiere|zeig|zeige)\s+(?:mir\s+)?(?:bitte\s+)?(?:ein(?:e|en)?\s+)?)?(?:zeichen)?(?:video|animation|film|clip)\s*(?:von|vom|über|mit|:)\s*(.{2,})$/i;
