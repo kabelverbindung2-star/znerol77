@@ -2180,13 +2180,129 @@ $('code-list').onclick = (e) => {
 };
 $('chat-seg').onclick = (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  const code = b.dataset.v === 'code';
+  const v = b.dataset.v, code = v === 'code', img = v === 'img', other = code || img;
   document.querySelectorAll('#chat-seg button').forEach((x) => x.classList.toggle('on', x === b));
-  $('code-view').hidden = !code; $('chat-log').hidden = code; $('chat-sugg').hidden = code; $('chat-form').hidden = code; $('chat-clear').hidden = code;
+  $('code-view').hidden = !code; $('img-view').hidden = !img; $('chat-log').hidden = other; $('chat-sugg').hidden = other; $('chat-form').hidden = other; $('chat-clear').hidden = other;
   if (code) codeRenderList();
+  if (img) isInit();
 };
 
 $('code-close').onclick = () => { $('code-overlay').hidden = true; $('code-frame-full').srcdoc = ''; };
+
+/* ---------------- Bild-Studio: Bilder erzeugen, gratis online (Pollinations) ----------------
+   Nur im Arbeitsspeicher. Dauerhaft wird nur gespeichert, was man in die Mappe legt. */
+const IS_STYLES = [
+  ['Ohne', ''], ['📷 Foto', 'realistic photo, natural light, detailed'], ['🎬 Film', 'cinematic still, dramatic lighting, film grain'],
+  ['🦸 Comic', 'comic book style, bold ink lines, vibrant colors'], ['🌸 Anime', 'anime style, cel shading, detailed background'],
+  ['🧸 3D', '3d render, cute, soft lighting, pixar-like style'], ['👾 Pixel', 'pixel art, 16-bit, crisp pixels'],
+  ['🎨 Aquarell', 'watercolor painting, soft paper texture'], ['🖼️ Ölbild', 'oil painting, visible brush strokes'],
+  ['✏️ Skizze', 'pencil sketch, black and white, hand drawn'], ['🌃 Neon', 'neon cyberpunk, glowing lights, night'],
+  ['🧱 Klötzchen', 'made of toy bricks, plastic, studio photo'], ['🏰 Fantasy', 'epic fantasy art, magical atmosphere'],
+];
+const IS_FMT = { q: [768, 768], h: [576, 1024], w: [1024, 576] };
+let isStyle = 0, isHist = [], isCur = null, isBusy = false;
+function isInit() {
+  if ($('is-style').childElementCount) return;
+  $('is-style').innerHTML = IS_STYLES.map(([n], i) => `<button type="button" data-i="${i}"${i === isStyle ? ' class="on"' : ''}>${esc(n)}</button>`).join('');
+  isRender();
+}
+$('is-style').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; isStyle = +b.dataset.i; $('is-style').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+for (const id of ['is-fmt', 'is-n']) $(id).onclick = (e) => { const b = e.target.closest('button'); if (b) $(id).querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+function isUrl(it) {
+  const [w, h] = IS_FMT[it.fmt] || IS_FMT.q;
+  return `${IMG_URL}${encodeURIComponent(it.prompt)}?width=${w}&height=${h}&seed=${it.seed}&nologo=true&private=true&safe=true${it.retry ? '&r=' + it.retry : ''}`;
+}
+function isBlocked() {
+  if (PREVIEW) return 'In der Vorschau geht das nicht, nur auf dem iPhone-Link.';
+  if (navigator.onLine === false) return 'Du bist offline. Bilder werden online erzeugt.';
+  if (kiMode() !== 'fast') return 'Bilder werden online erzeugt. Das geht nur, wenn die KI auf „Schnell“ steht (Einstellungen › KI von Chatyashhehi). Im Modus Privat oder Aus geht nichts ins Internet.';
+  return '';
+}
+async function isEnglish(txt) { // Bild-KIs verstehen Englisch am besten. Klappt das Übersetzen nicht, geht es auf Deutsch weiter.
+  try {
+    const t = await fastKI([{ role: 'system', content: 'Translate the user\'s image idea into a short, vivid English image prompt (max 40 words). Keep every detail. Output only the prompt.' }, { role: 'user', content: txt }], null, { ms: 15000 });
+    return t.replace(/^["'„]|["'“]$/g, '').trim().slice(0, 400) || txt;
+  } catch { return txt; }
+}
+// Bilder nacheinander laden, damit der Gratis-Dienst nicht überlastet
+let isQueue = Promise.resolve();
+function isLoad(it, img) {
+  isQueue = isQueue.then(() => new Promise((done) => {
+    let tries = 0;
+    const go = () => { img.src = isUrl(it); };
+    img.onload = () => { it.ok = true; img.parentElement && img.parentElement.classList.remove('wait'); done(); };
+    img.onerror = () => {
+      if (++tries <= 2) { it.retry = tries; setTimeout(go, 6000 * tries); if (img.parentElement) img.parentElement.dataset.msg = 'Dienst ist voll, ich warte kurz …'; return; }
+      it.fail = true; if (img.parentElement) { img.parentElement.classList.add('fail'); img.parentElement.dataset.msg = 'Ging nicht. Tippen = nochmal'; } done();
+    };
+    go();
+  }));
+}
+function isTile(it) {
+  const d = document.createElement('button'); d.type = 'button'; d.className = 'is-tile wait ' + it.fmt; d.dataset.msg = 'Wird gemalt …';
+  const img = document.createElement('img'); img.alt = it.text; d.appendChild(img);
+  d.onclick = () => {
+    if (it.fail) { it.fail = false; it.retry = (it.retry || 0) + 3; d.classList.remove('fail'); d.classList.add('wait'); d.dataset.msg = 'Wird gemalt …'; isLoad(it, img); return; }
+    if (it.ok) isOpen(it);
+  };
+  it.img = img; return d;
+}
+function isRender() {
+  const g = $('is-grid'); g.innerHTML = '';
+  for (const it of isHist) { const t = isTile(it); g.appendChild(t); if (it.ok) { t.classList.remove('wait'); it.img.src = isUrl(it); } else if (!it.fail) isLoad(it, it.img); else { t.classList.add('fail'); t.dataset.msg = 'Ging nicht. Tippen = nochmal'; } }
+}
+async function isMake(text, opts = {}) {
+  const why = isBlocked(); if (why) { toast(why, 4500); return; }
+  if (isBusy) return; isBusy = true; $('is-go').disabled = true; $('is-go').textContent = 'Bereite vor …';
+  try {
+    const st = IS_STYLES[opts.style != null ? opts.style : isStyle][1];
+    const en = opts.en || await isEnglish(text);
+    const prompt = st ? `${en}, ${st}` : en;
+    const fmt = opts.fmt || ($('is-fmt').querySelector('.on') || {}).dataset?.f || 'q';
+    const n = opts.n || +(($('is-n').querySelector('.on') || {}).dataset?.n || 2);
+    const fresh = [];
+    for (let i = 0; i < n; i++) fresh.push({ id: newId(), text, en, prompt, style: opts.style != null ? opts.style : isStyle, fmt, seed: opts.seed != null && i === 0 ? opts.seed : Math.floor(Math.random() * 1e9) });
+    isHist = fresh.concat(isHist).slice(0, 24);
+    const g = $('is-grid');
+    for (const it of fresh.slice().reverse()) { const t = isTile(it); g.insertBefore(t, g.firstChild); }
+    for (const it of fresh) isLoad(it, it.img);
+    while (g.children.length > 24) g.lastChild.remove();
+    g.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  } finally { isBusy = false; $('is-go').disabled = false; $('is-go').textContent = '🎨 Bilder erzeugen'; }
+}
+$('is-go').onclick = () => { const t = $('is-in').value.trim(); if (!t) { toast('Schreib erst, was auf dem Bild sein soll.'); $('is-in').focus(); return; } $('is-in').blur(); isMake(t); };
+$('is-magic').onclick = async () => {
+  const v = $('is-in').value.trim(); if (!v) { toast('Schreib erst kurz deine Idee, z. B. „Drache im Schnee“.'); return; }
+  const why = isBlocked(); if (why) { toast(why, 4500); return; }
+  const b = $('is-magic'); b.disabled = true; b.classList.add('busy');
+  try {
+    const t = await fastKI([{ role: 'system', content: 'Mach aus der Bild-Idee eine genaue, lebendige Bildbeschreibung auf Deutsch: 1 bis 2 Sätze mit Motiv, Umgebung, Licht, Stimmung und Details. Jugendfrei. Nur die Beschreibung.' }, { role: 'user', content: v }], null, { ms: 20000 });
+    $('is-in').value = shortText(t.replace(/\s+/g, ' ').trim(), 400);
+  } catch { toast('Die Gratis-KI antwortet gerade nicht.'); }
+  b.disabled = false; b.classList.remove('busy');
+};
+function isOpen(it) {
+  isCur = it; $('is-img').src = isUrl(it); $('is-cap').textContent = shortText(it.text, 40);
+  $('is-save').disabled = false; $('is-save').textContent = 'In Mappe speichern'; $('is-ov').hidden = false;
+}
+$('is-close').onclick = () => { $('is-ov').hidden = true; isCur = null; };
+$('is-save').onclick = () => { if (isCur) saveChatImage(isUrl(isCur), $('is-save')); };
+$('is-again').onclick = () => { const it = isCur; if (!it) return; $('is-ov').hidden = true; isMake(it.text, { en: it.en, style: it.style, fmt: it.fmt, n: 2 }); };
+$('is-edit').onclick = async () => {
+  const it = isCur; if (!it) return;
+  const ch = await ask({ title: 'Bild ändern', text: 'Was soll anders sein? Gleicher Startwert, damit es ähnlich bleibt.', placeholder: 'z. B. mit Sonnenbrille, nachts, in Blau' });
+  if (!ch || !ch.trim()) return;
+  $('is-ov').hidden = true; const text = `${it.text}, ${ch.trim()}`; $('is-in').value = text;
+  isMake(text, { style: it.style, fmt: it.fmt, n: 1, seed: it.seed });
+};
+$('is-share').onclick = async () => {
+  if (!isCur) return;
+  try {
+    const r = await fetch(isUrl(isCur)); const f = new File([await r.blob()], 'bild.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [f] })) { await navigator.share({ files: [f] }); return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click();
+  } catch (e) { if (e && e.name !== 'AbortError') toast('Teilen ging gerade nicht.'); }
+};
 
 /* Zeichenvideos: die KI zeichnet eine kurze Animation als Code (SVG/Canvas), läuft abgeschottet wie die Code-KI */
 const VIDEO_RE = /^(?:(?:mach|mache|erstell|erstelle|generier|generiere|zeig|zeige)\s+(?:mir\s+)?(?:bitte\s+)?(?:ein(?:e|en)?\s+)?)?(?:zeichen)?(?:video|animation|film|clip)\s*(?:von|vom|über|mit|:)\s*(.{2,})$/i;
@@ -2466,7 +2582,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '31';
+const APP_VERSION = '32';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
@@ -2489,19 +2605,20 @@ async function checkVersion() {
 $('upd-bar').onclick = appUpdate;
 /* Was ist neu: einmal nach einem Update zeigen */
 const WHATS_NEW = [
-  ['🎯', 'Tagesmission', 'Jeden Tag eine kleine Aufgabe im Gehirn-Tab. Gibt Abzeichen, ändert keine Prozente.'],
-  ['🎧', 'Fokus-Zeit', 'Handy weglegen, Timer läuft weiter, auch wenn die App zu ist.'],
-  ['🧪', 'Werkstatt', '8 Vorlagen, ✨ macht aus deiner Idee einen genauen Auftrag, roter Knopf repariert Fehler, Versionsliste, Rekorde bleiben gespeichert, 📤 teilt dein Spiel.'],
-  ['🧩', 'Neue Blöcke', 'Bonus-Leben, Wird immer schneller, Rekord speichern.'],
-  ['💬', 'Chat', 'Nachfrage-Knöpfe nach KI-Antworten, Kopieren, Listen werden richtig angezeigt, „Mach ein …spiel“ geht in die Werkstatt.'],
-  ['📁', 'Mappe', 'Notizen anheften, Fotos teilen, Doppeltippen zum Zoomen.'],
-  ['✨', 'Updates', 'Neue Versionen kommen jetzt sofort: einfach auf die blaue Leiste tippen.'],
+  [32, '🎨', 'Bild-Studio', 'Im Chat-Tab unter „Bilder“: Stile, Formate, mehrere Varianten, „Ähnlich nochmal“, Ändern und Speichern in die Mappe.'],
+  [31, '🎯', 'Tagesmission', 'Jeden Tag eine kleine Aufgabe im Gehirn-Tab. Gibt Abzeichen, ändert keine Prozente.'],
+  [31, '🎧', 'Fokus-Zeit', 'Handy weglegen, Timer läuft weiter, auch wenn die App zu ist.'],
+  [31, '🧪', 'Werkstatt', '8 Vorlagen, ✨ macht aus deiner Idee einen genauen Auftrag, roter Knopf repariert Fehler, Versionsliste, Rekorde bleiben gespeichert, 📤 teilt dein Spiel.'],
+  [31, '🧩', 'Neue Blöcke', 'Bonus-Leben, Wird immer schneller, Rekord speichern.'],
+  [31, '💬', 'Chat', 'Nachfrage-Knöpfe nach KI-Antworten, Kopieren, Listen werden richtig angezeigt, „Mach ein …spiel“ geht in die Werkstatt.'],
+  [31, '📁', 'Mappe', 'Notizen anheften, Fotos teilen, Doppeltippen zum Zoomen.'],
+  [31, '✨', 'Updates', 'Neue Versionen kommen jetzt sofort: einfach auf die blaue Leiste tippen.'],
 ];
 function whatsNew() {
   const seen = +(S.seenVer || 0);
   if (!S.onboarded || seen >= +APP_VERSION || PREVIEW || location.search.includes('e=')) { if (!seen) { S.seenVer = +APP_VERSION; save(); } return; }
   S.seenVer = +APP_VERSION; save();
-  setTimeout(() => openDetail(null, 'Neu in der App', `<div class="group list">${WHATS_NEW.map(([i, t, d]) => `<div class="cell new-row"><span class="new-ic">${i}</span><div class="new-tx"><b>${esc(t)}</b><small>${esc(d)}</small></div></div>`).join('')}</div>`), 700);
+  setTimeout(() => openDetail(null, 'Neu in der App', `<div class="group list">${WHATS_NEW.filter(([v]) => v > seen).map(([, i, t, d]) => `<div class="cell new-row"><span class="new-ic">${i}</span><div class="new-tx"><b>${esc(t)}</b><small>${esc(d)}</small></div></div>`).join('')}</div>`), 700);
 }
 $('btn-update').onclick = () => { toast('Lade die neueste Version …'); appUpdate(); };
 $('app-ver').textContent = 'Version ' + APP_VERSION;

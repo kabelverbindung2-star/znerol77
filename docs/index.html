@@ -138,7 +138,18 @@
   <!-- CHAT -->
   <section id="view-chat" class="view chat-view" hidden>
     <header class="chat-head"><div class="bot-ava"><svg><use href="#i-brain"/></svg></div><div><b>Chatyashhehi</b><span id="chat-status">online · sehr klein</span></div><button id="chat-voice" class="link voice-hd" type="button" aria-label="Stimme">🔊</button><button id="chat-clear" class="link">Leeren</button></header>
-    <div class="seg chat-seg" id="chat-seg"><button type="button" data-v="chat" class="on">Chat</button><button type="button" data-v="code">Code-KI 🧪</button></div>
+    <div class="seg chat-seg" id="chat-seg"><button type="button" data-v="chat" class="on">Chat</button><button type="button" data-v="img">Bilder 🎨</button><button type="button" data-v="code">Code-KI 🧪</button></div>
+    <div id="img-view" class="img-view" hidden>
+      <div class="group pad is-box">
+        <div class="is-row"><textarea id="is-in" class="field" rows="2" placeholder="Was soll auf dem Bild sein? z. B. Ein Fuchs als Astronaut auf dem Mond"></textarea><button id="is-magic" class="magic" type="button" aria-label="Idee ausschmücken" title="Idee ausschmücken">✨</button></div>
+        <p class="is-lbl">Stil</p><div id="is-style" class="is-chips"></div>
+        <p class="is-lbl">Format</p><div class="seg" id="is-fmt"><button data-f="q" class="on">Quadrat</button><button data-f="h">Hochformat</button><button data-f="w">Querformat</button></div>
+        <p class="is-lbl">Wie viele</p><div class="seg" id="is-n"><button data-n="1">1</button><button data-n="2" class="on">2</button><button data-n="4">4</button></div>
+        <button id="is-go" class="btn primary" type="button">🎨 Bilder erzeugen</button>
+      </div>
+      <p class="foot" id="is-note">Gratis über den Online-Dienst Pollinations, ohne Konto. Ganz ohne Grenzen geht es nicht: Der Dienst hat eigene Inhaltsregeln (der Jugendschutz-Filter ist an) und bei viel Andrang musst du kurz warten. Die Bilder hier sind nur vorübergehend da. Was du behalten willst: „In Mappe speichern“.</p>
+      <div id="is-grid" class="is-grid"></div>
+    </div>
     <div id="code-view" class="code-view" hidden>
       <div class="ws-intro">
         <div class="ws-intro-ico">🧪</div>
@@ -353,6 +364,11 @@
     <button id="focus-go" class="btn primary" type="button">Los geht’s</button>
     <button id="focus-stop" class="btn" type="button">Abbrechen</button>
   </div>
+</div>
+<div id="is-ov" class="is-ov" hidden>
+  <div class="nav-bar"><button id="is-close" class="link" type="button">Fertig</button><span id="is-cap"></span><span></span></div>
+  <div class="is-big"><img id="is-img" alt=""></div>
+  <div class="is-acts"><button id="is-save" class="btn primary" type="button">In Mappe speichern</button><div class="is-acts2"><button id="is-again" class="btn tinted" type="button">🎲 Ähnlich nochmal</button><button id="is-edit" class="btn tinted" type="button">✏️ Ändern</button><button id="is-share" class="btn tinted" type="button">📤 Teilen</button></div></div>
 </div>
 <button id="upd-bar" class="upd-bar" type="button" hidden>✨ Neue Version da – tippen zum Laden</button>
 <div id="toast" class="toast" hidden></div>
