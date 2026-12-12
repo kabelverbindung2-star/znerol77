@@ -31,7 +31,7 @@
   <!-- GEHIRN -->
   <section id="view-gehirn" class="view">
     <header class="large"><p id="today-date" class="kicker"></p><h1>Gehirn</h1></header>
-    <div id="hero" class="hero"><div id="delta" class="delta" hidden></div>
+    <div id="hero" class="hero zoomable"><div id="delta" class="delta" hidden></div>
       <div id="speech" class="speech" hidden></div><svg id="brain" class="mascot tappable" viewBox="0 0 200 180" aria-label="Gehirn antippen"></svg>
       <div id="mood" class="mood"></div>
       <div id="mood-sub" class="mood-sub"></div>
@@ -54,10 +54,12 @@
     <h2 class="sec-h">Heute</h2>
     <div class="group list">
       <div id="st-apps"></div>
+      <div id="today-list" class="contents">
       <div class="cell"><span>Gesamt</span><b id="st-yt">0 Min</b></div>
       <div class="cell"><span>Geöffnet</span><b id="st-opens">0</b></div>
       <div class="cell"><span>Widerstanden</span><b id="st-resist">0</b></div>
       <div class="cell col"><div class="cell-row"><span>Tagesziel</span><b id="goal-txt"></b></div><div class="bar"><div id="goalbar"></div></div></div>
+      </div>
     </div>
     <p id="measure-note" class="foot"></p>
 
@@ -160,7 +162,7 @@
     <div id="card-list" class="group list"></div>
 
     <h2 class="sec-h">Regeln</h2>
-    <div class="group list">
+    <div id="rules-list" class="group list">
       <div class="cell"><span>Start</span><b>100 %</b></div>
       <div class="cell"><span>1 Minute in einer App</span><b>−1 %</b></div>
       <div class="cell"><span>Neuer Tag</span><b>+50 %</b></div>
@@ -257,6 +259,14 @@
   <div class="tools">
     <button data-s="4" class="on">Dünn</button><button data-s="12">Mittel</button><button data-s="30">Dick</button>
     <button id="pt-eraser">Radierer</button><button id="pt-undo">Zurück</button><button id="pt-clear">Leeren</button>
+  </div>
+</div>
+
+<!-- Detail (öffnet sich groß) -->
+<div id="detail" class="detail-bg" hidden>
+  <div id="detail-card" class="detail-card">
+    <div class="detail-top"><span id="detail-title"></span><button id="detail-close" class="detail-x" aria-label="Schließen">✕</button></div>
+    <div id="detail-body" class="detail-body"></div>
   </div>
 </div>
 

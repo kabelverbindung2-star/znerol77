@@ -218,14 +218,14 @@ function renderGehirn() {
   $('measure-note').textContent = !notExact.length
     ? 'Gemessen wird automatisch: vom Öffnen bis zum Schließen der App.'
     : `Noch keine genaue Messung für ${notExact.join(', ')}: dort zählt jedes Öffnen pauschal 10 Minuten.`;
-  $('st-apps').innerHTML = S.apps.map((a) => `<div class="cell"><span>${esc(a.name)}</span><b>${Math.round((d.apps && d.apps[a.id]) || 0)} Min</b></div>`).join('');
+  $('st-apps').innerHTML = S.apps.map((a) => `<div class="cell zoomable" data-app="${esc(a.id)}"><span>${esc(a.name)}</span><b>${Math.round((d.apps && d.apps[a.id]) || 0)} Min</b></div>`).join('');
   const cols = []; const dt = new Date(); dt.setDate(dt.getDate() - 13);
   const maxYt = Math.max(30, ...Object.values(S.days).map((x) => x.yt));
   const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
   for (let i = 0; i < 14; i++) {
     const rec = S.days[dayStr(dt)];
     const yt = rec ? Math.round(rec.yt) : 0;
-    cols.push(`<div class="col${i === 13 ? ' today' : ''}">${yt ? `<div class="val">${yt}</div>` : ''}<div class="yt" style="height:${(yt / maxYt) * 70}%"></div>${rec ? `<div class="lv" style="bottom:${14 + rec.end * 0.78}%"></div>` : ''}<div class="d">${i === 13 ? 'Heute' : WD[dt.getDay()]}</div></div>`);
+    cols.push(`<div class="col zoomable${i === 13 ? ' today' : ''}" data-day="${dayStr(dt)}">${yt ? `<div class="val">${yt}</div>` : ''}<div class="yt" style="height:${(yt / maxYt) * 70}%"></div>${rec ? `<div class="lv" style="bottom:${14 + rec.end * 0.78}%"></div>` : ''}<div class="d">${i === 13 ? 'Heute' : WD[dt.getDay()]}</div></div>`);
     dt.setDate(dt.getDate() + 1);
   }
   $('chart').innerHTML = cols.join('');
@@ -302,14 +302,103 @@ function renderBadges() {
   $('badge-count').textContent = `${n} von ${BADGES.length}`;
   $('badges').innerHTML = BADGES.map(([id, ico, name]) => {
     const on = S.badges[id];
-    return `<div class="badge ${on ? 'on' : 'off'}${fresh.includes(name) ? ' new' : ''}" data-b="${id}"><i>${ico}</i>${esc(name)}</div>`;
+    return `<div class="badge zoomable ${on ? 'on' : 'off'}${fresh.includes(name) ? ' new' : ''}" data-b="${id}"><i>${ico}</i>${esc(name)}</div>`;
   }).join('');
 }
-$('badges').onclick = (e) => {
-  const b = e.target.closest('.badge'); if (!b) return;
-  const d = BADGES.find((x) => x[0] === b.dataset.b);
-  toast(`${d[2]}: ${d[3]}${S.badges[d[0]] ? ' ✓' : ''}`, 3000);
-};
+
+
+/* ---------------- Detail-Karten (antippen → groß) ---------------- */
+let detailFrom = null;
+function openDetail(fromEl, title, html) {
+  const bg = $('detail'), card = $('detail-card');
+  $('detail-title').textContent = title; $('detail-body').innerHTML = html; $('detail-body').scrollTop = 0;
+  const r = fromEl ? fromEl.getBoundingClientRect() : { top: innerHeight / 2, left: innerWidth / 2, width: 0, height: 0 };
+  detailFrom = r;
+  Object.assign(card.style, { transition: 'none', top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+  bg.hidden = false; bg.classList.remove('open');
+  void card.offsetWidth;
+  const top = Math.max(20, parseInt(getComputedStyle(document.documentElement).getPropertyValue('--safe-t')) || 0) + 30;
+  const w = Math.min(innerWidth - 20, 560);
+  card.style.transition = '';
+  requestAnimationFrame(() => {
+    bg.classList.add('open');
+    Object.assign(card.style, { top: top + 'px', left: (innerWidth - w) / 2 + 'px', width: w + 'px', height: innerHeight - top - 10 + 'px' });
+  });
+}
+function closeDetail() {
+  const bg = $('detail'), card = $('detail-card'), r = detailFrom;
+  bg.classList.remove('open');
+  if (r) Object.assign(card.style, { top: r.top + 'px', left: r.left + 'px', width: r.width + 'px', height: r.height + 'px' });
+  setTimeout(() => (bg.hidden = true), 380);
+}
+$('detail-close').onclick = closeDetail;
+$('detail').addEventListener('click', (e) => { if (e.target === $('detail')) closeDetail(); });
+
+function lastDays(n) { const out = []; const d = new Date(); d.setDate(d.getDate() - (n - 1)); for (let i = 0; i < n; i++) { out.push(dayStr(d)); d.setDate(d.getDate() + 1); } return out; }
+function fmtDay(k, long) { return new Date(k + 'T12:00:00').toLocaleDateString('de-DE', long ? { weekday: 'long', day: 'numeric', month: 'long' } : { weekday: 'short', day: 'numeric' }); }
+function barsHtml(keys, val) {
+  const vals = keys.map(val); const max = Math.max(10, ...vals);
+  return `<div class="d-bars">${keys.map((k, i) => `<div>${vals[i] ? Math.round(vals[i]) : ''}<i style="height:${vals[i] / max * 80}%;animation-delay:${i * 0.03}s"></i>${new Date(k + 'T12:00:00').toLocaleDateString('de-DE', { weekday: 'narrow' })}</div>`).join('')}</div>`;
+}
+const cellsHtml = (rows) => `<div class="group list">${rows.map(([a, b]) => `<div class="cell"><span>${esc(a)}</span><b>${esc(b)}</b></div>`).join('')}</div>`;
+
+function detailBrain(el) {
+  const l = S.level, st = stage(l);
+  const next = clamp(l + RULES.daily, 0, 100);
+  const html = `<div class="d-hero" style="background:${heroBg(l)}"><svg id="d-m" class="mascot" viewBox="0 0 200 180"></svg><div class="d-big">${fmtPct(l)}</div><div>${esc(moodText(l))} · ${esc(moodSub(l))}</div></div>
+    <h2 class="sec-h">Alle Stufen</h2><div class="d-stages">${[95, 70, 50, 30, 8].map((v, i) => `<div class="d-stage${stage(v) === st ? ' on' : ''}"><svg class="mascot" viewBox="0 0 200 180" data-l="${v}"></svg>${esc(MOODS[stage(v)][0])}</div>`).join('')}</div>
+    ${cellsHtml([['Morgen früh', fmtPct(next)], ['Bis zur Sperre', l > S.settings.threshold ? `noch ${Math.floor(l - S.settings.threshold)} Minuten` : 'gesperrt'], ['Bis Matsch (unter 40 %)', l >= 40 ? `noch ${Math.floor(l - 39)} Minuten` : 'schon matschig']])}
+    <p class="foot">1 Minute in einer gezählten App = −1 %. Jeder neue Tag +50 %, höchstens 100 %.</p>`;
+  openDetail(el, 'Dein Gehirn', html);
+  drawBrain($('d-m'), l);
+  document.querySelectorAll('#detail-body .d-stage svg').forEach((s) => drawBrain(s, +s.dataset.l));
+}
+function detailDay(el, k) {
+  const r = S.days[k] || { yt: 0, opens: 0, resist: 0, end: null };
+  const appRows = S.apps.map((a) => [a.name, `${Math.round((r.apps && r.apps[a.id]) || 0)} Min`]);
+  const html = `<div class="d-center"><div class="d-big">${Math.round(r.yt)} Min</div><div class="d-sub">${esc(fmtDay(k, true))}</div></div>
+    ${r.end !== null && r.end !== undefined ? `<div class="d-hero" style="background:${heroBg(r.end)};margin-top:8px"><svg id="d-m" class="mascot" viewBox="0 0 200 180" style="max-width:140px"></svg><div>Gehirn am Abend: <b>${fmtPct(r.end)}</b></div></div>` : ''}
+    <h2 class="sec-h">Apps</h2>${cellsHtml(appRows)}
+    ${cellsHtml([['Geöffnet', String(r.opens || 0)], ['Widerstanden', String(r.resist || 0)], ['Tagesziel', r.yt <= S.settings.goal ? 'geschafft ✓' : `${Math.round(r.yt - S.settings.goal)} Min drüber`]])}`;
+  openDetail(el, k === dayStr() ? 'Heute' : fmtDay(k), html);
+  if ($('d-m')) drawBrain($('d-m'), r.end);
+}
+function detailApp(el, id) {
+  const keys = lastDays(14);
+  const vals = keys.map((k) => (S.days[k] && S.days[k].apps && S.days[k].apps[id]) || 0);
+  const sum7 = vals.slice(-7).reduce((a, b) => a + b, 0);
+  const html = `<div class="d-center"><div class="d-big">${Math.round(vals[13])} Min</div><div class="d-sub">heute in ${esc(appName(id))}</div></div>
+    <h2 class="sec-h">Letzte 14 Tage</h2><div class="group pad">${barsHtml(keys, (k) => (S.days[k] && S.days[k].apps && S.days[k].apps[id]) || 0)}</div>
+    ${cellsHtml([['Diese Woche', `${Math.round(sum7)} Min`], ['Ø pro Tag', `${Math.round(sum7 / 7)} Min`], ['Gehirn-Kosten diese Woche', `−${Math.round(sum7)}\u00a0%`], ['Messung', S.genau[id] ? 'genau (Öffnen bis Schließen)' : 'pauschal 10 Min pro Öffnen']])}`;
+  openDetail(el, appName(id), html);
+}
+function detailStats(el) {
+  const keys = lastDays(30);
+  const tot = keys.reduce((a, k) => a + ((S.days[k] && S.days[k].yt) || 0), 0);
+  const html = `<div class="d-center"><div class="d-big">${Math.round(tot / 60 * 10) / 10} Std</div><div class="d-sub">in den letzten 30 Tagen</div></div>
+    <div class="group pad">${barsHtml(keys.slice(-14), (k) => (S.days[k] && S.days[k].yt) || 0)}</div>
+    ${cellsHtml([['Ø pro Tag (30 Tage)', `${Math.round(tot / 30)} Min`], ['Beste Serie im Ziel', `${bestStreak()} Tage`], ['Aktuelle Serie', `${streak()} Tage`], ['Insgesamt widerstanden', String(totalResist())], ['Abzeichen', `${Object.keys(S.badges || {}).length} von ${BADGES.length}`]])}`;
+  openDetail(el, 'Statistik', html);
+}
+function detailBadge(el, id) {
+  const d = BADGES.find((x) => x[0] === id); const when = S.badges && S.badges[id];
+  const html = `<div class="d-badge" style="${when ? '' : 'filter:grayscale(1);opacity:.35'}">${d[1]}</div><div class="d-center"><div class="d-big" style="font-size:32px">${esc(d[2])}</div><div class="d-sub">${esc(d[3])}</div>
+    <p>${when ? `Freigeschaltet am ${esc(new Date(when).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }))} 🎉` : 'Noch nicht freigeschaltet.'}</p></div>`;
+  openDetail(el, 'Abzeichen', html);
+}
+// Antippen verteilen
+document.addEventListener('click', (e) => {
+  if (!$('detail').hidden) return;
+  const t = e.target;
+  if (t.closest('#brain')) return; // Gehirn selbst redet
+  const hero = t.closest('#hero'); if (hero) return detailBrain(hero);
+  const col = t.closest('#chart .col'); if (col) return detailDay(col, col.dataset.day);
+  const app = t.closest('#st-apps .cell'); if (app) return detailApp(app, app.dataset.app);
+  const tc = t.closest('#today-list .cell'); if (tc) return detailDay(tc, dayStr());
+  const sc = t.closest('.stats .cell'); if (sc) return detailStats(sc);
+  const bd = t.closest('#badges .badge'); if (bd) return detailBadge(bd, bd.dataset.b);
+  const rl = t.closest('#rules-list .cell'); if (rl) return detailBrain(rl);
+});
 
 /* ---------------- Begrüßung ---------------- */
 function openOnboarding() {
