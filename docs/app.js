@@ -776,7 +776,7 @@ async function renderList() {
   urls.forEach((u) => URL.revokeObjectURL(u)); urls.length = 0;
   const sec = mode === 'sec';
   let list;
-  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec).sort((a, b) => b.t - a.t); }
+  try { list = (await allItems()).filter((x) => x.kind === kind && !!x.sec === sec).sort((a, b) => (!!b.pin - !!a.pin) || b.t - a.t); }
   catch { $('tresor-info').textContent = 'Speicher nicht verfügbar. In Safari: privates Surfen ausschalten.'; return; }
   const q = kind === 'note' ? $('note-search').value.trim().toLowerCase() : '';
   const names = { photo: ['Foto', 'Fotos'], note: ['Notiz', 'Notizen'], drawing: ['Bild', 'Bilder'] }[kind];
@@ -795,7 +795,7 @@ async function renderList() {
         const tmp = document.createElement('div'); tmp.innerHTML = n.html || '';
         if (q && !((n.title || '') + ' ' + tmp.textContent).toLowerCase().includes(q)) continue;
         const div = document.createElement('div'); div.className = 'notecard'; div.dataset.id = p.id;
-        div.innerHTML = `<b>${esc(n.title || 'Ohne Titel')}</b><span>${new Date(p.t).toLocaleDateString('de-DE')} · ${esc((tmp.textContent || '').slice(0, 60))}</span>`;
+        div.innerHTML = `<b>${p.pin ? '📌 ' : ''}${esc(n.title || 'Ohne Titel')}</b><span>${new Date(p.t).toLocaleDateString('de-DE')} · ${esc((tmp.textContent || '').slice(0, 60))}</span>`;
         nl.appendChild(div);
       } else {
         const u = URL.createObjectURL(new Blob([await unpack(p.thumb)], { type: 'image/jpeg' })); urls.push(u);
@@ -853,16 +853,34 @@ async function openViewer(id) {
   const p = await getItem(id); if (!p) return;
   const i = viewOrder.indexOf(id);
   $('viewer-pos').textContent = viewOrder.length > 1 && i >= 0 ? `${i + 1} / ${viewOrder.length}` : '';
-  current = p;
+  current = p; $('viewer-wrap').classList.remove('zoom');
   const u = URL.createObjectURL(new Blob([await unpack(p.main)], { type: 'image/jpeg' })); urls.push(u);
   $('viewer-img').src = u;
   $('viewer-note').value = await unpackText(p.note);
   $('viewer-move').textContent = p.sec ? 'Nach offen' : 'Geheim machen';
   $('viewer').hidden = false;
 }
+$('viewer-share').onclick = async () => {
+  if (!current) return;
+  const file = new File([await unpack(current.main)], `foto-${new Date(current.t).toISOString().slice(0, 10)}.jpg`, { type: 'image/jpeg' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch { /* abgebrochen */ } return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name; a.click();
+};
+/* Doppeltippen = Zoom (dann mit dem Finger verschieben), nochmal doppeltippen = zurück */
+let lastTap = 0;
+function viewerZoom(x, y) {
+  const w = $('viewer-wrap'), on = !w.classList.contains('zoom');
+  w.classList.toggle('zoom', on);
+  if (on) { const im = $('viewer-img'); requestAnimationFrame(() => { w.scrollLeft = (x / w.clientWidth) * im.clientWidth - w.clientWidth / 2; w.scrollTop = (y / w.clientHeight) * im.clientHeight - w.clientHeight / 2; }); }
+}
+$('viewer-wrap').addEventListener('dblclick', (e) => viewerZoom(e.offsetX, e.offsetY));
 let swX = null;
-$('viewer-wrap').addEventListener('touchstart', (e) => { swX = e.touches[0].clientX; }, { passive: true });
+$('viewer-wrap').addEventListener('touchstart', (e) => { swX = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
 $('viewer-wrap').addEventListener('touchend', async (e) => {
+  const now = Date.now(); const t = e.changedTouches[0];
+  if (now - lastTap < 300) { lastTap = 0; swX = null; const r = $('viewer-wrap').getBoundingClientRect(); e.preventDefault(); viewerZoom(t.clientX - r.left, t.clientY - r.top); return; }
+  lastTap = now;
+  if ($('viewer-wrap').classList.contains('zoom')) { swX = null; return; }
   if (swX === null) return; const dx = e.changedTouches[0].clientX - swX; swX = null;
   if (Math.abs(dx) < 50 || !current) return;
   const i = viewOrder.indexOf(current.id), j = i + (dx < 0 ? 1 : -1);
@@ -911,6 +929,7 @@ async function openEditor(id) {
   $('ed-title').value = n.title || '';
   $('ed-body').innerHTML = n.html || '';
   $('ed-move').textContent = current.sec ? 'Nach offen' : 'Geheim machen';
+  $('ed-pin').textContent = current.pin ? '📌 Lösen' : '📌 Anheften';
   $('editor').hidden = false;
   if (!p) setTimeout(() => $('ed-title').focus(), 50);
 }
@@ -931,6 +950,12 @@ $('ed-title').addEventListener('input', () => { clearTimeout(autoT); autoT = set
 $('notelist').onclick = (e) => { const c = e.target.closest('.notecard'); if (c) openEditor(c.dataset.id); };
 $('ed-close').onclick = async () => { await saveEditor(); closeOverlays(); renderList(); };
 $('ed-hand').onclick = async () => { await saveEditor(); const n = current; await openPaint(null, null, n.sec); const c = $('pt-canvas'); c.width = 1080; c.height = 720; paintBase(); noteDraw = n; };
+$('ed-pin').onclick = async () => {
+  const p = current; if (!p) return;
+  p.pin = !p.pin; if (p.isNew) { await saveEditor(); } else await putItem(p);
+  if (p.isNew) { toast('Schreib erst etwas in die Notiz.'); p.pin = false; return; }
+  $('ed-pin').textContent = p.pin ? '📌 Lösen' : '📌 Anheften'; toast(p.pin ? 'Angeheftet: steht jetzt oben' : 'Gelöst');
+};
 $('ed-pdf').onclick = async () => { await saveEditor(); notePdf($('ed-title').value.trim() || 'Notiz', $('ed-body')); };
 $('ed-del').onclick = async () => {
   const v = await ask({ title: 'Notiz löschen?', text: 'Sie ist danach endgültig weg. Tippe JA.', placeholder: 'JA' });
@@ -1097,7 +1122,7 @@ const ser = (p) => (p ? { iv: p.iv ? b64(p.iv) : null, d: b64(p.d) } : null);
 const deser = (p) => (p ? (p.iv ? { iv: new Uint8Array(unb64(p.iv)), d: unb64(p.d) } : { d: unb64(p.d) }) : null);
 $('btn-export').onclick = async () => {
   const list = await allItems();
-  const out = { app: 'gehirn-mappe', v: 1, meta: getMeta(), items: list.map((p) => ({ id: p.id, t: p.t, kind: p.kind, sec: !!p.sec, main: ser(p.main), thumb: ser(p.thumb), note: ser(p.note) })) };
+  const out = { app: 'gehirn-mappe', v: 1, meta: getMeta(), items: list.map((p) => ({ id: p.id, t: p.t, kind: p.kind, sec: !!p.sec, main: ser(p.main), thumb: ser(p.thumb), note: ser(p.note), pin: !!p.pin })) };
   const blob = new Blob([JSON.stringify(out)], { type: 'application/json' });
   const file = new File([blob], `mappe-backup-${dayStr()}.json`, { type: 'application/json' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
@@ -1121,7 +1146,7 @@ $('importfile').onchange = async (e) => {
     }
     let n = 0;
     for (const x of j.items) {
-      const p = { id: x.id, t: x.t, kind: x.kind, sec: x.sec };
+      const p = { id: x.id, t: x.t, kind: x.kind, sec: x.sec, pin: !!x.pin };
       for (const fld of ['main', 'thumb', 'note']) {
         const v = deser(x[fld]); if (!v) continue;
         p[fld] = x.sec ? await encWith(vaultKey, await unpack(v, oldKey)) : v;
@@ -2420,7 +2445,7 @@ $('btn-errlog').onclick = (e) => {
   const d = $('err-clear'); if (d) d.onclick = () => { localStorage.removeItem(ERR_KEY); closeDetail(); toast('Geleert'); };
 };
 /* Updates: neue Version erkennen und mit einem Tipp laden (GitHub Pages cached sonst bis zu 10 Minuten) */
-const APP_VERSION = '27';
+const APP_VERSION = '28';
 let swReg = null;
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((r) => { swReg = r; }).catch(() => {});
 async function appUpdate() {
