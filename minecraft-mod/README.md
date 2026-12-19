@@ -65,7 +65,18 @@ Optionen → Steuerung → Tastenbelegung → „Survival-Helfer“.
 Sichtfeld, Fadenkreuz und Zeit werden gespeichert (`config/survivalhelfer.json`).
 Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind nach einem Neustart wieder aus.
 
-## Einbauen
+## Einbauen als Modpack (am einfachsten)
+
+Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
+Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
+
+1. Die Datei `survival-helfer-1.1.0.mrpack` herunterladen.
+2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
+   **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
+   Dann die `.mrpack`-Datei auswählen.
+3. Der Launcher lädt Minecraft 26.2, Fabric und Fabric API von selbst. Danach die Instanz starten.
+
+## Einbauen von Hand
 
 1. **Fabric Loader** für 26.2 installieren: Installer von https://fabricmc.net/use/installer/ herunterladen,
    starten, Version **26.2** wählen, „Installieren“.
@@ -87,6 +98,14 @@ Dafür brauchst du Java 25.
 ```
 
 Die fertige Datei liegt danach in `build/libs/survival-helfer-1.1.0.jar`.
+
+Das Modpack baust du mit:
+
+```bash
+./gradlew mrpack
+```
+
+Es liegt danach in `build/distributions/survival-helfer-1.1.0.mrpack`.
 
 ## Gut zu wissen
 

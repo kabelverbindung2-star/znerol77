@@ -79,3 +79,21 @@ publishing {
 		// retrieving dependencies.
 	}
 }
+
+// Modpack für die Modrinth-App und Prism Launcher: ./gradlew mrpack
+// Ergebnis: build/distributions/survival-helfer-<version>.mrpack
+tasks.register("mrpack", Zip) {
+	group = "build"
+	description = "Baut das Modpack (.mrpack) mit Fabric API und dieser Mod."
+	def werte = [version: project.version, minecraft: project.minecraft_version, loader: project.loader_version]
+	inputs.properties(werte)
+	archiveBaseName = "survival-helfer"
+	archiveExtension = "mrpack"
+	destinationDirectory = layout.buildDirectory.dir("distributions")
+	from("modpack/modrinth.index.json") {
+		expand(werte)
+	}
+	from(tasks.named("jar")) {
+		into("overrides/mods")
+	}
+}
