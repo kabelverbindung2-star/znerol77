@@ -1,0 +1,33 @@
+{
+	"schemaVersion": 1,
+	"id": "survivalhelfer",
+	"version": "${version}",
+	"name": "Survival-Helfer",
+	"description": "Hacks für deine eigene Survival-Welt: X-Ray, Hell, Fliegen, kein Fallschaden, Auto-Sprint und Koordinaten. Funktioniert nur in Einzelspieler-Welten.",
+	"authors": [
+		"znerol"
+	],
+	"license": "CC0-1.0",
+	"icon": "assets/survivalhelfer/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"de.znerol.survivalhelfer.SurvivalHelfer"
+		],
+		"client": [
+			"de.znerol.survivalhelfer.client.SurvivalHelferClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "survivalhelfer.client.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.2",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
