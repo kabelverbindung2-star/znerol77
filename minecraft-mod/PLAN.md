@@ -6,6 +6,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | Stufe | Was | Stand |
 |---|---|---|
 | 0 | Mod „Survival-Helfer“ mit Menü, ESP, Freecam, Waypoints, Auto-Werkzeug usw. | fertig (1.1.0) |
+| 0b | Modernes Menü (Seitenleiste, Kacheln, Suche, Favoriten) und HUD-Editor | fertig (1.2.0) |
 | 1 | Eigenes Modpack für Modrinth-App / Prism Launcher (Fabric, Fabric API, unsere Mod) | fertig (`./gradlew mrpack`) |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | offen |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | offen |
@@ -24,3 +25,4 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 
 - Genaue Grafikkarte prüfen (Task-Manager → Leistung → GPU). Wichtig für Stufe 3 und 5.
 - Name für das Modpack.
+- Weitere Ideen aus dem Marlowww-Screenshot (ohne Combat/Blatant): Musik-Player, Skripte (= Stufe 2).

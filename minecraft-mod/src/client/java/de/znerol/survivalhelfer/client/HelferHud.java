@@ -107,8 +107,17 @@ public final class HelferHud {
 			}
 		}
 
-		if (HelferState.infoAnzeige) {
-			infoTafel(g, mc, font, player, dimension);
+		// Im HUD-Editor zeichnet der Editor die Anzeigen selbst.
+		if (!(mc.gui.screen() instanceof HudEditor)) {
+			if (HelferState.infoAnzeige) {
+				float[] pos = Einstellungen.infoPos();
+				block(g, font, infoZeilen(player, dimension), pos[0], pos[1], 0xFFFFFF55);
+			}
+			List<String> liste = listeZeilen();
+			if (Einstellungen.hilfenListe() && !liste.isEmpty()) {
+				float[] pos = Einstellungen.listePos();
+				block(g, font, liste, pos[0], pos[1], 0xFF55FFFF);
+			}
 		}
 
 		if (HelferState.lebenWarnung && player.getHealth() <= 6.0F && player.isAlive()
@@ -150,7 +159,8 @@ public final class HelferHud {
 		return true;
 	}
 
-	private static void infoTafel(GuiGraphicsExtractor g, Minecraft mc, Font font, LocalPlayer player, String dimension) {
+	/** Die Zeilen der Koordinaten-Anzeige. */
+	public static List<String> infoZeilen(LocalPlayer player, String dimension) {
 		List<String> zeilen = new ArrayList<>();
 		BlockPos pos = player.blockPosition();
 		zeilen.add("X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ());
@@ -163,25 +173,53 @@ public final class HelferHud {
 				zeilen.add(p.name + ": " + meter + " m, " + seite(player.getYRot(), dx, dz));
 			}
 		}
+		return zeilen;
+	}
 
-		int y = 4;
-		for (String zeile : zeilen) {
-			g.fill(2, y - 2, 6 + font.width(zeile), y + 10, 0x80000000);
-			g.text(font, zeile, 4, y, 0xFFFFFF55);
-			y += 12;
-		}
-
-		// Liste der aktiven Hacks oben rechts
-		int ry = 4;
+	/** Die Namen der Hilfen, die gerade an sind. */
+	public static List<String> listeZeilen() {
+		List<String> zeilen = new ArrayList<>();
 		for (Hacks.Hack hack : Hacks.ALLE) {
 			if (hack.istAn() && !hack.id().equals("info")) {
-				int breite = font.width(hack.name());
-				int x = g.guiWidth() - breite - 4;
-				g.fill(x - 2, ry - 2, g.guiWidth() - 2, ry + 10, 0x80000000);
-				g.text(font, hack.name(), x, ry, 0xFF55FFFF);
-				ry += 12;
+				zeilen.add(hack.name());
 			}
 		}
+		return zeilen;
+	}
+
+	/** Breite und Höhe eines Blocks aus Zeilen. */
+	public static int[] groesse(Font font, List<String> zeilen) {
+		int breite = 0;
+		for (String zeile : zeilen) {
+			breite = Math.max(breite, font.width(zeile));
+		}
+		return new int[] {breite + 4, zeilen.size() * 12};
+	}
+
+	/** Linke obere Ecke eines Blocks. fx und fy gehen von 0 (links/oben) bis 1 (rechts/unten). */
+	public static int[] ecke(int bildBreite, int bildHoehe, int[] groesse, float fx, float fy) {
+		int x = 2 + Math.round(fx * Math.max(0, bildBreite - 4 - groesse[0]));
+		int y = 2 + Math.round(fy * Math.max(0, bildHoehe - 4 - groesse[1]));
+		return new int[] {x, y};
+	}
+
+	/**
+	 * Zeichnet Zeilen mit dunklem Hintergrund. Steht der Block rechts,
+	 * werden die Zeilen rechtsbündig. Gibt {x, y, breite, höhe} zurück.
+	 */
+	public static int[] block(GuiGraphicsExtractor g, Font font, List<String> zeilen, float fx, float fy, int farbe) {
+		int[] groesse = groesse(font, zeilen);
+		int[] ecke = ecke(g.guiWidth(), g.guiHeight(), groesse, fx, fy);
+		boolean rechts = fx > 0.5F;
+		int y = ecke[1];
+		for (String zeile : zeilen) {
+			int breite = font.width(zeile);
+			int x = rechts ? ecke[0] + groesse[0] - 2 - breite : ecke[0] + 2;
+			g.fill(x - 2, y, x + breite + 2, y + 12, 0x80000000);
+			g.text(font, zeile, x, y + 2, farbe);
+			y += 12;
+		}
+		return new int[] {ecke[0], ecke[1], groesse[0], groesse[1]};
 	}
 
 	private static String richtung(float yaw) {

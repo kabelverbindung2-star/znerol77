@@ -7,15 +7,15 @@ Auf fremden Servern schaltet sich alles von selbst aus.
 
 ## Das Menü
 
-Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Oben sind Reiter, darunter Knöpfe zum An- und Ausschalten.
+Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal drücken oder Esc schließt es.
 
-| Reiter | Was drin ist |
-|---|---|
-| **Sehen** | X-Ray, Hell, Truhen-ESP, Mob-ESP, Item-ESP, Freecam, Koordinaten, Zeit |
-| **Bewegen** | Fliegen, Kein Fallschaden, Auto-Sprint, Sprung ohne Pause |
-| **Überleben** | Auto-Werkzeug, 3x3-Abbau, Auto-Essen, Leben-Warnung |
-| **Aussehen** | Sichtfeld, Fadenkreuz, Farbe vom Fadenkreuz |
-| **Waypoints** | Orte speichern, ein- und ausblenden, löschen |
+- **Links** sind die Bereiche: Favoriten, Sehen, Bewegen, Überleben, Aussehen, Waypoints.
+- **Rechts** sind die Kacheln. **Linksklick** schaltet an oder aus. Grün „AN“ und ein blauer Strich heißt: ist an.
+- **Rechtsklick** auf eine Kachel macht sie zum **Favoriten** (gelber Stern). Alle Favoriten findest du unter „Favoriten“.
+- **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen.
+- Zeigst du mit der Maus auf eine Kachel, steht da, was sie macht und welche Taste dazu gehört.
+- **HUD bearbeiten:** Hier ziehst du die Koordinaten und die Liste der aktiven Hilfen mit der Maus an ihren Platz.
+  R setzt alles zurück, Esc ist fertig.
 
 ## Was die Hilfen machen
 
@@ -26,7 +26,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Oben sin
 - **Mob-ESP** – Tiere und Monster leuchten mit Umriss durch Wände (Monster rot, Tiere grün, Spieler blau).
 - **Item-ESP** – Gegenstände am Boden leuchten gelb.
 - **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen.
-- **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung, Waypoints mit Entfernung und die aktiven Hilfen.
+- **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung und Waypoints mit Entfernung.
 - **Zeit** – Normal, Immer Tag oder Immer Nacht. Das ändert nur, was **du** siehst, nicht die echte Uhrzeit.
 
 **Bewegen**
@@ -43,6 +43,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Oben sin
 
 **Aussehen**
 - **Zoom** – Taste **C** gedrückt halten.
+- **Hilfen-Liste** – zeigt am Rand, welche Hilfen gerade an sind.
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
 
@@ -62,7 +63,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Oben sin
 Die anderen Hilfen haben keine Taste, du schaltest sie im Menü. Du kannst ihnen aber eine geben:
 Optionen → Steuerung → Tastenbelegung → „Survival-Helfer“.
 
-Sichtfeld, Fadenkreuz und Zeit werden gespeichert (`config/survivalhelfer.json`).
+Sichtfeld, Fadenkreuz, Zeit, Favoriten und die Plätze der Anzeigen werden gespeichert (`config/survivalhelfer.json`).
 Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind nach einem Neustart wieder aus.
 
 ## Einbauen als Modpack (am einfachsten)
@@ -70,7 +71,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.1.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.2.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -83,10 +84,10 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.1.0.jar`)
+   - diese Mod (`survival-helfer-1.2.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
-   Eine ältere `survival-helfer-1.0.0.jar` vorher löschen.
+   Eine ältere `survival-helfer-….jar` vorher löschen.
 4. Im Minecraft Launcher das Profil **„fabric-loader-26.2“** starten.
 
 ## Selbst bauen
@@ -97,7 +98,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.1.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.2.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -105,7 +106,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.1.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.2.0.mrpack`.
 
 ## Gut zu wissen
 

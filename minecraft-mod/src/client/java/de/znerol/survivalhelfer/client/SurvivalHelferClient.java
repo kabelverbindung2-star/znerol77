@@ -92,6 +92,20 @@ public class SurvivalHelferClient implements ClientModInitializer {
 				"key." + SurvivalHelfer.MOD_ID + "." + name, InputConstants.Type.KEYSYM, key, KATEGORIE));
 	}
 
+	/** Die Taste eines Hacks (für die Anzeige im Menü). */
+	public static KeyMapping tasteVon(Hacks.Hack hack) {
+		int i = Hacks.ALLE.indexOf(hack);
+		return i >= 0 && i < HACK_TASTEN.size() ? HACK_TASTEN.get(i) : null;
+	}
+
+	public static KeyMapping menuTaste() {
+		return tasteMenu;
+	}
+
+	public static KeyMapping zoomTaste() {
+		return tasteZoom;
+	}
+
 	/** Wird Zoom gerade gehalten? */
 	public static boolean zoomt() {
 		Minecraft mc = Minecraft.getInstance();

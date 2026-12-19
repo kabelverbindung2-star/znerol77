@@ -3,6 +3,8 @@ package de.znerol.survivalhelfer.client;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -26,6 +28,15 @@ public final class Einstellungen {
 		int fov;
 		int fadenkreuz;
 		int farbe;
+		/** Liste der aktiven Hilfen am Bildschirmrand zeigen. */
+		boolean hilfenListe = true;
+		/** Angepinnte Hilfen (Favoriten im Menü). */
+		List<String> angepinnt = new ArrayList<>();
+		/** Wo die Anzeigen stehen: 0 = links/oben, 1 = rechts/unten. */
+		float infoX = 0F;
+		float infoY = 0F;
+		float listeX = 1F;
+		float listeY = 0F;
 	}
 
 	private Einstellungen() {
@@ -76,6 +87,54 @@ public final class Einstellungen {
 		speichern();
 	}
 
+	public static boolean hilfenListe() {
+		return daten.hilfenListe;
+	}
+
+	public static void hilfenListeUmschalten() {
+		daten.hilfenListe = !daten.hilfenListe;
+		speichern();
+	}
+
+	public static boolean angepinnt(String id) {
+		return daten.angepinnt.contains(id);
+	}
+
+	public static void anpinnenUmschalten(String id) {
+		if (!daten.angepinnt.remove(id)) {
+			daten.angepinnt.add(id);
+		}
+		speichern();
+	}
+
+	public static float[] infoPos() {
+		return new float[] {daten.infoX, daten.infoY};
+	}
+
+	public static float[] listePos() {
+		return new float[] {daten.listeX, daten.listeY};
+	}
+
+	/** Setzt die Position einer Anzeige (Werte von 0 bis 1). Speichert noch nicht. */
+	public static void infoPos(float x, float y) {
+		daten.infoX = klemmen(x);
+		daten.infoY = klemmen(y);
+	}
+
+	public static void listePos(float x, float y) {
+		daten.listeX = klemmen(x);
+		daten.listeY = klemmen(y);
+	}
+
+	public static void hudZuruecksetzen() {
+		infoPos(0F, 0F);
+		listePos(1F, 0F);
+	}
+
+	private static float klemmen(float wert) {
+		return Float.isNaN(wert) ? 0F : Math.max(0F, Math.min(1F, wert));
+	}
+
 	private static Path datei() {
 		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer.json");
 	}
@@ -92,6 +151,13 @@ public final class Einstellungen {
 				geladen.fov = Math.floorMod(geladen.fov, FOV_WERTE.length);
 				geladen.fadenkreuz = Math.floorMod(geladen.fadenkreuz, FADENKREUZ_NAMEN.length);
 				geladen.farbe = Math.floorMod(geladen.farbe, FARBEN.length);
+				if (geladen.angepinnt == null) {
+					geladen.angepinnt = new ArrayList<>();
+				}
+				geladen.infoX = klemmen(geladen.infoX);
+				geladen.infoY = klemmen(geladen.infoY);
+				geladen.listeX = klemmen(geladen.listeX);
+				geladen.listeY = klemmen(geladen.listeY);
 				daten = geladen;
 			}
 		} catch (IOException | RuntimeException e) {
@@ -99,7 +165,7 @@ public final class Einstellungen {
 		}
 	}
 
-	private static void speichern() {
+	public static void speichern() {
 		try {
 			Files.createDirectories(datei().getParent());
 			Files.writeString(datei(), GSON.toJson(daten));

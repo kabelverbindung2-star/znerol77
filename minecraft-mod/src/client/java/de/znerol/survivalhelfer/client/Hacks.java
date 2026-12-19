@@ -3,18 +3,25 @@ package de.znerol.survivalhelfer.client;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import de.znerol.survivalhelfer.HelferState;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import org.lwjgl.glfw.GLFW;
 
 /** Alle Hacks, die man an- und ausschalten kann. Das Menü und die Tasten nutzen diese Liste. */
 public final class Hacks {
 	public static final String SEHEN = "Sehen";
 	public static final String BEWEGEN = "Bewegen";
-	public static final String UEBERLEBEN = "Abbauen & Überleben";
+	public static final String UEBERLEBEN = "Überleben";
 
+	/**
+	 * Ein Hack. {@code symbol} ist das Item, das im Menü als Bild gezeigt wird,
+	 * {@code text} die kurze Erklärung, wenn man mit der Maus drauf zeigt.
+	 */
 	public record Hack(String id, String name, String kategorie, int standardTaste,
-			BooleanSupplier an, Consumer<Boolean> setzen) {
+			BooleanSupplier an, Consumer<Boolean> setzen, Supplier<Item> symbol, String text) {
 		public boolean istAn() {
 			return an.getAsBoolean();
 		}
@@ -23,23 +30,38 @@ public final class Hacks {
 	private static final int KEINE = GLFW.GLFW_KEY_UNKNOWN;
 
 	public static final List<Hack> ALLE = List.of(
-			new Hack("xray", "X-Ray", SEHEN, GLFW.GLFW_KEY_J, () -> HelferState.xray, v -> HelferState.xray = v),
-			new Hack("hell", "Hell", SEHEN, GLFW.GLFW_KEY_H, () -> HelferState.fullbright, v -> HelferState.fullbright = v),
-			new Hack("truhen_esp", "Truhen-ESP", SEHEN, KEINE, () -> HelferState.truhenEsp, v -> HelferState.truhenEsp = v),
-			new Hack("mob_esp", "Mob-ESP", SEHEN, KEINE, () -> HelferState.mobEsp, v -> HelferState.mobEsp = v),
-			new Hack("item_esp", "Item-ESP", SEHEN, KEINE, () -> HelferState.itemEsp, v -> HelferState.itemEsp = v),
-			new Hack("freecam", "Freecam", SEHEN, KEINE, () -> HelferState.freecam, v -> HelferState.freecam = v),
-			new Hack("info", "Koordinaten", SEHEN, GLFW.GLFW_KEY_K, () -> HelferState.infoAnzeige, v -> HelferState.infoAnzeige = v),
+			new Hack("xray", "X-Ray", SEHEN, GLFW.GLFW_KEY_J, () -> HelferState.xray, v -> HelferState.xray = v,
+					() -> Items.DIAMOND_ORE, "Nur Erze, Spawner und Lava sind zu sehen."),
+			new Hack("hell", "Hell", SEHEN, GLFW.GLFW_KEY_H, () -> HelferState.fullbright, v -> HelferState.fullbright = v,
+					() -> Items.TORCH, "Alles ist hell, auch nachts und in Höhlen."),
+			new Hack("truhen_esp", "Truhen-ESP", SEHEN, KEINE, () -> HelferState.truhenEsp, v -> HelferState.truhenEsp = v,
+					() -> Items.CHEST, "Truhen, Fässer und Shulkerkisten in der Nähe werden markiert."),
+			new Hack("mob_esp", "Mob-ESP", SEHEN, KEINE, () -> HelferState.mobEsp, v -> HelferState.mobEsp = v,
+					() -> Items.ZOMBIE_HEAD, "Tiere und Monster leuchten durch Wände."),
+			new Hack("item_esp", "Item-ESP", SEHEN, KEINE, () -> HelferState.itemEsp, v -> HelferState.itemEsp = v,
+					() -> Items.DIAMOND, "Gegenstände am Boden leuchten gelb."),
+			new Hack("freecam", "Freecam", SEHEN, KEINE, () -> HelferState.freecam, v -> HelferState.freecam = v,
+					() -> Items.ENDER_EYE, "Die Kamera fliegt frei herum, dein Spieler bleibt stehen."),
+			new Hack("info", "Koordinaten", SEHEN, GLFW.GLFW_KEY_K, () -> HelferState.infoAnzeige, v -> HelferState.infoAnzeige = v,
+					() -> Items.COMPASS, "Zeigt X, Y, Z, Richtung und Waypoints."),
 
-			new Hack("fliegen", "Fliegen", BEWEGEN, GLFW.GLFW_KEY_V, () -> HelferState.fly, v -> HelferState.fly = v),
-			new Hack("kein_fallschaden", "Kein Fallschaden", BEWEGEN, GLFW.GLFW_KEY_M, () -> HelferState.noFall, v -> HelferState.noFall = v),
-			new Hack("auto_sprint", "Auto-Sprint", BEWEGEN, GLFW.GLFW_KEY_N, () -> HelferState.autoSprint, v -> HelferState.autoSprint = v),
-			new Hack("sprung_ohne_pause", "Sprung ohne Pause", BEWEGEN, KEINE, () -> HelferState.sprungOhnePause, v -> HelferState.sprungOhnePause = v),
+			new Hack("fliegen", "Fliegen", BEWEGEN, GLFW.GLFW_KEY_V, () -> HelferState.fly, v -> HelferState.fly = v,
+					() -> Items.FEATHER, "2x Leertaste, dann fliegst du wie im Kreativmodus."),
+			new Hack("kein_fallschaden", "Kein Fallschaden", BEWEGEN, GLFW.GLFW_KEY_M, () -> HelferState.noFall, v -> HelferState.noFall = v,
+					() -> Items.SLIME_BLOCK, "Du kannst aus jeder Höhe fallen."),
+			new Hack("auto_sprint", "Auto-Sprint", BEWEGEN, GLFW.GLFW_KEY_N, () -> HelferState.autoSprint, v -> HelferState.autoSprint = v,
+					() -> Items.SUGAR, "Du sprintest immer, wenn du nach vorne läufst."),
+			new Hack("sprung_ohne_pause", "Sprung ohne Pause", BEWEGEN, KEINE, () -> HelferState.sprungOhnePause, v -> HelferState.sprungOhnePause = v,
+					() -> Items.RABBIT_FOOT, "Beim Halten der Leertaste springst du ohne Pause."),
 
-			new Hack("auto_tool", "Auto-Werkzeug", UEBERLEBEN, KEINE, () -> HelferState.autoTool, v -> HelferState.autoTool = v),
-			new Hack("abbau_3x3", "3x3-Abbau", UEBERLEBEN, KEINE, () -> HelferState.abbau3x3, v -> HelferState.abbau3x3 = v),
-			new Hack("auto_essen", "Auto-Essen", UEBERLEBEN, KEINE, () -> HelferState.autoEssen, v -> HelferState.autoEssen = v),
-			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v)
+			new Hack("auto_tool", "Auto-Werkzeug", UEBERLEBEN, KEINE, () -> HelferState.autoTool, v -> HelferState.autoTool = v,
+					() -> Items.DIAMOND_PICKAXE, "Nimmt beim Abbauen das beste Werkzeug aus der Leiste."),
+			new Hack("abbau_3x3", "3x3-Abbau", UEBERLEBEN, KEINE, () -> HelferState.abbau3x3, v -> HelferState.abbau3x3 = v,
+					() -> Items.NETHERITE_PICKAXE, "Baut mit dem richtigen Werkzeug 3x3 Blöcke auf einmal ab."),
+			new Hack("auto_essen", "Auto-Essen", UEBERLEBEN, KEINE, () -> HelferState.autoEssen, v -> HelferState.autoEssen = v,
+					() -> Items.BREAD, "Isst automatisch, wenn du Hunger hast."),
+			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v,
+					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept bei 3 Herzen oder weniger.")
 	);
 
 	private Hacks() {
