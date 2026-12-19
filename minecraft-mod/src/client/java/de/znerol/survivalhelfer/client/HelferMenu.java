@@ -34,20 +34,20 @@ import org.lwjgl.glfw.GLFW;
  */
 public class HelferMenu extends Screen {
 	// Farben
-	private static final int HINTERGRUND = 0xF2111318;
-	private static final int SEITE = 0xF20B0C10;
-	private static final int RAND = 0xFF262B36;
-	private static final int KARTE = 0xFF1A1E27;
-	private static final int KARTE_DRAUF = 0xFF232938;
-	private static final int KARTE_AN = 0xFF1B2B48;
-	private static final int AKZENT = 0xFF3B82F6;
-	private static final int TEXT = 0xFFE6E9EF;
-	private static final int GRAU = 0xFF8A93A6;
-	private static final int DUNKEL = 0xFF5A6273;
-	private static final int GRUEN = 0xFF4ADE80;
-	private static final int ROT = 0xFFF87171;
-	private static final int TUERKIS = 0xFF67E8F9;
-	private static final int GOLD = 0xFFFACC15;
+	static final int HINTERGRUND = 0xF2111318;
+	static final int SEITE = 0xF20B0C10;
+	static final int RAND = 0xFF262B36;
+	static final int KARTE = 0xFF1A1E27;
+	static final int KARTE_DRAUF = 0xFF232938;
+	static final int KARTE_AN = 0xFF1B2B48;
+	static final int AKZENT = 0xFF3B82F6;
+	static final int TEXT = 0xFFE6E9EF;
+	static final int GRAU = 0xFF8A93A6;
+	static final int DUNKEL = 0xFF5A6273;
+	static final int GRUEN = 0xFF4ADE80;
+	static final int ROT = 0xFFF87171;
+	static final int TUERKIS = 0xFF67E8F9;
+	static final int GOLD = 0xFFFACC15;
 
 	private static final int SEITE_BREITE = 118;
 	private static final int ZEILE = 20;
@@ -163,6 +163,15 @@ public class HelferMenu extends Screen {
 			liste.add(new Kachel(hack.id(), hack.name(), bereich, hack.symbol(), hack.an(), null, hack.text(),
 					SurvivalHelferClient.tasteVon(hack),
 					() -> SurvivalHelferClient.setzen(this.minecraft, hack, !hack.istAn(), false)));
+			if (hack.id().equals("mob_warnung")) {
+				liste.add(new Kachel("mob_auswahl", "Mob-Auswahl", Bereich.SEHEN, () -> Items.ZOMBIE_SPAWN_EGG, null,
+						() -> Einstellungen.mobAuswahl().size() + " Arten",
+						"Welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen. Klick zum Auswählen.", null,
+						() -> this.minecraft.setScreenAndShow(new MobAuswahlScreen())));
+				liste.add(new Kachel("warn_abstand", "Warn-Abstand", Bereich.SEHEN, () -> Items.TRIPWIRE_HOOK, null,
+						() -> Einstellungen.warnAbstand() + " m", "Ab welcher Entfernung die Mob-Warnung kommt.", null,
+						Einstellungen::naechsterWarnAbstand));
+			}
 			if (hack.id().equals("info")) {
 				liste.add(new Kachel("zeit", "Zeit", Bereich.SEHEN, () -> Items.CLOCK, null,
 						() -> Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()],
@@ -275,7 +284,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.3 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.4 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
@@ -503,7 +512,7 @@ public class HelferMenu extends Screen {
 	}
 
 	/** Rechteck mit abgerundeten Ecken (2 Pixel). Die Teile überlappen sich nicht, damit Durchsichtiges gleich bleibt. */
-	private static void rund(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int farbe) {
+	static void rund(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int farbe) {
 		if (x2 - x1 < 4 || y2 - y1 < 4) {
 			g.fill(x1, y1, x2, y2, farbe);
 			return;

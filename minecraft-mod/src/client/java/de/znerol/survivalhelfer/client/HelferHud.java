@@ -113,6 +113,7 @@ public final class HelferHud {
 				float[] pos = Einstellungen.infoPos();
 				block(g, font, infoZeilen(player, dimension), pos[0], pos[1], 0xFFFFFF55);
 			}
+			MobRadar.zeichnen(g, font, player);
 			List<String> liste = listeZeilen();
 			if (Einstellungen.hilfenListe() && !liste.isEmpty()) {
 				float[] pos = Einstellungen.listePos();
@@ -242,7 +243,7 @@ public final class HelferHud {
 	}
 
 	/** Wo liegt ein Ziel, von dir aus gesehen? */
-	private static String seite(float yaw, double dx, double dz) {
+	static String seite(float yaw, double dx, double dz) {
 		float zielYaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
 		float rel = Mth.wrapDegrees(zielYaw - yaw);
 		float abs = Math.abs(rel);

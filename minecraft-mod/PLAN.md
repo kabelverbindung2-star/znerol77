@@ -8,6 +8,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 0 | Mod „Survival-Helfer“ mit Menü, ESP, Freecam, Waypoints, Auto-Werkzeug usw. | fertig (1.1.0) |
 | 0b | Modernes Menü (Seitenleiste, Kacheln, Suche, Favoriten) und HUD-Editor | fertig (1.2.0) |
 | 1 | Eigenes Modpack für Modrinth-App / Prism Launcher (Fabric, Fabric API, unsere Mod) | fertig (`./gradlew mrpack`) |
+| 0c | Mob-Radar, Mob-Warnung, Mob-Auswahl (welche Mobs ESP/Radar/Warnung beachten) | fertig (1.4.0) |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | offen |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |

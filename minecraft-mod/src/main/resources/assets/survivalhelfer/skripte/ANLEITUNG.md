@@ -23,6 +23,7 @@ Diese Datei wird bei jedem Start neu geschrieben. Eigene Notizen also nicht hier
 | `"leben"` | die Herzen ändern sich | `neu`, `alt` (20 = 10 Herzen) |
 | `"hunger"` | die Hungerleiste ändert sich | `neu`, `alt` (20 = voll) |
 | `"block_abgebaut"` | du hast einen Block abgebaut | `block` (z. B. `"stone"`), `x`, `y`, `z` |
+| `"mob_nah"` | ein ausgewählter Mob (Mob-Auswahl im Menü) kommt in den Warn-Abstand | `mob` (z. B. `"creeper"`), `meter` |
 
 Beispiel:
 

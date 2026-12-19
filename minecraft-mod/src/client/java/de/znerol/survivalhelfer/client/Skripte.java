@@ -54,7 +54,7 @@ import org.luaj.vm2.lib.jse.JseMathLib;
  */
 public final class Skripte {
 	private static final Set<String> EREIGNISSE = Set.of(
-			"tick", "sekunde", "item_bekommen", "item_verloren", "leben", "hunger", "block_abgebaut");
+			"tick", "sekunde", "item_bekommen", "item_verloren", "leben", "hunger", "block_abgebaut", "mob_nah");
 	private static final String[] BEISPIELE = {"diamant_jubel.lua", "befehle.lua"};
 	private static final long LADEN_MS = 500;
 	private static final long AUFRUF_MS = 50;
@@ -403,6 +403,21 @@ public final class Skripte {
 			}
 		}
 		return zaehler;
+	}
+
+	/** Hat ein laufendes Skript dieses Ereignis? */
+	public static boolean hatEreignis(String ereignis) {
+		for (Skript s : SKRIPTE) {
+			if (s.laeuft() && s.ereignisse.containsKey(ereignis)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Ein ausgewählter Mob ist in den Warn-Abstand gekommen (vom Mob-Radar). */
+	public static void mobNah(String mob, int abstand) {
+		ausloesen("mob_nah", LuaValue.valueOf(mob), LuaValue.valueOf(abstand));
 	}
 
 	/** Ein Block wurde abgebaut (von Fabric gemeldet). */

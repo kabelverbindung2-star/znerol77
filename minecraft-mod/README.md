@@ -14,7 +14,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Rechtsklick** auf eine Kachel macht sie zum **Favoriten** (gelber Stern). Alle Favoriten findest du unter „Favoriten“.
 - **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen.
 - Zeigst du mit der Maus auf eine Kachel, steht da, was sie macht und welche Taste dazu gehört.
-- **HUD bearbeiten:** Hier ziehst du die Koordinaten und die Liste der aktiven Hilfen mit der Maus an ihren Platz.
+- **HUD bearbeiten:** Hier ziehst du die Koordinaten, die Liste der aktiven Hilfen und das Mob-Radar mit der Maus an ihren Platz.
   R setzt alles zurück, Esc ist fertig.
 
 ## Was die Hilfen machen
@@ -23,7 +23,14 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **X-Ray** – nur noch Erze, antiker Schrott, Spawner und Lava sind zu sehen.
 - **Hell** – alles ist hell, auch nachts und in Höhlen (unsichtbare Nachtsicht).
 - **Truhen-ESP** – Truhen, Fässer, Shulkerkisten und Endertruhen in der Nähe bekommen eine Markierung mit Entfernung, auch durch Wände.
-- **Mob-ESP** – Tiere und Monster leuchten mit Umriss durch Wände (Monster rot, Tiere grün, Spieler blau).
+- **Mob-ESP** – die ausgewählten Mobs leuchten mit Umriss durch Wände (Monster rot, Tiere grün, Spieler blau).
+- **Mob-Radar** – zeigt die nächsten ausgewählten Mobs (bis 32 Blöcke) als Liste mit Entfernung und Richtung,
+  dazu kleine Pfeile ums Fadenkreuz. Pfeil oben = vor dir, rechts = rechts von dir. Rot = schon nah.
+  Deine Kamera bewegt sich dabei **nie** von selbst.
+- **Mob-Warnung** – kommt ein ausgewählter Mob näher als der Warn-Abstand, gibt es eine Meldung und einen Glockenton.
+- **Mob-Auswahl** – hier stellst du ein, welche Mobs ESP, Radar und Warnung beachten (Standard: alle Monster).
+  Knöpfe für Monster, Friedliche, Alle, Keine.
+- **Warn-Abstand** – 4, 6, 8, 12 oder 16 Blöcke.
 - **Item-ESP** – Gegenstände am Boden leuchten gelb.
 - **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen.
 - **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung und Waypoints mit Entfernung.
@@ -103,7 +110,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.3.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.4.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -116,7 +123,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.3.0.jar`)
+   - diese Mod (`survival-helfer-1.4.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -130,7 +137,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.3.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.4.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -138,7 +145,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.3.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.4.0.mrpack`.
 
 ## Gut zu wissen
 

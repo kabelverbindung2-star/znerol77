@@ -10,18 +10,20 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * HUD bearbeiten: die Koordinaten-Anzeige und die Liste der aktiven Hilfen
+ * HUD bearbeiten: die Koordinaten-Anzeige, die Liste der aktiven Hilfen und das Mob-Radar
  * mit der Maus verschieben. Esc = fertig, R = zurücksetzen.
  */
 public class HudEditor extends Screen {
 	private static final int INFO = 0;
 	private static final int LISTE = 1;
+	private static final int RADAR = 2;
 
 	private int ziehen = -1;
 	private double greifX;
 	private double greifY;
 	private int[] infoKasten = new int[4];
 	private int[] listeKasten = new int[4];
+	private int[] radarKasten = new int[4];
 
 	public HudEditor() {
 		super(Component.literal("HUD bearbeiten"));
@@ -39,6 +41,11 @@ public class HudEditor extends Screen {
 		return zeilen.isEmpty() ? List.of("Aktive Hilfen", "(Beispiel)") : zeilen;
 	}
 
+	private List<String> radarZeilen() {
+		List<String> zeilen = this.minecraft.player != null ? MobRadar.zeilen(this.minecraft.player) : List.of();
+		return zeilen.isEmpty() ? List.of("Mob-Radar (Beispiel)", "Zombie: 8 m, links", "Creeper: 12 m, hinter dir") : zeilen;
+	}
+
 	@Override
 	public void extractBackground(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		// Kein Unschärfe-Effekt: man soll sehen, wo die Anzeigen im Spiel stehen.
@@ -53,6 +60,9 @@ public class HudEditor extends Screen {
 		float[] liste = Einstellungen.listePos();
 		infoKasten = HelferHud.block(g, this.font, infoZeilen(), info[0], info[1], 0xFFFFFF55);
 		listeKasten = HelferHud.block(g, this.font, listeZeilen(), liste[0], liste[1], 0xFF55FFFF);
+		float[] radar = Einstellungen.radarPos();
+		radarKasten = HelferHud.block(g, this.font, radarZeilen(), radar[0], radar[1], 0xFFFFAA55);
+		rahmen(g, radarKasten, ziehen == RADAR || drin(radarKasten, mouseX, mouseY));
 		rahmen(g, infoKasten, ziehen == INFO || drin(infoKasten, mouseX, mouseY));
 		rahmen(g, listeKasten, ziehen == LISTE || drin(listeKasten, mouseX, mouseY));
 
@@ -73,9 +83,12 @@ public class HudEditor extends Screen {
 	@Override
 	public boolean mouseClicked(MouseButtonEvent event, boolean doppelt) {
 		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
-			// Die Liste liegt oben drüber, also zuerst prüfen
+			// Was zuletzt gezeichnet wurde, liegt oben, also zuerst prüfen
 			int[] kasten = null;
-			if (drin(listeKasten, event.x(), event.y())) {
+			if (drin(radarKasten, event.x(), event.y())) {
+				ziehen = RADAR;
+				kasten = radarKasten;
+			} else if (drin(listeKasten, event.x(), event.y())) {
 				ziehen = LISTE;
 				kasten = listeKasten;
 			} else if (drin(infoKasten, event.x(), event.y())) {
@@ -96,15 +109,17 @@ public class HudEditor extends Screen {
 		if (ziehen < 0) {
 			return super.mouseDragged(event, dx, dy);
 		}
-		int[] kasten = ziehen == INFO ? infoKasten : listeKasten;
+		int[] kasten = ziehen == INFO ? infoKasten : (ziehen == LISTE ? listeKasten : radarKasten);
 		double x = event.x() - greifX;
 		double y = event.y() - greifY;
 		float fx = anteil(x, this.width, kasten[2]);
 		float fy = anteil(y, this.height, kasten[3]);
 		if (ziehen == INFO) {
 			Einstellungen.infoPos(fx, fy);
-		} else {
+		} else if (ziehen == LISTE) {
 			Einstellungen.listePos(fx, fy);
+		} else {
+			Einstellungen.radarPos(fx, fy);
 		}
 		return true;
 	}

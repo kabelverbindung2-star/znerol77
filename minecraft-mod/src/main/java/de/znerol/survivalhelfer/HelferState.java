@@ -13,6 +13,8 @@ public final class HelferState {
 	public static volatile boolean truhenEsp;
 	public static volatile boolean mobEsp;
 	public static volatile boolean itemEsp;
+	public static volatile boolean mobRadar;
+	public static volatile boolean mobWarnung;
 	public static volatile boolean freecam;
 	public static volatile boolean infoAnzeige;
 
@@ -40,6 +42,8 @@ public final class HelferState {
 		truhenEsp = false;
 		mobEsp = false;
 		itemEsp = false;
+		mobRadar = false;
+		mobWarnung = false;
 		freecam = false;
 		infoAnzeige = false;
 		fly = false;
@@ -53,7 +57,7 @@ public final class HelferState {
 	}
 
 	public static boolean irgendwasAn() {
-		return xray || fullbright || truhenEsp || mobEsp || itemEsp || freecam || infoAnzeige
+		return xray || fullbright || truhenEsp || mobEsp || itemEsp || mobRadar || mobWarnung || freecam || infoAnzeige
 				|| fly || noFall || autoSprint || sprungOhnePause
 				|| autoTool || abbau3x3 || autoEssen || lebenWarnung;
 	}
