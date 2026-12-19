@@ -11,6 +11,8 @@ import de.znerol.survivalhelfer.client.mixin.LivingEntityAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
+import net.fabricmc.fabric.api.event.client.player.ClientPlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
@@ -62,6 +64,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Einstellungen.laden();
+		Skripte.start();
 
 		for (Hacks.Hack hack : Hacks.ALLE) {
 			HACK_TASTEN.add(taste(hack.id(), hack.standardTaste()));
@@ -70,6 +73,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
 
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
+		ClientSendMessageEvents.ALLOW_CHAT.register(Skripte::chat);
+		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);
 		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (g, delta) -> {
@@ -142,6 +147,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		boolean eigeneWelt = player != null && mc.getSingleplayerServer() != null;
+
+		Skripte.tick(mc, eigeneWelt);
 
 		if (!eigeneWelt) {
 			allesAusschalten(mc, player);

@@ -9,6 +9,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.ChatFormatting;
+import net.minecraft.util.Util;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.EditBox;
@@ -60,6 +61,7 @@ public class HelferMenu extends Screen {
 		BEWEGEN(Hacks.BEWEGEN, () -> Items.FEATHER),
 		UEBERLEBEN(Hacks.UEBERLEBEN, () -> Items.GOLDEN_APPLE),
 		AUSSEHEN("Aussehen", () -> Items.PAINTING),
+		SKRIPTE("Skripte", () -> Items.WRITABLE_BOOK),
 		WAYPOINTS("Waypoints", () -> Items.RECOVERY_COMPASS);
 
 		final String name;
@@ -180,6 +182,20 @@ public class HelferMenu extends Screen {
 		liste.add(new Kachel("zoom", "Zoom", Bereich.AUSSEHEN, () -> Items.SPYGLASS, null,
 				() -> "Taste halten", "Heranzoomen, solange die Taste gedrückt ist.",
 				SurvivalHelferClient.zoomTaste(), null));
+		for (Skripte.Skript skript : Skripte.alle()) {
+			liste.add(new Kachel("skript:" + skript.name, skript.name, Bereich.SKRIPTE,
+					() -> skript.fehler != null ? Items.BARRIER : Items.WRITABLE_BOOK,
+					skript::an, skript.fehler != null ? () -> "FEHLER" : null,
+					(skript.beschreibung.isEmpty() ? "Skript " + skript.name + ".lua" : skript.beschreibung)
+							+ (skript.fehler != null ? "  Fehler: " + skript.fehler : ""),
+					null, () -> Skripte.umschalten(skript)));
+		}
+		liste.add(new Kachel("skripte_ordner", "Ordner öffnen", Bereich.SKRIPTE, () -> Items.BOOKSHELF, null,
+				() -> "Bearbeiten", "Öffnet den Ordner mit den Skripten. Dort liegt auch die ANLEITUNG.md.", null,
+				() -> Util.getPlatform().openPath(Skripte.ordner())));
+		liste.add(new Kachel("skripte_neu", "Neu laden", Bereich.SKRIPTE, () -> Items.REPEATER, null,
+				() -> "Klicken", "Lädt alle Skripte neu. Passiert sonst auch von selbst nach dem Speichern.", null,
+				() -> Skripte.neuLaden(true)));
 		liste.add(new Kachel("hud", "HUD bearbeiten", Bereich.AUSSEHEN, () -> Items.ITEM_FRAME, null,
 				() -> "Verschieben", "Koordinaten und Hilfen-Liste mit der Maus verschieben.", null,
 				() -> this.minecraft.setScreenAndShow(new HudEditor())));
@@ -246,7 +262,9 @@ public class HelferMenu extends Screen {
 			hinweis(g, "Klick auf eine Zeile: anzeigen an/aus   ✕: löschen");
 		} else {
 			kacheln(g, mouseX, mouseY, sucht);
-			hinweis(g, "Linksklick: an/aus   Rechtsklick: Favorit ★");
+			hinweis(g, offen == Bereich.SKRIPTE && !sucht
+					? "Ordner: config/survivalhelfer/skripte"
+					: "Linksklick: an/aus   Rechtsklick: Favorit ★");
 		}
 
 		// Die Eingabefelder kommen über alles andere
@@ -257,7 +275,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.2 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.3 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
@@ -342,7 +360,7 @@ public class HelferMenu extends Screen {
 			int farbe;
 			if (k.wert() != null) {
 				unten = k.wert().get();
-				farbe = TUERKIS;
+				farbe = "FEHLER".equals(unten) ? ROT : TUERKIS;
 			} else {
 				unten = an ? "AN" : "AUS";
 				farbe = an ? GRUEN : DUNKEL;

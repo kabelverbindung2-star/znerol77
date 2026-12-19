@@ -37,6 +37,8 @@ public final class Einstellungen {
 		float infoY = 0F;
 		float listeX = 1F;
 		float listeY = 0F;
+		/** Skripte, die ausgeschaltet sind. */
+		List<String> skripteAus = new ArrayList<>();
 	}
 
 	private Einstellungen() {
@@ -107,6 +109,17 @@ public final class Einstellungen {
 		speichern();
 	}
 
+	public static boolean skriptAus(String name) {
+		return daten.skripteAus.contains(name);
+	}
+
+	public static void skriptUmschalten(String name) {
+		if (!daten.skripteAus.remove(name)) {
+			daten.skripteAus.add(name);
+		}
+		speichern();
+	}
+
 	public static float[] infoPos() {
 		return new float[] {daten.infoX, daten.infoY};
 	}
@@ -151,6 +164,9 @@ public final class Einstellungen {
 				geladen.fov = Math.floorMod(geladen.fov, FOV_WERTE.length);
 				geladen.fadenkreuz = Math.floorMod(geladen.fadenkreuz, FADENKREUZ_NAMEN.length);
 				geladen.farbe = Math.floorMod(geladen.farbe, FARBEN.length);
+				if (geladen.skripteAus == null) {
+					geladen.skripteAus = new ArrayList<>();
+				}
 				if (geladen.angepinnt == null) {
 					geladen.angepinnt = new ArrayList<>();
 				}

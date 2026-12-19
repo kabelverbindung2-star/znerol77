@@ -3,7 +3,7 @@
 	"id": "survivalhelfer",
 	"version": "${version}",
 	"name": "Survival-Helfer",
-	"description": "Hacks für deine eigene Survival-Welt: X-Ray, Hell, Fliegen, kein Fallschaden, Auto-Sprint und Koordinaten. Funktioniert nur in Einzelspieler-Welten.",
+	"description": "Hilfen für deine eigene Survival-Welt: modernes Menü, X-Ray, ESP, Freecam, Waypoints, Auto-Werkzeug, 3x3-Abbau, Lua-Skripte und mehr. Funktioniert nur in Einzelspieler-Welten.",
 	"authors": [
 		"znerol"
 	],

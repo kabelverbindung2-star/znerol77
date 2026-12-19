@@ -222,6 +222,11 @@ public final class HelferHud {
 		return new int[] {ecke[0], ecke[1], groesse[0], groesse[1]};
 	}
 
+	/** Himmelsrichtung als Wort (auch für Skripte). */
+	public static String richtungName(float yaw) {
+		return richtung(yaw);
+	}
+
 	private static String richtung(float yaw) {
 		int i = Math.floorMod(Math.round(yaw / 45.0F), 8);
 		return switch (i) {

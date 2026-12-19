@@ -29,6 +29,10 @@ dependencies {
 
 	// Fabric API. This is technically optional, but you probably want it anyway.
 	implementation "net.fabricmc.fabric-api:fabric-api:${project.fabric_api_version}"
+
+	// Lua für die Skripte. "include" packt es mit in die Mod-Datei.
+	implementation "org.luaj:luaj-jse:${project.luaj_version}"
+	include "org.luaj:luaj-jse:${project.luaj_version}"
 }
 
 processResources {

@@ -9,7 +9,7 @@ Auf fremden Servern schaltet sich alles von selbst aus.
 
 Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal drücken oder Esc schließt es.
 
-- **Links** sind die Bereiche: Favoriten, Sehen, Bewegen, Überleben, Aussehen, Waypoints.
+- **Links** sind die Bereiche: Favoriten, Sehen, Bewegen, Überleben, Aussehen, Skripte, Waypoints.
 - **Rechts** sind die Kacheln. **Linksklick** schaltet an oder aus. Grün „AN“ und ein blauer Strich heißt: ist an.
 - **Rechtsklick** auf eine Kachel macht sie zum **Favoriten** (gelber Stern). Alle Favoriten findest du unter „Favoriten“.
 - **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen.
@@ -47,6 +47,38 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
 
+## Skripte
+
+Eigene kleine Erweiterungen schreibst du als **Skript** in der Sprache Lua.
+Die Dateien liegen im Ordner `.minecraft/config/survivalhelfer/skripte`.
+Im Menü unter **Skripte** gibt es „Ordner öffnen“. Dort liegt auch die **ANLEITUNG.md** mit allen Befehlen.
+
+- Speicherst du eine Datei, lädt die Mod sie nach ein bis zwei Sekunden neu. **Kein Neustart.**
+- Im Menü schaltest du jedes Skript an oder aus. Hat ein Skript einen Fehler, steht dort rot „FEHLER“,
+  und wenn du mit der Maus drauf zeigst, siehst du, was falsch ist.
+- Chat-Befehle aus Skripten fangen mit `!` an, zum Beispiel `!pos`. `!skripte` zeigt alle.
+- Skripte laufen nur in deiner eigenen Welt. Sie kommen **nicht** an deine Dateien, das Internet oder deinen PC.
+  Hängt ein Skript (zum Beispiel eine Endlosschleife), wird es gestoppt.
+
+Zwei Beispiele sind dabei:
+
+| Skript | Was es macht |
+|---|---|
+| `diamant_jubel` | Jubelt und zählt mit, wenn du Diamanten bekommst. |
+| `befehle` | `!pos` zeigt deine Position, `!licht` schaltet „Hell“ an oder aus. |
+
+So sieht ein Skript aus:
+
+```lua
+-- Meldet, wenn du Diamanterz abbaust.
+wenn("block_abgebaut", function(block, x, y, z)
+  if block == "diamond_ore" or block == "deepslate_diamond_ore" then
+    nachricht("Diamanterz bei " .. x .. ", " .. y .. ", " .. z)
+    ton(2.0)
+  end
+end)
+```
+
 ## Tasten
 
 | Taste | Was |
@@ -71,7 +103,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.2.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.3.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -84,7 +116,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.2.0.jar`)
+   - diese Mod (`survival-helfer-1.3.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -98,7 +130,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.2.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.3.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -106,7 +138,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.2.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.3.0.mrpack`.
 
 ## Gut zu wissen
 
@@ -114,3 +146,4 @@ Es liegt danach in `build/distributions/survival-helfer-1.2.0.mrpack`.
 - Nutzt du andere Mods, die das Zeichnen der Welt ändern (z. B. Sodium), funktioniert X-Ray damit eventuell nicht.
 - „Hell“ entfernt beim Ausschalten nur die eigene Nachtsicht, nicht die von einem Trank.
 - In der Freecam ist die Leiste unten ausgeblendet, das macht Minecraft selbst so.
+- Für die Skripte steckt **LuaJ** (MIT-Lizenz) in der Mod-Datei.
