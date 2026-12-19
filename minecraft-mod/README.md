@@ -1,23 +1,69 @@
 # Survival-Helfer
 
-Eine Fabric-Mod für **Minecraft Java Edition 26.2** mit Hacks für deine **eigene** Survival-Welt.
+Eine Fabric-Mod für **Minecraft Java Edition 26.2** mit Hilfen für deine **eigene** Survival-Welt.
 
-Die Hacks funktionieren nur in Einzelspieler-Welten (auch wenn du sie für LAN öffnest, dann nur für dich).
+Die Hilfen funktionieren nur in Einzelspieler-Welten (auch wenn du sie für LAN öffnest, dann nur für dich).
 Auf fremden Servern schaltet sich alles von selbst aus.
+
+## Das Menü
+
+Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Oben sind Reiter, darunter Knöpfe zum An- und Ausschalten.
+
+| Reiter | Was drin ist |
+|---|---|
+| **Sehen** | X-Ray, Hell, Truhen-ESP, Mob-ESP, Item-ESP, Freecam, Koordinaten, Zeit |
+| **Bewegen** | Fliegen, Kein Fallschaden, Auto-Sprint, Sprung ohne Pause |
+| **Überleben** | Auto-Werkzeug, 3x3-Abbau, Auto-Essen, Leben-Warnung |
+| **Aussehen** | Sichtfeld, Fadenkreuz, Farbe vom Fadenkreuz |
+| **Waypoints** | Orte speichern, ein- und ausblenden, löschen |
+
+## Was die Hilfen machen
+
+**Sehen**
+- **X-Ray** – nur noch Erze, antiker Schrott, Spawner und Lava sind zu sehen.
+- **Hell** – alles ist hell, auch nachts und in Höhlen (unsichtbare Nachtsicht).
+- **Truhen-ESP** – Truhen, Fässer, Shulkerkisten und Endertruhen in der Nähe bekommen eine Markierung mit Entfernung, auch durch Wände.
+- **Mob-ESP** – Tiere und Monster leuchten mit Umriss durch Wände (Monster rot, Tiere grün, Spieler blau).
+- **Item-ESP** – Gegenstände am Boden leuchten gelb.
+- **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen.
+- **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung, Waypoints mit Entfernung und die aktiven Hilfen.
+- **Zeit** – Normal, Immer Tag oder Immer Nacht. Das ändert nur, was **du** siehst, nicht die echte Uhrzeit.
+
+**Bewegen**
+- **Fliegen** – 2× schnell Leertaste, dann fliegst du wie im Kreativmodus.
+- **Kein Fallschaden** – du kannst aus jeder Höhe fallen.
+- **Auto-Sprint** – du sprintest immer, wenn du nach vorne läufst.
+- **Sprung ohne Pause** – beim Gedrückthalten der Leertaste springst du ohne die kleine Pause dazwischen.
+
+**Überleben**
+- **Auto-Werkzeug** – wenn du einen Block anfängst abzubauen, nimmt er das beste Werkzeug aus deiner Leiste. Fast kaputte Werkzeuge werden übersprungen.
+- **3x3-Abbau** – mit dem richtigen Werkzeug baust du 3×3 Blöcke auf einmal ab. Truhen und andere Blöcke mit Inhalt werden nicht mit abgebaut.
+- **Auto-Essen** – bei wenig Hunger isst er automatisch das beste Essen aus deiner Leiste (keine goldenen Äpfel, kein verdorbenes Fleisch usw.).
+- **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept.
+
+**Aussehen**
+- **Zoom** – Taste **C** gedrückt halten.
+- **Sichtfeld** – von Normal bis 150.
+- **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
 
 ## Tasten
 
-| Taste | Hack | Was passiert |
-|---|---|---|
-| **J** | X-Ray | Nur noch Erze, antiker Schrott, Spawner und Lava sind zu sehen. |
-| **H** | Hell | Alles ist hell, auch nachts und in Höhlen (unsichtbare Nachtsicht). |
-| **V** | Fliegen | Danach 2× schnell die Leertaste drücken, dann fliegst du wie im Kreativmodus. |
-| **M** | Kein Fallschaden | Du kannst aus jeder Höhe fallen. |
-| **N** | Auto-Sprint | Du sprintest immer, wenn du nach vorne läufst. |
-| **K** | Koordinaten | Zeigt X, Y, Z, Himmelsrichtung und die aktiven Hacks über der Leiste. |
+| Taste | Was |
+|---|---|
+| **Shift rechts** | Menü |
+| **C** (halten) | Zoom |
+| **J** | X-Ray |
+| **H** | Hell |
+| **V** | Fliegen |
+| **M** | Kein Fallschaden |
+| **N** | Auto-Sprint |
+| **K** | Koordinaten |
 
-Jede Taste schaltet an und wieder aus. Im Chat steht dann `AN` oder `AUS`.
-Die Tasten kannst du ändern: Optionen → Steuerung → Tastenbelegung → „Survival-Helfer“.
+Die anderen Hilfen haben keine Taste, du schaltest sie im Menü. Du kannst ihnen aber eine geben:
+Optionen → Steuerung → Tastenbelegung → „Survival-Helfer“.
+
+Sichtfeld, Fadenkreuz und Zeit werden gespeichert (`config/survivalhelfer.json`).
+Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind nach einem Neustart wieder aus.
 
 ## Einbauen
 
@@ -26,9 +72,10 @@ Die Tasten kannst du ändern: Optionen → Steuerung → Tastenbelegung → „S
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.0.0.jar`)
+   - diese Mod (`survival-helfer-1.1.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
+   Eine ältere `survival-helfer-1.0.0.jar` vorher löschen.
 4. Im Minecraft Launcher das Profil **„fabric-loader-26.2“** starten.
 
 ## Selbst bauen
@@ -39,10 +86,11 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.0.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.1.0.jar`.
 
 ## Gut zu wissen
 
-- X-Ray verändert nur, was du **siehst**. Die Welt selbst bleibt gleich.
+- X-Ray, ESP und Zeit verändern nur, was du **siehst**. Die Welt selbst bleibt gleich.
 - Nutzt du andere Mods, die das Zeichnen der Welt ändern (z. B. Sodium), funktioniert X-Ray damit eventuell nicht.
 - „Hell“ entfernt beim Ausschalten nur die eigene Nachtsicht, nicht die von einem Trank.
+- In der Freecam ist die Leiste unten ausgeblendet, das macht Minecraft selbst so.

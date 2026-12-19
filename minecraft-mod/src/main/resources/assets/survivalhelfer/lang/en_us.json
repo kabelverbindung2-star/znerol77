@@ -1,9 +1,20 @@
 {
 	"key.category.survivalhelfer.main": "Survival Helper",
+	"key.survivalhelfer.menu": "Open menu",
+	"key.survivalhelfer.zoom": "Zoom (hold)",
 	"key.survivalhelfer.xray": "Toggle X-Ray",
 	"key.survivalhelfer.hell": "Toggle Fullbright",
+	"key.survivalhelfer.truhen_esp": "Toggle Storage ESP",
+	"key.survivalhelfer.mob_esp": "Toggle Mob ESP",
+	"key.survivalhelfer.item_esp": "Toggle Item ESP",
+	"key.survivalhelfer.freecam": "Toggle Freecam",
+	"key.survivalhelfer.info": "Toggle Coordinates",
 	"key.survivalhelfer.fliegen": "Toggle Flight",
 	"key.survivalhelfer.kein_fallschaden": "Toggle No Fall Damage",
 	"key.survivalhelfer.auto_sprint": "Toggle Auto Sprint",
-	"key.survivalhelfer.info": "Toggle Coordinates"
+	"key.survivalhelfer.sprung_ohne_pause": "Toggle No Jump Delay",
+	"key.survivalhelfer.auto_tool": "Toggle Auto Tool",
+	"key.survivalhelfer.abbau_3x3": "Toggle 3x3 Mining",
+	"key.survivalhelfer.auto_essen": "Toggle Auto Eat",
+	"key.survivalhelfer.leben_warnung": "Toggle Low Health Warning"
 }

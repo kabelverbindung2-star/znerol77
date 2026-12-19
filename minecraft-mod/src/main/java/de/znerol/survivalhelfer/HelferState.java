@@ -4,15 +4,29 @@ import java.util.UUID;
 
 /**
  * Welche Hacks gerade an sind. Der Client schaltet sie um, der eingebaute
- * Server deiner eigenen Welt liest sie. Alles startet ausgeschaltet.
+ * Server deiner eigenen Welt liest die, die er braucht. Alles startet ausgeschaltet.
  */
 public final class HelferState {
+	// Sehen
 	public static volatile boolean xray;
 	public static volatile boolean fullbright;
+	public static volatile boolean truhenEsp;
+	public static volatile boolean mobEsp;
+	public static volatile boolean itemEsp;
+	public static volatile boolean freecam;
+	public static volatile boolean infoAnzeige;
+
+	// Bewegen
 	public static volatile boolean fly;
 	public static volatile boolean noFall;
 	public static volatile boolean autoSprint;
-	public static volatile boolean infoAnzeige;
+	public static volatile boolean sprungOhnePause;
+
+	// Abbauen und Überleben
+	public static volatile boolean autoTool;
+	public static volatile boolean abbau3x3;
+	public static volatile boolean autoEssen;
+	public static volatile boolean lebenWarnung;
 
 	/** Der Spieler, dem die Welt gehört. Nur er bekommt die Hacks. */
 	public static volatile UUID host;
@@ -23,13 +37,24 @@ public final class HelferState {
 	public static void allesAus() {
 		xray = false;
 		fullbright = false;
+		truhenEsp = false;
+		mobEsp = false;
+		itemEsp = false;
+		freecam = false;
+		infoAnzeige = false;
 		fly = false;
 		noFall = false;
 		autoSprint = false;
-		infoAnzeige = false;
+		sprungOhnePause = false;
+		autoTool = false;
+		abbau3x3 = false;
+		autoEssen = false;
+		lebenWarnung = false;
 	}
 
 	public static boolean irgendwasAn() {
-		return xray || fullbright || fly || noFall || autoSprint || infoAnzeige;
+		return xray || fullbright || truhenEsp || mobEsp || itemEsp || freecam || infoAnzeige
+				|| fly || noFall || autoSprint || sprungOhnePause
+				|| autoTool || abbau3x3 || autoEssen || lebenWarnung;
 	}
 }

@@ -1,48 +1,90 @@
 package de.znerol.survivalhelfer.client;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+
 import com.mojang.blaze3d.platform.InputConstants;
 import de.znerol.survivalhelfer.HelferState;
 import de.znerol.survivalhelfer.SurvivalHelfer;
+import de.znerol.survivalhelfer.client.mixin.LivingEntityAccessor;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.core.BlockPos;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.food.FoodProperties;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * Tasten und Anzeige. Alles funktioniert nur in deiner eigenen Welt
- * (Einzelspieler, auch wenn du sie für LAN öffnest). Auf fremden Servern
- * schaltet sich alles von selbst aus.
+ * Tasten, Menü und alles, was jeden Tick auf deinem Rechner passiert.
+ * Alles funktioniert nur in deiner eigenen Welt (Einzelspieler, auch wenn du sie
+ * für LAN öffnest). Auf fremden Servern schaltet sich alles von selbst aus.
  */
 public class SurvivalHelferClient implements ClientModInitializer {
 	private static final KeyMapping.Category KATEGORIE =
 			KeyMapping.Category.register(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "main"));
 
-	private static KeyMapping tasteXray;
-	private static KeyMapping tasteHell;
-	private static KeyMapping tasteFliegen;
-	private static KeyMapping tasteKeinFallschaden;
-	private static KeyMapping tasteAutoSprint;
-	private static KeyMapping tasteInfo;
+	/** Essen, das Auto-Essen nie anrührt (macht krank oder ist zu wertvoll). */
+	private static final Set<String> KEIN_AUTO_ESSEN = Set.of(
+			"rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew",
+			"chorus_fruit", "golden_apple", "enchanted_golden_apple", "golden_carrot");
+
+	private static final List<KeyMapping> HACK_TASTEN = new ArrayList<>();
+	private static KeyMapping tasteMenu;
+	private static KeyMapping tasteZoom;
 
 	private static boolean sprintGesetzt;
 
+	// Auto-Essen
+	private static boolean isst;
+	private static int essenTicks;
+	private static int slotVorher = -1;
+	private static int hungerVorher;
+
+	private static int warnTon;
+
 	@Override
 	public void onInitializeClient() {
-		tasteXray = taste("xray", GLFW.GLFW_KEY_J);
-		tasteHell = taste("hell", GLFW.GLFW_KEY_H);
-		tasteFliegen = taste("fliegen", GLFW.GLFW_KEY_V);
-		tasteKeinFallschaden = taste("kein_fallschaden", GLFW.GLFW_KEY_M);
-		tasteAutoSprint = taste("auto_sprint", GLFW.GLFW_KEY_N);
-		tasteInfo = taste("info", GLFW.GLFW_KEY_K);
+		Einstellungen.laden();
+
+		for (Hacks.Hack hack : Hacks.ALLE) {
+			HACK_TASTEN.add(taste(hack.id(), hack.standardTaste()));
+		}
+		tasteMenu = taste("menu", GLFW.GLFW_KEY_RIGHT_SHIFT);
+		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
 
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
+
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);
+		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (g, delta) -> {
+			if (!HelferHud.fadenkreuz(g)) {
+				original.extractRenderState(g, delta);
+			}
+		});
+
+		AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
+			if (level.isClientSide() && HelferState.autoTool && player == Minecraft.getInstance().player
+					&& Minecraft.getInstance().getSingleplayerServer() != null) {
+				bestesWerkzeug(player.getInventory(), level.getBlockState(pos));
+			}
+			return InteractionResult.PASS;
+		});
 	}
 
 	private static KeyMapping taste(String name, int key) {
@@ -50,69 +92,112 @@ public class SurvivalHelferClient implements ClientModInitializer {
 				"key." + SurvivalHelfer.MOD_ID + "." + name, InputConstants.Type.KEYSYM, key, KATEGORIE));
 	}
 
+	/** Wird Zoom gerade gehalten? */
+	public static boolean zoomt() {
+		Minecraft mc = Minecraft.getInstance();
+		return tasteZoom != null && tasteZoom.isDown() && mc.gui.screen() == null && mc.getSingleplayerServer() != null;
+	}
+
+	// ---------------------------------------------------------------- An/aus
+
+	/** Schaltet einen Hack und kümmert sich um alles, was dabei passieren muss. */
+	public static void setzen(Minecraft mc, Hacks.Hack hack, boolean an, boolean imChat) {
+		hack.setzen().accept(an);
+		switch (hack.id()) {
+			case "xray" -> xrayGeaendert(mc);
+			case "auto_sprint" -> {
+				if (!an) stoppeSprint(mc);
+			}
+			case "freecam" -> {
+				if (an) Freecam.starten(mc);
+				else Freecam.beenden(mc);
+			}
+			case "truhen_esp" -> HelferHud.truhenSuchen(mc);
+			default -> {
+			}
+		}
+		if (imChat && mc.player != null) {
+			mc.player.sendSystemMessage(Component.literal("[Helfer] " + hack.name() + ": ")
+					.append(an ? Component.literal("AN").withStyle(ChatFormatting.GREEN)
+							: Component.literal("AUS").withStyle(ChatFormatting.RED)));
+		}
+	}
+
+	// ---------------------------------------------------------------- Jeden Tick
+
 	private static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		boolean eigeneWelt = player != null && mc.getSingleplayerServer() != null;
 
 		if (!eigeneWelt) {
-			// Kein Spieler oder fremder Server: alles aus.
-			if (HelferState.irgendwasAn()) {
-				boolean warXray = HelferState.xray;
-				HelferState.allesAus();
-				if (warXray) {
-					xrayGeaendert(mc);
-				}
-				stoppeSprint(mc);
-			}
-			HelferState.host = null;
-			while (tasteXray.consumeClick() | tasteHell.consumeClick() | tasteFliegen.consumeClick()
-					| tasteKeinFallschaden.consumeClick() | tasteAutoSprint.consumeClick() | tasteInfo.consumeClick()) {
-				if (player != null) {
-					player.sendSystemMessage(Component.literal("[Helfer] Geht nur in deiner eigenen Welt.")
-							.withStyle(ChatFormatting.RED));
-				}
-			}
+			allesAusschalten(mc, player);
 			return;
 		}
 
 		HelferState.host = player.getUUID();
+		Waypoints.fuerAktuelleWelt(mc);
 
-		while (tasteXray.consumeClick()) {
-			HelferState.xray = !HelferState.xray;
-			xrayGeaendert(mc);
-			melde(player, "X-Ray", HelferState.xray);
-		}
-		while (tasteHell.consumeClick()) {
-			HelferState.fullbright = !HelferState.fullbright;
-			melde(player, "Hell", HelferState.fullbright);
-		}
-		while (tasteFliegen.consumeClick()) {
-			HelferState.fly = !HelferState.fly;
-			melde(player, "Fliegen (2x Leertaste)", HelferState.fly);
-		}
-		while (tasteKeinFallschaden.consumeClick()) {
-			HelferState.noFall = !HelferState.noFall;
-			melde(player, "Kein Fallschaden", HelferState.noFall);
-		}
-		while (tasteAutoSprint.consumeClick()) {
-			HelferState.autoSprint = !HelferState.autoSprint;
-			if (!HelferState.autoSprint) {
-				stoppeSprint(mc);
+		for (int i = 0; i < Hacks.ALLE.size(); i++) {
+			Hacks.Hack hack = Hacks.ALLE.get(i);
+			while (HACK_TASTEN.get(i).consumeClick()) {
+				setzen(mc, hack, !hack.istAn(), true);
 			}
-			melde(player, "Auto-Sprint", HelferState.autoSprint);
 		}
-		while (tasteInfo.consumeClick()) {
-			HelferState.infoAnzeige = !HelferState.infoAnzeige;
-			melde(player, "Koordinaten-Anzeige", HelferState.infoAnzeige);
+		while (tasteMenu.consumeClick()) {
+			mc.setScreenAndShow(new HelferMenu());
 		}
 
-		if (HelferState.autoSprint) {
+		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
+		if (HelferState.freecam) {
+			if (!Freecam.aktiv() || mc.getCameraEntity() != Freecam.kamera()) {
+				Freecam.beenden(mc);
+				HelferState.freecam = false;
+			} else {
+				Freecam.tick(mc);
+			}
+		}
+
+		if (HelferState.autoSprint && !HelferState.freecam) {
 			mc.options.keySprint.setDown(true);
 			sprintGesetzt = true;
 		}
 
-		if (HelferState.infoAnzeige) {
-			player.sendOverlayMessage(Component.literal(infoText(player)).withStyle(ChatFormatting.YELLOW));
+		if (HelferState.sprungOhnePause) {
+			((LivingEntityAccessor) player).survivalhelfer$setNoJumpDelay(0);
+		}
+
+		if (player.tickCount % 10 == 0) {
+			HelferHud.truhenSuchen(mc);
+		}
+
+		autoEssen(mc, player);
+		lebenWarnung(mc, player);
+	}
+
+	private static void allesAusschalten(Minecraft mc, LocalPlayer player) {
+		if (HelferState.irgendwasAn()) {
+			boolean warXray = HelferState.xray;
+			HelferState.allesAus();
+			if (warXray) {
+				xrayGeaendert(mc);
+			}
+			Freecam.beenden(mc);
+			stoppeSprint(mc);
+		}
+		isst = false;
+		HelferState.host = null;
+		boolean gedrueckt = false;
+		for (KeyMapping k : HACK_TASTEN) {
+			while (k.consumeClick()) {
+				gedrueckt = true;
+			}
+		}
+		while (tasteMenu.consumeClick()) {
+			gedrueckt = true;
+		}
+		if (gedrueckt && player != null) {
+			player.sendSystemMessage(Component.literal("[Helfer] Geht nur in deiner eigenen Welt.")
+					.withStyle(ChatFormatting.RED));
 		}
 	}
 
@@ -131,29 +216,93 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 	}
 
-	private static void melde(LocalPlayer player, String name, boolean an) {
-		player.sendSystemMessage(Component.literal("[Helfer] " + name + ": ")
-				.append(an
-						? Component.literal("AN").withStyle(ChatFormatting.GREEN)
-						: Component.literal("AUS").withStyle(ChatFormatting.RED)));
+	// ---------------------------------------------------------------- Auto-Werkzeug
+
+	/** Nimmt aus der Schnellleiste das Werkzeug, mit dem der Block am schnellsten abgebaut ist. */
+	private static void bestesWerkzeug(Inventory inv, BlockState state) {
+		int bester = inv.getSelectedSlot();
+		float besteGeschwindigkeit = inv.getItem(bester).getDestroySpeed(state);
+		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
+			ItemStack stack = inv.getItem(i);
+			if (stack.isEmpty()) {
+				continue;
+			}
+			// Fast kaputte Werkzeuge schonen
+			if (stack.isDamageableItem() && stack.getMaxDamage() - stack.getDamageValue() <= 3) {
+				continue;
+			}
+			float tempo = stack.getDestroySpeed(state);
+			if (tempo > besteGeschwindigkeit) {
+				besteGeschwindigkeit = tempo;
+				bester = i;
+			}
+		}
+		if (bester != inv.getSelectedSlot()) {
+			inv.setSelectedSlot(bester);
+		}
 	}
 
-	private static String infoText(LocalPlayer player) {
-		BlockPos pos = player.blockPosition();
-		String richtung = switch (player.getDirection()) {
-			case NORTH -> "Norden";
-			case SOUTH -> "Süden";
-			case EAST -> "Osten";
-			case WEST -> "Westen";
-			default -> "";
-		};
-		StringBuilder an = new StringBuilder();
-		if (HelferState.xray) an.append(" X-Ray");
-		if (HelferState.fullbright) an.append(" Hell");
-		if (HelferState.fly) an.append(" Fliegen");
-		if (HelferState.noFall) an.append(" KeinFall");
-		if (HelferState.autoSprint) an.append(" Sprint");
-		return "X " + pos.getX() + "  Y " + pos.getY() + "  Z " + pos.getZ() + "  |  " + richtung
-				+ (an.length() > 0 ? "  |" + an : "");
+	// ---------------------------------------------------------------- Auto-Essen
+
+	private static void autoEssen(Minecraft mc, LocalPlayer player) {
+		Inventory inv = player.getInventory();
+		if (isst) {
+			essenTicks++;
+			boolean fertig = player.getFoodData().getFoodLevel() > hungerVorher;
+			if (fertig || essenTicks > 60 || mc.gui.screen() != null || !HelferState.autoEssen) {
+				mc.options.keyUse.setDown(false);
+				if (slotVorher >= 0) {
+					inv.setSelectedSlot(slotVorher);
+				}
+				isst = false;
+				slotVorher = -1;
+			} else {
+				mc.options.keyUse.setDown(true);
+			}
+			return;
+		}
+		if (!HelferState.autoEssen || mc.gui.screen() != null || player.isUsingItem() || HelferState.freecam
+				|| player.getAbilities().instabuild || player.getFoodData().getFoodLevel() > 14) {
+			return;
+		}
+		int besterSlot = -1;
+		int besteNahrung = 0;
+		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
+			ItemStack stack = inv.getItem(i);
+			FoodProperties essen = stack.get(DataComponents.FOOD);
+			if (essen == null) {
+				continue;
+			}
+			String name = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
+			if (KEIN_AUTO_ESSEN.contains(name)) {
+				continue;
+			}
+			if (essen.nutrition() > besteNahrung) {
+				besteNahrung = essen.nutrition();
+				besterSlot = i;
+			}
+		}
+		if (besterSlot < 0) {
+			return;
+		}
+		slotVorher = inv.getSelectedSlot();
+		inv.setSelectedSlot(besterSlot);
+		hungerVorher = player.getFoodData().getFoodLevel();
+		essenTicks = 0;
+		isst = true;
+		mc.options.keyUse.setDown(true);
+	}
+
+	// ---------------------------------------------------------------- Leben-Warnung
+
+	private static void lebenWarnung(Minecraft mc, LocalPlayer player) {
+		if (!HelferState.lebenWarnung || !player.isAlive() || player.getHealth() > 6.0F) {
+			warnTon = 0;
+			return;
+		}
+		if (warnTon-- <= 0) {
+			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS, 1.0F));
+			warnTon = 30;
+		}
 	}
 }

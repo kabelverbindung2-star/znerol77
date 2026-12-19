@@ -4,7 +4,16 @@
 	"compatibilityLevel": "JAVA_25",
 	"client": [
 		"BlockMixin",
+		"CameraMixin",
+		"ClientClockManagerMixin",
+		"EntityMixin",
+		"GameRendererMixin",
+		"KeyboardInputMixin",
+		"LevelExtractorMixin",
 		"LighterCacheMixin",
+		"LivingEntityAccessor",
+		"MinecraftMixin",
+		"MouseHandlerMixin",
 		"SectionCompilerMixin",
 		"VisGraphMixin"
 	],
