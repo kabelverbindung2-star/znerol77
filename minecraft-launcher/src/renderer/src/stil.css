@@ -1,0 +1,196 @@
+/* Gleiche Farben wie das Menü im Spiel */
+:root {
+  --hintergrund: #111318;
+  --seite: #0b0c10;
+  --rand: #262b36;
+  --karte: #1a1e27;
+  --karte-drauf: #232938;
+  --karte-an: #1b2b48;
+  --akzent: #3b82f6;
+  --akzent-hell: #5b9bff;
+  --text: #e6e9ef;
+  --grau: #8a93a6;
+  --dunkel: #5a6273;
+  --gruen: #4ade80;
+  --rot: #f87171;
+  --gold: #facc15;
+  --tuerkis: #67e8f9;
+}
+
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body {
+  background: var(--hintergrund);
+  color: var(--text);
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  user-select: none;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+button:disabled { cursor: default; opacity: 0.55; }
+h1, h2, h3 { margin: 0 0 8px; }
+h2 { font-size: 20px; }
+h3 { font-size: 15px; margin-top: 24px; }
+p { color: var(--grau); line-height: 1.5; }
+
+.laden { display: grid; place-items: center; height: 100%; color: var(--grau); }
+.app { display: flex; height: 100%; }
+.klein { font-size: 12px; color: var(--grau); }
+.gruen { color: var(--gruen); }
+.rot { color: var(--rot); }
+.gelb { color: var(--gold); }
+.grau { color: var(--dunkel); }
+.symbol { width: 18px; height: 18px; flex: none; }
+
+/* Seitenleiste */
+.seite {
+  width: 220px;
+  background: var(--seite);
+  border-right: 1px solid var(--rand);
+  display: flex;
+  flex-direction: column;
+  padding: 18px 12px;
+}
+.marke { display: flex; gap: 10px; align-items: center; padding: 0 6px 18px; }
+.logo {
+  width: 38px; height: 38px; border-radius: 9px;
+  background: linear-gradient(135deg, #4ade80, #16a34a 55%, #7c4a1e 56%);
+  display: grid; place-items: center; font-weight: 800; color: #0b0c10;
+}
+.titel { font-weight: 700; }
+nav { display: flex; flex-direction: column; gap: 4px; }
+.zeile {
+  display: flex; gap: 10px; align-items: center;
+  background: none; border: 0; border-radius: 8px;
+  padding: 9px 12px; text-align: left; color: var(--grau);
+}
+.zeile:hover { background: var(--karte); color: var(--text); }
+.zeile.aktiv { background: var(--akzent); color: #fff; }
+.konto-mini {
+  margin-top: auto; display: flex; gap: 10px; align-items: center;
+  padding: 10px; border-radius: 10px; background: var(--karte); cursor: pointer;
+}
+.konto-mini:hover { background: var(--karte-drauf); }
+.kopf {
+  width: 34px; height: 34px; border-radius: 7px; background: var(--akzent);
+  display: grid; place-items: center; font-weight: 800; color: #fff; flex: none;
+}
+.kopf.leer { background: var(--rand); color: var(--grau); }
+.gross-kopf { width: 52px; height: 52px; font-size: 22px; border-radius: 10px; }
+
+/* Inhalt */
+.inhalt { flex: 1; overflow-y: auto; padding: 24px 28px; }
+.meldung {
+  border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; cursor: pointer; line-height: 1.45;
+}
+.meldung.rot { background: #3a1d22; border: 1px solid #6b2a33; color: #fecaca; }
+.meldung.blau { background: var(--karte-an); border: 1px solid #2c4a7c; }
+.meldung.gelb-rand { background: #2d2714; border: 1px solid #5c4d16; color: #fde68a; cursor: default; }
+
+.banner {
+  position: relative; overflow: hidden; border-radius: 14px; padding: 34px 30px; margin-bottom: 18px;
+  background:
+    linear-gradient(180deg, rgba(17, 19, 24, 0) 40%, rgba(17, 19, 24, 0.85)),
+    linear-gradient(160deg, #1e3a8a 0%, #1b2b48 45%, #14532d 100%);
+  border: 1px solid var(--rand);
+}
+.banner h1 { font-size: 34px; letter-spacing: 0.5px; }
+.banner p { margin: 0; color: #c7d2fe; }
+.bloecke { position: absolute; right: 28px; bottom: 18px; display: flex; gap: 6px; }
+.bloecke span {
+  width: 46px; height: 46px; border-radius: 4px;
+  background: linear-gradient(180deg, #4ade80 0 30%, #8b5a2b 30% 100%);
+  box-shadow: inset 0 -6px 0 rgba(0, 0, 0, 0.25);
+}
+.bloecke span:nth-child(2) { transform: translateY(-14px); }
+
+.startfeld { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 18px; }
+.gross {
+  display: inline-flex; gap: 10px; align-items: center; justify-content: center;
+  min-width: 220px; padding: 14px 28px; border-radius: 10px; border: 0;
+  background: var(--gruen); color: #052e16; font-size: 17px; font-weight: 800; letter-spacing: 0.5px;
+}
+.gross:hover:not(:disabled) { filter: brightness(1.08); }
+.gross.an { background: var(--karte-an); color: var(--tuerkis); }
+.knopf {
+  display: inline-flex; gap: 8px; align-items: center;
+  padding: 10px 14px; border-radius: 9px; border: 1px solid var(--rand); background: var(--karte);
+}
+.knopf:hover:not(:disabled) { background: var(--karte-drauf); }
+.klein-knopf { padding: 6px 10px; font-size: 13px; }
+.text-knopf { background: none; border: 0; padding: 0; color: var(--akzent-hell); }
+.text-knopf:hover { text-decoration: underline; }
+
+.fortschritt { margin-bottom: 18px; }
+.fortschritt-text { display: flex; justify-content: space-between; margin-bottom: 6px; }
+.balken { height: 8px; border-radius: 4px; background: var(--rand); overflow: hidden; }
+.balken div { height: 100%; background: var(--akzent); transition: width 0.2s; }
+
+.karten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 14px; }
+.karte.klickbar { cursor: pointer; }
+.karte.klickbar:hover { background: var(--karte-drauf); }
+.karte-titel { font-weight: 600; margin-bottom: 4px; }
+
+.log-bereich { margin-top: 8px; }
+.log {
+  margin-top: 8px; height: 220px; overflow: auto; background: #0b0c10; border: 1px solid var(--rand);
+  border-radius: 10px; padding: 10px; font-family: Consolas, monospace; font-size: 11.5px; color: var(--grau);
+  user-select: text; white-space: pre-wrap; word-break: break-all;
+}
+
+.kopfzeile { display: flex; justify-content: space-between; align-items: center; }
+.liste { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.listen-zeile {
+  display: flex; justify-content: space-between; align-items: center;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 10px; padding: 10px 14px;
+}
+.leer-text { color: var(--dunkel); padding: 10px 2px; }
+.stern { background: none; border: 0; font-size: 18px; color: var(--dunkel); }
+.stern.an { color: var(--gold); }
+.schild { font-size: 11px; color: var(--tuerkis); background: #0e2a33; padding: 3px 8px; border-radius: 20px; }
+
+.schalter {
+  width: 42px; height: 24px; border-radius: 12px; border: 0; background: var(--rand); position: relative; flex: none;
+}
+.schalter span {
+  position: absolute; top: 3px; left: 3px; width: 18px; height: 18px; border-radius: 50%; background: var(--grau);
+  transition: left 0.15s;
+}
+.schalter.an { background: var(--akzent); }
+.schalter.an span { left: 21px; background: #fff; }
+
+.konto-karte {
+  display: flex; gap: 14px; align-items: center; background: var(--karte); border: 1px solid var(--rand);
+  border-radius: 12px; padding: 16px;
+}
+.konto-karte .knopf { margin-left: auto; }
+.code-karte {
+  display: flex; flex-direction: column; gap: 8px; align-items: flex-start;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 18px; max-width: 420px;
+}
+.gross-link { font-size: 16px; }
+.code {
+  font-family: Consolas, monospace; font-size: 30px; letter-spacing: 6px; font-weight: 700;
+  background: #0b0c10; border: 1px dashed var(--akzent); border-radius: 10px; padding: 10px 18px; cursor: copy;
+  user-select: text;
+}
+
+.einstellungen .einstellung {
+  display: flex; justify-content: space-between; align-items: center; gap: 20px;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 14px 16px; margin-bottom: 10px;
+}
+.einstellung.spalte { flex-direction: column; align-items: stretch; }
+.regler { display: flex; gap: 12px; align-items: center; }
+.regler input { width: 220px; accent-color: var(--akzent); }
+.regler span { width: 54px; text-align: right; color: var(--tuerkis); }
+.eingabe-zeile { display: flex; gap: 8px; }
+.eingabe-zeile input {
+  flex: 1; background: #0b0c10; border: 1px solid var(--rand); border-radius: 9px; padding: 10px 12px;
+  color: var(--text); font-family: Consolas, monospace; outline: none; user-select: text;
+}
+.eingabe-zeile input:focus { border-color: var(--akzent); }
+.eingabe-zeile input.falsch { border-color: var(--rot); }
+
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--rand); border-radius: 4px; }

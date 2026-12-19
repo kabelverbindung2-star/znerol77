@@ -1,0 +1,26 @@
+appId: de.znerol.survivalhelfer.launcher
+productName: Survival-Helfer Launcher
+directories:
+  buildResources: build
+  output: release
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources/mods
+    to: mods
+    filter:
+      - "*.jar"
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: Survival-Helfer-Launcher-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: always
+  createStartMenuShortcut: true
+  shortcutName: Survival-Helfer Launcher
+  runAfterFinish: true

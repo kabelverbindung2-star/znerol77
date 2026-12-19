@@ -9,6 +9,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 0b | Modernes Menü (Seitenleiste, Kacheln, Suche, Favoriten) und HUD-Editor | fertig (1.2.0) |
 | 1 | Eigenes Modpack für Modrinth-App / Prism Launcher (Fabric, Fabric API, unsere Mod) | fertig (`./gradlew mrpack`) |
 | 0c | Mob-Radar, Mob-Warnung, Mob-Auswahl (welche Mobs ESP/Radar/Warnung beachten) | fertig (1.4.0) |
+| 1b | Eigener Launcher (Electron): lädt Minecraft, Java, Fabric, Mods; Welten, Mods, Einstellungen; Microsoft-Anmeldung | Version 0.1.0 – Anmeldung wartet auf Mojang-Freigabe |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | offen |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |
@@ -16,8 +17,10 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 
 ## Entscheidungen
 
-- **Kein eigener Launcher.** Die Microsoft-Anmeldung muss Mojang für jeden neuen Launcher erst freigeben.
-  Stattdessen ein Modpack für fertige Launcher, die das schon dürfen.
+- **Eigener Launcher** (`minecraft-launcher/`, gewünscht am 19.12.2026). Die eigene Microsoft-Anmeldung
+  funktioniert erst, wenn Mojang die Azure-App-ID freigibt (muss der Nutzer selbst beantragen).
+  Bis dahin trägt der Launcher ein Profil in den offiziellen Launcher ein. Kein Offline-Modus.
+  Das Modpack für Modrinth-App / Prism bleibt als zweiter Weg.
 - **Keine Kampf-Hacks**, keine Hacks für fremde Server.
 - Die KI programmiert **keinen Java-Code** direkt, sondern nur Skripte mit der Befehlsliste.
   So kann ein kaputtes Skript Minecraft nicht kaputt machen, und es braucht keinen Neustart.
@@ -26,4 +29,6 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 
 - Genaue Grafikkarte prüfen (Task-Manager → Leistung → GPU). Wichtig für Stufe 3 und 5.
 - Name für das Modpack.
+- Launcher: Azure-App registrieren und bei Mojang Freigabe beantragen (siehe `minecraft-launcher/README.md`).
+- Launcher: Windows-Installer mit Symbol bauen (braucht Windows oder Wine).
 - Weitere Ideen aus dem Marlowww-Screenshot (ohne Combat/Blatant): Musik-Player.

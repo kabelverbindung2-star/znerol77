@@ -1,0 +1,32 @@
+{
+  "name": "survival-helfer-launcher",
+  "version": "0.1.0",
+  "description": "Survival-Helfer Launcher: Minecraft mit Fabric und der Survival-Helfer-Mod mit einem Klick",
+  "main": "./out/main/index.js",
+  "author": "Znerol",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mod": "node scripts/mod-kopieren.mjs",
+    "dev": "npm run mod && electron-vite dev",
+    "build": "npm run mod && electron-vite build",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "start": "electron-vite preview",
+    "dist:win": "npm run build && electron-builder --win"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "@types/react": "^18.3.33",
+    "@types/react-dom": "^18.3.7",
+    "@vitejs/plugin-react": "^4.7.0",
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8",
+    "electron-vite": "^2.3.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "undici": "^8.14.1",
+    "vite": "^5.4.21"
+  }
+}

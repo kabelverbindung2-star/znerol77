@@ -1,0 +1,9 @@
+node_modules
+out
+dist
+dist-electron
+release
+*.log
+*.tsbuildinfo
+.DS_Store
+resources/mods/*.jar
