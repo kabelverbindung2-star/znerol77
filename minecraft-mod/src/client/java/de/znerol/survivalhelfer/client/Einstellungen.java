@@ -63,6 +63,29 @@ public final class Einstellungen {
 		String bibliothekarZiel = "mending";
 		/** Weitere Zahlen-Einstellungen aus den Rechtsklick-Fenstern (Name → Wert). */
 		Map<String, Integer> werte = new HashMap<>();
+		/** Wie das Menü umgebaut ist (versteckte Karten, eigene Namen, eigene Karten, Farben …). */
+		MenueAnpassung.Daten menue = new MenueAnpassung.Daten();
+	}
+
+	/** Die Menü-Anpassungen (nie null). */
+	public static MenueAnpassung.Daten menue() {
+		if (daten.menue == null) {
+			daten.menue = new MenueAnpassung.Daten();
+		}
+		daten.menue.reparieren();
+		return daten.menue;
+	}
+
+	/** Alle Einstellungen als Text (für Rückgängig). */
+	public static String alsJson() {
+		return GSON.toJson(daten);
+	}
+
+	/** Einstellungen aus einem Text wiederherstellen und speichern (für Rückgängig). */
+	public static void ausJson(String json) {
+		if (anwenden(json)) {
+			speichern();
+		}
 	}
 
 	// ---- Einstellungen aus den Rechtsklick-Fenstern. Jede hat einen Namen, einen Bereich und einen Standardwert.
@@ -362,7 +385,15 @@ public final class Einstellungen {
 			return;
 		}
 		try {
-			Daten geladen = GSON.fromJson(Files.readString(datei), Daten.class);
+			anwenden(Files.readString(datei));
+		} catch (IOException e) {
+			SurvivalHelfer.LOGGER.warn("Konnte Einstellungen nicht laden", e);
+		}
+	}
+
+	private static boolean anwenden(String json) {
+		try {
+			Daten geladen = GSON.fromJson(json, Daten.class);
 			if (geladen != null) {
 				geladen.zeit = Math.floorMod(geladen.zeit, ZEIT_NAMEN.length);
 				geladen.fov = Math.floorMod(geladen.fov, FOV_WERTE.length);
@@ -385,12 +416,18 @@ public final class Einstellungen {
 				geladen.infoY = klemmen(geladen.infoY);
 				geladen.listeX = klemmen(geladen.listeX);
 				geladen.listeY = klemmen(geladen.listeY);
+				if (geladen.menue == null) {
+					geladen.menue = new MenueAnpassung.Daten();
+				}
+				geladen.menue.reparieren();
 				daten = geladen;
 				mobCache = null;
+				return true;
 			}
-		} catch (IOException | RuntimeException e) {
+		} catch (RuntimeException e) {
 			SurvivalHelfer.LOGGER.warn("Konnte Einstellungen nicht laden", e);
 		}
+		return false;
 	}
 
 	public static void speichern() {

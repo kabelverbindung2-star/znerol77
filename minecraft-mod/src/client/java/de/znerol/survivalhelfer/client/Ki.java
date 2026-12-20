@@ -160,6 +160,10 @@ public final class Ki {
 						.append(Component.literal("   !ki neu = neues Gespräch   !ki modell = Modelle").withStyle(ChatFormatting.DARK_GRAY)));
 				return false;
 			}
+			case "rückgängig", "rueckgaengig", "ruckgangig", "undo", "zurück", "zurueck" -> {
+				zeigen(Component.literal(MenueAnpassung.zurueck(mc)).withStyle(ChatFormatting.GRAY));
+				return false;
+			}
 			case "neu" -> {
 				verlaufLoeschen();
 				zeigen(Component.literal("Neues Gespräch.").withStyle(ChatFormatting.GRAY));
@@ -202,6 +206,9 @@ public final class Ki {
 	/** Stellt eine Frage. Die Antwort kommt später im Chat. */
 	public static void fragen(Minecraft mc, String frage) {
 		denkt = true;
+		// Vor der ersten Änderung dieser Frage wird der Stand gemerkt (für Rückgängig)
+		gesichert = false;
+		letzteFrage = frage;
 		seit = System.currentTimeMillis();
 		zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 		String systemText = systemText(mc);
@@ -242,6 +249,18 @@ public final class Ki {
 		}));
 	}
 
+	private static volatile boolean gesichert;
+	private static volatile String letzteFrage = "";
+
+	/** Merkt den Stand vor der ersten Änderung einer Frage. Eine Frage = ein Schritt Rückgängig. */
+	private static void sichernEinmal() {
+		if (!gesichert) {
+			gesichert = true;
+			String was = letzteFrage.length() > 40 ? letzteFrage.substring(0, 40) + " …" : letzteFrage;
+			MenueAnpassung.sichern(was);
+		}
+	}
+
 	private static final class KiFehler extends RuntimeException {
 		KiFehler(String text) {
 			super(text);
@@ -270,7 +289,7 @@ public final class Ki {
 		}
 		// Genug Platz für Anleitung, Werkzeuge und Gespräch (sonst schneidet Ollama vorne etwas ab)
 		JsonObject optionen = new JsonObject();
-		optionen.addProperty("num_ctx", 8192);
+		optionen.addProperty("num_ctx", 12288);
 		body.add("options", optionen);
 		// Modell 30 Minuten geladen lassen, dann ist die nächste Antwort schneller
 		body.addProperty("keep_alive", "30m");
@@ -461,6 +480,17 @@ public final class Ki {
 					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
 					.append("Mit skript_loeschen löschst du ein Skript, das du geschrieben hast. Skripte gerade: ")
 					.append(Skripte.uebersicht()).append(".\n");
+			s.append("Das Menü (rechte Umschalttaste) kannst du umbauen. Bereiche mit Karten: ")
+					.append(MenueAnpassung.uebersicht()).append('\n')
+					.append("menue_karte: verstecken, zeigen, umbenennen, verschieben (wert = Bereich), symbol (wert = Item), ")
+					.append("nach_vorne, nach_hinten, loeschen (nur eigene Karten), favorit. ")
+					.append("menue_karte_neu: Karte, die einen Befehl ausführt: !craft <item> [anzahl], !bib <verzauberung>, ")
+					.append("ein Skript-Befehl (!name) oder ein Minecraft-Befehl (/…). Endet der Befehl mit Leerzeichen, ")
+					.append("öffnet der Klick den Chat zum Ergänzen (z. B. \"!craft \"). Soll eine Karte etwas Neues können, ")
+					.append("schreib erst ein Skript mit Chat-Befehl und leg dann eine Karte mit diesem Befehl an. ")
+					.append("\"Statt X soll Y da sein\" = X verstecken und Y als neue Karte in denselben Bereich. ")
+					.append("menue_bereich, menue_farbe, menue_zuruecksetzen. rueckgaengig nimmt die letzte Änderung zurück. ")
+					.append("Wie eine eingebaute Hilfe innen funktioniert, kannst du nicht ändern.\n");
 			s.append("Benutze Werkzeuge nur, wenn der Spieler es will. Kann kein Werkzeug das Gewünschte, sag ehrlich, ")
 					.append("dass du das nicht kannst. Biete nicht von selbst Waypoints oder andere Aktionen an.\n");
 		} else {
@@ -504,6 +534,28 @@ public final class Ki {
 				eigenschaft("name", "string", "Welche Einstellung",
 						auswahl(einstellungsNamen())),
 				eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
+		liste.add(werkzeug("menue_karte", "Ändert eine Karte im Menü des Survival-Helfers.",
+				eigenschaft("karte", "string", "Name der Karte, z. B. X-Ray oder Flächen-Abbau", null),
+				eigenschaft("aktion", "string", "Was passieren soll",
+						auswahl("verstecken", "zeigen", "umbenennen", "verschieben", "symbol", "nach_vorne", "nach_hinten",
+								"loeschen", "favorit", "zuruecksetzen")),
+				eigenschaft("wert", "string", "Neuer Name, Bereich oder Item-Name (englisch); sonst leer", null)));
+		liste.add(werkzeug("menue_karte_neu", "Legt eine neue Karte im Menü an, die beim Klick einen Befehl ausführt.",
+				eigenschaft("name", "string", "Name der Karte, z. B. Auto-Craften", null),
+				eigenschaft("bereich", "string", "In welchem Bereich, z. B. Überleben", null),
+				eigenschaft("befehl", "string", "z. B. \"!craft torch 16\", \"!craft \" (zum Ergänzen) oder \"/time set day\"", null),
+				eigenschaft("symbol", "string", "Englischer Item-Name fürs Bild, z. B. crafting_table", null),
+				eigenschaft("beschreibung", "string", "Ein Satz, was die Karte macht", null)));
+		liste.add(werkzeug("menue_bereich", "Ändert einen Bereich (links im Menü) oder legt einen neuen an.",
+				eigenschaft("bereich", "string", "Name des Bereichs (bei neu: der neue Name)", null),
+				eigenschaft("aktion", "string", "Was passieren soll",
+						auswahl("neu", "umbenennen", "symbol", "verstecken", "zeigen", "loeschen")),
+				eigenschaft("wert", "string", "Neuer Name oder Item-Name; sonst leer", null)));
+		liste.add(werkzeug("menue_farbe", "Ändert die Farbe vom Menü.",
+				eigenschaft("teil", "string", "akzent (Knöpfe, Auswahl) oder hintergrund", auswahl("akzent", "hintergrund")),
+				eigenschaft("farbe", "string", "z. B. lila, rot, grün, #FF8800 oder standard", null)));
+		liste.add(werkzeug("menue_zuruecksetzen", "Setzt das ganze Menü auf den Anfang zurück."));
+		liste.add(werkzeug("rueckgaengig", "Macht die letzte Änderung rückgängig (die von der vorigen Frage)."));
 		return liste;
 	}
 
@@ -588,7 +640,32 @@ public final class Ki {
 		if (mc.getSingleplayerServer() == null || mc.player == null || mc.level == null) {
 			return "Geht nur in der eigenen Welt.";
 		}
+		if (!name.equals("skript_anleitung") && !name.equals("rueckgaengig")) {
+			sichernEinmal();
+		}
 		switch (name) {
+			case "menue_karte" -> {
+				return gemeldet(MenueAnpassung.karteAendern(text(a, "karte"), text(a, "aktion").toLowerCase(Locale.ROOT),
+						text(a, "wert")));
+			}
+			case "menue_karte_neu" -> {
+				return gemeldet(MenueAnpassung.karteNeu(text(a, "name"), text(a, "bereich"),
+						a.has("befehl") && a.get("befehl").isJsonPrimitive() ? a.get("befehl").getAsString() : "",
+						text(a, "symbol"), text(a, "beschreibung")));
+			}
+			case "menue_bereich" -> {
+				return gemeldet(MenueAnpassung.bereichAendern(text(a, "bereich"), text(a, "aktion").toLowerCase(Locale.ROOT),
+						text(a, "wert")));
+			}
+			case "menue_farbe" -> {
+				return gemeldet(MenueAnpassung.farbe(text(a, "teil").toLowerCase(Locale.ROOT), text(a, "farbe")));
+			}
+			case "menue_zuruecksetzen" -> {
+				return gemeldet(MenueAnpassung.zuruecksetzen());
+			}
+			case "rueckgaengig" -> {
+				return gemeldet(MenueAnpassung.zurueck(mc));
+			}
 			case "hilfe_schalten" -> {
 				String id = a.has("id") ? a.get("id").getAsString() : "";
 				boolean an = !a.has("an") || a.get("an").getAsBoolean();
@@ -635,6 +712,16 @@ public final class Ki {
 				return "Dieses Werkzeug gibt es nicht.";
 			}
 		}
+	}
+
+	/** Ergebnis auch im Chat zeigen und an die KI zurückgeben. */
+	private static String gemeldet(String ergebnis) {
+		// Lange Listen (für die KI) nicht in den Chat schreiben
+		String kurz = ergebnis.split(" (Karten|Bereiche|Möglich): ")[0];
+		boolean fehler = kurz.contains("nicht gefunden") || kurz.contains("fehlt") || kurz.contains("kann man nicht")
+				|| kurz.contains("kenne ich nicht") || kurz.startsWith("Unbekannt") || kurz.startsWith("Es gibt");
+		zeigen(Component.literal(kurz).withStyle(fehler ? ChatFormatting.RED : ChatFormatting.GREEN));
+		return ergebnis;
 	}
 
 	private static String xrayBloecke(Minecraft mc, String modus, List<String> woerter) {

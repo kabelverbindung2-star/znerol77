@@ -15,7 +15,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   die **Taste** (klicken, dann neue Taste drücken; Entf = keine Taste) und **Favorit** (gelber Stern, steht dann unter „Favoriten“).
   Kacheln mit drei kleinen Punkten oben links haben eigene Einstellungen. Alles gilt sofort, ohne Neustart.
   Regler kann man ziehen, anklicken oder mit dem Mausrad verstellen.
-- **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen.
+- **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen. Sie findet auch versteckte Karten.
 - Zeigst du mit der Maus auf eine Kachel, steht da, was sie macht und welche Taste dazu gehört.
 - **HUD bearbeiten:** Hier ziehst du die Koordinaten, die Liste der aktiven Hilfen und das Mob-Radar mit der Maus an ihren Platz.
   R setzt alles zurück, Esc ist fertig.
@@ -59,6 +59,27 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Hilfen-Liste** – zeigt am Rand, welche Hilfen gerade an sind.
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
+
+## Menü umbauen (mit der KI) und Rückgängig
+
+Die KI kann das Menü umbauen, zum Beispiel:
+- `!ki mach Flächen-Abbau raus` → Karte verstecken (die Suche findet sie noch, Rechtsklick → „Im Menü zeigen“ holt sie zurück)
+- `!ki statt Flächen-Abbau will ich da Auto-Craften` → Karte verstecken und eine neue Karte anlegen
+- `!ki mach eine Karte, die 16 Fackeln craftet` → neue Karte mit dem Befehl `!craft torch 16`
+- `!ki nenn X-Ray Erz-Blick`, `!ki schieb Zoom nach Bewegen`, `!ki mach einen Bereich Bauen`
+- `!ki mach das Menü lila` → Farben
+
+**Eigene Karten** führen beim Klick einen Befehl aus: Befehle des Helfers (`!craft …`, `!bib …`, Skript-Befehle) oder
+Minecraft-Befehle (`/time set day`). Endet der Befehl mit einem Leerzeichen (z. B. `!craft `), öffnet der Klick den Chat
+zum Ergänzen. Soll eine Karte etwas ganz Neues können, schreibt die KI zuerst ein Lua-Skript und macht dann eine Karte dafür.
+Rechtsklick auf eine eigene Karte → „Löschen“.
+
+**Rückgängig:** Vor jeder Änderung durch die KI wird der Stand gemerkt (bis zu 20 Schritte, bis du das Spiel beendest).
+`!ki rückgängig` oder die Karte **Rückgängig** im Bereich KI nimmt die letzte Änderung zurück: Menü, Einstellungen,
+Skripte der KI, Waypoints der KI und an/aus. Gecraftete Items und gehandelte Bücher bleiben aber.
+**Standard-Menü** (Bereich KI) macht das ganze Menü wieder wie am Anfang, das geht auch wieder rückgängig.
+
+Was die KI nicht kann: umprogrammieren, wie eine eingebaute Hilfe innen funktioniert. Dafür müsste die Mod neu gebaut werden.
 
 ## Auto-Craften
 
@@ -115,7 +136,7 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
 
 Die KI weiß deine Position, Leben, Hunger, ob Tag oder Nacht ist, was du in der Hand hast und welche Hilfen an sind.
 Sie kann Hilfen schalten, Waypoints setzen, craften, den Bibliothekar starten, Skripte schreiben, X-Ray-Blöcke, Mob-Auswahl, Flug-Höhe, Zeit, Sichtfeld,
-Fadenkreuz, Warn-Abstand und die Werte aus den Rechtsklick-Fenstern einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
+Fadenkreuz, Warn-Abstand, die Werte aus den Rechtsklick-Fenstern und das Menü einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
 Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
 
 ## Skripte
@@ -174,7 +195,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.9.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.10.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -187,7 +208,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.9.0.jar`)
+   - diese Mod (`survival-helfer-1.10.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -201,7 +222,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.9.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.10.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -209,7 +230,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.9.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.10.0.mrpack`.
 
 ## Gut zu wissen
 

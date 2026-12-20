@@ -159,7 +159,7 @@ public final class Skripte {
 		}
 	}
 
-	private static String dateiName(String name) {
+	static String dateiName(String name) {
 		String n = name.toLowerCase(Locale.ROOT).strip().replace(".lua", "")
 				.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
 				.replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");
@@ -169,7 +169,7 @@ public final class Skripte {
 		return n.isEmpty() ? "ki_skript" : n;
 	}
 
-	private static boolean vonKi(Path datei) {
+	static boolean vonKi(Path datei) {
 		try {
 			return beschreibung(Files.readString(datei, StandardCharsets.UTF_8)).endsWith(KI_MARKE);
 		} catch (IOException e) {

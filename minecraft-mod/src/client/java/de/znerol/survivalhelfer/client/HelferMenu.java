@@ -34,13 +34,14 @@ import org.lwjgl.glfw.GLFW;
  */
 public class HelferMenu extends Screen {
 	// Farben
-	static final int HINTERGRUND = 0xF2111318;
-	static final int SEITE = 0xF20B0C10;
+	// Diese Farben kann man ändern (Menü-Anpassung), deshalb nicht final
+	static int HINTERGRUND = 0xF2111318;
+	static int SEITE = 0xF20B0C10;
 	static final int RAND = 0xFF262B36;
 	static final int KARTE = 0xFF1A1E27;
 	static final int KARTE_DRAUF = 0xFF232938;
-	static final int KARTE_AN = 0xFF1B2B48;
-	static final int AKZENT = 0xFF3B82F6;
+	static int KARTE_AN = 0xFF1B2B48;
+	static int AKZENT = 0xFF3B82F6;
 	static final int TEXT = 0xFFE6E9EF;
 	static final int GRAU = 0xFF8A93A6;
 	static final int DUNKEL = 0xFF5A6273;
@@ -78,8 +79,71 @@ public class HelferMenu extends Screen {
 	 * Eine Kachel. {@code an} ist null bei Einstellungen ohne An/Aus,
 	 * {@code wert} ist null bei normalen Hilfen, {@code klick} null bei reinen Infos.
 	 */
-	record Kachel(String id, String name, Bereich bereich, Supplier<Item> symbol,
+	record Kachel(String id, String name, String original, String bereich, Supplier<Item> symbol,
 			BooleanSupplier an, Supplier<String> wert, String text, KeyMapping taste, Runnable klick) {
+		Kachel(String id, String name, Bereich bereich, Supplier<Item> symbol,
+				BooleanSupplier an, Supplier<String> wert, String text, KeyMapping taste, Runnable klick) {
+			this(id, name, name, bereich.name(), symbol, an, wert, text, taste, klick);
+		}
+
+		Kachel mit(String neuerName, String neuerBereich, Supplier<Item> neuesSymbol) {
+			return new Kachel(id, neuerName, original, neuerBereich, neuesSymbol, an, wert, text, taste, klick);
+		}
+	}
+
+	/** Ein Bereich in der Seitenleiste (eingebaut oder selbst angelegt). */
+	record Seite(String schluessel, String name, String standardName, Supplier<Item> symbol) {
+	}
+
+	/** Alle Bereiche in ihrer Reihenfolge, mit Anpassungen. */
+	static List<Seite> alleSeiten(boolean mitVersteckten) {
+		List<Seite> liste = new ArrayList<>();
+		for (Bereich b : Bereich.values()) {
+			String key = b.name();
+			if (!mitVersteckten && MenueAnpassung.bereichVersteckt(key)) {
+				continue;
+			}
+			Item standard = b.symbol.get();
+			liste.add(new Seite(key, MenueAnpassung.bereichName(key, b.name), b.name,
+					() -> MenueAnpassung.bereichSymbol(key, standard)));
+		}
+		for (MenueAnpassung.EigenerBereich e : MenueAnpassung.eigeneBereiche()) {
+			if (!mitVersteckten && MenueAnpassung.bereichVersteckt(e.id())) {
+				continue;
+			}
+			liste.add(new Seite(e.id(), e.name(), e.name(), e::symbol));
+		}
+		return liste;
+	}
+
+	private static Seite seite(String schluessel) {
+		for (Seite s : alleSeiten(true)) {
+			if (s.schluessel().equals(schluessel)) {
+				return s;
+			}
+		}
+		return null;
+	}
+
+	/** Farben aus der Menü-Anpassung übernehmen. */
+	static void farbenAnwenden() {
+		AKZENT = MenueAnpassung.akzent(0xFF3B82F6);
+		KARTE_AN = AKZENT == 0xFF3B82F6 ? 0xFF1B2B48 : mischen(KARTE, AKZENT, 0.22F);
+		Integer h = MenueAnpassung.hintergrund();
+		if (h == null) {
+			HINTERGRUND = 0xF2111318;
+			SEITE = 0xF20B0C10;
+		} else {
+			HINTERGRUND = 0xF2000000 | (mischen(0xFF111318, h, 0.22F) & 0xFFFFFF);
+			SEITE = 0xF2000000 | (mischen(0xFF0B0C10, h, 0.14F) & 0xFFFFFF);
+		}
+	}
+
+	private static int mischen(int a, int b, float anteil) {
+		int r = Math.round(((a >> 16) & 0xFF) * (1 - anteil) + ((b >> 16) & 0xFF) * anteil);
+		int g = Math.round(((a >> 8) & 0xFF) * (1 - anteil) + ((b >> 8) & 0xFF) * anteil);
+		int bl = Math.round((a & 0xFF) * (1 - anteil) + (b & 0xFF) * anteil);
+		return 0xFF000000 | (r << 16) | (g << 8) | bl;
 	}
 
 	/** Eine Stelle, die man anklicken kann (wird bei jedem Bild neu gemerkt). */
@@ -89,7 +153,8 @@ public class HelferMenu extends Screen {
 		}
 	}
 
-	private static Bereich offen = Bereich.SEHEN;
+	/** Schlüssel des offenen Bereichs (z. B. "SEHEN" oder "eigen_bauen"). */
+	private static String offen = "SEHEN";
 	private static String sucheMerken = "";
 	private static String nameMerken = "";
 	private static double scroll;
@@ -114,9 +179,27 @@ public class HelferMenu extends Screen {
 		super(Component.literal("Survival-Helfer"));
 	}
 
+	private static boolean offen(Bereich b) {
+		return b.name().equals(offen);
+	}
+
+	/** Gibt es den offenen Bereich noch (nicht versteckt, nicht gelöscht)? Sonst Sehen. */
+	private static void offenPruefen() {
+		for (Seite s : alleSeiten(false)) {
+			if (s.schluessel().equals(offen)) {
+				return;
+			}
+		}
+		List<Seite> seiten = alleSeiten(false);
+		offen = seiten.stream().anyMatch(x -> x.schluessel().equals("SEHEN")) || seiten.isEmpty() ? "SEHEN"
+				: seiten.get(0).schluessel();
+	}
+
 	@Override
 	protected void init() {
-		if (offen == Bereich.KI) {
+		farbenAnwenden();
+		offenPruefen();
+		if (offen(Bereich.KI)) {
 			Ki.pruefen();
 		}
 		pb = Math.min(this.width - 16, 460);
@@ -142,7 +225,7 @@ public class HelferMenu extends Screen {
 		addRenderableWidget(suche);
 
 		nameFeld = null;
-		if (offen == Bereich.WAYPOINTS) {
+		if (offen(Bereich.WAYPOINTS)) {
 			nameFeld = new EditBox(this.font, ix + 8, iy + 6, ib - 116, 10, Component.literal("Name"));
 			nameFeld.setBordered(false);
 			nameFeld.setMaxLength(24);
@@ -250,7 +333,77 @@ public class HelferMenu extends Screen {
 		liste.add(new Kachel("hud", "HUD bearbeiten", Bereich.AUSSEHEN, () -> Items.ITEM_FRAME, null,
 				() -> "Verschieben", "Koordinaten und Hilfen-Liste mit der Maus verschieben.", null,
 				() -> this.minecraft.setScreenAndShow(new HudEditor())));
+		liste.add(new Kachel("ki_rueckgaengig", "Rückgängig", Bereich.KI, () -> Items.ARROW, null,
+				() -> MenueAnpassung.schritte() == 0 ? "nichts" : MenueAnpassung.schritte() + " Schritte",
+				"Macht die letzte Änderung der KI rückgängig (Menü, Einstellungen, ihre Skripte, Waypoints, an/aus). "
+						+ "Wie \"!ki rückgängig\". Gemerkt wird bis zum Beenden des Spiels.", null,
+				() -> {
+					String text = MenueAnpassung.zurueck(this.minecraft);
+					if (this.minecraft.player != null) {
+						this.minecraft.player.sendSystemMessage(Component.literal("[Helfer] " + text).withStyle(ChatFormatting.GRAY));
+					}
+					rebuildWidgets();
+				}));
+		liste.add(new Kachel("menue_zuruecksetzen", "Standard-Menü", Bereich.KI, () -> Items.BRUSH, null,
+				() -> MenueAnpassung.angepasst() ? "Klicken" : "ist normal",
+				"Alle Änderungen am Menü weg: versteckte Karten, Namen, eigene Karten und Bereiche, Farben. "
+						+ "Einstellungen der Hilfen bleiben. Geht auch wieder rückgängig.", null,
+				() -> {
+					if (MenueAnpassung.angepasst()) {
+						MenueAnpassung.sichern("Menü zurücksetzen");
+						MenueAnpassung.zuruecksetzen();
+						rebuildWidgets();
+					}
+				}));
+		for (MenueAnpassung.EigeneKarte e : MenueAnpassung.eigeneKarten()) {
+			String befehl = e.befehl();
+			boolean einfuegen = befehl.endsWith(" ") || befehl.endsWith("…") || befehl.endsWith("...");
+			liste.add(new Kachel(e.id(), e.name(), e.name(), e.bereich(), e::symbol, null,
+					() -> einfuegen ? "Eintippen" : "Klicken",
+					(e.text().isEmpty() ? "Eigene Karte." : e.text()) + "  Befehl: " + befehl.strip(), null,
+					() -> MenueAnpassung.befehlAusfuehren(this.minecraft, befehl)));
+		}
 		return liste;
+	}
+
+	/** Karten mit Anpassungen (Name, Bereich, Bild, Reihenfolge). Versteckte sind noch dabei. */
+	private static List<Kachel> anpassen(List<Kachel> roh) {
+		java.util.Set<String> bereiche = new java.util.HashSet<>();
+		for (Seite s : alleSeiten(true)) {
+			bereiche.add(s.schluessel());
+		}
+		List<Kachel> ergebnis = new ArrayList<>();
+		Map<String, Integer> platz = new HashMap<>();
+		for (int i = 0; i < roh.size(); i++) {
+			Kachel k = roh.get(i);
+			MenueAnpassung.Karte a = MenueAnpassung.karte(k.id());
+			int p = i;
+			if (a != null) {
+				String bereich = a.bereich != null && bereiche.contains(a.bereich) ? a.bereich : k.bereich();
+				Supplier<Item> altesSymbol = k.symbol();
+				Supplier<Item> symbol = a.symbol != null ? () -> MenueAnpassung.item(a.symbol, altesSymbol.get()) : altesSymbol;
+				k = k.mit(a.name != null ? a.name : k.name(), bereich, symbol);
+				if (a.platz != null) {
+					p = a.platz;
+				}
+			}
+			if (!bereiche.contains(k.bereich())) {
+				k = k.mit(k.name(), "SKRIPTE", k.symbol());
+			}
+			platz.put(k.id(), p);
+			ergebnis.add(k);
+		}
+		ergebnis.sort(java.util.Comparator.comparingInt(k -> platz.get(k.id())));
+		return ergebnis;
+	}
+
+	/** Alle Karten (mit Anpassungen), auch ohne offenes Menü: für die KI. */
+	static List<Kachel> alleKartenFuerKi() {
+		return anpassen(new HelferMenu().alleKacheln());
+	}
+
+	static String originalName(Kachel k) {
+		return k.original();
 	}
 
 	private boolean hatEinstellungen(Kachel k) {
@@ -259,7 +412,24 @@ public class HelferMenu extends Screen {
 
 	/** Rechtsklick: das Einstellungs-Fenster dieser Kachel. */
 	private void einstellungen(Kachel k) {
-		this.minecraft.setScreenAndShow(new KachelFenster(k, KachelOptionen.fuer(k.id(), this.minecraft)));
+		List<KachelOptionen.Option> optionen = new ArrayList<>(KachelOptionen.fuer(k.id(), this.minecraft));
+		String id = k.id();
+		if (id.startsWith("eigen:")) {
+			optionen.add(new KachelOptionen.Knopf("Löschen", "Löscht diese eigene Karte (geht mit Rückgängig wieder).",
+					() -> "Löschen", () -> {
+						MenueAnpassung.sichern("Karte " + k.name() + " gelöscht");
+						MenueAnpassung.eigeneLoeschen(id);
+						this.minecraft.setScreenAndShow(new HelferMenu());
+					}));
+		} else {
+			optionen.add(new KachelOptionen.Schalter("Im Menü zeigen",
+					"Aus = versteckt. Die Suche findet die Karte trotzdem, so holst du sie zurück.",
+					() -> !MenueAnpassung.versteckt(id), zeigen -> {
+						MenueAnpassung.sichern("Karte " + k.name() + (zeigen ? " gezeigt" : " versteckt"));
+						MenueAnpassung.verstecken(id, !zeigen);
+					}));
+		}
+		this.minecraft.setScreenAndShow(new KachelFenster(k, optionen));
 	}
 
 	private static Item farbSymbol() {
@@ -276,12 +446,13 @@ public class HelferMenu extends Screen {
 	private List<Kachel> sichtbareKacheln() {
 		String text = sucheMerken.trim().toLowerCase(Locale.ROOT);
 		List<Kachel> ergebnis = new ArrayList<>();
-		for (Kachel k : alleKacheln()) {
+		for (Kachel k : anpassen(alleKacheln())) {
 			if (!text.isEmpty()) {
 				if (k.name().toLowerCase(Locale.ROOT).contains(text) || k.text().toLowerCase(Locale.ROOT).contains(text)) {
 					ergebnis.add(k);
 				}
-			} else if (offen == Bereich.FAVORITEN ? Einstellungen.angepinnt(k.id()) : k.bereich() == offen) {
+			} else if (offen(Bereich.FAVORITEN) ? Einstellungen.angepinnt(k.id())
+					: k.bereich().equals(offen) && !MenueAnpassung.versteckt(k.id())) {
 				ergebnis.add(k);
 			}
 		}
@@ -306,7 +477,9 @@ public class HelferMenu extends Screen {
 		seitenleiste(g, mouseX, mouseY, sucht);
 
 		// Kopfzeile: Titel und Suche
-		String titel = sucht ? "Suche" : offen.name;
+		offenPruefen();
+		Seite aktuell = seite(offen);
+		String titel = sucht ? "Suche" : aktuell != null ? aktuell.name() : offen;
 		g.text(this.font, Component.literal(titel).withStyle(ChatFormatting.BOLD), ix, py + 13, TEXT);
 		int sx = suche.getX() - 16;
 		rund(g, sx, py + 8, px + pb - 12, py + 26, suche.isFocused() ? 0xFF2A3244 : KARTE);
@@ -317,15 +490,15 @@ public class HelferMenu extends Screen {
 		if (nameFeld != null) {
 			nameFeld.setVisible(!sucht);
 		}
-		if (offen == Bereich.WAYPOINTS && !sucht) {
+		if (offen(Bereich.WAYPOINTS) && !sucht) {
 			waypoints(g, mouseX, mouseY);
 			hinweis(g, "Klick auf eine Zeile: anzeigen an/aus   ✕: löschen");
 		} else {
 			kacheln(g, mouseX, mouseY, sucht);
-			hinweis(g, offen == Bereich.SKRIPTE && !sucht
+			hinweis(g, offen(Bereich.SKRIPTE) && !sucht
 					? "Ordner: config/survivalhelfer/skripte"
-					: offen == Bereich.KI && !sucht
-							? "Im Chat: !ki Frage   !ki neu   !ki modell"
+					: offen(Bereich.KI) && !sucht
+							? "Im Chat: !ki Frage   !ki neu   !ki rückgängig"
 							: "Linksklick: an/aus   Rechtsklick: Einstellungen");
 		}
 
@@ -337,7 +510,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.9 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.10 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
@@ -345,11 +518,12 @@ public class HelferMenu extends Screen {
 		y += 4;
 		g.text(this.font, "BEREICHE", x + 2, y + 2, DUNKEL);
 		y += 13;
-		int hoehe = Math.max(14, Math.min(ZEILE, (py + ph - 4 - y) / Bereich.values().length));
-		for (Bereich bereich : Bereich.values()) {
-			y = zeile(g, x, y, b, hoehe, bereich.symbol, bereich.name, !sucht && bereich == offen, mx, my, () -> {
-				offen = bereich;
-				if (bereich == Bereich.KI) {
+		List<Seite> seiten = alleSeiten(false);
+		int hoehe = Math.max(14, Math.min(ZEILE, (py + ph - 4 - y) / Math.max(1, seiten.size())));
+		for (Seite seite : seiten) {
+			y = zeile(g, x, y, b, hoehe, seite.symbol(), seite.name(), !sucht && seite.schluessel().equals(offen), mx, my, () -> {
+				offen = seite.schluessel();
+				if (offen(Bereich.KI)) {
 					Ki.pruefen();
 				}
 				scroll = 0;
@@ -389,7 +563,8 @@ public class HelferMenu extends Screen {
 		g.pose().scale(0.875F, 0.875F);
 		g.item(stapel(symbol.get()), 0, 0);
 		g.pose().popMatrix();
-		g.text(this.font, name, x + 22, y + (h - 8) / 2 + 1, aktiv ? 0xFFFFFFFF : (drauf ? TEXT : GRAU));
+		g.text(this.font, this.font.plainSubstrByWidth(name, b - 24), x + 22, y + (h - 8) / 2 + 1,
+				aktiv ? 0xFFFFFFFF : (drauf ? TEXT : GRAU));
 		flaechen.add(new Flaeche(x, y, b, h, klick, null));
 		return y + hoehe;
 	}

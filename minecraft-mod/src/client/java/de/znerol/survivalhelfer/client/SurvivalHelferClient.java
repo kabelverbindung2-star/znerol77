@@ -79,7 +79,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
-		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && Skripte.chat(nachricht));
+		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> !eigenerBefehl(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);
@@ -96,6 +96,14 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			}
 			return InteractionResult.PASS;
 		});
+	}
+
+	/**
+	 * Führt einen Befehl des Helfers aus ("!ki …", "!craft …", "!bib …", Skript-Befehle).
+	 * Gibt true zurück, wenn er erkannt wurde (dann geht er nicht in den Chat).
+	 */
+	public static boolean eigenerBefehl(String nachricht) {
+		return !(Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && Skripte.chat(nachricht));
 	}
 
 	private static KeyMapping taste(String name, int key) {
