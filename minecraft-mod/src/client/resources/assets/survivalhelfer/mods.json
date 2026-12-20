@@ -1,0 +1,317 @@
+{
+ "minecraft": "26.2",
+ "mods": [
+  {
+   "id": "sodium",
+   "name": "Sodium",
+   "text": "Viel mehr FPS. Zeichnet die Welt schneller. Unser X-Ray geht trotzdem.",
+   "symbol": "minecraft:glowstone_dust",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/sodium",
+   "dateien": [
+    {
+     "mod": "sodium",
+     "version": "0.9.2+mc26.2",
+     "datei": "sodium-fabric-0.9.2+mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/AANobbMI/versions/xJZxADzI/sodium-fabric-0.9.2%2Bmc26.2.jar",
+     "sha512": "9b7a7aade8824543ce2a804fddfd04e37f57d1f91c00574e7dc87e554eb1835d888313ee6f715a7599bd729840cf01fd74e02aeae87b4e5a3c10c34a016e407c",
+     "groesse": 1885572
+    }
+   ]
+  },
+  {
+   "id": "lithium",
+   "name": "Lithium",
+   "text": "Rechnet die Welt schneller (Mobs, Redstone, Chunks). Ändert nichts am Spiel.",
+   "symbol": "minecraft:comparator",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/lithium",
+   "dateien": [
+    {
+     "mod": "lithium",
+     "version": "0.25.3+mc26.2",
+     "datei": "lithium-fabric-0.25.3+mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/gvQqBUqZ/versions/f7vZ0VWU/lithium-fabric-0.25.3%2Bmc26.2.jar",
+     "sha512": "148b638f3c6229fbaf487120a2344a0af5e411a5aa6533d5db9d75da0a8c0d8304f63eb4cca13f4d03b2c9b4c23d559dd74c1d832422ef8a3087bd005e62a8bd",
+     "groesse": 912850
+    }
+   ]
+  },
+  {
+   "id": "immediatelyfast",
+   "name": "ImmediatelyFast",
+   "text": "Zeichnet Text, Karten und Anzeigen schneller.",
+   "symbol": "minecraft:clock",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/immediatelyfast",
+   "dateien": [
+    {
+     "mod": "immediatelyfast",
+     "version": "1.16.6+26.2",
+     "datei": "ImmediatelyFast-Fabric-1.16.6+26.2.jar",
+     "url": "https://cdn.modrinth.com/data/5ZwdcRci/versions/PzdmDwx6/ImmediatelyFast-Fabric-1.16.6%2B26.2.jar",
+     "sha512": "dc7950874ae3451af60e279292d60d87050744cfb730155dfa66e161b8fc3365351d99139d39f27606394f218616a6c3a26dd968725a00cc44f1b8ca3f54ea44",
+     "groesse": 108472
+    }
+   ]
+  },
+  {
+   "id": "entityculling",
+   "name": "Entity Culling",
+   "text": "Zeichnet Tiere und Truhen hinter Wänden nicht. Spart FPS, Mob-ESP geht trotzdem.",
+   "symbol": "minecraft:spider_eye",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/entityculling",
+   "dateien": [
+    {
+     "mod": "entityculling",
+     "version": "1.12.3",
+     "datei": "entityculling-fabric-1.12.3-mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/NNAgCjsB/versions/Ninn8CgH/entityculling-fabric-1.12.3-mc26.2.jar",
+     "sha512": "38c8648762062722f510ff7c61cba6e5c03dbaa601566d9752611eb699964a21637de6ffb910337cc173cf35cb28f8ecf6be34394e27b6722a00175b77335f44",
+     "groesse": 1525474
+    }
+   ]
+  },
+  {
+   "id": "modmenu",
+   "name": "Mod Menu",
+   "text": "Knopf „Mods“ im Hauptmenü: zeigt alle Mods und ihre Einstellungen.",
+   "symbol": "minecraft:bookshelf",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/modmenu",
+   "dateien": [
+    {
+     "mod": "modmenu",
+     "version": "20.0.5",
+     "datei": "modmenu-20.0.5.jar",
+     "url": "https://cdn.modrinth.com/data/mOgUt4GM/versions/tYTaNv6M/modmenu-20.0.5.jar",
+     "sha512": "2b33d7977575428211a9ed9c9a26da68e862475d2e3ba6439758557cd9579c48672549a721b4978e953b5ab420cc1fc9de84642f71ef5e4bbd2d97b56fa72a5f",
+     "groesse": 858928
+    },
+    {
+     "mod": "placeholder-api",
+     "version": "3.1.0-beta.1+26.2",
+     "datei": "placeholder-api-3.1.0-beta.1+26.2.jar",
+     "url": "https://cdn.modrinth.com/data/eXts2L7r/versions/NDqH16LT/placeholder-api-3.1.0-beta.1%2B26.2.jar",
+     "sha512": "07b6fc802559d54ec6577f6e2788926ef391d755206c2bfb0528280977885cae4bc0c517d8a53eb6f34092015ebe6c41210627d255aa6504662daefa8fb76397",
+     "groesse": 254973
+    }
+   ]
+  },
+  {
+   "id": "xaeros-minimap",
+   "name": "Minimap",
+   "text": "Xaeros Minimap: kleine Karte oben links. Taste B: neuer Wegpunkt, U: Wegpunkte.",
+   "symbol": "minecraft:compass",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/xaeros-minimap",
+   "dateien": [
+    {
+     "mod": "xaerominimap",
+     "version": "26.6.3",
+     "datei": "xaerominimap-fabric-26.2-26.6.3.jar",
+     "url": "https://cdn.modrinth.com/data/1bokaNcj/versions/Tumn1en6/xaerominimap-fabric-26.2-26.6.3.jar",
+     "sha512": "43221e060af85b8ff39ac56a9f0426c97c90457370beee1a8b795e7edb6a7712391dd277e2f1c5324d16954309c1618b4922565164ee6327381b7dcc7ef8010d",
+     "groesse": 2225165
+    }
+   ]
+  },
+  {
+   "id": "xaeros-world-map",
+   "name": "Weltkarte",
+   "text": "Xaeros Weltkarte: große Karte auf Taste M.",
+   "symbol": "minecraft:filled_map",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/xaeros-world-map",
+   "dateien": [
+    {
+     "mod": "xaeroworldmap",
+     "version": "1.47.3",
+     "datei": "xaeroworldmap-fabric-26.2-1.47.3.jar",
+     "url": "https://cdn.modrinth.com/data/NcUtCpym/versions/o0qOn8Bp/xaeroworldmap-fabric-26.2-1.47.3.jar",
+     "sha512": "95f2559ef7ae94af0d2cf3a1f5e4e01024d53f13b993b1e7d24ca4867e55f7d874edd69229c01c3bbd6d4a83deb89f477e6fc752457c5bb825c35262f8dc39a8",
+     "groesse": 1484670
+    }
+   ]
+  },
+  {
+   "id": "appleskin",
+   "name": "AppleSkin",
+   "text": "Zeigt, wie satt ein Essen macht und wie viel Sättigung du noch hast.",
+   "symbol": "minecraft:apple",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/appleskin",
+   "dateien": [
+    {
+     "mod": "appleskin",
+     "version": "3.0.10+mc26.2",
+     "datei": "appleskin-fabric-mc26.2-3.0.10.jar",
+     "url": "https://cdn.modrinth.com/data/EsAfCjCV/versions/uo5bAN1Y/appleskin-fabric-mc26.2-3.0.10.jar",
+     "sha512": "ddf31d8fe239f66760632606221a9ea55d31907a9f7f8667331929cad348457ec2199cb90d410ee1a06e36bafc01a3bf152a06fd3c9b9e46f50841240875832b",
+     "groesse": 181627
+    }
+   ]
+  },
+  {
+   "id": "jei",
+   "name": "JEI (Rezepte)",
+   "text": "Alle Rezepte nachschauen: im Inventar rechts die Item-Liste. R = Rezept, U = wofür man es braucht.",
+   "symbol": "minecraft:crafting_table",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/jei",
+   "dateien": [
+    {
+     "mod": "jei",
+     "version": "30.42.0.236",
+     "datei": "jei-26.2-fabric-30.42.0.236.jar",
+     "url": "https://cdn.modrinth.com/data/u6dRKJwZ/versions/tFOO9moR/jei-26.2-fabric-30.42.0.236.jar",
+     "sha512": "f6638adc5265247160437f98c2d52dbc4478a5a76ee30ebd7ec16fb2f8a76795e35cbaedaa75f92ae7b24c188a3e769416c863c927d4f9ce0b7f510ace889c14",
+     "groesse": 2400936
+    },
+    {
+     "mod": "mezz_config",
+     "version": "0.7.6",
+     "datei": "mezz_config-26.2-fabric-0.7.6.jar",
+     "url": "https://cdn.modrinth.com/data/7tEfOcA7/versions/2UoRD5cn/mezz_config-26.2-fabric-0.7.6.jar",
+     "sha512": "c01f2d2caee9317ba0a0912a35942124708128e6371919757201f18142773453dc2f0a3239b0c8f8137577d96761f2305039fafbf221dea60d2132dc23994b88",
+     "groesse": 390530
+    }
+   ]
+  },
+  {
+   "id": "jade",
+   "name": "Jade",
+   "text": "Zeigt oben, auf welchen Block oder welches Tier du gerade schaust.",
+   "symbol": "minecraft:spyglass",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/jade",
+   "dateien": [
+    {
+     "mod": "jade",
+     "version": "26.2.11+fabric",
+     "datei": "Jade-mc26.2-Fabric-26.2.11.jar",
+     "url": "https://cdn.modrinth.com/data/nvQzSEkH/versions/ue8CO97w/Jade-mc26.2-Fabric-26.2.11.jar",
+     "sha512": "730e07dd5cbbf850ba0e7fd4852b528867d3e2fc2de63b156c89eee9ee6dd92d882b744f97fe724f2aa0afc5b468577486d9558f80d3e46cc5fa133ba241b9c9",
+     "groesse": 1043764
+    }
+   ]
+  },
+  {
+   "id": "mouse-tweaks",
+   "name": "Mouse Tweaks",
+   "text": "Items im Inventar schneller verschieben: mit gedrückter Maus ziehen oder Mausrad.",
+   "symbol": "minecraft:hopper",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/mouse-tweaks",
+   "dateien": [
+    {
+     "mod": "mousetweaks",
+     "version": "2.31",
+     "datei": "MouseTweaks-fabric-mc26.2-2.31.jar",
+     "url": "https://cdn.modrinth.com/data/aC3cM3Vq/versions/jOiTBIaB/MouseTweaks-fabric-mc26.2-2.31.jar",
+     "sha512": "bc77723465dc4aef7a3a8fa2fea3641df1e6ba7cc8a2d86cd2659ef65ca661f6a763d3997fdaed1f8ff6c78a4c6061f8074160ca3162a29021735779a6c55e46",
+     "groesse": 75872
+    }
+   ]
+  },
+  {
+   "id": "shulkerboxtooltip",
+   "name": "Shulker-Vorschau",
+   "text": "Zeigt den Inhalt einer Shulkerkiste, wenn die Maus darauf zeigt.",
+   "symbol": "minecraft:shulker_box",
+   "empfohlen": true,
+   "seite": "https://modrinth.com/mod/shulkerboxtooltip",
+   "dateien": [
+    {
+     "mod": "shulkerboxtooltip",
+     "version": "5.4.3+26.2",
+     "datei": "shulkerboxtooltip-fabric-5.4.3+26.2.jar",
+     "url": "https://cdn.modrinth.com/data/2M01OLQq/versions/woHKruB1/shulkerboxtooltip-fabric-5.4.3%2B26.2.jar",
+     "sha512": "7edad332811e467a51d9ef65597a052986cefaf85016417f9415f6c5775ea8b9de4fc033aec5b339adc963d44b3d2379d506acb67b77854b1c1d9fe74fae0b9d",
+     "groesse": 424763
+    }
+   ]
+  },
+  {
+   "id": "lambdynamiclights",
+   "name": "Fackel-Licht",
+   "text": "Eine Fackel in der Hand leuchtet beim Laufen.",
+   "symbol": "minecraft:torch",
+   "empfohlen": false,
+   "seite": "https://modrinth.com/mod/lambdynamiclights",
+   "dateien": [
+    {
+     "mod": "lambdynlights",
+     "version": "4.12.5+26.2",
+     "datei": "lambdynamiclights-4.12.5+26.2.jar",
+     "url": "https://cdn.modrinth.com/data/yBW8D80W/versions/mE0BPty8/lambdynamiclights-4.12.5%2B26.2.jar",
+     "sha512": "5ccc5a758a5c47dd8345e23c3395717d95feb3607c34dfe64fa40f07666966d4d4e4f48f4d87322f8be482cddf6b4d3ac2b848d33f54871aa658df1e8432e08e",
+     "groesse": 1344549
+    }
+   ]
+  },
+  {
+   "id": "3dskinlayers",
+   "name": "3D-Skins",
+   "text": "Skins sehen dreidimensional aus.",
+   "symbol": "minecraft:player_head",
+   "empfohlen": false,
+   "seite": "https://modrinth.com/mod/3dskinlayers",
+   "dateien": [
+    {
+     "mod": "skinlayers3d",
+     "version": "1.12.0",
+     "datei": "skinlayers3d-fabric-1.12.0-mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/zV5r3pPn/versions/BbFGRqfa/skinlayers3d-fabric-1.12.0-mc26.2.jar",
+     "sha512": "4f0533958f9416e2001823c6b5f2f9706905a1cbc219dc28ac07d81a3c0561a8f53508acd68bfc72f6710415afa7e56dda13ae147f9cea4d2291538353c4f8f0",
+     "groesse": 1893026
+    }
+   ]
+  },
+  {
+   "id": "continuity",
+   "name": "Continuity",
+   "text": "Verbundene Texturen, z. B. Glas ohne Rahmen. Braucht ein passendes Texturpaket.",
+   "symbol": "minecraft:glass",
+   "empfohlen": false,
+   "seite": "https://modrinth.com/mod/continuity",
+   "dateien": [
+    {
+     "mod": "continuity",
+     "version": "3.0.1+26.2",
+     "datei": "continuity-3.0.1+26.2.jar",
+     "url": "https://cdn.modrinth.com/data/1IjD5062/versions/mgUN5Xz2/continuity-3.0.1%2B26.2.jar",
+     "sha512": "3436b39fcdddce87f8eda0f35095067477636df2667195df3cb8eae2d002d3ff8ac44de97332668ee50e13ad91be5c532cbc6121878f1e6c904c98c1c9c67c0b",
+     "groesse": 1040013
+    }
+   ]
+  },
+  {
+   "id": "iris",
+   "name": "Iris (Shader)",
+   "text": "Shader benutzen: schönes Licht und Schatten, kostet aber FPS. Taste K: Shader an/aus. Bringt Sodium mit.",
+   "symbol": "minecraft:ender_eye",
+   "empfohlen": false,
+   "seite": "https://modrinth.com/mod/iris",
+   "dateien": [
+    {
+     "mod": "iris",
+     "version": "1.11.4+mc26.2",
+     "datei": "iris-fabric-1.11.4+mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/YL57xq9U/versions/gxZWWnKH/iris-fabric-1.11.4%2Bmc26.2.jar",
+     "sha512": "dee955580976aebc92373f5c2d88398ad1019b043c6254a41fe7ab8a6ca3a5ff29d58df2b22ec43a31198beb769e814658eef06fbf980066a2e2c216eeafd32a",
+     "groesse": 2821616
+    },
+    {
+     "mod": "sodium",
+     "version": "0.9.2+mc26.2",
+     "datei": "sodium-fabric-0.9.2+mc26.2.jar",
+     "url": "https://cdn.modrinth.com/data/AANobbMI/versions/xJZxADzI/sodium-fabric-0.9.2%2Bmc26.2.jar",
+     "sha512": "9b7a7aade8824543ce2a804fddfd04e37f57d1f91c00574e7dc87e554eb1835d888313ee6f715a7599bd729840cf01fd74e02aeae87b4e5a3c10c34a016e407c",
+     "groesse": 1885572
+    }
+   ]
+  }
+ ]
+}

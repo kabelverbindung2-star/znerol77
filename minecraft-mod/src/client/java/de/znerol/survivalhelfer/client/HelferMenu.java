@@ -64,7 +64,8 @@ public class HelferMenu extends Screen {
 		AUSSEHEN("Aussehen", () -> Items.PAINTING),
 		SKRIPTE("Skripte", () -> Items.WRITABLE_BOOK),
 		KI("KI", () -> Items.AMETHYST_SHARD),
-		WAYPOINTS("Waypoints", () -> Items.RECOVERY_COMPASS);
+		WAYPOINTS("Waypoints", () -> Items.RECOVERY_COMPASS),
+		MODS("Mods", () -> Items.CHEST);
 
 		final String name;
 		final Supplier<Item> symbol;
@@ -355,6 +356,18 @@ public class HelferMenu extends Screen {
 						rebuildWidgets();
 					}
 				}));
+		liste.add(new Kachel("mods_empfohlen", "Empfohlene", Bereich.MODS, () -> Items.ENDER_CHEST, null,
+				ModLaden::empfohlenStatus,
+				"Lädt alle empfohlenen Mods, die noch fehlen (alle außer Licht, 3D-Skins, Continuity und Shader). "
+						+ "Danach Minecraft neu starten.", null,
+				() -> ModLaden.alleEmpfohlenen(this.minecraft)));
+		for (ModLaden.Eintrag m : ModLaden.alle()) {
+			Item symbol = MenueAnpassung.item(m.symbol(), Items.CHEST);
+			liste.add(new Kachel("mod:" + m.id(), m.name(), Bereich.MODS, () -> symbol, null,
+					() -> ModLaden.status(m),
+					m.text() + " Kommt von modrinth.com. Klick: laden, danach Minecraft neu starten.", null,
+					() -> ModLaden.klick(this.minecraft, m)));
+		}
 		for (MenueAnpassung.EigeneKarte e : MenueAnpassung.eigeneKarten()) {
 			String befehl = e.befehl();
 			boolean einfuegen = befehl.endsWith(" ") || befehl.endsWith("…") || befehl.endsWith("...");
@@ -499,6 +512,8 @@ public class HelferMenu extends Screen {
 					? "Ordner: config/survivalhelfer/skripte"
 					: offen(Bereich.KI) && !sucht
 							? "Im Chat: !ki Frage   !ki neu   !ki rückgängig"
+							: offen(Bereich.MODS) && !sucht
+									? "Klick: laden, dann neu starten   Aus: im Launcher"
 							: "Linksklick: an/aus   Rechtsklick: Einstellungen");
 		}
 
@@ -510,7 +525,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.10 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.11 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

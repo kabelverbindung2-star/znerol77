@@ -164,6 +164,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		Skripte.tick(mc, eigeneWelt);
 		Ki.tick(mc);
+		AndereMods.pruefen(mc);
 
 		if (!eigeneWelt) {
 			allesAusschalten(mc, player);

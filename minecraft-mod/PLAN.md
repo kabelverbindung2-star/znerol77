@@ -10,8 +10,9 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 1 | Eigenes Modpack für Modrinth-App / Prism Launcher (Fabric, Fabric API, unsere Mod) | fertig (`./gradlew mrpack`) |
 | 0c | Mob-Radar, Mob-Warnung, Mob-Auswahl (welche Mobs ESP/Radar/Warnung beachten) | fertig (1.4.0) |
 | 1b | Eigener Launcher (Electron): lädt Minecraft, Java, Fabric, Mods; Welten, Mods, Einstellungen; Microsoft-Anmeldung | Version 0.1.0 – Anmeldung wartet auf Mojang-Freigabe |
+| 1c | Mod-Laden im Menü: bekannte Mods (Sodium, JEI, Minimap …) mit einem Klick von Modrinth, mit Prüfsumme; X-Ray auch mit Sodium | fertig (1.11.0, im Test-Spiel geprüft: Download, Prüfsumme, alle 16 zusammen) |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
-| 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.10.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
+| 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |
 | 5 | Bild-KI (z. B. Stable Diffusion), nur wenn klar ist, wofür | vielleicht |
 

@@ -88,6 +88,16 @@ public final class Einstellungen {
 		}
 	}
 
+	/** Einmal-Merker (z. B. "schon erledigt"), liegt mit in den Zahl-Werten. */
+	public static boolean gemerkt(String name) {
+		return daten.werte.containsKey("merker:" + name);
+	}
+
+	public static void merken(String name) {
+		daten.werte.put("merker:" + name, 1);
+		speichern();
+	}
+
 	// ---- Einstellungen aus den Rechtsklick-Fenstern. Jede hat einen Namen, einen Bereich und einen Standardwert.
 
 	/** Eine Zahl-Einstellung. Bei Ja/Nein ist min 0 und max 1. */

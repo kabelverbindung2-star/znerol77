@@ -60,6 +60,29 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
 
+## Mods laden (Sodium, JEI, Minimap …)
+
+Im Menü gibt es den Bereich **Mods**. Dort sind bekannte Mods, die fast jeder hat:
+
+| Mod | Was |
+|---|---|
+| Sodium, Lithium, ImmediatelyFast, Entity Culling | mehr FPS |
+| Mod Menu | Knopf „Mods“ im Hauptmenü |
+| Minimap, Weltkarte (Xaero) | Karte oben links, große Karte auf **M** |
+| AppleSkin | zeigt Sättigung beim Essen |
+| JEI | alle Rezepte nachschauen (**R** / **U** im Inventar) |
+| Jade | zeigt, worauf du schaust |
+| Mouse Tweaks, Shulker-Vorschau | Inventar bequemer |
+| Fackel-Licht, 3D-Skins, Continuity, Iris (Shader) | Aussehen (nicht bei „Empfohlene“ dabei) |
+
+- **Klick auf eine Karte** lädt den Mod von modrinth.com in den Mods-Ordner. **„Empfohlene“** lädt alle aus den ersten drei Gruppen auf einmal.
+- Danach **Minecraft neu starten**, erst dann ist der Mod da.
+- Jede Datei hat eine feste Prüfsumme. Stimmt sie nicht, wird die Datei sofort gelöscht.
+- **Ausschalten** geht im Launcher unter „Mods“, bei geschlossenem Spiel (Windows sperrt die Dateien, solange das Spiel läuft).
+- Alle Mods zusammen sind mit diesem Mod getestet. X-Ray geht auch mit Sodium.
+- Haben ein anderer Mod und eine Hilfe dieselbe Taste (Weltkarte auf **M**, Iris auf **K**), gibt die Hilfe ihre Taste einmal ab und sagt das im Chat. Im Menü per Rechtsklick kannst du ihr eine neue geben.
+- Ist die Minimap da, rutschen unsere Koordinaten einmal nach links in die Mitte (im HUD-Editor verschiebbar).
+
 ## Menü umbauen (mit der KI) und Rückgängig
 
 Die KI kann das Menü umbauen, zum Beispiel:
@@ -195,7 +218,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.10.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.11.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -208,7 +231,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.10.0.jar`)
+   - diese Mod (`survival-helfer-1.11.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -222,7 +245,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.10.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.11.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -230,12 +253,12 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.10.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.11.0.mrpack`.
 
 ## Gut zu wissen
 
 - X-Ray, ESP und Zeit verändern nur, was du **siehst**. Die Welt selbst bleibt gleich.
-- Nutzt du andere Mods, die das Zeichnen der Welt ändern (z. B. Sodium), funktioniert X-Ray damit eventuell nicht.
+- X-Ray geht auch mit Sodium (getestet mit der Version aus dem Mods-Bereich). Bei einer viel neueren Sodium-Version kann X-Ray ausfallen, das Spiel läuft dann aber trotzdem.
 - „Hell“ entfernt beim Ausschalten nur die eigene Nachtsicht, nicht die von einem Trank.
 - In der Freecam ist die Leiste unten ausgeblendet, das macht Minecraft selbst so.
 - Für die Skripte steckt **LuaJ** (MIT-Lizenz) in der Mod-Datei.

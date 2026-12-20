@@ -1,0 +1,12 @@
+{
+	"required": false,
+	"package": "de.znerol.survivalhelfer.client.mixin.sodium",
+	"compatibilityLevel": "JAVA_25",
+	"client": [
+		"SodiumBlockMixin",
+		"SodiumMeshingMixin"
+	],
+	"injectors": {
+		"defaultRequire": 0
+	}
+}

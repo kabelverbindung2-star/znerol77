@@ -10,6 +10,7 @@ import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.util.Util;
 
 /** Welche Einstellungen das Rechtsklick-Fenster einer Kachel zeigt. */
 public final class KachelOptionen {
@@ -148,6 +149,15 @@ public final class KachelOptionen {
 				l.add(new Knopf("Farbe", "Farbe vom Fadenkreuz.", Einstellungen::farbName, Einstellungen::naechsteFarbe));
 			}
 			default -> {
+				ModLaden.Eintrag mod = id.startsWith("mod:") ? ModLaden.finden(id.substring(4)) : null;
+				if (mod != null) {
+					l.add(new Knopf("Version", "Diese Version passt zu Minecraft 26.2 und zu den anderen Mods hier.",
+							() -> mod.haupt().version(), null));
+					l.add(new Knopf("Auf Modrinth", "Öffnet die Seite des Mods im Browser.", () -> "Öffnen",
+							() -> Util.getPlatform().openUri(mod.seite())));
+					l.add(new Knopf("Mods-Ordner", "Öffnet den Ordner mit allen Mods.", () -> "Öffnen",
+							() -> Util.getPlatform().openPath(ModLaden.ordner())));
+				}
 			}
 		}
 		return l;
