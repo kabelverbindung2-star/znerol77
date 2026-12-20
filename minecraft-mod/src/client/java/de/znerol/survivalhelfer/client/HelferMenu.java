@@ -176,6 +176,17 @@ public class HelferMenu extends Screen {
 						() -> Einstellungen.warnAbstand() + " m", "Ab welcher Entfernung die Mob-Warnung kommt.", null,
 						Einstellungen::naechsterWarnAbstand));
 			}
+			if (hack.id().equals("xray")) {
+				liste.add(new Kachel("xray_bloecke", "X-Ray-Blöcke", Bereich.SEHEN, () -> Items.DIAMOND_ORE, null,
+						Xray::beschreibung,
+						"Welche Blöcke X-Ray zeigt. Ändern mit der KI, z. B. „!ki zeig nur Diamanten“. Klick: zurück auf alle Erze.",
+						null, () -> Xray.auswahlSetzen(this.minecraft, null)));
+			}
+			if (hack.id().equals("fliegen")) {
+				liste.add(new Kachel("flug_hoehe", "Flug-Höhe", Bereich.BEWEGEN, () -> Items.LADDER, null,
+						Einstellungen::flugHoeheName, "Wie hoch du beim Fliegen über dem Boden höchstens kommst.", null,
+						Einstellungen::naechsteFlugHoehe));
+			}
 			if (hack.id().equals("info")) {
 				liste.add(new Kachel("zeit", "Zeit", Bereich.SEHEN, () -> Items.CLOCK, null,
 						() -> Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()],
@@ -308,7 +319,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.5 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.6 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

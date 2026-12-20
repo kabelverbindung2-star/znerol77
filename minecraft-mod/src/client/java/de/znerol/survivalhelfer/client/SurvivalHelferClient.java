@@ -21,6 +21,8 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
@@ -31,6 +33,8 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.VoxelShape;
 import org.lwjgl.glfw.GLFW;
 
 /**
@@ -185,6 +189,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			sprintGesetzt = true;
 		}
 
+		flugHoeheBegrenzen(player);
+
 		if (HelferState.sprungOhnePause) {
 			((LivingEntityAccessor) player).survivalhelfer$setNoJumpDelay(0);
 		}
@@ -196,6 +202,34 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		autoEssen(mc, player);
 		lebenWarnung(mc, player);
+	}
+
+	/** Beim Fliegen nicht höher als die eingestellte Höhe über dem Boden. */
+	private static void flugHoeheBegrenzen(LocalPlayer player) {
+		int grenze = Einstellungen.flugHoehe();
+		if (grenze <= 0 || !HelferState.fly || !player.getAbilities().flying || player.isCreative() || player.isSpectator()) {
+			return;
+		}
+		// Boden unter dem Spieler suchen (höchstens etwas tiefer als die Grenze)
+		BlockPos.MutableBlockPos pos = player.blockPosition().mutable();
+		double boden = Double.NaN;
+		for (int i = 0; i <= grenze + 2 && pos.getY() >= player.level().getMinY(); i++) {
+			BlockState state = player.level().getBlockState(pos);
+			VoxelShape form = state.getCollisionShape(player.level(), pos);
+			if (!form.isEmpty() && pos.getY() + form.max(Direction.Axis.Y) <= player.getY() + 0.001) {
+				boden = pos.getY() + form.max(Direction.Axis.Y);
+				break;
+			}
+			pos.move(Direction.DOWN);
+		}
+		Vec3 tempo = player.getDeltaMovement();
+		if (Double.isNaN(boden)) {
+			// Kein Boden in Reichweite: langsam nach unten
+			player.setDeltaMovement(tempo.x, Math.min(tempo.y, -0.3), tempo.z);
+		} else if (player.getY() > boden + grenze) {
+			player.setPos(player.getX(), boden + grenze, player.getZ());
+			player.setDeltaMovement(tempo.x, Math.min(tempo.y, 0), tempo.z);
+		}
 	}
 
 	private static void allesAusschalten(Minecraft mc, LocalPlayer player) {
@@ -228,9 +262,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static void xrayGeaendert(Minecraft mc) {
 		// Ohne "smartCull" zeichnet Minecraft auch Höhlen hinter Wänden.
 		mc.smartCull = !HelferState.xray;
-		if (mc.level != null) {
-			mc.levelExtractor.allChanged();
-		}
+		Xray.neuZeichnen(mc);
 	}
 
 	private static void stoppeSprint(Minecraft mc) {

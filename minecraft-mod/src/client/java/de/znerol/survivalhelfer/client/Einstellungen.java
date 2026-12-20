@@ -21,6 +21,8 @@ public final class Einstellungen {
 	public static final String[] FADENKREUZ_NAMEN = {"Normal", "Kreuz", "Punkt", "Kreuz mit Lücke", "Kreis"};
 	public static final String[] FARB_NAMEN = {"Weiß", "Grün", "Rot", "Blau", "Gelb", "Pink"};
 	public static final int[] WARN_ABSTAENDE = {4, 6, 8, 12, 16};
+	/** Flug-Höhe über dem Boden (0 = unbegrenzt). Die Kachel im Menü schaltet durch diese Werte. */
+	public static final int[] FLUG_HOEHEN = {0, 2, 5, 10, 20, 50};
 	public static final int[] FARBEN = {0xFFFFFFFF, 0xFF55FF55, 0xFFFF5555, 0xFF55AAFF, 0xFFFFFF55, 0xFFFF77DD};
 
 	private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
@@ -51,6 +53,10 @@ public final class Einstellungen {
 		/** Lokale KI (Ollama): Adresse und Modell (leer = erstes installiertes). */
 		String kiAdresse = "http://127.0.0.1:11434";
 		String kiModell = "";
+		/** Welche Blöcke X-Ray zeigt (null = alle Erze, antiker Schrott und Spawner). */
+		List<String> xrayBloecke;
+		/** Wie hoch Fliegen über dem Boden höchstens geht (0 = unbegrenzt). */
+		int flugHoehe;
 	}
 
 	private Einstellungen() {
@@ -98,6 +104,82 @@ public final class Einstellungen {
 
 	public static void naechsteFarbe() {
 		daten.farbe = (daten.farbe + 1) % FARBEN.length;
+		speichern();
+	}
+
+	// ---- Werte direkt setzen (für die KI)
+
+	public static void zeit(int index) {
+		daten.zeit = Math.floorMod(index, ZEIT_NAMEN.length);
+		speichern();
+	}
+
+	/** Sichtfeld auf den nächstgelegenen erlaubten Wert setzen (0 = Normal). */
+	public static void fov(int wert) {
+		daten.fov = naechsterIndex(FOV_WERTE, wert);
+		speichern();
+	}
+
+	public static void fadenkreuz(int index) {
+		daten.fadenkreuz = Math.floorMod(index, FADENKREUZ_NAMEN.length);
+		speichern();
+	}
+
+	public static void farbe(int index) {
+		daten.farbe = Math.floorMod(index, FARBEN.length);
+		speichern();
+	}
+
+	/** Warn-Abstand auf den nächstgelegenen erlaubten Wert setzen. */
+	public static void warnAbstand(int meter) {
+		daten.warnAbstand = naechsterIndex(WARN_ABSTAENDE, meter);
+		speichern();
+	}
+
+	private static int naechsterIndex(int[] werte, int wert) {
+		int beste = 0;
+		for (int i = 1; i < werte.length; i++) {
+			if (Math.abs(werte[i] - wert) < Math.abs(werte[beste] - wert)) {
+				beste = i;
+			}
+		}
+		return beste;
+	}
+
+	public static int flugHoehe() {
+		return daten.flugHoehe;
+	}
+
+	public static String flugHoeheName() {
+		return daten.flugHoehe <= 0 ? "Unbegrenzt" : daten.flugHoehe + (daten.flugHoehe == 1 ? " Block" : " Blöcke");
+	}
+
+	public static void flugHoehe(int bloecke) {
+		daten.flugHoehe = Math.max(0, Math.min(256, bloecke));
+		speichern();
+	}
+
+	public static void naechsteFlugHoehe() {
+		int i = 0;
+		while (i < FLUG_HOEHEN.length && FLUG_HOEHEN[i] <= daten.flugHoehe) {
+			i++;
+		}
+		flugHoehe(i < FLUG_HOEHEN.length ? FLUG_HOEHEN[i] : 0);
+	}
+
+	/** Die eigene X-Ray-Auswahl (ohne "minecraft:") oder null für die Standard-Auswahl. */
+	public static List<String> xrayBloecke() {
+		return daten.xrayBloecke;
+	}
+
+	public static void xrayBloecke(Collection<String> ids) {
+		if (ids == null) {
+			daten.xrayBloecke = null;
+		} else {
+			List<String> liste = new ArrayList<>(new HashSet<>(ids));
+			liste.sort(null);
+			daten.xrayBloecke = liste;
+		}
 		speichern();
 	}
 
@@ -227,6 +309,7 @@ public final class Einstellungen {
 				geladen.fadenkreuz = Math.floorMod(geladen.fadenkreuz, FADENKREUZ_NAMEN.length);
 				geladen.farbe = Math.floorMod(geladen.farbe, FARBEN.length);
 				geladen.warnAbstand = Math.floorMod(geladen.warnAbstand, WARN_ABSTAENDE.length);
+				geladen.flugHoehe = Math.max(0, Math.min(256, geladen.flugHoehe));
 				geladen.radarX = klemmen(geladen.radarX);
 				geladen.radarY = klemmen(geladen.radarY);
 				if (geladen.skripteAus == null) {

@@ -20,7 +20,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 ## Was die Hilfen machen
 
 **Sehen**
-- **X-Ray** – nur noch Erze, antiker Schrott, Spawner und Lava sind zu sehen.
+- **X-Ray** – nur noch Erze, antiker Schrott, Spawner und Lava sind zu sehen. Unter **X-Ray-Blöcke** steht, was gezeigt wird; ändern kannst du das mit der KI (z. B. nur Diamanten), ein Klick setzt es zurück auf alle Erze.
 - **Hell** – alles ist hell, auch nachts und in Höhlen (unsichtbare Nachtsicht).
 - **Truhen-ESP** – Truhen, Fässer, Shulkerkisten und Endertruhen in der Nähe bekommen eine Markierung mit Entfernung, auch durch Wände.
 - **Mob-ESP** – die ausgewählten Mobs leuchten mit Umriss durch Wände (Monster rot, Tiere grün, Spieler blau).
@@ -37,7 +37,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Zeit** – Normal, Immer Tag oder Immer Nacht. Das ändert nur, was **du** siehst, nicht die echte Uhrzeit.
 
 **Bewegen**
-- **Fliegen** – 2× schnell Leertaste, dann fliegst du wie im Kreativmodus.
+- **Fliegen** – 2× schnell Leertaste, dann fliegst du wie im Kreativmodus. Unter **Flug-Höhe** stellst du ein, wie hoch du über dem Boden höchstens kommst (2, 5, 10, 20, 50 Blöcke oder unbegrenzt).
 - **Kein Fallschaden** – du kannst aus jeder Höhe fallen.
 - **Auto-Sprint** – du sprintest immer, wenn du nach vorne läufst.
 - **Sprung ohne Pause** – beim Gedrückthalten der Leertaste springst du ohne die kleine Pause dazwischen.
@@ -77,10 +77,15 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
 - `!ki wie baue ich eine Eisenfarm?` → Antwort im Chat
 - `!ki mach X-Ray an` → die KI schaltet die Hilfe (nur in der eigenen Welt)
 - `!ki speicher hier einen Waypoint Mine` → Waypoint an deiner Position
+- `!ki zeig im X-Ray nur Diamanten` / `!ki zeig alle Erze außer Kohle` → X-Ray-Blöcke
+- `!ki zeig nur Creeper und Zombies` → Mob-Auswahl für Mob-ESP, Radar und Warnung
+- `!ki ich will nur 2 Blöcke hoch fliegen` → Flug-Höhe
+- `!ki mach immer Nacht` / `!ki rotes Fadenkreuz` / `!ki Sichtfeld 110` → Einstellungen
 - `!ki neu` vergisst das Gespräch, `!ki modell` zeigt die Modelle
 
 Die KI weiß deine Position, Leben, Hunger, ob Tag oder Nacht ist, was du in der Hand hast und welche Hilfen an sind.
-Sie kann nur Hilfen schalten und Waypoints setzen, sonst nichts. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
+Sie kann Hilfen schalten, Waypoints setzen, X-Ray-Blöcke, Mob-Auswahl, Flug-Höhe, Zeit, Sichtfeld,
+Fadenkreuz und Warn-Abstand einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
 Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
 
 ## Skripte
@@ -139,7 +144,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.5.2.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.6.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -152,7 +157,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.5.2.jar`)
+   - diese Mod (`survival-helfer-1.6.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -166,7 +171,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.5.2.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.6.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -174,7 +179,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.5.2.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.6.0.mrpack`.
 
 ## Gut zu wissen
 

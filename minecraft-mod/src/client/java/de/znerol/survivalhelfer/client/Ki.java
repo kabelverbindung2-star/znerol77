@@ -6,6 +6,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -17,6 +18,7 @@ import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import de.znerol.survivalhelfer.HelferState;
 import de.znerol.survivalhelfer.SurvivalHelfer;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -385,6 +387,23 @@ public final class Ki {
 						.append(h.an().getAsBoolean() ? "AN" : "AUS").append("): ").append(h.text()).append('\n');
 			}
 			s.append("Mit waypoint_setzen speicherst du die aktuelle Position unter einem Namen.\n");
+			s.append("Mit xray_bloecke legst du fest, welche Blöcke X-Ray zeigt (gerade: ").append(Xray.beschreibung())
+					.append("). Modus nur = nur diese Blöcke, alle_ausser = alle Erze außer diesen, dazu/weg = zur ")
+					.append("aktuellen Auswahl hinzufügen/entfernen, standard = wieder alle Erze. Blöcke als Minecraft-Namen, ")
+					.append("z. B. diamond, iron, gold, ancient_debris, chest. X-Ray geht dabei von selbst an.\n");
+			s.append("Mit mob_auswahl legst du fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen (gerade ")
+					.append(Einstellungen.mobAuswahl().size()).append(" Arten). Modus nur, dazu, weg, monster (alle Monster) ")
+					.append("oder alle. Mobs als Minecraft-Namen, z. B. creeper, zombie, cow.\n");
+			s.append("Mit einstellung_setzen änderst du: zeit (normal, tag, nacht; gerade ")
+					.append(Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()]).append("), sichtfeld (0 = normal oder 90 bis 150; gerade ")
+					.append(Einstellungen.fovName()).append("), fadenkreuz (").append(String.join(", ", Einstellungen.FADENKREUZ_NAMEN))
+					.append("; gerade ").append(Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()])
+					.append("), fadenkreuz_farbe (").append(String.join(", ", Einstellungen.FARB_NAMEN)).append("; gerade ")
+					.append(Einstellungen.farbName()).append("), warn_abstand (Meter, gerade ").append(Einstellungen.warnAbstand())
+					.append("), flug_hoehe (höchste Flughöhe über dem Boden in Blöcken, 0 = unbegrenzt; gerade ")
+					.append(Einstellungen.flugHoeheName()).append(").\n");
+			s.append("Benutze Werkzeuge nur, wenn der Spieler es will. Kann kein Werkzeug das Gewünschte, sag ehrlich, ")
+					.append("dass du das nicht kannst. Biete nicht von selbst Waypoints oder andere Aktionen an.\n");
 		} else {
 			s.append("Der Spieler ist nicht in seiner eigenen Welt: Hilfen können hier nicht geschaltet werden.\n");
 		}
@@ -401,7 +420,62 @@ public final class Ki {
 				eigenschaft("id", "string", "Die ID der Hilfe", ids), eigenschaft("an", "boolean", "true = an, false = aus", null)));
 		liste.add(werkzeug("waypoint_setzen", "Speichert die aktuelle Position des Spielers als Waypoint.",
 				eigenschaft("name", "string", "Name des Waypoints, z. B. Haus oder Mine", null)));
+		liste.add(werkzeug("xray_bloecke", "Legt fest, welche Blöcke X-Ray zeigt, und schaltet X-Ray an.",
+				eigenschaft("modus", "string", "nur, alle_ausser, dazu, weg oder standard",
+						auswahl("nur", "alle_ausser", "dazu", "weg", "standard")),
+				textListe("bloecke", "Blöcke, z. B. [\"diamond\"] oder [\"iron\", \"gold\"]. Bei standard leer.")));
+		liste.add(werkzeug("mob_auswahl", "Legt fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen.",
+				eigenschaft("modus", "string", "nur, dazu, weg, monster oder alle",
+						auswahl("nur", "dazu", "weg", "monster", "alle")),
+				textListe("mobs", "Mobs, z. B. [\"creeper\", \"zombie\"]. Bei monster und alle leer.")));
+		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Survival-Helfers.",
+				eigenschaft("name", "string", "Welche Einstellung",
+						auswahl("zeit", "sichtfeld", "fadenkreuz", "fadenkreuz_farbe", "warn_abstand", "flug_hoehe")),
+				eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
 		return liste;
+	}
+
+	private static JsonArray auswahl(String... werte) {
+		JsonArray a = new JsonArray();
+		for (String w : werte) {
+			a.add(w);
+		}
+		return a;
+	}
+
+	private static JsonObject textListe(String name, String text) {
+		JsonObject o = eigenschaft(name, "array", text, null);
+		JsonObject items = new JsonObject();
+		items.addProperty("type", "string");
+		o.add("items", items);
+		return o;
+	}
+
+	/** Liste aus den Argumenten lesen: als echte Liste oder als Text mit Kommas. */
+	private static List<String> liste(JsonObject a, String name) {
+		List<String> l = new ArrayList<>();
+		if (!a.has(name) || a.get(name).isJsonNull()) {
+			return l;
+		}
+		JsonElement e = a.get(name);
+		if (e.isJsonArray()) {
+			for (JsonElement x : e.getAsJsonArray()) {
+				if (x.isJsonPrimitive()) {
+					l.add(x.getAsString());
+				}
+			}
+		} else if (e.isJsonPrimitive()) {
+			for (String teil : e.getAsString().split("[,;]")) {
+				if (!teil.isBlank()) {
+					l.add(teil.strip());
+				}
+			}
+		}
+		return l;
+	}
+
+	private static String text(JsonObject a, String name) {
+		return a.has(name) && a.get(name).isJsonPrimitive() ? a.get(name).getAsString().strip() : "";
 	}
 
 	private static JsonObject eigenschaft(String name, String typ, String text, JsonArray auswahl) {
@@ -464,9 +538,183 @@ public final class Ki {
 				zeigen(Component.literal("Waypoint „" + wpName + "“ gespeichert.").withStyle(ChatFormatting.GREEN));
 				return "Waypoint " + wpName + " gespeichert bei " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + ".";
 			}
+			case "xray_bloecke" -> {
+				return xrayBloecke(mc, text(a, "modus").toLowerCase(Locale.ROOT), liste(a, "bloecke"));
+			}
+			case "mob_auswahl" -> {
+				return mobAuswahl(text(a, "modus").toLowerCase(Locale.ROOT), liste(a, "mobs"));
+			}
+			case "einstellung_setzen" -> {
+				String ergebnis = einstellungSetzen(text(a, "name").toLowerCase(Locale.ROOT), text(a, "wert"));
+				zeigen(Component.literal(ergebnis).withStyle(ChatFormatting.GREEN));
+				return ergebnis;
+			}
 			default -> {
 				return "Dieses Werkzeug gibt es nicht.";
 			}
 		}
+	}
+
+	private static String xrayBloecke(Minecraft mc, String modus, List<String> woerter) {
+		Set<String> neu;
+		Xray.Treffer t = Xray.aufloesen(woerter);
+		List<String> jetzt = Einstellungen.xrayBloecke();
+		Set<String> basis = jetzt != null ? new HashSet<>(jetzt) : Xray.standardBloecke();
+		switch (modus) {
+			case "standard" -> neu = null;
+			case "nur" -> neu = new HashSet<>(t.bloecke());
+			case "alle_ausser" -> {
+				neu = Xray.standardBloecke();
+				neu.removeAll(t.bloecke());
+			}
+			case "dazu" -> {
+				neu = basis;
+				neu.addAll(t.bloecke());
+			}
+			case "weg" -> {
+				neu = basis;
+				neu.removeAll(t.bloecke());
+			}
+			default -> {
+				return "Unbekannter Modus: " + modus;
+			}
+		}
+		if (neu != null && !modus.equals("weg") && !modus.equals("alle_ausser") && t.bloecke().isEmpty()) {
+			return "Keinen passenden Block gefunden für: " + String.join(", ", woerter) + ". Nichts geändert.";
+		}
+		Xray.auswahlSetzen(mc, neu);
+		if (!HelferState.xray) {
+			for (Hacks.Hack h : Hacks.ALLE) {
+				if (h.id().equals("xray")) {
+					SurvivalHelferClient.setzen(mc, h, true, true);
+				}
+			}
+		}
+		String ergebnis = "X-Ray zeigt jetzt: " + Xray.beschreibung() + ".";
+		if (!t.unbekannt().isEmpty()) {
+			ergebnis += " Nicht gefunden: " + String.join(", ", t.unbekannt()) + ".";
+		}
+		zeigen(Component.literal(ergebnis).withStyle(ChatFormatting.GREEN));
+		return ergebnis;
+	}
+
+	private static String mobAuswahl(String modus, List<String> woerter) {
+		Set<String> gefunden = new HashSet<>();
+		List<String> unbekannt = new ArrayList<>();
+		for (String roh : woerter) {
+			String w = roh.toLowerCase(Locale.ROOT).strip().replace("minecraft:", "").replace(' ', '_');
+			boolean treffer = false;
+			for (MobArten.Art art : MobArten.alle()) {
+				String id = art.id();
+				String name = art.name().toLowerCase(Locale.ROOT).replace(' ', '_');
+				if (!w.isEmpty() && (id.equals(w) || name.equals(w) || w.startsWith(id) || w.startsWith(name)
+						|| (w.length() >= 4 && (id.contains(w) || name.contains(w))))) {
+					gefunden.add(id);
+					treffer = true;
+				}
+			}
+			if (!treffer) {
+				unbekannt.add(roh);
+			}
+		}
+		Set<String> neu = new HashSet<>(Einstellungen.mobAuswahl());
+		switch (modus) {
+			case "nur" -> neu = gefunden;
+			case "dazu" -> neu.addAll(gefunden);
+			case "weg" -> neu.removeAll(gefunden);
+			case "monster" -> neu = new HashSet<>(MobArten.monsterIds());
+			case "alle" -> {
+				neu = new HashSet<>();
+				for (MobArten.Art art : MobArten.alle()) {
+					neu.add(art.id());
+				}
+			}
+			default -> {
+				return "Unbekannter Modus: " + modus;
+			}
+		}
+		if ((modus.equals("nur") || modus.equals("dazu")) && gefunden.isEmpty()) {
+			return "Keinen passenden Mob gefunden für: " + String.join(", ", woerter) + ". Nichts geändert.";
+		}
+		Einstellungen.mobAuswahlSetzen(neu);
+		String ergebnis = "Mob-Auswahl: " + (neu.size() <= 4 ? String.join(", ", new java.util.TreeSet<>(neu)) : neu.size() + " Arten") + ".";
+		if (!unbekannt.isEmpty()) {
+			ergebnis += " Nicht gefunden: " + String.join(", ", unbekannt) + ".";
+		}
+		zeigen(Component.literal(ergebnis).withStyle(ChatFormatting.GREEN));
+		return ergebnis;
+	}
+
+	private static String einstellungSetzen(String name, String wert) {
+		String w = wert.toLowerCase(Locale.ROOT).strip();
+		Integer zahl = null;
+		try {
+			zahl = Integer.parseInt(w.replaceAll("[^0-9-]", ""));
+		} catch (NumberFormatException e) {
+			// kein Zahlenwert
+		}
+		switch (name) {
+			case "zeit" -> {
+				int i = w.contains("nacht") || w.contains("night") ? 2 : w.contains("tag") || w.contains("day") ? 1 : 0;
+				Einstellungen.zeit(i);
+				return "Zeit: " + Einstellungen.ZEIT_NAMEN[i] + ".";
+			}
+			case "sichtfeld" -> {
+				Einstellungen.fov(zahl != null ? zahl : 0);
+				return "Sichtfeld: " + Einstellungen.fovName() + ".";
+			}
+			case "fadenkreuz" -> {
+				int i = finden(Einstellungen.FADENKREUZ_NAMEN, w);
+				if (i < 0) {
+					return "Dieses Fadenkreuz gibt es nicht. Möglich: " + String.join(", ", Einstellungen.FADENKREUZ_NAMEN) + ".";
+				}
+				Einstellungen.fadenkreuz(i);
+				return "Fadenkreuz: " + Einstellungen.FADENKREUZ_NAMEN[i] + ".";
+			}
+			case "fadenkreuz_farbe" -> {
+				int i = finden(Einstellungen.FARB_NAMEN, w);
+				if (i < 0) {
+					return "Diese Farbe gibt es nicht. Möglich: " + String.join(", ", Einstellungen.FARB_NAMEN) + ".";
+				}
+				Einstellungen.farbe(i);
+				return "Fadenkreuz-Farbe: " + Einstellungen.FARB_NAMEN[i] + ".";
+			}
+			case "warn_abstand" -> {
+				if (zahl == null) {
+					return "Bitte eine Zahl in Metern angeben.";
+				}
+				Einstellungen.warnAbstand(zahl);
+				return "Warn-Abstand: " + Einstellungen.warnAbstand() + " m.";
+			}
+			case "flug_hoehe" -> {
+				if (zahl == null) {
+					zahl = w.contains("unbegrenzt") || w.contains("aus") ? 0 : null;
+				}
+				if (zahl == null) {
+					return "Bitte eine Zahl in Blöcken angeben (0 = unbegrenzt).";
+				}
+				Einstellungen.flugHoehe(zahl);
+				return "Flug-Höhe: " + Einstellungen.flugHoeheName() + ".";
+			}
+			default -> {
+				return "Diese Einstellung gibt es nicht: " + name;
+			}
+		}
+	}
+
+	/** Index des Namens, der zum Wert passt (ohne Groß-/Kleinschreibung), sonst -1. */
+	private static int finden(String[] namen, String wert) {
+		for (int i = 0; i < namen.length; i++) {
+			if (namen[i].toLowerCase(Locale.ROOT).equals(wert)) {
+				return i;
+			}
+		}
+		for (int i = 0; i < namen.length; i++) {
+			String n = namen[i].toLowerCase(Locale.ROOT);
+			if (!wert.isEmpty() && (n.contains(wert) || wert.contains(n))) {
+				return i;
+			}
+		}
+		return -1;
 	}
 }
