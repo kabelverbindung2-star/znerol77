@@ -41,6 +41,8 @@ public final class Ki {
 	private static final Set<String> OHNE_WERKZEUGE = ConcurrentHashMap.newKeySet();
 	/** Modelle, die den Schalter "think" nicht kennen. */
 	private static final Set<String> OHNE_DENKSCHALTER = ConcurrentHashMap.newKeySet();
+	/** Modelle, die trotz "think: false" immer nachdenken (z. B. Thinking-Versionen). */
+	private static final Set<String> DENKT_IMMER = ConcurrentHashMap.newKeySet();
 	private static volatile long seit;
 
 	private static volatile List<String> modelle = List.of();
@@ -257,8 +259,10 @@ public final class Ki {
 		body.addProperty("stream", false);
 		boolean denkSchalter = !OHNE_DENKSCHALTER.contains(modell);
 		if (denkSchalter) {
-			// Denkende Modelle (z. B. qwen3) sollen direkt antworten, sonst dauert es sehr lange
-			body.addProperty("think", false);
+			// Denkende Modelle (z. B. qwen3) sollen direkt antworten, sonst dauert es sehr lange.
+			// Modelle, die trotzdem immer denken: "think: true", damit Ollama das Nachdenken
+			// sauber von der Antwort trennt.
+			body.addProperty("think", DENKT_IMMER.contains(modell));
 		}
 		JsonArray liste = new JsonArray();
 		nachrichten.forEach(liste::add);
@@ -295,6 +299,13 @@ public final class Ki {
 			JsonArray aufrufe = nachricht.has("tool_calls") ? nachricht.getAsJsonArray("tool_calls") : null;
 			if (aufrufe == null || aufrufe.isEmpty() || nummer >= MAX_RUNDEN) {
 				String text = nachricht.has("content") ? nachricht.get("content").getAsString() : "";
+				if (denkSchalter && !DENKT_IMMER.contains(modell) && text.contains("</think>") && !text.contains("<think>")) {
+					// Hat trotz "think: false" nachgedacht: ab jetzt anders fragen und einmal Bescheid sagen
+					DENKT_IMMER.add(modell);
+					mc.execute(() -> zeigen(Component.literal("Hinweis: " + modell.replace(":latest", "")
+							+ " denkt immer erst lange nach. Schneller: qwen3:8b oder qwen3:4b-instruct.")
+							.withStyle(ChatFormatting.GRAY)));
+				}
 				return CompletableFuture.completedFuture(aufraeumen(text));
 			}
 			List<JsonObject> weiter = new ArrayList<>(nachrichten);
@@ -328,9 +339,20 @@ public final class Ki {
 
 	/** Denk-Text mancher Modelle (<think>…</think>) entfernen und kürzen. */
 	static String aufraeumen(String text) {
-		String t = text.replaceAll("(?s)<think>.*?</think>", "").strip();
+		String t = text.replaceAll("(?s)<think>.*?</think>", "");
+		// Manche Modelle schreiben nur das Ende-Zeichen: alles davor ist Nachdenken
+		int ende = t.lastIndexOf("</think>");
+		if (ende >= 0) {
+			t = t.substring(ende + "</think>".length());
+		}
+		// Abgebrochenes Nachdenken ohne Ende weglassen
+		int anfang = t.indexOf("<think>");
+		if (anfang >= 0) {
+			t = t.substring(0, anfang);
+		}
+		t = t.strip();
 		if (t.isEmpty()) {
-			t = "(keine Antwort)";
+			t = "(Die KI hat nur nachgedacht und nichts geantwortet. Nochmal fragen oder anderes Modell nehmen.)";
 		}
 		return t.length() > 700 ? t.substring(0, 700) + " …" : t;
 	}
