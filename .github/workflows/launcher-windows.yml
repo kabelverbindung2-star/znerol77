@@ -1,0 +1,71 @@
+name: Launcher unter Windows testen
+
+# Baut Mod und Launcher auf einem echten Windows-Rechner, lädt Minecraft mit dem
+# Launcher-Kern herunter, startet es kurz an und baut den Installer.
+# Veröffentlicht nichts: der Installer liegt nur als Download beim Lauf.
+on:
+  push:
+    branches:
+      - claude/focused-babbage-mtg0w4
+    paths:
+      - 'minecraft-launcher/**'
+      - 'minecraft-mod/src/**'
+      - 'minecraft-mod/build.gradle'
+      - 'minecraft-mod/gradle.properties'
+      - '.github/workflows/launcher-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: minecraft-launcher/package-lock.json
+
+      - name: Mod bauen
+        working-directory: minecraft-mod
+        run: ./gradlew.bat build --no-daemon
+
+      - name: Launcher-Pakete installieren
+        working-directory: minecraft-launcher
+        run: npm ci
+
+      - name: Typen prüfen
+        working-directory: minecraft-launcher
+        run: npm run typecheck
+
+      - name: Launcher bauen
+        working-directory: minecraft-launcher
+        run: npm run build
+
+      - name: Minecraft mit dem Launcher-Kern laden (Windows)
+        working-directory: minecraft-launcher
+        run: npx tsx test/kern-test.ts "${{ runner.temp }}\lt"
+
+      - name: Minecraft kurz starten (Fabric und Mod laden?)
+        working-directory: minecraft-launcher
+        run: node test/start-test.mjs "${{ runner.temp }}\lt"
+
+      - name: Installer bauen
+        working-directory: minecraft-launcher
+        run: npx electron-builder --win --x64 --publish never
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: survival-helfer-launcher-windows
+          path: minecraft-launcher/release/*.exe
+          retention-days: 14

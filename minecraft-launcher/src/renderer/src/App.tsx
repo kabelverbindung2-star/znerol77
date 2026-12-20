@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import block from './bilder/block.png'
 
 interface Einstellungen {
   ramMb: number
@@ -167,7 +168,7 @@ export default function App(): JSX.Element {
     <div className="app">
       <aside className="seite">
         <div className="marke">
-          <div className="logo">SH</div>
+          <img className="logo" src={block} alt="" />
           <div>
             <div className="titel">Survival-Helfer</div>
             <div className="klein">Launcher {zustand.version}</div>
