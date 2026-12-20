@@ -90,7 +90,10 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		HolBot.anmelden();
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
 		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> !eigenerBefehl(nachricht));
-		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
+		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> {
+			Skripte.blockAbgebaut(pos, state);
+			HolBot.blockAbgebaut(state);
+		});
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);
 		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (g, delta) -> {

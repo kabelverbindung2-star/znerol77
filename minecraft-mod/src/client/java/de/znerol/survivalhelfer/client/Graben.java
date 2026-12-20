@@ -1,0 +1,251 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.List;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Graben wie ein vorsichtiger Mensch: eine Treppe schräg nach unten (nie senkrecht), auf der Zielhöhe gerade
+ * Gänge (2 hoch, 1 breit). Wird Lava oder Wasser sichtbar, baut er es zu. Ist vor ihm ein Loch im Boden, baut
+ * er es zu oder dreht um. Kies und Sand, die nachfallen, baut er weiter ab.
+ */
+final class Graben {
+	private Graben() {
+	}
+
+	private static boolean strip;
+	private static int zielY;
+	private static Direction richtung = Direction.NORTH;
+	private static BlockPos naechster;
+	private static List<BlockPos> zellen = List.of();
+	private static int ticks;
+	private static int gang;
+	private static int gaenge;
+	private static boolean quer;
+	private static int drehungen;
+	private static BlockPos zubauOrt;
+	private static int zubauTicks;
+	private static int zubauVersuche;
+	/** Für die Anzeige. */
+	static String was = "";
+
+	/** Startet das Graben. {@code zielY}: bis zu dieser Höhe als Treppe, danach gerade Gänge (wenn {@code stripDanach}). */
+	static void starten(LocalPlayer p, int hoehe) {
+		zielY = hoehe;
+		strip = p.getBlockY() <= zielY;
+		richtung = p.getDirection();
+		naechster = null;
+		gang = 0;
+		gaenge = 0;
+		quer = false;
+		drehungen = 0;
+		zubauOrt = null;
+		was = "";
+	}
+
+	static boolean strip() {
+		return strip;
+	}
+
+	/** Nach einer Unterbrechung (Abbauen eines Erzes, Kampf …) den Schritt neu planen. */
+	static void neuPlanen() {
+		naechster = null;
+		zubauOrt = null;
+	}
+
+	/** Ein Tick. null = gräbt weiter, sonst ein Grund zum Aufhören. */
+	static String tick(Minecraft mc, LocalPlayer p, boolean stripErlaubt) {
+		Level level = p.level();
+		if (!p.onGround() && !p.isInWater()) {
+			HolBot.tastenLos(mc);
+			return null; // erst landen
+		}
+		ticks++;
+		// Zuerst gefährliche Stellen zubauen
+		if (zubauOrt != null) {
+			if (!offen(level, zubauOrt)) {
+				zubauOrt = null;
+				naechster = null;
+				return null;
+			}
+			if (++zubauTicks > 80) {
+				zubauOrt = null;
+				return drehen("Ich konnte eine gefährliche Stelle nicht zubauen.");
+			}
+			return zubauen(mc, p, zubauOrt) ? null : drehen("Ich habe keine Blöcke zum Zubauen. ");
+		}
+		BlockPos fuss = p.blockPosition();
+		if (naechster == null) {
+			if (!strip && fuss.getY() <= zielY) {
+				if (!stripErlaubt) {
+					return "TIEFE";
+				}
+				strip = true;
+				gang = 0;
+			}
+			BlockPos vorne = fuss.relative(richtung);
+			naechster = strip ? vorne : vorne.below();
+			zellen = strip ? List.of(vorne.above(), vorne) : List.of(vorne.above(), vorne, vorne.below());
+			ticks = 0;
+			zubauVersuche = 0;
+		}
+		if (ticks > 20 * 30) {
+			return drehen("Ich komme hier nicht weiter.");
+		}
+		// Gefahren um die offenen Zellen: Lava/Wasser daneben, Loch im Boden
+		for (BlockPos z : zellen) {
+			BlockState s = level.getBlockState(z);
+			if (!s.getFluidState().isEmpty()) {
+				return beginneZubauen(z);
+			}
+			if (!HolBot.frei(level, z)) {
+				continue;
+			}
+			for (Direction d : Direction.values()) {
+				BlockPos n = z.relative(d);
+				if (n.equals(fuss) || n.equals(fuss.above()) || zellen.contains(n)) {
+					continue;
+				}
+				if (level.getFluidState(n).is(FluidTags.LAVA) || level.getFluidState(n).is(FluidTags.WATER)) {
+					return beginneZubauen(n);
+				}
+			}
+		}
+		// Abbauen, von oben nach unten
+		for (BlockPos z : zellen) {
+			if (HolBot.frei(level, z)) {
+				continue;
+			}
+			BlockState s = level.getBlockState(z);
+			if (s.getDestroySpeed(level, z) < 0) {
+				return drehen("Hier ist Grundgestein.");
+			}
+			was = strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
+			HolBot.tastenLos(mc);
+			int r = Sicht.abbauen(mc, p, z, 18F);
+			if (r == Sicht.IM_WEG && Sicht.imWeg != null && Sicht.imWeg.distManhattan(z) <= 2
+					&& level.getBlockState(Sicht.imWeg).getDestroySpeed(level, Sicht.imWeg) >= 0) {
+				Sicht.abbauen(mc, p, Sicht.imWeg, 18F);
+			} else if (r == Sicht.NICHT_ZU_SEHEN) {
+				Sicht.loslassen(mc);
+				return drehen("Ich sehe den Block nicht.");
+			}
+			return null;
+		}
+		Sicht.loslassen(mc);
+		// Boden unter dem nächsten Schritt
+		BlockPos boden = naechster.below();
+		BlockState b = level.getBlockState(boden);
+		if (b.getCollisionShape(level, boden).isEmpty() || !b.getFluidState().isEmpty()) {
+			return beginneZubauen(boden);
+		}
+		// Hingehen
+		Vec3 ziel = Vec3.atBottomCenterOf(naechster);
+		double rest = ziel.subtract(p.position()).horizontalDistance();
+		if (fuss.equals(naechster) && rest < 0.3) {
+			HolBot.tastenLos(mc);
+			naechster = null;
+			drehungen = 0;
+			if (strip && ++gang >= (quer ? 4 : 40)) {
+				// Am Gangende: abbiegen, ein Stück quer, dann parallel zurück (wie beim Strip-Mining)
+				richtung = gaenge % 2 == 0 ? richtung.getClockWise() : richtung.getCounterClockWise();
+				if (quer) {
+					gaenge++;
+				}
+				quer = !quer;
+				gang = 0;
+			}
+			return null;
+		}
+		float yaw = (float) Math.toDegrees(Math.atan2(-(ziel.x - p.getX()), ziel.z - p.getZ()));
+		Mensch.drehenWeich(p, yaw, strip ? 12F : 32F, 14F);
+		mc.options.keyUp.setDown(rest > 0.12 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 35F);
+		mc.options.keySprint.setDown(false);
+		mc.options.keyJump.setDown(false);
+		was = strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "geht die Treppe runter (Höhe " + fuss.getY() + ")";
+		return null;
+	}
+
+	private static String beginneZubauen(BlockPos pos) {
+		if (++zubauVersuche > 6) {
+			return drehen("Hier fließt immer wieder etwas nach.");
+		}
+		zubauOrt = pos.immutable();
+		zubauTicks = 0;
+		was = "baut eine gefährliche Stelle zu";
+		return null;
+	}
+
+	private static String drehen(String grund) {
+		naechster = null;
+		zubauOrt = null;
+		if (++drehungen > 4) {
+			return grund + " Ich höre mit dem Graben auf.";
+		}
+		richtung = Mensch.chance(0.5) ? richtung.getClockWise() : richtung.getCounterClockWise();
+		gang = 0;
+		quer = false;
+		return null;
+	}
+
+	/** Luft, Wasser, Lava oder etwas ohne Hitbox (dann kann man hineinfallen oder es fließt). */
+	static boolean offen(Level level, BlockPos pos) {
+		BlockState s = level.getBlockState(pos);
+		return s.getCollisionShape(level, pos).isEmpty() || !s.getFluidState().isEmpty();
+	}
+
+	/**
+	 * Setzt einen Block an diese Stelle: Bau-Block in die Hand (Platz 8), hinschauen, Rechtsklick auf eine Seite
+	 * daneben. false = keine Blöcke da.
+	 */
+	static boolean zubauen(Minecraft mc, LocalPlayer p, BlockPos ort) {
+		HolBot.tastenLos(mc);
+		int slot = Werkbank.leisteMit(p, Werkbank::bauBlock);
+		if (slot < 0) {
+			if (Werkbank.hat(p, Werkbank::bauBlock)) {
+				Werkbank.inLeiste(p, Werkbank::bauBlock);
+				return true;
+			}
+			return false;
+		}
+		if (!HolBot.waehle(p, slot)) {
+			return true;
+		}
+		// Eine feste Nachbarseite suchen, an die man den Block setzen kann
+		Level level = p.level();
+		BlockHitResult klick = null;
+		double beste = 99;
+		for (Direction d : Direction.values()) {
+			BlockPos n = ort.relative(d);
+			if (offen(level, n)) {
+				continue;
+			}
+			Vec3 seite = Vec3.atCenterOf(ort).add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
+			double abstand = p.getEyePosition().distanceTo(seite);
+			if (abstand < beste && abstand <= p.blockInteractionRange() - 0.2) {
+				beste = abstand;
+				klick = new BlockHitResult(seite, d.getOpposite(), n, false);
+			}
+		}
+		if (klick == null) {
+			return false;
+		}
+		if (Mensch.schauen(p, klick.getLocation(), 22F)) {
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			// Zeigt das Fadenkreuz auf eine Seite, an der der Block an die richtige Stelle käme? Dann die nehmen.
+			BlockHitResult nutzen = h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) ? h : klick;
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, nutzen);
+			p.swing(InteractionHand.MAIN_HAND);
+		}
+		return true;
+	}
+}

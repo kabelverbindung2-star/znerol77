@@ -405,7 +405,13 @@ public final class Ki {
 				anzahl = 1;
 			}
 		}
-		return Craften.warten(mc, item, anzahl);
+		int n = anzahl;
+		// Wie ein Mensch: Inventar oder Werkbank, mit Klicks. Fehlt Holz oder Stein, holt der Hol-Bot es selbst.
+		return mc.submit(() -> {
+			String r = HolBot.craftenStarten(mc, item, n);
+			zeigen(Component.literal(r).withStyle(ChatFormatting.GREEN));
+			return r;
+		}).join();
 	}
 
 	private static JsonObject argumente(JsonElement roh) {
@@ -498,9 +504,8 @@ public final class Ki {
 						.append(z.min()).append(" bis ").append(z.max()).append("; gerade ").append(z.wert()).append(')');
 			}
 			s.append(".\n");
-			s.append("Mit craften craftest du Items direkt aus dem Inventar (ohne Werkbank), z. B. item iron_block, anzahl 2. ")
-					.append("Item als englischer Minecraft-Name (iron_block, white_bed, torch, oak_planks); anzahl = wie viele Items. ")
-					.append("Das Ergebnis sagt dir, was geklappt hat oder welche Zutaten fehlen. Sag das dem Spieler.\n");
+			s.append("Mit craften craftet der Hol-Bot ein Item wie ein Mensch (Inventar öffnen oder Werkbank hinstellen), ")
+					.append("z. B. item wooden_pickaxe, anzahl 1. Item als englischer Minecraft-Name. Fehlt Holz oder Stein, holt er es selbst.\n");
 			s.append("Mit bibliothekar startest du den Auto-Bibliothekar: Er stellt das Lesepult vor dem Spieler immer wieder neu hin, ")
 					.append("bis der Bibliothekar das gewünschte Verzauberungsbuch anbietet. verzauberung als englischer Name ")
 					.append("(mending, efficiency, unbreaking, fortune, silk_touch, sharpness, protection …) oder stop zum Beenden; ")
@@ -513,6 +518,14 @@ public final class Ki {
 					.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
 					.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
 					.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
+			s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10.\n")
+					.append("WICHTIG beim Hol-Bot: Will der Spieler etwas holen, craften oder abbauen, rufe SOFORT holen oder craften ")
+					.append("auf. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
+					.append("Minecraft-Grundwissen (so spielt der Bot): Werkzeug braucht eine Werkbank. Holz → Bretter → Stöcke. ")
+					.append("Stein braucht eine Holzspitzhacke, Eisen eine Steinspitzhacke, Diamant eine Eisenspitzhacke. ")
+					.append("Nie senkrecht nach unten graben, immer als Treppe. Lava und Löcher mit Blöcken zubauen. ")
+					.append("Eisen gibt es gut auf Höhe 16, Diamanten auf Höhe -58: dort Strip-Mining (gerade Gänge, 2 hoch, 1 breit). ")
+					.append("Kein X-Ray: der Bot nimmt nur, was er sieht. Nicht in Höhlen gehen.\n");
 			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
 					.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
 					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
@@ -555,7 +568,7 @@ public final class Ki {
 				eigenschaft("modus", "string", "nur, dazu, weg, monster oder alle",
 						auswahl("nur", "dazu", "weg", "monster", "alle")),
 				textListe("mobs", "Mobs, z. B. [\"creeper\", \"zombie\"]. Bei monster und alle leer.")));
-		liste.add(werkzeug("craften", "Craftet ein Item aus den Zutaten im Inventar des Spielers.",
+		liste.add(werkzeug("craften", "Der Hol-Bot craftet ein Item wie ein Mensch (Inventar oder Werkbank) und holt fehlendes Holz/Stein selbst.",
 				eigenschaft("item", "string", "Englischer Minecraft-Name, z. B. iron_block, white_bed, torch", null),
 				eigenschaft("anzahl", "integer", "Wie viele Items, z. B. 1 oder 16", null)));
 		liste.add(werkzeug("bibliothekar", "Startet oder stoppt den Auto-Bibliothekar (sucht ein Verzauberungsbuch beim Dorfbewohner).",
@@ -564,7 +577,7 @@ public final class Ki {
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
 				+ "Kann auch ernten (farm), Tiere fürs Essen jagen (jagen 3) und Sachen in eine Kiste bringen (verstauen). "
 				+ "Gegen Monster nur, wenn verteidigen eingestellt ist, nie gegen Spieler.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64, farm, jagen 3, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
 		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
 				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),

@@ -1,0 +1,146 @@
+package de.znerol.survivalhelfer.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Was der Bot wirklich sehen kann (kein X-Ray): Strahlen vom Auge zum Block. Und Abbauen nur da, wohin das
+ * Fadenkreuz wirklich zeigt: ist etwas anderes im Weg, sagt {@link #abbauen} welcher Block das ist.
+ */
+final class Sicht {
+	private Sicht() {
+	}
+
+	/** Erster Block auf dem Strahl von a nach b. Pflanzen und Gras ohne Hitbox lässt er durch, außer es ist das Ziel. */
+	static BlockHitResult strahl(Level level, LocalPlayer p, Vec3 a, Vec3 b, BlockPos ziel) {
+		Vec3 start = a;
+		for (int i = 0; i < 5; i++) {
+			BlockHitResult h = level.clip(new ClipContext(start, b, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+			if (h.getType() != HitResult.Type.BLOCK) {
+				return null;
+			}
+			BlockPos pos = h.getBlockPos();
+			BlockState s = level.getBlockState(pos);
+			if (pos.equals(ziel) || !s.getCollisionShape(level, pos).isEmpty()) {
+				return h;
+			}
+			// Gras, Blumen, Fackeln: kurz dahinter weiter schauen
+			start = h.getLocation().add(b.subtract(a).normalize().scale(0.05));
+		}
+		return null;
+	}
+
+	/** Sieht man den Block vom Auge aus? Probiert die Mitte und die Mitte jeder Seite. */
+	static boolean sichtbar(Level level, LocalPlayer p, BlockPos pos) {
+		return sichtPunkt(level, p, pos) != null;
+	}
+
+	/** Ein Punkt auf dem Block, den man sieht (oder null). */
+	static Vec3 sichtPunkt(Level level, LocalPlayer p, BlockPos pos) {
+		Vec3 auge = p.getEyePosition();
+		Vec3 mitte = Vec3.atCenterOf(pos);
+		if (auge.distanceTo(mitte) > 40) {
+			return null;
+		}
+		BlockHitResult h = strahl(level, p, auge, mitte, pos);
+		if (h != null && h.getBlockPos().equals(pos)) {
+			return h.getLocation();
+		}
+		for (Direction d : Direction.values()) {
+			Vec3 seite = mitte.add(d.getStepX() * 0.45, d.getStepY() * 0.45, d.getStepZ() * 0.45);
+			if (seite.subtract(auge).dot(new Vec3(d.getStepX(), d.getStepY(), d.getStepZ())) > 0) {
+				continue; // Rückseite sieht man nicht
+			}
+			h = strahl(level, p, auge, seite, pos);
+			if (h != null && h.getBlockPos().equals(pos)) {
+				return h.getLocation();
+			}
+		}
+		return null;
+	}
+
+	/** Worauf zeigt das Fadenkreuz gerade (oder null)? */
+	static BlockHitResult fadenkreuz(LocalPlayer p) {
+		Vec3 auge = p.getEyePosition();
+		Vec3 ende = auge.add(p.getViewVector(1F).scale(p.blockInteractionRange()));
+		BlockHitResult h = p.level().clip(new ClipContext(auge, ende, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+		return h.getType() == HitResult.Type.BLOCK ? h : null;
+	}
+
+	// ------------------------------------------------------------------ Abbauen wie ein Mensch
+
+	private static BlockPos aktuell;
+	private static boolean angefangen;
+	private static Vec3 zielPunkt;
+	/** Der Block, der im Weg ist, wenn {@link #abbauen} IM_WEG meldet. */
+	static BlockPos imWeg;
+
+	static final int LAEUFT = 0;
+	static final int IM_WEG = 1;
+	static final int NICHT_ZU_SEHEN = 2;
+
+	/** Hört mit dem Abbauen auf (z. B. weil der Bot etwas anderes macht). */
+	static void loslassen(Minecraft mc) {
+		if (angefangen && mc.gameMode != null) {
+			mc.gameMode.stopDestroyBlock();
+		}
+		angefangen = false;
+		aktuell = null;
+		zielPunkt = null;
+	}
+
+	/**
+	 * Ein Tick Abbauen: hinschauen, bestes Werkzeug, dann nur abbauen, wenn das Fadenkreuz wirklich auf dem Block
+	 * ist. Ob der Block weg ist, prüft der Aufrufer.
+	 */
+	static int abbauen(Minecraft mc, LocalPlayer p, BlockPos pos, float tempo) {
+		if (!pos.equals(aktuell)) {
+			loslassen(mc);
+			aktuell = pos;
+		}
+		if (zielPunkt == null) {
+			Vec3 sp = sichtPunkt(p.level(), p, pos);
+			if (sp == null) {
+				// Von hier sieht man ihn nicht: was ist im Weg?
+				BlockHitResult h = strahl(p.level(), p, p.getEyePosition(), Vec3.atCenterOf(pos), pos);
+				imWeg = h != null && !h.getBlockPos().equals(pos) ? h.getBlockPos() : null;
+				return imWeg != null ? IM_WEG : NICHT_ZU_SEHEN;
+			}
+			Vec3 mitte = Vec3.atCenterOf(pos);
+			// Etwas zur Blockmitte hin, nie genau die Mitte
+			zielPunkt = sp.lerp(mitte, Mensch.zufall(0.15, 0.4));
+		}
+		boolean drauf = Mensch.schauen(p, zielPunkt, tempo);
+		BlockHitResult h = fadenkreuz(p);
+		if (h == null || !h.getBlockPos().equals(pos)) {
+			if (drauf && h != null && !angefangen) {
+				imWeg = h.getBlockPos();
+				zielPunkt = null;
+				return IM_WEG;
+			}
+			if (angefangen && !drauf) {
+				mc.gameMode.stopDestroyBlock();
+				angefangen = false;
+			}
+			return LAEUFT;
+		}
+		HolBot.besteWerkzeug(p, p.level().getBlockState(pos));
+		if (!angefangen) {
+			mc.gameMode.startDestroyBlock(pos, h.getDirection());
+			angefangen = true;
+		} else {
+			mc.gameMode.continueDestroyBlock(pos, h.getDirection());
+		}
+		p.swing(InteractionHand.MAIN_HAND);
+		return LAEUFT;
+	}
+}

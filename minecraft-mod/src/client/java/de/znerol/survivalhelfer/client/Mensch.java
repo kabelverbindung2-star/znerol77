@@ -47,6 +47,20 @@ final class Mensch {
 		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;
 	}
 
+	/**
+	 * Weich drehen beim Laufen: gleichmäßig, ohne Überdrehen und fast ohne Zittern, kleine Abweichungen
+	 * werden nicht korrigiert (sonst wackelt der Blick).
+	 */
+	static boolean drehenWeich(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
+		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
+		float dp = zielPitch - p.getXRot();
+		float sy = Math.abs(dy) < 1.5F ? 0F : Mth.clamp(dy * 0.3F, -maxProTick, maxProTick);
+		float sp = Math.abs(dp) < 2F ? 0F : Mth.clamp(dp * 0.2F, -maxProTick * 0.5F, maxProTick * 0.5F);
+		p.setYRot(p.getYRot() + sy);
+		p.setXRot(Mth.clamp(p.getXRot() + sp, -90F, 90F));
+		return Math.abs(dy) < 6F;
+	}
+
 	/** Weich zu einem Punkt schauen. */
 	static boolean schauen(LocalPlayer p, Vec3 ziel, float maxProTick) {
 		Vec3 d = ziel.subtract(p.getEyePosition());

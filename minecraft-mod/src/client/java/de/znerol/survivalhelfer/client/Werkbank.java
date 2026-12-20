@@ -1,0 +1,667 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.Predicate;
+
+import de.znerol.survivalhelfer.CraftPlan;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.CraftingScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.Ingredient;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Craften wie ein Mensch: Inventar öffnen (2x2) oder eine Werkbank hinstellen und öffnen (3x3), die Zutaten mit
+ * echten Klicks ins Raster legen, das Ergebnis herausnehmen, schließen und die Werkbank wieder abbauen.
+ * Sortiert außerdem die Hotbar: 1 = Schwert, 2 = Axt, 3 = Spitzhacke, 8 = Blöcke, 9 = Wassereimer.
+ */
+final class Werkbank {
+	private Werkbank() {
+	}
+
+	private enum Stufe { AUS, START, LEEREN, LEGEN, NEHMEN, SORTIEREN, TISCH_STELLEN, TISCH_OEFFNEN, TISCH_ABBAUEN, TISCH_AUFHEBEN }
+
+	private static Stufe stufe = Stufe.AUS;
+	private static List<CraftPlan.Schritt> schritte = List.of();
+	private static int index;
+	private static int pause;
+	private static int ticks;
+	private static int quelle = -1;
+	private static BlockPos tisch;
+	private static BlockPos tischUnten;
+	private static Vec3 tischPunkt;
+	private static String fehler = "";
+	/** Weitere Items, die in die Hotbar sollen (z. B. Essen oder die Werkbank zum Hinstellen). */
+	private static final List<Predicate<ItemStack>> EXTRA = new ArrayList<>();
+
+	static boolean laeuft() {
+		return stufe != Stufe.AUS;
+	}
+
+	static String fehler() {
+		return fehler;
+	}
+
+	/** Startet das Craften dieser Schritte. */
+	static void craften(List<CraftPlan.Schritt> s) {
+		schritte = new ArrayList<>(s);
+		index = 0;
+		tisch = null;
+		starten();
+	}
+
+	/** Sortiert die Hotbar, wenn nötig. true = es gibt etwas zu tun. */
+	static boolean sortieren(LocalPlayer p) {
+		if (laeuft() || naechsterTausch(p, false) == null) {
+			return false;
+		}
+		schritte = List.of();
+		index = 0;
+		tisch = null;
+		starten();
+		return true;
+	}
+
+	/** Holt ein Item aus dem großen Inventar in die Hotbar (Inventar öffnen, Zahl-Taste). */
+	static void inLeiste(LocalPlayer p, Predicate<ItemStack> was) {
+		if (laeuft()) {
+			return;
+		}
+		EXTRA.clear();
+		EXTRA.add(was);
+		schritte = List.of();
+		index = 0;
+		tisch = null;
+		starten();
+	}
+
+	private static void starten() {
+		stufe = Stufe.START;
+		pause = Mensch.ticks(3, 8);
+		ticks = 0;
+		fehler = "";
+		quelle = -1;
+	}
+
+	/** Bricht ab und schließt ein offenes Fenster. Eine hingestellte Werkbank bleibt stehen. */
+	static void abbrechen(Minecraft mc) {
+		if (stufe == Stufe.AUS) {
+			return;
+		}
+		stufe = Stufe.AUS;
+		EXTRA.clear();
+		Sicht.loslassen(mc);
+		if (mc.player != null && mc.gui.screen() != null) {
+			mc.player.closeContainer();
+		}
+	}
+
+	private static Boolean fertig(Minecraft mc, boolean ok, String text) {
+		stufe = Stufe.AUS;
+		EXTRA.clear();
+		fehler = text;
+		if (mc.player != null && mc.gui.screen() != null) {
+			mc.player.closeContainer();
+		}
+		return ok;
+	}
+
+	/** Ein Tick. null = läuft noch, true = fertig, false = ging nicht (siehe {@link #fehler()}). */
+	static Boolean tick(Minecraft mc, LocalPlayer p) {
+		ticks++;
+		if (ticks > 20 * 90) {
+			return fertig(mc, false, "Craften hat zu lange gedauert.");
+		}
+		if (pause > 0) {
+			pause--;
+			return null;
+		}
+		AbstractContainerMenu menu = p.containerMenu;
+		switch (stufe) {
+			case START -> {
+				return start(mc, p);
+			}
+			case LEEREN -> leeren(mc, p, menu);
+			case LEGEN -> {
+				return legen(mc, p, menu);
+			}
+			case NEHMEN -> {
+				return nehmen(mc, p, menu);
+			}
+			case SORTIEREN -> {
+				if (!(mc.gui.screen() instanceof InventoryScreen)) {
+					stufe = Stufe.START;
+					return null;
+				}
+				int[] t = naechsterTausch(p, true);
+				if (t == null) {
+					stufe = Stufe.START;
+					EXTRA.clear();
+					pause = Mensch.ticks(3, 7);
+					return null;
+				}
+				Integer slot = menuSlot(menu, p, t[0]);
+				if (slot == null) {
+					stufe = Stufe.START;
+					return null;
+				}
+				// Wie die Zahl-Taste, während die Maus über dem Item ist
+				mc.gameMode.handleContainerInput(menu.containerId, slot, t[1], ContainerInput.SWAP, p);
+				pause = Mensch.ticks(3, 9);
+			}
+			case TISCH_STELLEN -> {
+				return tischStellen(mc, p);
+			}
+			case TISCH_OEFFNEN -> {
+				return tischOeffnen(mc, p);
+			}
+			case TISCH_ABBAUEN -> {
+				if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE)) {
+					Sicht.loslassen(mc);
+					stufe = Stufe.TISCH_AUFHEBEN;
+					ticks = Math.min(ticks, 20 * 80);
+					pause = Mensch.ticks(2, 6);
+					return null;
+				}
+				if (Sicht.abbauen(mc, p, tisch, 20F) == Sicht.NICHT_ZU_SEHEN) {
+					return fertig(mc, true, ""); // dann bleibt sie eben stehen
+				}
+			}
+			case TISCH_AUFHEBEN -> {
+				ItemEntity item = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(p.blockPosition()).inflate(5),
+						e -> e.isAlive() && e.getItem().is(Items.CRAFTING_TABLE)).stream()
+						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+				if (item == null || ticks > 20 * 85) {
+					HolBot.tastenLos(mc);
+					tisch = null;
+					stufe = Stufe.START;
+					return null;
+				}
+				HolBot.gehe(mc, p, item.position(), p.horizontalCollision);
+			}
+			default -> {
+				return fertig(mc, true, "");
+			}
+		}
+		return null;
+	}
+
+	// ------------------------------------------------------------------ Ablauf
+
+	private static Boolean start(Minecraft mc, LocalPlayer p) {
+		boolean inv = mc.gui.screen() instanceof InventoryScreen;
+		boolean werkbankOffen = mc.gui.screen() instanceof CraftingScreen;
+		if (index >= schritte.size()) {
+			// Alles gecraftet: Hotbar sortieren (geht nur im Inventar), dann Werkbank wieder mitnehmen
+			if (!werkbankOffen && naechsterTausch(p, true) != null) {
+				if (!inv) {
+					oeffneInventar(mc, p);
+				} else {
+					stufe = Stufe.SORTIEREN;
+				}
+				return null;
+			}
+			if (mc.gui.screen() != null) {
+				p.closeContainer();
+				pause = Mensch.ticks(3, 8);
+				return null;
+			}
+			if (tisch != null) {
+				stufe = Stufe.TISCH_ABBAUEN;
+				return null;
+			}
+			return fertig(mc, true, "");
+		}
+		CraftPlan.Schritt s = schritte.get(index);
+		if (werkbankOffen || (inv && !s.werkbank())) {
+			stufe = Stufe.LEEREN;
+			return null;
+		}
+		if (!s.werkbank()) {
+			if (mc.gui.screen() != null) {
+				p.closeContainer();
+				pause = Mensch.ticks(2, 5);
+				return null;
+			}
+			oeffneInventar(mc, p);
+			return null;
+		}
+		// Braucht die Werkbank: steht schon eine?
+		if (tisch != null && p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE)) {
+			if (mc.gui.screen() != null) {
+				p.closeContainer();
+				pause = Mensch.ticks(2, 5);
+				return null;
+			}
+			stufe = Stufe.TISCH_OEFFNEN;
+			ticks = 0;
+			return null;
+		}
+		int leiste = leisteMit(p, st -> st.is(Items.CRAFTING_TABLE));
+		if (leiste < 0) {
+			if (!hat(p, st -> st.is(Items.CRAFTING_TABLE))) {
+				return fertig(mc, false, "Ich habe keine Werkbank.");
+			}
+			EXTRA.clear();
+			EXTRA.add(st -> st.is(Items.CRAFTING_TABLE));
+			if (inv) {
+				stufe = Stufe.SORTIEREN;
+			} else {
+				oeffneInventar(mc, p);
+			}
+			return null;
+		}
+		if (mc.gui.screen() != null) {
+			p.closeContainer();
+			pause = Mensch.ticks(3, 7);
+			return null;
+		}
+		stufe = Stufe.TISCH_STELLEN;
+		tischUnten = null;
+		ticks = 0;
+		return null;
+	}
+
+	private static void oeffneInventar(Minecraft mc, LocalPlayer p) {
+		HolBot.tastenLos(mc);
+		mc.setScreenAndShow(new InventoryScreen(p));
+		pause = Mensch.ticks(4, 9); // erst kurz hinschauen
+	}
+
+	/** Raster und Maus leer machen. */
+	private static void leeren(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
+		if (!menu.getCarried().isEmpty()) {
+			Integer frei = freierSlot(menu, p);
+			if (frei != null) {
+				mc.gameMode.handleContainerInput(menu.containerId, frei, 0, ContainerInput.PICKUP, p);
+				pause = Mensch.ticks(3, 7);
+			}
+			return;
+		}
+		int groesse = rasterGroesse(menu);
+		for (int i = 1; i <= groesse * groesse; i++) {
+			if (!menu.getSlot(i).getItem().isEmpty()) {
+				mc.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.QUICK_MOVE, p);
+				pause = Mensch.ticks(3, 7);
+				return;
+			}
+		}
+		stufe = Stufe.LEGEN;
+		ticks = Math.min(ticks, 20 * 60);
+	}
+
+	/** Raster-Slot → Zutat für den aktuellen Schritt. */
+	private static List<Object[]> ziele(AbstractContainerMenu menu) {
+		CraftPlan.Schritt s = schritte.get(index);
+		int g = rasterGroesse(menu);
+		List<Object[]> l = new ArrayList<>();
+		if (s.breite() <= g && s.hoehe() <= g) {
+			for (int r = 0; r < s.hoehe(); r++) {
+				for (int c = 0; c < s.breite(); c++) {
+					Optional<Ingredient> o = s.felder().get(r * s.breite() + c);
+					if (o.isPresent()) {
+						l.add(new Object[] {1 + r * g + c, o.get()});
+					}
+				}
+			}
+		} else {
+			// Formloses Rezept im kleinen Raster: einfach der Reihe nach hineinlegen
+			int k = 0;
+			for (Optional<Ingredient> o : s.felder()) {
+				if (o.isPresent()) {
+					l.add(new Object[] {1 + k++, o.get()});
+				}
+			}
+		}
+		return l;
+	}
+
+	private static Boolean legen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
+		if (rasterGroesse(menu) == 0) {
+			stufe = Stufe.START;
+			return null;
+		}
+		CraftPlan.Schritt s = schritte.get(index);
+		List<Object[]> ziele = ziele(menu);
+		ItemStack maus = menu.getCarried();
+		if (maus.isEmpty()) {
+			for (Object[] z : ziele) {
+				Slot slot = menu.getSlot((Integer) z[0]);
+				if (slot.getItem().getCount() >= s.mal()) {
+					continue;
+				}
+				Ingredient ing = (Ingredient) z[1];
+				Integer von = quelleFuer(menu, p, st -> ing.test(st) && (slot.getItem().isEmpty() || ItemStack.isSameItemSameComponents(st, slot.getItem())));
+				if (von == null) {
+					if (ticks > 20 * 70) {
+						return fertig(mc, false, "Mir fehlt eine Zutat für " + name(s));
+					}
+					pause = 5; // vielleicht ist das Inventar noch nicht angekommen
+					return null;
+				}
+				quelle = von;
+				mc.gameMode.handleContainerInput(menu.containerId, von, 0, ContainerInput.PICKUP, p);
+				pause = Mensch.ticks(3, 8);
+				return null;
+			}
+			stufe = Stufe.NEHMEN;
+			pause = Mensch.ticks(3, 6);
+			ticks = Math.min(ticks, 20 * 60);
+			return null;
+		}
+		for (Object[] z : ziele) {
+			Slot slot = menu.getSlot((Integer) z[0]);
+			Ingredient ing = (Ingredient) z[1];
+			if (ing.test(maus) && slot.getItem().getCount() < s.mal()
+					&& (slot.getItem().isEmpty() || ItemStack.isSameItemSameComponents(maus, slot.getItem()))) {
+				// Rechtsklick: ein Stück hineinlegen
+				mc.gameMode.handleContainerInput(menu.containerId, slot.index, 1, ContainerInput.PICKUP, p);
+				pause = Mensch.ticks(3, 6);
+				return null;
+			}
+		}
+		// Rest zurücklegen
+		Integer zurueck = quelle >= 0 && (menu.getSlot(quelle).getItem().isEmpty()
+				|| ItemStack.isSameItemSameComponents(menu.getSlot(quelle).getItem(), maus)) ? Integer.valueOf(quelle) : freierSlot(menu, p);
+		if (zurueck != null) {
+			mc.gameMode.handleContainerInput(menu.containerId, zurueck, 0, ContainerInput.PICKUP, p);
+		}
+		pause = Mensch.ticks(3, 8);
+		return null;
+	}
+
+	private static Boolean nehmen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
+		CraftPlan.Schritt s = schritte.get(index);
+		ItemStack ergebnis = menu.getSlot(0).getItem();
+		if (ergebnis.is(s.ergebnis())) {
+			// Shift-Klick: nimmt alle auf einmal ins Inventar
+			mc.gameMode.handleContainerInput(menu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
+			index++;
+			stufe = Stufe.START;
+			pause = Mensch.ticks(4, 9);
+			return null;
+		}
+		if (ticks > 20 * 65) {
+			return fertig(mc, false, "Im Raster kam kein " + name(s) + " heraus.");
+		}
+		pause = 2; // Ergebnis kommt vom Server ein paar Ticks später
+		return null;
+	}
+
+	// ------------------------------------------------------------------ Werkbank hinstellen
+
+	private static Boolean tischStellen(Minecraft mc, LocalPlayer p) {
+		if (tischUnten == null) {
+			tischUnten = platzFuerTisch(p);
+			if (tischUnten == null) {
+				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
+			}
+			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(0.25, 0.75), tischUnten.getY() + 1,
+					tischUnten.getZ() + Mensch.zufall(0.25, 0.75));
+		}
+		BlockPos ort = tischUnten.above();
+		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {
+			tisch = ort;
+			stufe = Stufe.TISCH_OEFFNEN;
+			pause = Mensch.ticks(3, 8);
+			ticks = Math.min(ticks, 20 * 60);
+			return null;
+		}
+		if (ticks > 20 * 4) {
+			return fertig(mc, false, "Die Werkbank ließ sich nicht hinstellen.");
+		}
+		int leiste = leisteMit(p, st -> st.is(Items.CRAFTING_TABLE));
+		if (leiste < 0 || !HolBot.waehle(p, leiste)) {
+			return null;
+		}
+		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort)) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			pause = Mensch.ticks(3, 6);
+		}
+		return null;
+	}
+
+	private static Boolean tischOeffnen(Minecraft mc, LocalPlayer p) {
+		if (mc.gui.screen() instanceof CraftingScreen) {
+			stufe = Stufe.LEEREN;
+			pause = Mensch.ticks(4, 9);
+			return null;
+		}
+		if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE) || ticks > 20 * 70) {
+			return fertig(mc, false, "Die Werkbank ging nicht auf.");
+		}
+		if (p.getEyePosition().distanceTo(Vec3.atCenterOf(tisch)) > p.blockInteractionRange() - 0.3) {
+			HolBot.gehe(mc, p, Vec3.atBottomCenterOf(tisch), p.horizontalCollision);
+			return null;
+		}
+		HolBot.tastenLos(mc);
+		if (tischPunkt == null || !new AABB(tisch).inflate(0.01).contains(tischPunkt)) {
+			Vec3 sp = Sicht.sichtPunkt(p.level(), p, tisch);
+			tischPunkt = sp != null ? sp.lerp(Vec3.atCenterOf(tisch), 0.2) : Vec3.atCenterOf(tisch);
+		}
+		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (drauf && h != null && h.getBlockPos().equals(tisch)) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			pause = Mensch.ticks(5, 10);
+		}
+		return null;
+	}
+
+	/** Ein Block in Reichweite, auf den man die Werkbank stellen kann (nicht da, wo man selbst steht). */
+	private static BlockPos platzFuerTisch(LocalPlayer p) {
+		BlockPos fuss = p.blockPosition();
+		Vec3 blick = p.getViewVector(1F);
+		BlockPos beste = null;
+		double besteWertung = Double.MAX_VALUE;
+		for (BlockPos unten : BlockPos.betweenClosed(fuss.offset(-2, -2, -2), fuss.offset(2, 0, 2))) {
+			BlockPos ort = unten.above();
+			if (!p.level().getBlockState(ort).canBeReplaced() || !p.level().getBlockState(ort).getFluidState().isEmpty()
+					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP)
+					|| new AABB(ort).intersects(p.getBoundingBox())) {
+				continue;
+			}
+			Vec3 oben = new Vec3(unten.getX() + 0.5, unten.getY() + 1, unten.getZ() + 0.5);
+			if (p.getEyePosition().distanceTo(oben) > p.blockInteractionRange() - 0.6) {
+				continue;
+			}
+			BlockHitResult h = Sicht.strahl(p.level(), p, p.getEyePosition(), oben.add(0, -0.01, 0), unten.immutable());
+			if (h == null || !h.getBlockPos().equals(unten) || h.getDirection() != Direction.UP) {
+				continue;
+			}
+			// Lieber vorne als hinten
+			double wertung = p.getEyePosition().distanceTo(oben) - 2 * oben.subtract(p.getEyePosition()).normalize().dot(blick);
+			if (wertung < besteWertung) {
+				besteWertung = wertung;
+				beste = unten.immutable();
+			}
+		}
+		return beste;
+	}
+
+	// ------------------------------------------------------------------ Hotbar sortieren
+
+	/** Stufe eines Werkzeugs: Holz/Gold 1, Stein/Kupfer 2, Eisen 3, Diamant 4, Netherit 5. */
+	static int stufe(ItemStack s) {
+		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+		return id.startsWith("netherite") ? 5 : id.startsWith("diamond") ? 4 : id.startsWith("iron") ? 3
+				: id.startsWith("stone") || id.startsWith("copper") ? 2 : 1;
+	}
+
+	static boolean bauBlock(ItemStack s) {
+		return s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE) || s.is(Items.DIRT) || s.is(Items.NETHERRACK)
+				|| s.is(Items.STONE) || s.is(Items.DEEPSLATE) || s.is(Items.ANDESITE) || s.is(Items.DIORITE)
+				|| s.is(Items.GRANITE) || s.is(Items.TUFF) || s.is(Items.BLACKSTONE);
+	}
+
+	/** Leisten-Platz (0–8) → was dahin gehört. */
+	private static final int[] PLATZ = {0, 1, 2, 7, 8};
+
+	private static Predicate<ItemStack> fuerPlatz(int platz) {
+		return switch (platz) {
+			case 0 -> s -> s.is(ItemTags.SWORDS);
+			case 1 -> s -> s.is(ItemTags.AXES);
+			case 2 -> s -> s.is(ItemTags.PICKAXES);
+			case 7 -> Werkbank::bauBlock;
+			default -> s -> s.is(Items.WATER_BUCKET);
+		};
+	}
+
+	private static int wert(int platz, ItemStack s) {
+		if (s.isEmpty() || !fuerPlatz(platz).test(s)) {
+			return -1;
+		}
+		return platz == 7 ? s.getCount() / 8 + (s.is(Items.COBBLESTONE) ? 10 : 0) : platz == 8 ? 1 : stufe(s);
+	}
+
+	/**
+	 * Nächster Tausch: {Inventar-Slot, Leisten-Platz} oder null. {@code mitExtra}: auch die Extra-Wünsche
+	 * (die kommen auf einen freien Platz 4–7).
+	 */
+	private static int[] naechsterTausch(LocalPlayer p, boolean mitExtra) {
+		Inventory inv = p.getInventory();
+		for (int platz : PLATZ) {
+			int jetzt = wert(platz, inv.getItem(platz));
+			int besterSlot = -1;
+			int besterWert = jetzt;
+			for (int i = 0; i < 36; i++) {
+				if (i == platz || (i < 9 && wert(i, inv.getItem(i)) >= 0 && isPlatz(i))) {
+					continue; // nicht von einem anderen festen Platz wegnehmen
+				}
+				int w = wert(platz, inv.getItem(i));
+				if (w > besterWert) {
+					besterWert = w;
+					besterSlot = i;
+				}
+			}
+			if (besterSlot >= 0 && (platz != 7 || jetzt < 0)) {
+				return new int[] {besterSlot, platz};
+			}
+		}
+		if (mitExtra) {
+			for (Predicate<ItemStack> was : EXTRA) {
+				if (leisteMit(p, was) >= 0) {
+					continue;
+				}
+				for (int i = 9; i < 36; i++) {
+					if (!inv.getItem(i).isEmpty() && was.test(inv.getItem(i))) {
+						int ziel = 6;
+						for (int k = 3; k <= 6; k++) {
+							if (inv.getItem(k).isEmpty()) {
+								ziel = k;
+								break;
+							}
+						}
+						return new int[] {i, ziel};
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	private static boolean isPlatz(int i) {
+		for (int x : PLATZ) {
+			if (x == i) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// ------------------------------------------------------------------ Hilfen
+
+	static int leisteMit(LocalPlayer p, Predicate<ItemStack> was) {
+		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
+			if (!p.getInventory().getItem(i).isEmpty() && was.test(p.getInventory().getItem(i))) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	static boolean hat(LocalPlayer p, Predicate<ItemStack> was) {
+		for (int i = 0; i < 36; i++) {
+			if (!p.getInventory().getItem(i).isEmpty() && was.test(p.getInventory().getItem(i))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** 2 im Inventar, 3 an der Werkbank, sonst 0. */
+	private static int rasterGroesse(AbstractContainerMenu menu) {
+		return menu instanceof CraftingMenu ? 3 : menu instanceof InventoryMenu ? 2 : 0;
+	}
+
+	private static boolean istInventar(Slot s, LocalPlayer p) {
+		return s.container == p.getInventory() && s.getContainerSlot() < 36;
+	}
+
+	/** Menü-Slot zu einem Inventar-Slot (0–35). */
+	private static Integer menuSlot(AbstractContainerMenu menu, LocalPlayer p, int invSlot) {
+		for (Slot s : menu.slots) {
+			if (s.container == p.getInventory() && s.getContainerSlot() == invSlot) {
+				return s.index;
+			}
+		}
+		return null;
+	}
+
+	/** Größter passender Stapel im Inventar (Menü-Slot). */
+	private static Integer quelleFuer(AbstractContainerMenu menu, LocalPlayer p, Predicate<ItemStack> was) {
+		Integer beste = null;
+		int menge = 0;
+		for (Slot s : menu.slots) {
+			if (istInventar(s, p) && !s.getItem().isEmpty() && was.test(s.getItem()) && s.getItem().getCount() > menge) {
+				menge = s.getItem().getCount();
+				beste = s.index;
+			}
+		}
+		return beste;
+	}
+
+	private static Integer freierSlot(AbstractContainerMenu menu, LocalPlayer p) {
+		Integer leiste = null;
+		for (Slot s : menu.slots) {
+			if (istInventar(s, p) && s.getItem().isEmpty()) {
+				if (s.getContainerSlot() >= 9) {
+					return s.index; // lieber ins große Inventar
+				}
+				if (leiste == null) {
+					leiste = s.index;
+				}
+			}
+		}
+		return leiste;
+	}
+
+	private static String name(CraftPlan.Schritt s) {
+		return s.ergebnis().getDefaultInstance().getHoverName().getString();
+	}
+}

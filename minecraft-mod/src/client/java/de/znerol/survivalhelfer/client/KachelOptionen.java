@@ -168,6 +168,8 @@ public final class KachelOptionen {
 						+ "das Ziel, Monster und oben, was er gleich macht."));
 				l.add(regler(Einstellungen.BOT_MONSTER, "Bei Monstern", "Was der Hol-Bot macht, wenn ein Monster "
 					+ "kommt. Verteidigen: er wehrt sich nur gegen Monster, nie gegen Spieler; vor Creepern und bei wenig Leben läuft er weg.", b -> HolBot.MONSTER_MODI[b]));
+				l.add(regler(Einstellungen.BOT_ESSEN, "Essen-Vorrat", "So viel Essen will der Hol-Bot dabeihaben. Hat er weniger, "
+					+ "jagt er nebenbei ein Tier, das er sieht, und macht danach weiter. 0 = aus.", b -> b == 0 ? "aus" : b + " Stück"));
 			}
 			case "speer" -> l.add(schalter(Einstellungen.SPEER_ZURUECK, "Zurückwechseln",
 					"Nach deinem Stich wieder das Item von vorher in die Hand nehmen."));

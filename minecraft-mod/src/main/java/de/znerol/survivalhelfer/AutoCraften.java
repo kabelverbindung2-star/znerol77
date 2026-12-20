@@ -110,7 +110,7 @@ public final class AutoCraften {
 
 	// ---------------------------------------------------------------- Rezepte und Items finden
 
-	private static synchronized Map<Item, List<CraftingRecipe>> rezepte(RecipeManager manager) {
+	static synchronized Map<Item, List<CraftingRecipe>> rezepte(RecipeManager manager) {
 		if (manager == geladenFuer) {
 			return rezepte;
 		}
@@ -190,10 +190,10 @@ public final class AutoCraften {
 
 	// ---------------------------------------------------------------- Einmal craften
 
-	private record Raster(int breite, int hoehe, List<Optional<Ingredient>> felder) {
+	record Raster(int breite, int hoehe, List<Optional<Ingredient>> felder) {
 	}
 
-	private static Raster raster(CraftingRecipe r) {
+	static Raster raster(CraftingRecipe r) {
 		if (r instanceof ShapedRecipe s) {
 			return new Raster(s.getWidth(), s.getHeight(), s.getIngredients());
 		}

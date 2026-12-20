@@ -32,7 +32,7 @@ final class AutoMlg {
 
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
-		if (p == null || mc.gameMode == null || mc.getSingleplayerServer() == null || !HelferState.autoMlg) {
+		if (p == null || mc.gameMode == null || mc.getSingleplayerServer() == null || !(HelferState.autoMlg || HolBot.aktiv())) {
 			wasserGesetzt = false;
 			dreht = false;
 			zurueck = 0;
@@ -75,13 +75,30 @@ final class AutoMlg {
 				return;
 			}
 			int slot = p.getInventory().getSelectedSlot();
+			ersatz = null;
 			if (!Hand.nimm(stack -> stack.is(Items.WATER_BUCKET))) {
-				return;
+				// Ohne Wassereimer (nur beim Hol-Bot): Süßbeeren-Strauch oder Leiter, beides fängt den Fall ab
+				ersatz = HolBot.aktiv() ? ersatzKlick(p) : null;
+				if (ersatz == null) {
+					return;
+				}
 			}
 			alterSlot = slot;
 			alterBlick = p.getXRot();
 			zielPitch = (float) Mensch.zufall(80, 89);
 			dreht = true;
+		}
+		if (ersatz != null) {
+			// Strauch oder Leiter hat keine Hitbox: schon etwas früher setzen
+			Mensch.schauen(p, ersatz.getLocation(), 40F);
+			if (abstand + p.getEyeHeight() < p.blockInteractionRange() - 0.3 && p.getXRot() > 45F) {
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
+				p.swing(InteractionHand.MAIN_HAND);
+				dreht = false;
+				ersatz = null;
+				fertig(p);
+			}
+			return;
 		}
 		Mensch.drehen(p, p.getYRot(), zielPitch, 35F);
 		// So weit fällt man in diesem Tick ungefähr (Schwerkraft eingerechnet)
@@ -124,6 +141,37 @@ final class AutoMlg {
 		wasserGesetzt = false;
 	}
 
+	private static net.minecraft.world.phys.BlockHitResult ersatz;
+	private static BlockPos bodenPos;
+
+	/** Süßbeeren auf Erde/Gras, sonst eine Leiter an eine Wand neben der Landestelle. Nimmt das Item in die Hand. */
+	private static net.minecraft.world.phys.BlockHitResult ersatzKlick(LocalPlayer p) {
+		if (bodenPos == null) {
+			return null;
+		}
+		BlockPos lande = bodenPos.above();
+		if (!p.level().getBlockState(lande).canBeReplaced()) {
+			return null;
+		}
+		BlockState boden = p.level().getBlockState(bodenPos);
+		if ((boden.is(net.minecraft.tags.BlockTags.DIRT) || boden.is(net.minecraft.world.level.block.Blocks.FARMLAND))
+				&& Hand.nimm(s -> s.is(Items.SWEET_BERRIES))) {
+			return new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(bodenPos.getX() + 0.5,
+					bodenPos.getY() + 1, bodenPos.getZ() + 0.5), Direction.UP, bodenPos, false);
+		}
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos wand = lande.relative(d);
+			if (p.level().getBlockState(wand).isFaceSturdy(p.level(), wand, d.getOpposite())) {
+				if (!Hand.nimm(s -> s.is(Items.LADDER))) {
+					return null;
+				}
+				return new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(lande)
+						.add(d.getStepX() * 0.5, -0.2, d.getStepZ() * 0.5), d.getOpposite(), wand, false);
+			}
+		}
+		return null;
+	}
+
 	/** Oberkante des ersten festen Blocks unter den Füßen, oder NaN. */
 	private static double bodenUnter(LocalPlayer p, int tiefe) {
 		BlockPos.MutableBlockPos pos = p.blockPosition().mutable();
@@ -134,6 +182,7 @@ final class AutoMlg {
 			}
 			VoxelShape form = state.getCollisionShape(p.level(), pos);
 			if (!form.isEmpty() && pos.getY() + form.max(Direction.Axis.Y) <= p.getY() + 0.001) {
+				bodenPos = pos.immutable();
 				return pos.getY() + form.max(Direction.Axis.Y);
 			}
 			pos.move(Direction.DOWN);

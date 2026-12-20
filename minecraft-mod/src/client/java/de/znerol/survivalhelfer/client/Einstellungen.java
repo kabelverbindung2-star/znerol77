@@ -144,7 +144,9 @@ public final class Einstellungen {
 	/** Bibliothekar: 1 = echt (Lesepult wirklich abbauen und hinstellen), 0 = schnell (Server zaubert es weg). */
 	public static final Zahl BIB_ECHT = new Zahl("bib_echt", 0, 1, 1);
 	/** Hol-Bot bei Monstern: 0 = weglaufen, 1 = anhalten (du kämpfst), 2 = weitermachen, 3 = verteidigen (nur Monster). */
-	public static final Zahl BOT_MONSTER = new Zahl("bot_monster", 0, 3, 0);
+	public static final Zahl BOT_MONSTER = new Zahl("bot_monster", 0, 3, 3);
+	/** Hol-Bot: so viele Essen-Items will er dabeihaben; hat er weniger, jagt er nebenbei ein Tier. */
+	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
