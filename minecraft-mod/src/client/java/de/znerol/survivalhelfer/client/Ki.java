@@ -245,7 +245,18 @@ public final class Ki {
 					VERLAUF.remove(0);
 				}
 			}
-			zeigen(Component.literal(antwort).withStyle(ChatFormatting.WHITE));
+			Bild.Teile bild = Bild.zerlegen(antwort);
+			if (bild == null) {
+				zeigen(Component.literal(antwort).withStyle(ChatFormatting.WHITE));
+				return;
+			}
+			if (!bild.vorher().isEmpty()) {
+				zeigen(Component.literal(bild.vorher()).withStyle(ChatFormatting.WHITE));
+			}
+			Bild.zeigen(mc, bild.zeilen());
+			if (!bild.nachher().isEmpty()) {
+				zeigen(Component.literal(bild.nachher()).withStyle(ChatFormatting.WHITE));
+			}
 		}));
 	}
 
@@ -347,6 +358,11 @@ public final class Ki {
 				String ergebnis = switch (name) {
 					case "craften" -> craften(mc, argumente);
 					case "bibliothekar" -> Bibliothekar.warten(mc, text(argumente, "verzauberung"), stufe(argumente));
+					case "holen" -> mc.submit(() -> {
+						String r = HolBot.starten(mc, text(argumente, "was"));
+						zeigen(Component.literal(r).withStyle(ChatFormatting.GREEN));
+						return r;
+					}).join();
 					default -> mc.submit(() -> ausfuehren(mc, name, argumente)).join();
 				};
 				JsonObject werkzeug = nachricht("tool", ergebnis);
@@ -415,7 +431,8 @@ public final class Ki {
 		if (t.isEmpty()) {
 			t = "(Die KI hat nur nachgedacht und nichts geantwortet. Nochmal fragen oder anderes Modell nehmen.)";
 		}
-		return t.length() > 700 ? t.substring(0, 700) + " …" : t;
+		int max = t.contains("```") ? 1500 : 700; // Bilder brauchen mehr Platz
+		return t.length() > max ? t.substring(0, max) + " …" : t;
 	}
 
 	// ---------------------------------------------------------------- Was die KI weiß und kann
@@ -424,7 +441,12 @@ public final class Ki {
 		StringBuilder s = new StringBuilder();
 		s.append("Du bist ein Helfer in Minecraft Java 26.2 (Survival, eigene Welt). Antworte auf Deutsch, kurz und einfach ")
 				.append("(höchstens 4 Sätze, kein Markdown, keine Listen mit Sternchen), weil die Antwort im Spiel-Chat steht. ")
-				.append("Wenn du etwas nicht sicher weißt, sag das. Erfinde keine Rezepte oder Zahlen.\n");
+				.append("Wenn du etwas nicht sicher weißt, sag das. Erfinde keine Rezepte oder Zahlen.\n")
+				.append("Will der Spieler ein Bild (\"mal mir ein Haus\", \"zeichne …\"), schreib einen kurzen Satz und dann das Bild ")
+				.append("als Zeichenbild zwischen ``` und ``` (nur dafür ist das erlaubt). Höchstens ").append(Bild.MAX_ZEILEN)
+				.append(" Zeilen und ").append(Bild.MAX_BREITE).append(" Zeichen pro Zeile. Benutze nur diese Zeichen, weil sie ")
+				.append("im Minecraft-Chat gleich breit sind: / \\ _ - = + # o O ^ ~ < > und Leerzeichen, dazu Buchstaben und Ziffern ")
+				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind).\n");
 		LocalPlayer p = mc.player;
 		if (p != null && mc.level != null) {
 			BlockPos pos = p.blockPosition();
@@ -475,6 +497,9 @@ public final class Ki {
 					.append("(mending, efficiency, unbreaking, fortune, silk_touch, sharpness, protection …) oder stop zum Beenden; ")
 					.append("stufe = Mindeststufe, 0 = höchste. Gerade ")
 					.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
+			s.append("Mit holen startest du den Hol-Bot (\"hol mir eine Spitzhacke\", \"hol mir einen Stack Dirt\"): ")
+					.append("was = pickaxe, steinpickaxe, holz 10, dirt 64 (Blockname und Anzahl) oder stop. Er läuft selbst hin, ")
+					.append("baut ab und craftet. Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
 			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
 					.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
 					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
@@ -523,6 +548,9 @@ public final class Ki {
 		liste.add(werkzeug("bibliothekar", "Startet oder stoppt den Auto-Bibliothekar (sucht ein Verzauberungsbuch beim Dorfbewohner).",
 				eigenschaft("verzauberung", "string", "Englischer Name, z. B. mending oder efficiency; stop zum Beenden", null),
 				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
+		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
+				+ "Er flieht vor Monstern und greift nie an.",
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64 oder stop", null)));
 		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
 				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),

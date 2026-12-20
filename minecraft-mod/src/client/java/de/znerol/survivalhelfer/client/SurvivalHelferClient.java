@@ -55,6 +55,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static final List<KeyMapping> HACK_TASTEN = new ArrayList<>();
 	private static KeyMapping tasteMenu;
 	private static KeyMapping tasteZoom;
+	private static KeyMapping tasteSpeer;
 
 	private static boolean sprintGesetzt;
 
@@ -76,8 +77,15 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 		tasteMenu = taste("menu", GLFW.GLFW_KEY_RIGHT_SHIFT);
 		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
+		tasteSpeer = taste("speer", GLFW.GLFW_KEY_X);
 
+		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> Speer.tick(mc, tasteSpeer));
+		ClientTickEvents.END_CLIENT_TICK.register(Bibliothekar::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(Bild::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(HolBot::tick);
+		Bild.anmelden();
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
 		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> !eigenerBefehl(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
@@ -103,7 +111,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	 * Gibt true zurück, wenn er erkannt wurde (dann geht er nicht in den Chat).
 	 */
 	public static boolean eigenerBefehl(String nachricht) {
-		return !(Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && Skripte.chat(nachricht));
+		return !(Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && HolBot.chat(nachricht) && Skripte.chat(nachricht));
 	}
 
 	private static KeyMapping taste(String name, int key) {
@@ -119,6 +127,10 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	public static KeyMapping menuTaste() {
 		return tasteMenu;
+	}
+
+	public static KeyMapping speerTaste() {
+		return tasteSpeer;
 	}
 
 	public static KeyMapping zoomTaste() {

@@ -12,6 +12,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
+import de.znerol.survivalhelfer.client.Speer;
 
 /** Mob-ESP und Item-ESP: Mobs und Items leuchten mit einem Umriss, den man durch Wände sieht. */
 @Mixin(Minecraft.class)
@@ -28,5 +29,11 @@ public abstract class MinecraftMixin {
 		} else if (HelferState.itemEsp && entity instanceof ItemEntity) {
 			cir.setReturnValue(true);
 		}
+	}
+
+	/** Speer-Taste: nur mitbekommen, dass du selbst zugestochen hast (der Mod greift nie selbst an). */
+	@Inject(method = "startAttack", at = @At("RETURN"))
+	private void survivalhelfer$gestochen(CallbackInfoReturnable<Boolean> cir) {
+		Speer.gestochen();
 	}
 }

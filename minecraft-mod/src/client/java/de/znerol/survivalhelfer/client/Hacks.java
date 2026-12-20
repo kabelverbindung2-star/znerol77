@@ -65,7 +65,9 @@ public final class Hacks {
 			new Hack("auto_essen", "Auto-Essen", UEBERLEBEN, KEINE, () -> HelferState.autoEssen, v -> HelferState.autoEssen = v,
 					() -> Items.BREAD, "Isst automatisch, wenn du Hunger hast."),
 			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v,
-					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept, wenn du wenig Leben hast (ab wie vielen Herzen: Rechtsklick).")
+					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept, wenn du wenig Leben hast (ab wie vielen Herzen: Rechtsklick)."),
+			new Hack("auto_mlg", "Auto-MLG", UEBERLEBEN, KEINE, () -> HelferState.autoMlg, v -> HelferState.autoMlg = v,
+					() -> Items.WATER_BUCKET, "Fällst du tief, setzt der Mod kurz vor dem Boden Wasser aus dem Eimer und hebt es danach wieder auf.")
 	);
 
 	private Hacks() {

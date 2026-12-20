@@ -57,6 +57,23 @@ end)
 spaeter(5, function() nachricht("5 Sekunden sind um") end)
 ```
 
+## Makro-Tasten: `taste(name, funktion)`
+
+Eine eigene Taste, die etwas macht, wenn du sie drückst (nur in deiner Welt, nicht im Chat oder Menü):
+
+```lua
+-- F7: Wassereimer nehmen und ausleeren
+taste("f7", function()
+  if nimm_in_hand("water_bucket") then
+    benutzen()
+  end
+end)
+```
+
+Tastennamen: Buchstaben (`"b"`), Zahlen (`"5"`), `"f7"`, `"keypad.7"`, `"left.alt"`.
+Nimm eine Taste, die Minecraft nicht schon benutzt (frei sind meist `"f7"` bis `"f10"` und `"keypad.6"` bis `"keypad.9"`). Makros können nur benutzen (Rechtsklick),
+nie angreifen.
+
 ## Befehle
 
 | Befehl | Was er macht |
@@ -69,6 +86,7 @@ spaeter(5, function() nachricht("5 Sekunden sind um") end)
 | `auswahl()` | welcher Leisten-Slot gerade gewählt ist (1–9) |
 | `waehle_slot(n)` | wählt Leisten-Slot `n` (1–9) |
 | `nimm_in_hand(item)` | nimmt das Item in die Hand, holt es auch aus dem Inventar; gibt `true` oder `false` zurück |
+| `benutzen()` | Rechtsklick: auf den Block, den du anschaust, sonst das Item in der Hand benutzen (essen, werfen, Eimer …) |
 | `block(x, y, z)` | welcher Block dort ist, z. B. `"stone"` |
 | `craften(item, anzahl)` | craftet aus dem Inventar, z. B. `craften("iron_block", 1)`; das Ergebnis kommt als Nachricht, aber nur wenn etwas gecraftet wurde |
 | `hilfe(id)` | ist die Hilfe an? (`true`/`false`) |
@@ -77,7 +95,7 @@ spaeter(5, function() nachricht("5 Sekunden sind um") end)
 
 Hilfen (`id`): `xray`, `hell`, `truhen_esp`, `mob_esp`, `item_esp`, `freecam`, `info`,
 `fliegen`, `kein_fallschaden`, `auto_sprint`, `sprung_ohne_pause`,
-`auto_tool`, `abbau_3x3`, `auto_essen`, `leben_warnung`.
+`auto_tool`, `abbau_3x3`, `auto_essen`, `leben_warnung`, `auto_mlg`.
 
 Item- und Block-Namen sind die englischen Minecraft-Namen ohne `minecraft:`,
 zum Beispiel `"oak_log"`, `"torch"`, `"iron_ingot"`.

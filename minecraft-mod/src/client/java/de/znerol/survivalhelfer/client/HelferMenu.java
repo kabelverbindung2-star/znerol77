@@ -276,6 +276,16 @@ public class HelferMenu extends Screen {
 						de.znerol.survivalhelfer.AutoBibliothekar::laeuft, null,
 						"Schau auf ein Lesepult mit Dorfbewohner und klick: Das Pult wird immer neu hingestellt, bis er das Buch unten anbietet.",
 						null, () -> Bibliothekar.umschalten(this.minecraft)));
+				liste.add(new Kachel("holbot", "Hol-Bot", Bereich.UEBERLEBEN, () -> Items.STONE_PICKAXE, HolBot::aktiv, null,
+						"Holt dir etwas: läuft hin, baut ab und craftet (z. B. !hol pickaxe, !hol holz 10). Flieht vor Monstern, "
+								+ "greift nie an. Klick: Chat öffnen, oder stoppen, wenn er läuft.",
+						null, () -> {
+							if (HolBot.aktiv()) {
+								HolBot.starten(this.minecraft, "stop");
+							} else {
+								MenueAnpassung.befehlAusfuehren(this.minecraft, "!hol ");
+							}
+						}));
 				liste.add(new Kachel("bibliothekar_ziel", "Buch", Bereich.UEBERLEBEN, () -> Items.ENCHANTED_BOOK, null,
 						Bibliothekar::zielName, "Welche Verzauberung der Auto-Bibliothekar sucht (höchste Stufe). Klick zum Wechseln.",
 						null, Einstellungen::naechstesBibliothekarZiel));
@@ -299,6 +309,10 @@ public class HelferMenu extends Screen {
 		liste.add(new Kachel("zoom", "Zoom", Bereich.AUSSEHEN, () -> Items.SPYGLASS, null,
 				() -> "Taste halten", "Heranzoomen, solange die Taste gedrückt ist.",
 				SurvivalHelferClient.zoomTaste(), null));
+		liste.add(new Kachel("speer", "Speer-Taste", Bereich.BEWEGEN, () -> Items.IRON_SPEAR, null,
+				() -> "Taste drücken", "Nimmt deinen Speer (am liebsten mit Ausfall) in die Hand. Zustechen machst du selbst, "
+						+ "danach wechselt er zurück. Zweimal drücken: sofort zurück.",
+				SurvivalHelferClient.speerTaste(), null));
 		for (Skripte.Skript skript : Skripte.alle()) {
 			liste.add(new Kachel("skript:" + skript.name, skript.name, Bereich.SKRIPTE,
 					() -> skript.fehler != null ? Items.BARRIER : Items.WRITABLE_BOOK,
@@ -525,7 +539,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.11 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.12 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

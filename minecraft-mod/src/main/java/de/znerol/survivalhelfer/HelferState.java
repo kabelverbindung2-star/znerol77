@@ -29,6 +29,7 @@ public final class HelferState {
 	public static volatile boolean abbau3x3;
 	public static volatile boolean autoEssen;
 	public static volatile boolean lebenWarnung;
+	public static volatile boolean autoMlg;
 
 	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
 	public static volatile int flugTempo = 1;
@@ -58,11 +59,12 @@ public final class HelferState {
 		abbau3x3 = false;
 		autoEssen = false;
 		lebenWarnung = false;
+		autoMlg = false;
 	}
 
 	public static boolean irgendwasAn() {
 		return xray || fullbright || truhenEsp || mobEsp || itemEsp || mobRadar || mobWarnung || freecam || infoAnzeige
 				|| fly || noFall || autoSprint || sprungOhnePause
-				|| autoTool || abbau3x3 || autoEssen || lebenWarnung;
+				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg;
 	}
 }

@@ -137,6 +137,13 @@ public final class Einstellungen {
 	/** Leben-Warnung: ab wie vielen Herzen und mit Ton? */
 	public static final Zahl LEBEN_AB = new Zahl("leben_ab", 1, 10, 3);
 	public static final Zahl LEBEN_TON = new Zahl("leben_ton", 0, 1, 1);
+	/** Auto-MLG: ab welcher Fallhöhe (Blöcke) und ob das Wasser wieder aufgehoben wird. */
+	public static final Zahl MLG_AB = new Zahl("mlg_ab", 4, 40, 6);
+	public static final Zahl MLG_AUFHEBEN = new Zahl("mlg_aufheben", 0, 1, 1);
+	/** Speer-Taste: nach dem Stich wieder zum vorigen Item wechseln. */
+	/** Bibliothekar: 1 = echt (Lesepult wirklich abbauen und hinstellen), 0 = schnell (Server zaubert es weg). */
+	public static final Zahl BIB_ECHT = new Zahl("bib_echt", 0, 1, 1);
+	public static final Zahl SPEER_ZURUECK = new Zahl("speer_zurueck", 0, 1, 1);
 
 	private Einstellungen() {
 	}

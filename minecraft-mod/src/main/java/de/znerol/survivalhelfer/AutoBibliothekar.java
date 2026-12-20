@@ -40,7 +40,15 @@ import net.minecraft.world.phys.AABB;
  * Das Lesepult wird dabei nicht abgebaut, sondern kurz entfernt und genau so wieder hingestellt.
  */
 public final class AutoBibliothekar {
-	private enum Phase { PRUEFEN, PULT_WEG, WARTEN_AUF_BERUF }
+	private enum Phase { PRUEFEN, PULT_WEG, PULT_HIN, WARTEN_AUF_BERUF }
+
+	/** Was der Spieler im echten Modus gerade tun soll (liest der Client). */
+	public enum Auftrag { KEINER, ABBAUEN, HINSTELLEN }
+
+	private static volatile Auftrag auftrag = Auftrag.KEINER;
+	/** Echter Modus: Lesepult wirklich abbauen und wieder hinstellen (macht der Client wie ein Spieler). */
+	private static boolean echt;
+	private static volatile BlockPos pultFuerClient;
 
 	/** Für die Anzeige im Menü (wird vom Spiel-Thread gelesen). */
 	private static volatile boolean laeuft;
@@ -63,8 +71,16 @@ public final class AutoBibliothekar {
 		return laeuft;
 	}
 
+	public static Auftrag auftrag() {
+		return laeuft ? auftrag : Auftrag.KEINER;
+	}
+
+	public static BlockPos pult() {
+		return pultFuerClient;
+	}
+
 	/** Startet die Suche. {@code blick} = Block, auf den der Spieler schaut (darf null sein). */
-	public static String starten(MinecraftServer server, UUID spieler, BlockPos blick, String wunsch, int stufe, int max) {
+	public static String starten(MinecraftServer server, UUID spieler, BlockPos blick, String wunsch, int stufe, int max, boolean echterModus) {
 		if (server.isDedicatedServer()) {
 			return "Geht nur in deiner eigenen Welt.";
 		}
@@ -159,9 +175,13 @@ public final class AutoBibliothekar {
 		maxVersuche = Math.max(1, Math.min(2000, max));
 		warten = 0;
 		phase = Phase.PRUEFEN;
+		echt = echterModus;
+		auftrag = Auftrag.KEINER;
+		pultFuerClient = lesepult;
 		laeuft = true;
 		return "Auto-Bibliothekar sucht " + name(gefunden, gewollt) + (gewollt < hoechste ? " oder besser" : "")
-				+ ". Bleib in der Nähe. Stoppen: !bibliothekar stop";
+				+ (echt ? ". Echter Modus: Ich baue das Lesepult wirklich ab und stelle es wieder hin. Bleib direkt davor stehen"
+						+ " (Axt im Inventar geht schneller)." : ". Bleib in der Nähe.") + " Stoppen: !bibliothekar stop";
 	}
 
 	/** Beendet die Suche und stellt das Lesepult sicher wieder hin. */
@@ -170,8 +190,10 @@ public final class AutoBibliothekar {
 			return "Der Auto-Bibliothekar läuft gerade nicht.";
 		}
 		laeuft = false;
+		auftrag = Auftrag.KEINER;
 		ServerLevel level = server.getLevel(dimension);
-		if (level != null && pult != null && level.getBlockState(pult).isAir()) {
+		// Im echten Modus hast du das Lesepult im Inventar, dann nicht noch eins herzaubern
+		if (!echt && level != null && pult != null && level.getBlockState(pult).isAir()) {
 			level.setBlockAndUpdate(pult, pultZustand);
 		}
 		String text = grund != null ? grund : "Auto-Bibliothekar gestoppt nach " + versuche + " Versuchen.";
@@ -241,13 +263,33 @@ public final class AutoBibliothekar {
 					stoppen(server, "Gestoppt: Das Lesepult ist weg.");
 					return;
 				}
-				level.removeBlock(pult, false);
+				if (echt) {
+					auftrag = Auftrag.ABBAUEN;
+				} else {
+					level.removeBlock(pult, false);
+				}
 				phase = Phase.PULT_WEG;
 				warten = 0;
 			}
 			case PULT_WEG -> {
-				// Warten, bis der Dorfbewohner seinen Beruf verliert (höchstens 3 Sekunden)
 				warten++;
+				if (echt) {
+					if (!level.getBlockState(pult).isAir()) {
+						if (warten > 15 * 20) {
+							stoppen(server, "Gestoppt: Das Lesepult ließ sich nicht abbauen (stehst du nah genug davor?).");
+						}
+						return;
+					}
+					auftrag = Auftrag.KEINER;
+					// Abgebaut: warten, bis der Dorfbewohner den Beruf verliert, dann wieder hinstellen lassen
+					if (beruf.is(VillagerProfession.NONE) || warten > 15 * 20 + 60) {
+						auftrag = Auftrag.HINSTELLEN;
+						phase = Phase.PULT_HIN;
+						warten = 0;
+					}
+					return;
+				}
+				// Warten, bis der Dorfbewohner seinen Beruf verliert (höchstens 3 Sekunden)
 				if (beruf.is(VillagerProfession.NONE) || warten > 60) {
 					if (level.getBlockState(pult).isAir()) {
 						level.setBlockAndUpdate(pult, pultZustand);
@@ -255,6 +297,19 @@ public final class AutoBibliothekar {
 					versuche++;
 					phase = Phase.WARTEN_AUF_BERUF;
 					warten = 0;
+				}
+			}
+			case PULT_HIN -> {
+				warten++;
+				if (level.getBlockState(pult).is(Blocks.LECTERN)) {
+					auftrag = Auftrag.KEINER;
+					versuche++;
+					phase = Phase.WARTEN_AUF_BERUF;
+					warten = 0;
+				} else if (!level.getBlockState(pult).isAir()) {
+					stoppen(server, "Gestoppt: Wo das Lesepult war, steht jetzt ein anderer Block.");
+				} else if (warten > 10 * 20) {
+					stoppen(server, "Gestoppt: Ich konnte das Lesepult nicht wieder hinstellen. Hast du eins im Inventar?");
 				}
 			}
 			case WARTEN_AUF_BERUF -> {
@@ -272,6 +327,7 @@ public final class AutoBibliothekar {
 
 	private static void erfolg(MinecraftServer server, ServerPlayer p, ServerLevel level, String buch) {
 		laeuft = false;
+		auftrag = Auftrag.KEINER;
 		level.playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1F, 1F);
 		p.sendSystemMessage(Component.literal("[Bibliothekar] ").withStyle(ChatFormatting.GOLD)
 				.append(Component.literal("Gefunden nach " + (versuche + 1) + " Versuchen: " + buch + "! Jetzt handeln, dann bleibt das Angebot.")

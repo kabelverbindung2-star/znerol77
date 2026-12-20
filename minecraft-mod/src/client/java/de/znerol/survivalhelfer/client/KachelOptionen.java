@@ -138,7 +138,11 @@ public final class KachelOptionen {
 						h -> h + (h == 1 ? " Herz" : " Herzen")));
 				l.add(schalter(Einstellungen.LEBEN_TON, "Ton", "Piepen, solange du wenig Leben hast."));
 			}
-			case "bibliothekar", "bibliothekar_ziel" -> l.add(buch());
+			case "bibliothekar", "bibliothekar_ziel" -> {
+				l.add(buch());
+				l.add(schalter(Einstellungen.BIB_ECHT, "Echt abbauen", "An: Das Lesepult wird wirklich abgebaut und wieder "
+						+ "hingestellt, wie von Hand (stell dich direkt davor). Aus: schnell, das Pult verschwindet kurz."));
+			}
 			case "zeit" -> l.add(new Knopf("Zeit", "Immer Tag oder Nacht, nur für dich.",
 					() -> Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()], Einstellungen::naechsteZeit));
 			case "sichtfeld" -> l.add(liste("Sichtfeld", "Wie weit du zur Seite siehst. Ganz links: normal.",
@@ -148,6 +152,13 @@ public final class KachelOptionen {
 						() -> Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()], Einstellungen::naechstesFadenkreuz));
 				l.add(new Knopf("Farbe", "Farbe vom Fadenkreuz.", Einstellungen::farbName, Einstellungen::naechsteFarbe));
 			}
+			case "auto_mlg" -> {
+				l.add(regler(Einstellungen.MLG_AB, "Ab Fallhöhe", "Ab wie vielen Blöcken Fall der Mod Wasser setzt. "
+						+ "Du brauchst einen Wassereimer in Leiste oder Inventar.", b -> b + " Blöcke"));
+				l.add(schalter(Einstellungen.MLG_AUFHEBEN, "Wasser aufheben", "Nach der Landung das Wasser wieder in den Eimer."));
+			}
+			case "speer" -> l.add(schalter(Einstellungen.SPEER_ZURUECK, "Zurückwechseln",
+					"Nach deinem Stich wieder das Item von vorher in die Hand nehmen."));
 			default -> {
 				ModLaden.Eintrag mod = id.startsWith("mod:") ? ModLaden.finden(id.substring(4)) : null;
 				if (mod != null) {

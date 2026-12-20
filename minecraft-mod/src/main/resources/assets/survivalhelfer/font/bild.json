@@ -1,0 +1,21 @@
+{
+    "providers": [
+        {
+            "type": "space",
+            "advances": {
+                " ": 6
+            }
+        },
+        {
+            "type": "reference",
+            "id": "minecraft:include/default",
+            "filter": {
+                "uniform": false
+            }
+        },
+        {
+            "type": "reference",
+            "id": "minecraft:include/unifont"
+        }
+    ]
+}

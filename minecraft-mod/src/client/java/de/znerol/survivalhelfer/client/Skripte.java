@@ -26,6 +26,11 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
@@ -68,6 +73,7 @@ public final class Skripte {
 		private final Map<String, List<LuaValue>> ereignisse = new HashMap<>();
 		private final Map<String, LuaValue> befehle = new LinkedHashMap<>();
 		private final List<Spaeter> spaeter = new ArrayList<>();
+		private final Map<Integer, LuaValue> tasten = new HashMap<>();
 
 		Skript(String name) {
 			this.name = name;
@@ -86,6 +92,7 @@ public final class Skripte {
 			ereignisse.clear();
 			befehle.clear();
 			spaeter.clear();
+			tasten.clear();
 		}
 	}
 
@@ -398,6 +405,56 @@ public final class Skripte {
 		}
 	}
 
+	private static final Set<Integer> GEDRUECKT = new java.util.HashSet<>();
+
+	/** Vom Tastatur-Mixin: eine Taste wurde gedrückt (ohne offenes Fenster). */
+	public static void tasteGedrueckt(int code) {
+		GEDRUECKT.add(code);
+	}
+
+	private static void tastenPruefen(Minecraft mc) {
+		if (GEDRUECKT.isEmpty()) {
+			return;
+		}
+		List<Integer> codes = List.copyOf(GEDRUECKT);
+		GEDRUECKT.clear();
+		if (mc.gui.screen() != null) {
+			return;
+		}
+		for (Skript s : List.copyOf(SKRIPTE)) {
+			if (!s.laeuft() || s.tasten.isEmpty()) {
+				continue;
+			}
+			for (int code : codes) {
+				LuaValue funktion = s.tasten.get(code);
+				if (funktion != null) {
+					aufrufen(s, funktion, LuaValue.NONE, AUFRUF_MS);
+				}
+			}
+		}
+	}
+
+	/** Rechtsklick wie mit der Maus: auf den angeschauten Block, sonst das Item benutzen. Nie ein Angriff. */
+	private static boolean benutzen() {
+		Minecraft mc = Minecraft.getInstance();
+		LocalPlayer p = mc.player;
+		if (p == null || mc.gameMode == null) {
+			return false;
+		}
+		if (mc.hitResult instanceof BlockHitResult b && b.getType() == HitResult.Type.BLOCK) {
+			InteractionResult r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, b);
+			if (r.consumesAction()) {
+				p.swing(InteractionHand.MAIN_HAND);
+				return true;
+			}
+		}
+		InteractionResult r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		if (r.consumesAction()) {
+			p.swing(InteractionHand.MAIN_HAND);
+		}
+		return r.consumesAction();
+	}
+
 	/** Ruft eine Lua-Funktion mit Zeitlimit auf. Bei einem Fehler wird das Skript gestoppt. */
 	static Varargs aufrufen(Skript s, LuaValue funktion, Varargs args, long limitMs) {
 		if (s.globals == null || s.fehler != null) {
@@ -453,6 +510,7 @@ public final class Skripte {
 
 		LocalPlayer player = mc.player;
 		if (!eigeneWelt || player == null) {
+			GEDRUECKT.clear();
 			inventarVorher = null;
 			lebenVorher = -1;
 			hungerVorher = -1;
@@ -481,6 +539,9 @@ public final class Skripte {
 				aufrufen(s, sp.funktion(), LuaValue.NONE, AUFRUF_MS);
 			}
 		}
+
+		// Makro-Tasten: taste("x", function() ... end), nur ohne offenes Fenster
+		tastenPruefen(mc);
 
 		// Leben und Hunger
 		float leben = player.getHealth();
@@ -652,6 +713,21 @@ public final class Skripte {
 				s.befehle.put(name, args.checkfunction(2));
 				return LuaValue.NONE;
 			}));
+			g.set("taste", f(args -> {
+				String name = args.checkjstring(1).toLowerCase(Locale.ROOT).strip();
+				InputConstants.Key key;
+				try {
+					key = InputConstants.getKey("key.keyboard." + name);
+				} catch (IllegalArgumentException e) {
+					key = null;
+				}
+				if (key == null || key.getType() != InputConstants.Type.KEYSYM || key.getValue() < 0) {
+					throw new LuaError("Unbekannte Taste: " + name + " (Beispiele: \"x\", \"g\", \"f6\", \"keypad.1\")");
+				}
+				s.tasten.put(key.getValue(), args.checkfunction(2));
+				return LuaValue.NONE;
+			}));
+			g.set("benutzen", f(args -> LuaValue.valueOf(benutzen())));
 			g.set("spaeter", f(args -> {
 				double sekunden = args.checkdouble(1);
 				LuaValue funktion = args.checkfunction(2);
@@ -775,29 +851,7 @@ public final class Skripte {
 		}
 
 		private static boolean nimmInHand(String item) {
-			Minecraft mc = Minecraft.getInstance();
-			LocalPlayer p = mc.player;
-			if (p == null || mc.gameMode == null) {
-				return false;
-			}
-			Inventory inv = p.getInventory();
-			for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
-				if (!inv.getItem(i).isEmpty() && itemName(inv.getItem(i)).equals(item)) {
-					inv.setSelectedSlot(i);
-					return true;
-				}
-			}
-			// Aus dem großen Inventar in den gewählten Leisten-Slot tauschen (wie Zahl-Taste im Inventar)
-			if (p.containerMenu != p.inventoryMenu) {
-				return false;
-			}
-			for (int i = Inventory.SELECTION_SIZE; i < 36; i++) {
-				if (!inv.getItem(i).isEmpty() && itemName(inv.getItem(i)).equals(item)) {
-					mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, i, inv.getSelectedSlot(), ContainerInput.SWAP, p);
-					return true;
-				}
-			}
-			return false;
+			return Hand.nimm(stack -> itemName(stack).equals(item));
 		}
 
 		private static String text(Varargs args) {

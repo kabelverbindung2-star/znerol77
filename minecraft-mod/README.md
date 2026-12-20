@@ -46,12 +46,24 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Kein Fallschaden** – du kannst aus jeder Höhe fallen.
 - **Auto-Sprint** – du sprintest immer, wenn du nach vorne läufst.
 - **Sprung ohne Pause** – beim Gedrückthalten der Leertaste springst du ohne die kleine Pause dazwischen.
+- **Speer-Taste** – Taste **X**: nimmt deinen Speer in die Hand (am liebsten einen mit **Ausfall**/Lunge).
+  Zustechen machst du selbst, danach wechselt er zurück auf dein Item. Zweimal X: sofort zurück.
+  Der Mod sticht oder schlägt nie selbst zu.
 
 **Überleben**
 - **Auto-Werkzeug** – wenn du einen Block anfängst abzubauen, nimmt er das beste Werkzeug aus deiner Leiste. Fast kaputte Werkzeuge werden übersprungen.
 - **Flächen-Abbau** – mit dem richtigen Werkzeug baust du 3×3 Blöcke auf einmal ab (per Rechtsklick auch 5×5). Truhen und andere Blöcke mit Inhalt werden nicht mit abgebaut.
 - **Auto-Essen** – bei wenig Hunger isst er automatisch das beste Essen aus deiner Leiste (kein verdorbenes Fleisch usw.).
   Per Rechtsklick: ab wie vielen Hungerkeulen gegessen wird (Standard 7 von 10) und ob Goldäpfel erlaubt sind (Standard: nein).
+- **Auto-MLG** – fällst du tief, setzt er kurz vor dem Boden Wasser aus dem Eimer (Eimer in Leiste oder Inventar)
+  und hebt es danach wieder auf. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke) und ob das Wasser
+  wieder in den Eimer soll.
+- **Hol-Bot** – `!hol pickaxe`, `!hol steinpickaxe`, `!hol holz 10`, `!hol dirt 64`: er läuft selbst hin,
+  baut ab, sammelt auf und craftet (für eine Spitzhacke: Holz, Bretter, Stöcke, Spitzhacke; für Stein auch
+  Bruchstein). Kommt ein Monster, läuft er weg; bei wenig Leben isst er. **Er greift nie an.** Nur im
+  Überleben-Modus. Stoppen: `!hol stop` oder die Kachel **Hol-Bot**. Die KI kann ihn auch starten
+  (`!ki hol mir eine Spitzhacke`). Er ist einfach gebaut: Er baut sich keine Treppen und gräbt keine Tunnel,
+  er holt nur Blöcke, an die er herankommt.
 - **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept. Herzen (1 bis 10) und Ton per Rechtsklick.
 
 **Aussehen**
@@ -121,6 +133,11 @@ und eine Nachricht. Stoppen: `!bibliothekar stop`. Im Menü unter **Überleben**
 (an/aus) und **Buch** (welche Verzauberung). Nach 500 Versuchen hört er auf, denn manche Bücher gibt es
 je nach Biom vielleicht gar nicht. Die KI kann ihn auch starten: `!ki such mir Mending beim Villager`.
 
+**Echt abbauen** (Rechtsklick auf **Bibliothekar**, Standard: an): Das Lesepult wird wirklich abgebaut
+(mit Axt, wenn du eine hast), aufgesammelt und wieder hingestellt, so wie du es von Hand machen würdest.
+Stell dich dafür direkt vor das Pult. Rollt das Lesepult weg, läuft er kurz hin und zurück.
+Aus = schneller Modus, das Pult verschwindet nur kurz.
+
 ## KI (lokal, auf deinem PC)
 
 Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eigenen PC, nichts geht ins Internet.
@@ -162,6 +179,14 @@ Sie kann Hilfen schalten, Waypoints setzen, craften, den Bibliothekar starten, S
 Fadenkreuz, Warn-Abstand, die Werte aus den Rechtsklick-Fenstern und das Menü einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
 Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
 
+## KI-Bilder
+
+`!ki mal mir ein Haus` – die KI zeichnet ein Bild aus Zeichen (/ \ _ # …) in den Chat. Darunter stehen zwei Knöpfe:
+**[Kopieren]** (in die Zwischenablage, z. B. für Discord) und **[In Chat senden]** (schickt das Bild Zeile für Zeile
+in den Chat, sodass andere es sehen). Bei dir sieht das Bild gerade aus. Bei anderen kann es etwas schief sein,
+weil im normalen Minecraft-Chat das Leerzeichen schmaler ist als die anderen Zeichen.
+Wie gut das Bild wird, hängt vom KI-Modell ab: kleine Modelle malen oft nur einfache Sachen.
+
 ## Skripte
 
 Eigene kleine Erweiterungen schreibst du als **Skript** in der Sprache Lua.
@@ -174,6 +199,9 @@ Im Menü unter **Skripte** gibt es „Ordner öffnen“. Dort liegt auch die **A
 - Chat-Befehle aus Skripten fangen mit `!` an, zum Beispiel `!pos`. `!skripte` zeigt alle.
 - Skripte laufen nur in deiner eigenen Welt. Sie kommen **nicht** an deine Dateien, das Internet oder deinen PC.
   Hängt ein Skript (zum Beispiel eine Endlosschleife), wird es gestoppt.
+
+**Makros:** Mit `taste("f7", function() … end)` bekommt ein Skript eine eigene Taste, und `benutzen()` macht
+einen Rechtsklick. Beispiel: F7 nimmt den Wassereimer und leert ihn aus. Makros können nie angreifen.
 
 Zwei Beispiele sind dabei:
 
@@ -206,6 +234,7 @@ end)
 | **M** | Kein Fallschaden |
 | **N** | Auto-Sprint |
 | **K** | Koordinaten |
+| **X** | Speer nehmen |
 
 Die anderen Hilfen haben keine Taste, du schaltest sie im Menü. Du kannst ihnen aber eine geben:
 Optionen → Steuerung → Tastenbelegung → „Survival-Helfer“.
@@ -218,7 +247,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.11.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.12.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -231,7 +260,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.11.0.jar`)
+   - diese Mod (`survival-helfer-1.12.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -245,7 +274,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.11.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.12.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -253,7 +282,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.11.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.12.0.mrpack`.
 
 ## Gut zu wissen
 
