@@ -67,6 +67,7 @@ spaeter(5, function() nachricht("5 Sekunden sind um") end)
 | `waehle_slot(n)` | wählt Leisten-Slot `n` (1–9) |
 | `nimm_in_hand(item)` | nimmt das Item in die Hand, holt es auch aus dem Inventar; gibt `true` oder `false` zurück |
 | `block(x, y, z)` | welcher Block dort ist, z. B. `"stone"` |
+| `craften(item, anzahl)` | craftet aus dem Inventar, z. B. `craften("iron_block", 1)`; das Ergebnis kommt als Nachricht, aber nur wenn etwas gecraftet wurde |
 | `hilfe(id)` | ist die Hilfe an? (`true`/`false`) |
 | `hilfe_an(id)` / `hilfe_aus(id)` | Hilfe an- oder ausschalten |
 | `print(...)` | wie `nachricht` |

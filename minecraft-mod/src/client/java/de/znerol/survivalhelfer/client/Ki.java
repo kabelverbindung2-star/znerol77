@@ -266,6 +266,12 @@ public final class Ki {
 			// sauber von der Antwort trennt.
 			body.addProperty("think", DENKT_IMMER.contains(modell));
 		}
+		// Genug Platz für Anleitung, Werkzeuge und Gespräch (sonst schneidet Ollama vorne etwas ab)
+		JsonObject optionen = new JsonObject();
+		optionen.addProperty("num_ctx", 8192);
+		body.add("options", optionen);
+		// Modell 30 Minuten geladen lassen, dann ist die nächste Antwort schneller
+		body.addProperty("keep_alive", "30m");
 		JsonArray liste = new JsonArray();
 		nachrichten.forEach(liste::add);
 		body.add("messages", liste);
@@ -316,13 +322,32 @@ public final class Ki {
 				JsonObject funktion = e.getAsJsonObject().getAsJsonObject("function");
 				String name = funktion.get("name").getAsString();
 				JsonObject argumente = argumente(funktion.get("arguments"));
-				String ergebnis = mc.submit(() -> ausfuehren(mc, name, argumente)).join();
+				// Craften wartet auf den Server der eigenen Welt, deshalb nicht über den Spiel-Thread
+				String ergebnis = name.equals("craften")
+						? craften(mc, argumente)
+						: mc.submit(() -> ausfuehren(mc, name, argumente)).join();
 				JsonObject werkzeug = nachricht("tool", ergebnis);
 				werkzeug.addProperty("tool_name", name);
 				weiter.add(werkzeug);
 			}
 			return runde(mc, modell, weiter, nummer + 1);
 		});
+	}
+
+	private static String craften(Minecraft mc, JsonObject a) {
+		String item = text(a, "item");
+		if (item.isEmpty()) {
+			return "Welches Item?";
+		}
+		int anzahl = 1;
+		if (a.has("anzahl") && a.get("anzahl").isJsonPrimitive()) {
+			try {
+				anzahl = (int) Math.round(Double.parseDouble(a.get("anzahl").getAsString().strip()));
+			} catch (NumberFormatException e) {
+				anzahl = 1;
+			}
+		}
+		return Craften.warten(mc, item, anzahl);
 	}
 
 	private static JsonObject argumente(JsonElement roh) {
@@ -402,6 +427,9 @@ public final class Ki {
 					.append(Einstellungen.farbName()).append("), warn_abstand (Meter, gerade ").append(Einstellungen.warnAbstand())
 					.append("), flug_hoehe (höchste Flughöhe über dem Boden in Blöcken, 0 = unbegrenzt; gerade ")
 					.append(Einstellungen.flugHoeheName()).append(").\n");
+			s.append("Mit craften craftest du Items direkt aus dem Inventar (ohne Werkbank), z. B. item iron_block, anzahl 2. ")
+					.append("Item als englischer Minecraft-Name (iron_block, white_bed, torch, oak_planks); anzahl = wie viele Items. ")
+					.append("Das Ergebnis sagt dir, was geklappt hat oder welche Zutaten fehlen. Sag das dem Spieler.\n");
 			s.append("Benutze Werkzeuge nur, wenn der Spieler es will. Kann kein Werkzeug das Gewünschte, sag ehrlich, ")
 					.append("dass du das nicht kannst. Biete nicht von selbst Waypoints oder andere Aktionen an.\n");
 		} else {
@@ -428,6 +456,9 @@ public final class Ki {
 				eigenschaft("modus", "string", "nur, dazu, weg, monster oder alle",
 						auswahl("nur", "dazu", "weg", "monster", "alle")),
 				textListe("mobs", "Mobs, z. B. [\"creeper\", \"zombie\"]. Bei monster und alle leer.")));
+		liste.add(werkzeug("craften", "Craftet ein Item aus den Zutaten im Inventar des Spielers.",
+				eigenschaft("item", "string", "Englischer Minecraft-Name, z. B. iron_block, white_bed, torch", null),
+				eigenschaft("anzahl", "integer", "Wie viele Items, z. B. 1 oder 16", null)));
 		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Survival-Helfers.",
 				eigenschaft("name", "string", "Welche Einstellung",
 						auswahl("zeit", "sichtfeld", "fadenkreuz", "fadenkreuz_farbe", "warn_abstand", "flug_hoehe")),

@@ -621,6 +621,10 @@ public final class Skripte {
 				BlockPos pos = new BlockPos(args.checkint(1), args.checkint(2), args.checkint(3));
 				return LuaValue.valueOf(kurz(BuiltInRegistries.BLOCK.getKey(mc.level.getBlockState(pos).getBlock())));
 			}));
+			g.set("craften", f(args -> {
+				Craften.starten(Minecraft.getInstance(), args.checkjstring(1), args.optint(2, 1), true);
+				return LuaValue.NONE;
+			}));
 			g.set("hilfe", f(args -> LuaValue.valueOf(hack(args.checkjstring(1)).istAn())));
 			g.set("hilfe_an", f(args -> {
 				hilfeSetzen(args.checkjstring(1), true);
