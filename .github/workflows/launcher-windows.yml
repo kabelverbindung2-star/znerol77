@@ -48,6 +48,10 @@ jobs:
         working-directory: minecraft-launcher
         run: npm run typecheck
 
+      - name: Tests (Anmeldung, Startbefehl, Mods, offizieller Launcher)
+        working-directory: minecraft-launcher
+        run: npm test
+
       - name: Launcher bauen
         working-directory: minecraft-launcher
         run: npm run build

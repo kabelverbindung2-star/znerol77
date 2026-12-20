@@ -89,12 +89,31 @@ function microsoftFehler(text: string): string {
   }
 }
 
+/** Pause, die beim Abbrechen sofort endet. */
+function warten(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((fertig) => {
+    if (signal?.aborted) {
+      fertig()
+      return
+    }
+    const uhr = setTimeout(fertig, ms)
+    signal?.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(uhr)
+        fertig()
+      },
+      { once: true }
+    )
+  })
+}
+
 /** Wartet, bis der Code auf der Microsoft-Seite eingegeben wurde. */
 export async function aufCodeWarten(clientId: string, code: GeraeteCode, signal?: AbortSignal): Promise<MsTokens> {
   let pause = Math.max(code.interval, 1) * 1000
   const ende = Date.now() + code.expires_in * 1000
   while (Date.now() < ende) {
-    await new Promise((r) => setTimeout(r, pause))
+    await warten(pause, signal)
     if (signal?.aborted) {
       throw new KontoFehler('Anmeldung abgebrochen.')
     }

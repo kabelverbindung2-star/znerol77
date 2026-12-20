@@ -150,6 +150,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		boolean eigeneWelt = player != null && mc.getSingleplayerServer() != null;
 
 		Skripte.tick(mc, eigeneWelt);
+		Ki.tick(mc);
 
 		if (!eigeneWelt) {
 			allesAusschalten(mc, player);

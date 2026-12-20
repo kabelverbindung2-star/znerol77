@@ -6,11 +6,12 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.net.http.HttpTimeoutException;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -37,7 +38,10 @@ public final class Ki {
 	/** Bisheriges Gespräch (ohne System-Text). */
 	private static final List<JsonObject> VERLAUF = new ArrayList<>();
 	/** Modelle, die keine Werkzeuge können: dann nur Fragen beantworten. */
-	private static final Set<String> OHNE_WERKZEUGE = new HashSet<>();
+	private static final Set<String> OHNE_WERKZEUGE = ConcurrentHashMap.newKeySet();
+	/** Modelle, die den Schalter "think" nicht kennen. */
+	private static final Set<String> OHNE_DENKSCHALTER = ConcurrentHashMap.newKeySet();
+	private static volatile long seit;
 
 	private static volatile List<String> modelle = List.of();
 	private static volatile String status = "Noch nicht geprüft";
@@ -180,9 +184,19 @@ public final class Ki {
 		}
 	}
 
+	/** Jeden Tick: zeigt über der Hotbar, dass die KI arbeitet. */
+	public static void tick(Minecraft mc) {
+		if (denkt && mc.player != null && mc.player.tickCount % 10 == 0) {
+			long sekunden = (System.currentTimeMillis() - seit) / 1000;
+			String punkte = ".".repeat((int) (sekunden % 3) + 1);
+			mc.player.sendOverlayMessage(Component.literal("KI denkt" + punkte + " " + sekunden + " s").withStyle(ChatFormatting.LIGHT_PURPLE));
+		}
+	}
+
 	/** Stellt eine Frage. Die Antwort kommt später im Chat. */
 	public static void fragen(Minecraft mc, String frage) {
 		denkt = true;
+		seit = System.currentTimeMillis();
 		zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 		String systemText = systemText(mc);
 		JsonObject nutzer = nachricht("user", frage);
@@ -205,7 +219,9 @@ public final class Ki {
 			denkt = false;
 			if (fehler != null) {
 				Throwable grund = fehler.getCause() != null ? fehler.getCause() : fehler;
-				String text = grund instanceof KiFehler ? grund.getMessage() : "Fehler: " + grund.getMessage();
+				String text = grund instanceof KiFehler ? grund.getMessage()
+						: grund instanceof HttpTimeoutException ? "Die KI hat zu lange gebraucht (über 3 Minuten). Vielleicht ist das Modell zu groß für deinen PC."
+						: "Fehler: " + grund.getMessage();
 				zeigen(Component.literal(text).withStyle(ChatFormatting.RED));
 				return;
 			}
@@ -239,6 +255,11 @@ public final class Ki {
 		JsonObject body = new JsonObject();
 		body.addProperty("model", modell);
 		body.addProperty("stream", false);
+		boolean denkSchalter = !OHNE_DENKSCHALTER.contains(modell);
+		if (denkSchalter) {
+			// Denkende Modelle (z. B. qwen3) sollen direkt antworten, sonst dauert es sehr lange
+			body.addProperty("think", false);
+		}
 		JsonArray liste = new JsonArray();
 		nachrichten.forEach(liste::add);
 		body.add("messages", liste);
@@ -259,6 +280,10 @@ public final class Ki {
 			}
 			if (antwort.statusCode() != 200) {
 				String fehler = daten.has("error") ? daten.get("error").getAsString() : String.valueOf(antwort.statusCode());
+				if (denkSchalter && fehler.contains("does not support thinking")) {
+					OHNE_DENKSCHALTER.add(modell);
+					return runde(mc, modell, nachrichten, nummer);
+				}
 				if (mitWerkzeugen && fehler.contains("does not support tools")) {
 					// Dieses Modell kann nur reden: nochmal ohne Werkzeuge
 					OHNE_WERKZEUGE.add(modell);

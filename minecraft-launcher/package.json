@@ -1,6 +1,6 @@
 {
   "name": "survival-helfer-launcher",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Survival-Helfer Launcher: Minecraft mit Fabric und der Survival-Helfer-Mod mit einem Klick",
   "main": "./out/main/index.js",
   "author": "Znerol",
@@ -12,7 +12,8 @@
     "build": "npm run mod && electron-vite build",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
     "start": "electron-vite preview",
-    "dist:win": "npm run build && electron-builder --win"
+    "dist:win": "npm run build && electron-builder --win",
+    "test": "tsx --test test/kern.test.ts test/konto.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.8",
