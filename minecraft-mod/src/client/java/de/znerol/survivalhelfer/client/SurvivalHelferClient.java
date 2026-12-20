@@ -73,7 +73,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
 
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
-		ClientSendMessageEvents.ALLOW_CHAT.register(Skripte::chat);
+		// Zuerst die KI ("!ki …"), dann die Skript-Befehle ("!name")
+		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> Ki.chat(nachricht) && Skripte.chat(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);

@@ -62,6 +62,7 @@ public class HelferMenu extends Screen {
 		UEBERLEBEN(Hacks.UEBERLEBEN, () -> Items.GOLDEN_APPLE),
 		AUSSEHEN("Aussehen", () -> Items.PAINTING),
 		SKRIPTE("Skripte", () -> Items.WRITABLE_BOOK),
+		KI("KI", () -> Items.AMETHYST_SHARD),
 		WAYPOINTS("Waypoints", () -> Items.RECOVERY_COMPASS);
 
 		final String name;
@@ -115,6 +116,9 @@ public class HelferMenu extends Screen {
 
 	@Override
 	protected void init() {
+		if (offen == Bereich.KI) {
+			Ki.pruefen();
+		}
 		pb = Math.min(this.width - 16, 460);
 		ph = Math.min(this.height - 16, 300);
 		px = (this.width - pb) / 2;
@@ -205,6 +209,24 @@ public class HelferMenu extends Screen {
 		liste.add(new Kachel("skripte_neu", "Neu laden", Bereich.SKRIPTE, () -> Items.REPEATER, null,
 				() -> "Klicken", "Lädt alle Skripte neu. Passiert sonst auch von selbst nach dem Speichern.", null,
 				() -> Skripte.neuLaden(true)));
+		liste.add(new Kachel("ki_status", "Ollama", Bereich.KI, () -> Items.AMETHYST_SHARD, Ki::verbunden,
+				() -> Ki.denkt() ? "Denkt …" : Ki.status(),
+				"Lokale KI auf deinem PC (ollama.com). Klick prüft die Verbindung. Adresse: " + Einstellungen.kiAdresse(), null,
+				Ki::pruefen));
+		liste.add(new Kachel("ki_modell", "Modell", Bereich.KI, () -> Items.ECHO_SHARD, null,
+				() -> Ki.modell().isEmpty() ? "keins" : Ki.modell().replace(":latest", ""),
+				"Welches KI-Modell antwortet. Klick wechselt zum nächsten installierten Modell.", null,
+				Ki::naechstesModell));
+		liste.add(new Kachel("ki_neu", "Neu anfangen", Bereich.KI, () -> Items.BOOK, null,
+				() -> "Klicken", "Die KI vergisst das bisherige Gespräch (wie \"!ki neu\").", null,
+				() -> {
+					Ki.verlaufLoeschen();
+					onClose();
+				}));
+		liste.add(new Kachel("ki_hilfe", "So geht's", Bereich.KI, () -> Items.ENCHANTED_BOOK, null,
+				() -> "!ki Frage",
+				"Im Chat: \"!ki Frage\". Die KI kann Fragen beantworten, Hilfen an/aus schalten und Waypoints setzen "
+						+ "(z. B. \"!ki mach X-Ray an\"). Sie läuft auf deinem PC, nichts geht ins Internet.", null, null));
 		liste.add(new Kachel("hud", "HUD bearbeiten", Bereich.AUSSEHEN, () -> Items.ITEM_FRAME, null,
 				() -> "Verschieben", "Koordinaten und Hilfen-Liste mit der Maus verschieben.", null,
 				() -> this.minecraft.setScreenAndShow(new HudEditor())));
@@ -273,7 +295,9 @@ public class HelferMenu extends Screen {
 			kacheln(g, mouseX, mouseY, sucht);
 			hinweis(g, offen == Bereich.SKRIPTE && !sucht
 					? "Ordner: config/survivalhelfer/skripte"
-					: "Linksklick: an/aus   Rechtsklick: Favorit ★");
+					: offen == Bereich.KI && !sucht
+							? "Im Chat: !ki Frage   !ki neu   !ki modell"
+							: "Linksklick: an/aus   Rechtsklick: Favorit ★");
 		}
 
 		// Die Eingabefelder kommen über alles andere
@@ -284,7 +308,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.4 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.5 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
@@ -292,9 +316,13 @@ public class HelferMenu extends Screen {
 		y += 4;
 		g.text(this.font, "BEREICHE", x + 2, y + 2, DUNKEL);
 		y += 13;
+		int hoehe = Math.max(14, Math.min(ZEILE, (py + ph - 4 - y) / Bereich.values().length));
 		for (Bereich bereich : Bereich.values()) {
-			y = zeile(g, x, y, b, bereich.symbol, bereich.name, !sucht && bereich == offen, mx, my, () -> {
+			y = zeile(g, x, y, b, hoehe, bereich.symbol, bereich.name, !sucht && bereich == offen, mx, my, () -> {
 				offen = bereich;
+				if (bereich == Bereich.KI) {
+					Ki.pruefen();
+				}
 				scroll = 0;
 				sucheMerken = "";
 				rebuildWidgets();
@@ -314,20 +342,27 @@ public class HelferMenu extends Screen {
 
 	private int zeile(GuiGraphicsExtractor g, int x, int y, int b, Supplier<Item> symbol, String name, boolean aktiv,
 			int mx, int my, Runnable klick) {
-		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + ZEILE - 2;
+		return zeile(g, x, y, b, ZEILE, symbol, name, aktiv, mx, my, klick);
+	}
+
+	/** Eine Zeile der Seitenleiste. {@code hoehe} wird kleiner, wenn sonst nicht alle Bereiche passen. */
+	private int zeile(GuiGraphicsExtractor g, int x, int y, int b, int hoehe, Supplier<Item> symbol, String name,
+			boolean aktiv, int mx, int my, Runnable klick) {
+		int h = hoehe - 2;
+		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + h;
 		if (aktiv) {
-			rund(g, x, y, x + b, y + ZEILE - 2, AKZENT);
+			rund(g, x, y, x + b, y + h, AKZENT);
 		} else if (drauf) {
-			rund(g, x, y, x + b, y + ZEILE - 2, 0xFF1C212B);
+			rund(g, x, y, x + b, y + h, 0xFF1C212B);
 		}
 		g.pose().pushMatrix();
-		g.pose().translate(x + 4, y + 2);
+		g.pose().translate(x + 4, y + (h - 14) / 2F);
 		g.pose().scale(0.875F, 0.875F);
 		g.item(stapel(symbol.get()), 0, 0);
 		g.pose().popMatrix();
-		g.text(this.font, name, x + 22, y + 5, aktiv ? 0xFFFFFFFF : (drauf ? TEXT : GRAU));
-		flaechen.add(new Flaeche(x, y, b, ZEILE - 2, klick, null));
-		return y + ZEILE;
+		g.text(this.font, name, x + 22, y + (h - 8) / 2 + 1, aktiv ? 0xFFFFFFFF : (drauf ? TEXT : GRAU));
+		flaechen.add(new Flaeche(x, y, b, h, klick, null));
+		return y + hoehe;
 	}
 
 	private void kacheln(GuiGraphicsExtractor g, int mx, int my, boolean sucht) {

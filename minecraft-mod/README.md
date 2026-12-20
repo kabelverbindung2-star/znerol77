@@ -54,6 +54,35 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
 
+## KI (lokal, auf deinem PC)
+
+Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eigenen PC, nichts geht ins Internet.
+
+**Einrichten (einmal):**
+1. Ollama installieren: <https://ollama.com>
+2. Ein Modell holen, das **Werkzeuge** (tools) kann. Welches passt, hängt vom Grafikspeicher (VRAM) ab.
+   Im Terminal zum Beispiel:
+
+| Grafikspeicher | Beispiel |
+|---|---|
+| 4 GB | `ollama pull qwen3:4b` |
+| 6–8 GB | `ollama pull qwen3:8b` |
+| 12–16 GB | `ollama pull qwen3:14b` |
+
+   Das sind Beispiele. Welche Modelle gerade am besten sind, ändert sich schnell. Auf ollama.com kann man nach „tools“ filtern.
+   Ob deine Grafikkarte von Ollama benutzt wird (vor allem bei AMD), steht auf ollama.com. Sonst läuft es auf dem Prozessor, nur langsamer.
+3. Minecraft starten → Menü → **KI**. Dort sollte „Verbunden“ stehen. Ein Klick auf **Modell** wechselt das Modell.
+
+**Benutzen (im Chat):**
+- `!ki wie baue ich eine Eisenfarm?` → Antwort im Chat
+- `!ki mach X-Ray an` → die KI schaltet die Hilfe (nur in der eigenen Welt)
+- `!ki speicher hier einen Waypoint Mine` → Waypoint an deiner Position
+- `!ki neu` vergisst das Gespräch, `!ki modell` zeigt die Modelle
+
+Die KI weiß deine Position, Leben, Hunger, ob Tag oder Nacht ist, was du in der Hand hast und welche Hilfen an sind.
+Sie kann nur Hilfen schalten und Waypoints setzen, sonst nichts. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
+Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
+
 ## Skripte
 
 Eigene kleine Erweiterungen schreibst du als **Skript** in der Sprache Lua.
@@ -110,7 +139,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.4.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.5.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -123,7 +152,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.4.0.jar`)
+   - diese Mod (`survival-helfer-1.5.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -137,7 +166,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.4.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.5.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -145,7 +174,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.4.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.5.0.mrpack`.
 
 ## Gut zu wissen
 

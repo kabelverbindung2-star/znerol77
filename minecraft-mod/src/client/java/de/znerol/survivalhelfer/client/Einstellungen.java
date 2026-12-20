@@ -48,6 +48,9 @@ public final class Einstellungen {
 		float radarY = 0.5F;
 		/** Skripte, die ausgeschaltet sind. */
 		List<String> skripteAus = new ArrayList<>();
+		/** Lokale KI (Ollama): Adresse und Modell (leer = erstes installiertes). */
+		String kiAdresse = "http://127.0.0.1:11434";
+		String kiModell = "";
 	}
 
 	private Einstellungen() {
@@ -152,6 +155,19 @@ public final class Einstellungen {
 	public static void radarPos(float x, float y) {
 		daten.radarX = klemmen(x);
 		daten.radarY = klemmen(y);
+	}
+
+	public static String kiAdresse() {
+		return daten.kiAdresse == null || daten.kiAdresse.isBlank() ? "http://127.0.0.1:11434" : daten.kiAdresse.strip();
+	}
+
+	public static String kiModell() {
+		return daten.kiModell == null ? "" : daten.kiModell;
+	}
+
+	public static void kiModell(String modell) {
+		daten.kiModell = modell;
+		speichern();
 	}
 
 	public static boolean skriptAus(String name) {

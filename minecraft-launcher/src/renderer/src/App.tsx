@@ -326,8 +326,8 @@ function Spielen(p: {
 
       <section className="karten">
         <div className="karte">
-          <div className="karte-titel">Neu in 1.4</div>
-          <div className="klein">Mob-Radar, Mob-Warnung und Mob-Auswahl. Im Spiel mit Shift rechts.</div>
+          <div className="karte-titel">Neu in 1.5</div>
+          <div className="klein">Lokale KI im Chat: „!ki Frage“ (braucht Ollama). Menü im Spiel: Shift rechts.</div>
         </div>
         <div className="karte klickbar" onClick={() => void l.ordner('skripte')}>
           <div className="karte-titel">Skripte</div>
