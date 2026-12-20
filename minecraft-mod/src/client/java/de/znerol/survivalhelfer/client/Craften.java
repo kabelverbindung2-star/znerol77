@@ -16,8 +16,11 @@ public final class Craften {
 	/** Für die KI: wartet auf das Ergebnis. Nicht auf dem Spiel-Thread aufrufen. */
 	static String warten(Minecraft mc, String wunsch, int anzahl) {
 		IntegratedServer server = mc.getSingleplayerServer();
-		if (server == null || mc.player == null) {
-			return "Geht nur in der eigenen Welt.";
+		if (mc.player == null) {
+			return "Kein Spieler.";
+		}
+		if (server == null) {
+			return mc.submit(() -> HolBot.craftenStarten(mc, wunsch, anzahl)).join();
 		}
 		UUID id = mc.player.getUUID();
 		AutoCraften.Ergebnis e = server.submit(() -> AutoCraften.craften(server, id, wunsch, anzahl)).join();
@@ -28,9 +31,15 @@ public final class Craften {
 	/** Ohne zu warten; das Ergebnis kommt im Chat. {@code nurErfolg}: Fehlschläge nicht melden (für Skripte). */
 	static void starten(Minecraft mc, String wunsch, int anzahl, boolean nurErfolg) {
 		IntegratedServer server = mc.getSingleplayerServer();
-		if (server == null || mc.player == null) {
-			if (!nurErfolg) {
-				Skripte.nachricht(Component.literal("[Craften] Geht nur in deiner eigenen Welt.").withStyle(ChatFormatting.RED));
+		if (mc.player == null) {
+			return;
+		}
+		if (server == null) {
+			// Auf einem freigegebenen Server: der Hol-Bot craftet wie ein Mensch
+			String text = HolBot.craftenStarten(mc, wunsch, anzahl);
+			if (!nurErfolg || text.startsWith("Ich crafte")) {
+				Skripte.nachricht(Component.literal("[Craften] ").withStyle(ChatFormatting.GOLD)
+						.append(Component.literal(text).withStyle(ChatFormatting.GRAY)));
 			}
 			return;
 		}

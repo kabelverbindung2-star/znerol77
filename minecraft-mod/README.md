@@ -64,8 +64,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Haltbarkeits-Warnung** – Ton und rote Meldung, bevor dein Werkzeug oder deine Waffe kaputtgeht
   (bei etwa 10 % und nochmal kurz vor Schluss).
 - **Mod-Server (Mehrspieler)** – auf einem Server läuft die Mod nur, wenn du ihn freigibst: im Mehrspieler-Menü oben
-  links auf **Mod-Server**, Adresse eintragen (oder einen gespeicherten Server anklicken). Fliegen, Kein Fallschaden und
-  Flächen-Abbau gehen auf Servern nicht (die laufen über den eingebauten Server deiner Welt). Achtung: Auf fremden
+  links auf **Mod-Server**, Adresse eintragen (oder einen gespeicherten Server anklicken). Seit 1.17.0 gehen dort auch
+  Fliegen (der Server muss Fliegen erlauben: `allow-flight=true`), Kein Fallschaden, Flächen-Abbau (Block für Block mit
+  normaler Abbau-Zeit) und `!craft` (der Hol-Bot craftet wie ein Mensch). Nur der Auto-Bibliothekar geht weiter nur in
+  der eigenen Welt. Achtung: Auf fremden
   Servern sind Hacks und Bots meist verboten und können zum Bann führen.
 - **Auto-MLG** – fällst du tief, setzt er kurz vor dem Boden Wasser aus dem Eimer (Eimer in Leiste oder Inventar)
   und hebt es danach wieder auf. Er schaut dabei weich nach unten, nicht ruckartig. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke) und ob das Wasser
@@ -168,7 +170,7 @@ Was die KI nicht kann: umprogrammieren, wie eine eingebaute Hilfe innen funktion
 ## Auto-Craften
 
 Im Chat: `!craft Item [Anzahl]`, zum Beispiel `!craft iron_block 2`, `!craft Fackel 16` oder `!craft Bett`.
-Gecraftet wird direkt aus deinem Inventar, ohne Werkbank, nur in deiner eigenen Welt.
+Gecraftet wird in deiner eigenen Welt direkt aus deinem Inventar, ohne Werkbank. Auf einem freigegebenen Server (Mod-Server) craftet stattdessen der Hol-Bot wie ein Mensch (Inventar oder Werkbank).
 Fehlen Zutaten, steht im Chat, was fehlt. Verzauberte oder umbenannte Items werden nie als Zutat benutzt.
 Die KI kann das auch (`!ki craft mir …`), und Lua-Skripte mit `craften("iron_block", 1)`.
 
@@ -304,7 +306,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.16.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.17.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -317,7 +319,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.16.0.jar`)
+   - diese Mod (`survival-helfer-1.17.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -331,7 +333,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.16.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.17.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -339,7 +341,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.16.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.17.0.mrpack`.
 
 ## Gut zu wissen
 

@@ -80,6 +80,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		tasteSpeer = taste("speer", GLFW.GLFW_KEY_X);
 
 		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(MehrspielerHilfen::tick);
+		MehrspielerHilfen.registrieren();
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
 		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
@@ -159,22 +161,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	// ---------------------------------------------------------------- An/aus
 
 	/** Schaltet einen Hack und kümmert sich um alles, was dabei passieren muss. */
-	/** Diese Hilfen laufen über den eingebauten Server deiner Welt: auf fremden Servern gehen sie nicht. */
-	static boolean nurEigeneWelt(Hacks.Hack hack) {
-		return switch (hack.id()) {
-			case "fliegen", "kein_fallschaden", "abbau_3x3" -> true;
-			default -> false;
-		};
-	}
-
 	public static void setzen(Minecraft mc, Hacks.Hack hack, boolean an, boolean imChat) {
-		if (an && nurEigeneWelt(hack) && !Erlaubt.eigeneWelt(mc)) {
-			if (mc.player != null) {
-				mc.player.sendSystemMessage(Component.literal("[Helfer] " + hack.name() + " geht nur in deiner eigenen Welt "
-						+ "(läuft über den eingebauten Server).").withStyle(ChatFormatting.RED));
-			}
-			return;
-		}
 		hack.setzen().accept(an);
 		switch (hack.id()) {
 			case "xray" -> xrayGeaendert(mc);
@@ -212,15 +199,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 
 		HelferState.host = Erlaubt.eigeneWelt(mc) ? player.getUUID() : null;
-		if (!Erlaubt.eigeneWelt(mc)) {
-			// Auf einem Server: die Hilfen, die nur über den eingebauten Server gehen, aus
-			for (Hacks.Hack h : Hacks.ALLE) {
-				if (nurEigeneWelt(h) && h.istAn()) {
-					h.setzen().accept(false);
-				}
-			}
-		}
-		// Werte aus den Einstellungen, die der eingebaute Server braucht
+		// Werte aus den Einstellungen (eingebauter Server oder MehrspielerHilfen)
 		HelferState.flugTempo = Einstellungen.FLUG_TEMPO.wert();
 		HelferState.abbauRadius = Einstellungen.ABBAU_GROESSE.wert();
 		Waypoints.fuerAktuelleWelt(mc);

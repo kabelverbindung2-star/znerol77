@@ -13,6 +13,7 @@
 		"LevelExtractorMixin",
 		"LighterCacheMixin",
 		"LivingEntityAccessor",
+		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
 		"SectionCompilerMixin",
