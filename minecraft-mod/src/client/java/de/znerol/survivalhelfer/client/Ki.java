@@ -499,7 +499,9 @@ public final class Ki {
 					.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
 			s.append("Mit holen startest du den Hol-Bot (\"hol mir eine Spitzhacke\", \"hol mir einen Stack Dirt\"): ")
 					.append("was = pickaxe, steinpickaxe, holz 10, dirt 64 (Blockname und Anzahl) oder stop. Er läuft selbst hin, ")
-					.append("baut ab und craftet. Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
+					.append("baut ab und craftet. Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
+					.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
+					.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
 			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
 					.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
 					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
@@ -550,7 +552,7 @@ public final class Ki {
 				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
 				+ "Er flieht vor Monstern und greift nie an.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64 oder stop", null)));
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
 		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
 				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),

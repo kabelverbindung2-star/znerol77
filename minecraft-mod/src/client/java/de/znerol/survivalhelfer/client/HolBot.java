@@ -28,6 +28,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -73,6 +74,29 @@ final class HolBot {
 	private static int hungerVorher;
 	/** Nach dem Craften kurz warten, bis das Inventar beim Client angekommen ist. */
 	private static int craftPause;
+	// Menschlich aussehen: Pausen, nicht genau die Mitte, leicht krumme Wege
+	private static int pause;
+	private static Vec3 zielPunkt;
+	private static Vec3 versatz = Vec3.ZERO;
+	private static int versatzFuer = -1;
+	private static float gehBlick = 15F;
+	private static boolean angefangen;
+	// Monster: welche schon gemeldet wurden, und ob der Bot gerade für dich anhält
+	private static final java.util.Set<Integer> GEMELDET = new java.util.HashSet<>();
+	private static boolean wartetAufDich;
+	static final String[] MONSTER_MODI = {"Weglaufen", "Anhalten, du kämpfst", "Weitermachen", "Verteidigen"};
+	private static int kampfTicks;
+
+	static void anmelden() {
+		net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback.EVENT.register((d, k) -> d.register(
+				net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("holbot").then(
+						net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("was",
+								com.mojang.brigadier.arguments.StringArgumentType.word()).executes(c -> {
+							melden(starten(Minecraft.getInstance(),
+									com.mojang.brigadier.arguments.StringArgumentType.getString(c, "was")), false);
+							return 1;
+						}))));
+	}
 
 	static boolean aktiv() {
 		return aktiv;
@@ -101,6 +125,23 @@ final class HolBot {
 			return "Geht nur in deiner eigenen Welt.";
 		}
 		String w = wunsch.toLowerCase(Locale.ROOT).strip();
+		// Was bei Monstern passieren soll (startet den Bot nicht)
+		if (w.matches(".*(angreif|greif|attack|kämpf|kaempf|töte|toete|verteidig|wehr).*") || w.matches("(hau drauf|kill)")) {
+			Einstellungen.BOT_MONSTER.setzen(3);
+			return "Ich verteidige mich jetzt gegen Monster (nie gegen Spieler). Vor Creepern und bei wenig Leben laufe ich weg.";
+		}
+		if (w.matches("(weglaufen|weg|flüchten|fluechten|fliehen|renn weg|lauf weg)")) {
+			Einstellungen.BOT_MONSTER.setzen(0);
+			return "Bei Monstern laufe ich weg.";
+		}
+		if (w.matches("(anhalten|warten|halt|stehen bleiben)")) {
+			Einstellungen.BOT_MONSTER.setzen(1);
+			return "Bei Monstern halte ich an, du kämpfst. Danach mache ich weiter.";
+		}
+		if (w.matches("(weiter|weitermachen|ignorieren|egal)")) {
+			Einstellungen.BOT_MONSTER.setzen(2);
+			return "Ich mache bei Monstern weiter und laufe nur weg, wenn eins ganz nah ist.";
+		}
 		if (w.equals("stop") || w.equals("stopp") || w.equals("aus")) {
 			if (!aktiv) {
 				return "Der Hol-Bot läuft gerade nicht.";
@@ -145,10 +186,14 @@ final class HolBot {
 		}
 		abgebaut = 0;
 		UNERREICHBAR.clear();
+		GEMELDET.clear();
+		wartetAufDich = false;
+		kampfTicks = 0;
 		neuSuchen();
 		aktiv = true;
-		return "Hol-Bot holt " + zielName + ". Ich laufe, baue ab und sammle auf. Vor Monstern laufe ich weg, "
-				+ "angreifen tue ich nie. Stoppen: !hol stop";
+		return "Hol-Bot holt " + zielName + ". Ich laufe, baue ab und sammle auf. Bei Monstern: "
+				+ MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()] + " (ändern: Rechtsklick auf die Kachel oder !hol weglaufen / "
+				+ "anhalten / weiter / verteidigen). Stoppen: !hol stop";
 	}
 
 	static void stoppen(Minecraft mc, String grund) {
@@ -191,9 +236,47 @@ final class HolBot {
 		}
 		ticks++;
 
-		// 1. Sicherheit: wegrennen, dann heilen
-		Entity monster = naechstesMonster(p, phase == Phase.FLIEHEN ? 14 : 8);
-		if (monster != null) {
+		// 1. Sicherheit: Monster melden, dann je nach Einstellung weglaufen, anhalten oder weitermachen
+		int modus = Einstellungen.BOT_MONSTER.wert();
+		Entity monster = naechstesMonster(p, phase == Phase.FLIEHEN ? 14 : 10);
+		if (monster != null && GEMELDET.add(monster.getId())) {
+			monsterMelden(p, monster);
+		}
+		double nah = monster == null ? 99 : monster.distanceTo(p);
+		if (monster != null && modus == 1) {
+			// Du kämpfst: der Bot fasst nichts an, bis das Monster weg ist
+			if (!wartetAufDich) {
+				wartetAufDich = true;
+				tastenLos(mc);
+				if (phase == Phase.ABBAUEN) {
+					mc.gameMode.stopDestroyBlock();
+				}
+			}
+			p.sendOverlayMessage(Component.literal("Hol-Bot wartet: " + monster.getName().getString() + " in "
+					+ (int) nah + " m").withStyle(ChatFormatting.GOLD));
+			return;
+		}
+		if (wartetAufDich) {
+			wartetAufDich = false;
+			melden("Monster weg, ich mache weiter.", false);
+			neuSuchen();
+		}
+		// Verteidigen: nur Monster, nie Spieler; Creeper und wenig Leben = weglaufen
+		if (monster != null && modus == 3 && nah < 6 && !(monster instanceof Creeper) && p.getHealth() > 8
+				&& kampfTicks < 20 * 30) {
+			if (phase == Phase.ABBAUEN) {
+				mc.gameMode.stopDestroyBlock();
+				angefangen = false;
+			}
+			kampfTicks++;
+			kaempfen(mc, p, monster);
+			return;
+		}
+		if (monster == null) {
+			kampfTicks = 0;
+		}
+		boolean fliehen = monster != null && (modus == 0 || (modus == 3 && nah < 8) ? nah < 8 || phase == Phase.FLIEHEN : nah < 3.5);
+		if (fliehen) {
 			if (phase != Phase.FLIEHEN) {
 				vorFlucht = phase == Phase.ESSEN ? Phase.SUCHEN : phase;
 				if (phase == Phase.ABBAUEN) {
@@ -201,7 +284,8 @@ final class HolBot {
 				}
 				phase = Phase.FLIEHEN;
 				ticks = 0;
-				p.sendOverlayMessage(Component.literal("Hol-Bot: Monster! Ich laufe weg.").withStyle(ChatFormatting.RED));
+				p.sendOverlayMessage(Component.literal("Hol-Bot: " + monster.getName().getString() + "! Ich laufe weg.")
+						.withStyle(ChatFormatting.RED));
 			}
 			fliehen(mc, p, monster);
 			return;
@@ -223,6 +307,12 @@ final class HolBot {
 			} else {
 				mc.options.keyUse.setDown(true);
 			}
+			return;
+		}
+
+		if (pause > 0) {
+			pause--;
+			tastenLos(mc);
 			return;
 		}
 
@@ -261,6 +351,9 @@ final class HolBot {
 
 	private static void neuSuchen() {
 		phase = Phase.SUCHEN;
+		zielPunkt = null;
+		angefangen = false;
+		versatzFuer = -1;
 		weg = List.of();
 		block = null;
 		ticks = 0;
@@ -365,6 +458,8 @@ final class HolBot {
 		}
 		kandidaten.sort(Comparator.comparingDouble(b -> b.distSqr(mitte)));
 		for (BlockPos ziel : kandidaten.subList(0, Math.min(6, kandidaten.size()))) {
+			pause = Mensch.ticks(4, 16); // kurz "überlegen"
+			gehBlick = (float) Mensch.zufall(5, 25);
 			if (inReichweite(p, ziel)) {
 				block = ziel;
 				phase = Phase.ABBAUEN;
@@ -402,12 +497,16 @@ final class HolBot {
 			return;
 		}
 		BlockPos naechster = weg.get(wegIndex);
-		Vec3 ziel = Vec3.atBottomCenterOf(naechster);
-		if (ziel.subtract(p.position()).horizontalDistance() < 0.35 && Math.abs(p.getY() - naechster.getY()) < 1.2) {
+		if (versatzFuer != wegIndex) {
+			versatz = Mensch.versatz(0.22);
+			versatzFuer = wegIndex;
+		}
+		Vec3 ziel = Vec3.atBottomCenterOf(naechster).add(versatz);
+		if (ziel.subtract(p.position()).horizontalDistance() < 0.45 && Math.abs(p.getY() - naechster.getY()) < 1.2) {
 			wegIndex++;
 			return;
 		}
-		gehe(mc, p, ziel, naechster.getY() > p.getY() + 0.5 || p.horizontalCollision);
+		gehe(mc, p, ziel, naechster.getY() > p.getY() + 0.5 || p.horizontalCollision, geradeAus());
 		// Steckt er fest? Dann neuen Weg suchen
 		if (ticks % 30 == 0) {
 			if (p.position().distanceTo(letztePos) < 0.3 && ++stecken >= 3) {
@@ -424,11 +523,169 @@ final class HolBot {
 	}
 
 	private static void gehe(Minecraft mc, LocalPlayer p, Vec3 ziel, boolean springen) {
+		gehe(mc, p, ziel, springen, false);
+	}
+
+	/** {@code huepfen}: auf geraden Stücken beim Sprinten springen, das ist schneller. */
+	private static void gehe(Minecraft mc, LocalPlayer p, Vec3 ziel, boolean springen, boolean huepfen) {
 		double dx = ziel.x - p.getX();
 		double dz = ziel.z - p.getZ();
-		p.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
-		mc.options.keyUp.setDown(true);
-		mc.options.keyJump.setDown(springen && p.onGround());
+		float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+		Mensch.drehen(p, yaw, gehBlick, phase == Phase.FLIEHEN ? 30F : 16F);
+		// Erst ungefähr hindrehen, dann loslaufen (wie ein Mensch, nicht seitwärts)
+		float abweichung = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
+		mc.options.keyUp.setDown(abweichung < 60F);
+		// Sprinten, wenn er ungefähr geradeaus läuft und nicht zu hungrig ist
+		boolean sprint = abweichung < 20F && p.getFoodData().getFoodLevel() > 6
+				&& (phase == Phase.LAUFEN || phase == Phase.FLIEHEN) && ziel.subtract(p.position()).horizontalDistance() > 1.2;
+		mc.options.keySprint.setDown(sprint);
+		mc.options.keyJump.setDown(p.onGround() && (springen || (sprint && huepfen && Mensch.zufall(0, 1) < 0.8)));
+	}
+
+	/** Die nächsten Wegstücke sind flach und gerade: dann lohnt sich Sprint-Springen. */
+	private static boolean geradeAus() {
+		return geradeAus(wegIndex);
+	}
+
+	private static boolean geradeAus(int ab) {
+		if (ab + 4 >= weg.size()) {
+			return false;
+		}
+		BlockPos a = weg.get(ab);
+		BlockPos b = weg.get(ab + 4);
+		int dx = Integer.signum(b.getX() - a.getX());
+		int dz = Integer.signum(b.getZ() - a.getZ());
+		for (int i = ab; i < ab + 4; i++) {
+			BlockPos x = weg.get(i);
+			BlockPos y = weg.get(i + 1);
+			if (x.getY() != y.getY() || (dx != 0 && dz != 0) || Integer.signum(y.getX() - x.getX()) != dx
+					|| Integer.signum(y.getZ() - x.getZ()) != dz) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Wehrt sich wie ein Mensch: hinschauen, Waffe nehmen, nur mit voll aufgeladenem Schlag zuschlagen. */
+	private static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
+		if (!Hand.nimm(st -> st.is(ItemTags.SWORDS))) {
+			Hand.nimm(st -> st.is(ItemTags.AXES));
+		}
+		Vec3 ziel = monster.position().add(0, monster.getBbHeight() * Mensch.zufall(0.45, 0.8), 0);
+		boolean drauf = Mensch.schauen(p, ziel, 24F);
+		double d = p.distanceTo(monster);
+		if (d > 2.6) {
+			gehe(mc, p, monster.position(), p.horizontalCollision);
+		} else {
+			tastenLos(mc);
+		}
+		if (drauf && d <= p.entityInteractionRange() && p.hasLineOfSight(monster)
+				&& p.getAttackStrengthScale(0.5F) >= Mensch.zufall(0.92, 1.0)) {
+			mc.gameMode.attack(p, monster);
+			p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+		}
+	}
+
+	// ------------------------------------------------------------------ Anzeige: was er gleich macht
+
+	/** Zeigt den Plan: Weg (orange = sprinten), Ziel, Monster und oben einen Satz, was er gleich tut. */
+	static void zeichnen(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (!aktiv || p == null || !Einstellungen.BOT_ZEIGEN.an()) {
+			return;
+		}
+		net.minecraft.client.gui.Font font = mc.font;
+		if (phase == Phase.LAUFEN && wegIndex < weg.size()) {
+			Vec3 vorher = p.position().add(0, 0.05, 0);
+			boolean sprintGezeigt = false;
+			boolean sprungGezeigt = false;
+			for (int i = wegIndex; i < Math.min(weg.size(), wegIndex + 40); i++) {
+				BlockPos n = weg.get(i);
+				Vec3 punkt = Vec3.atBottomCenterOf(n).add(0, 0.05, 0);
+				boolean sprint = geradeAus(i);
+				boolean hoch = i > 0 && n.getY() > weg.get(i - 1).getY();
+				linie(g, mc, vorher, punkt, sprint ? 0xFFFFAA00 : 0xFF55FF55);
+				if (hoch && !sprungGezeigt) {
+					schild(g, mc, font, punkt.add(0, 0.7, 0), "Springen", 0xFFFFFF55);
+					sprungGezeigt = true;
+				}
+				if (sprint && !sprintGezeigt) {
+					schild(g, mc, font, punkt.add(0, 0.7, 0), "Sprinten", 0xFFFFAA00);
+					sprintGezeigt = true;
+				}
+				vorher = punkt;
+			}
+		}
+		if (block != null && (phase == Phase.LAUFEN || phase == Phase.ABBAUEN)) {
+			HelferHud.markierung(g, mc, font, Vec3.atCenterOf(block), 0xFF55FFFF,
+					phase == Phase.ABBAUEN ? "Baue ab" : "Ziel: " + sammelName, 64);
+		}
+		Entity m = naechstesMonster(p, 14);
+		int modus = Einstellungen.BOT_MONSTER.wert();
+		double nah = m == null ? 99 : m.distanceTo(p);
+		String plan;
+		if (m != null) {
+			String name = m.getName().getString();
+			String was = phase == Phase.FLIEHEN ? "Weglaufen" : wartetAufDich ? "Du kämpfst"
+					: modus == 3 && !(m instanceof Creeper) && p.getHealth() > 8 ? (nah < 6 ? "Gleich angreifen" : "Angreifen, wenn näher")
+					: modus == 0 || m instanceof Creeper ? (nah < 8 ? "Weglaufen" : "Weglaufen, wenn näher") : "Beobachten";
+			HelferHud.markierung(g, mc, font, m.position().add(0, m.getBbHeight() / 2, 0), 0xFFFF5555, was + ": " + name, 64);
+		}
+		if (phase == Phase.ESSEN) {
+			plan = "isst, weil das Leben niedrig ist";
+		} else if (wartetAufDich && m != null) {
+			plan = "wartet, du kämpfst gegen " + m.getName().getString();
+		} else if (phase == Phase.FLIEHEN && m != null) {
+			plan = "läuft weg vor " + m.getName().getString();
+		} else if (m != null && modus == 3 && nah < 6 && !(m instanceof Creeper) && p.getHealth() > 8) {
+			plan = "greift gleich " + m.getName().getString() + " an";
+		} else if (pause > 0) {
+			plan = "überlegt kurz …";
+		} else {
+			plan = switch (phase) {
+				case LAUFEN -> "läuft zu " + sammelName + (block != null ? " (" + (int) Math.sqrt(block.distToCenterSqr(p.position())) + " m)" : "")
+						+ (geradeAus() ? ", sprintet" : "");
+				case ABBAUEN -> "baut " + sammelName + " ab";
+				case AUFSAMMELN -> "sammelt auf";
+				default -> pickaxeStufe > 0 ? "plant " + zielName : "sucht " + sammelName;
+			};
+		}
+		g.centeredText(font, "Hol-Bot: " + plan, g.guiWidth() / 2, 52, 0xFFFFDD55);
+	}
+
+	private static void linie(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, Vec3 a, Vec3 b, int farbe) {
+		int schritte = Math.max(2, (int) (a.distanceTo(b) * 6));
+		for (int i = 0; i <= schritte; i++) {
+			double[] s = HelferHud.projizieren(g, mc, a.lerp(b, i / (double) schritte));
+			if (s != null) {
+				int x = (int) s[0];
+				int y = (int) s[1];
+				g.fill(x - 1, y - 1, x + 1, y + 1, farbe);
+			}
+		}
+	}
+
+	private static void schild(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, net.minecraft.client.gui.Font font,
+			Vec3 wo, String text, int farbe) {
+		double[] s = HelferHud.projizieren(g, mc, wo);
+		if (s != null) {
+			g.centeredText(font, text, (int) s[0], (int) s[1] - 4, farbe);
+		}
+	}
+
+	private static void monsterMelden(LocalPlayer p, Entity monster) {
+		Component knoepfe = Component.empty();
+		String[] befehle = {"weglaufen", "anhalten", "weiter", "verteidigen"};
+		for (int i = 0; i < befehle.length; i++) {
+			int nr = i;
+			knoepfe = knoepfe.copy().append(Component.literal(" [" + MONSTER_MODI[i] + "]").withStyle(st -> st
+					.withColor(nr == Einstellungen.BOT_MONSTER.wert() ? ChatFormatting.GREEN : ChatFormatting.AQUA)
+					.withClickEvent(new net.minecraft.network.chat.ClickEvent.RunCommand("/holbot " + befehle[nr]))));
+		}
+		Skripte.nachricht(Component.literal("[Hol-Bot] ").withStyle(ChatFormatting.GOLD)
+				.append(Component.literal("Achtung, " + monster.getName().getString() + " in " + (int) monster.distanceTo(p)
+						+ " m! Was soll ich tun?").withStyle(ChatFormatting.YELLOW))
+				.append(knoepfe));
 	}
 
 	private static void tastenLos(Minecraft mc) {
@@ -448,6 +705,9 @@ final class HolBot {
 			abgebaut++;
 			phase = Phase.AUFSAMMELN;
 			ticks = 0;
+			zielPunkt = null;
+			angefangen = false;
+			pause = Mensch.ticks(2, 9);
 			return;
 		}
 		if (!inReichweite(p, block) || ticks > 20 * 20) {
@@ -456,11 +716,18 @@ final class HolBot {
 			neuSuchen();
 			return;
 		}
-		hinschauen(p, Vec3.atCenterOf(block));
+		if (zielPunkt == null) {
+			zielPunkt = Mensch.punktIn(block);
+		}
+		boolean drauf = Mensch.schauen(p, zielPunkt, 20F);
+		if (!drauf && !angefangen) {
+			return; // erst hinschauen, dann abbauen
+		}
 		besteWerkzeug(p, zustand);
 		Direction seite = Direction.getApproximateNearest(p.getEyePosition().subtract(Vec3.atCenterOf(block)));
-		if (ticks == 1) {
+		if (!angefangen) {
 			mc.gameMode.startDestroyBlock(block, seite);
+			angefangen = true;
 		} else {
 			mc.gameMode.continueDestroyBlock(block, seite);
 		}
@@ -497,24 +764,19 @@ final class HolBot {
 		}
 	}
 
-	private static void hinschauen(LocalPlayer p, Vec3 ziel) {
-		Vec3 d = ziel.subtract(p.getEyePosition());
-		p.setYRot((float) Math.toDegrees(Math.atan2(-d.x, d.z)));
-		p.setXRot((float) Mth.clamp(-Math.toDegrees(Math.atan2(d.y, d.horizontalDistance())), -90, 90));
-	}
 
 	// ------------------------------------------------------------------ Fliehen und Essen
 
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
-		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand), e -> e instanceof Enemy && e.isAlive())
+		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
+						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive())
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 
 	private static void fliehen(Minecraft mc, LocalPlayer p, Entity monster) {
 		Vec3 weg = p.position().subtract(monster.position());
 		Vec3 ziel = p.position().add(weg.x, 0, weg.z);
-		gehe(mc, p, ziel, p.horizontalCollision);
-		mc.options.keySprint.setDown(p.getFoodData().getFoodLevel() > 6);
+		gehe(mc, p, ziel, p.horizontalCollision, true);
 		if (ticks > 20 * 30) {
 			stoppen(mc, "Gestoppt: Ein Monster lässt mich nicht in Ruhe. Pass auf dich auf!");
 		}

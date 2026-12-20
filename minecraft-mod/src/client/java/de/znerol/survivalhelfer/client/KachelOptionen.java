@@ -157,6 +157,12 @@ public final class KachelOptionen {
 						+ "Du brauchst einen Wassereimer in Leiste oder Inventar.", b -> b + " Blöcke"));
 				l.add(schalter(Einstellungen.MLG_AUFHEBEN, "Wasser aufheben", "Nach der Landung das Wasser wieder in den Eimer."));
 			}
+			case "holbot" -> {
+				l.add(schalter(Einstellungen.BOT_ZEIGEN, "Plan zeigen", "Zeigt den Weg (orange = hier sprintet er), "
+						+ "das Ziel, Monster und oben, was er gleich macht."));
+				l.add(regler(Einstellungen.BOT_MONSTER, "Bei Monstern", "Was der Hol-Bot macht, wenn ein Monster "
+					+ "kommt. Verteidigen: er wehrt sich nur gegen Monster, nie gegen Spieler; vor Creepern und bei wenig Leben läuft er weg.", b -> HolBot.MONSTER_MODI[b]));
+			}
 			case "speer" -> l.add(schalter(Einstellungen.SPEER_ZURUECK, "Zurückwechseln",
 					"Nach deinem Stich wieder das Item von vorher in die Hand nehmen."));
 			default -> {

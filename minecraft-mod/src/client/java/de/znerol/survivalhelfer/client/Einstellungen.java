@@ -143,6 +143,10 @@ public final class Einstellungen {
 	/** Speer-Taste: nach dem Stich wieder zum vorigen Item wechseln. */
 	/** Bibliothekar: 1 = echt (Lesepult wirklich abbauen und hinstellen), 0 = schnell (Server zaubert es weg). */
 	public static final Zahl BIB_ECHT = new Zahl("bib_echt", 0, 1, 1);
+	/** Hol-Bot bei Monstern: 0 = weglaufen, 1 = anhalten (du kämpfst), 2 = weitermachen, 3 = verteidigen (nur Monster). */
+	public static final Zahl BOT_MONSTER = new Zahl("bot_monster", 0, 3, 0);
+	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
+	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
 	public static final Zahl SPEER_ZURUECK = new Zahl("speer_zurueck", 0, 1, 1);
 
 	private Einstellungen() {

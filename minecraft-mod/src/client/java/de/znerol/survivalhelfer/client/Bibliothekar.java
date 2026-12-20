@@ -92,8 +92,8 @@ public final class Bibliothekar {
 	private static int alterSlot = -1;
 	private static int pause;
 	private static Vec3 start;
-	private static float alterBlick;
 	private static boolean geht;
+	private static Vec3 zielPunkt;
 
 	/**
 	 * Echter Modus, jeden Tick: macht, was der Server-Teil gerade braucht, so wie ein Spieler es täte.
@@ -111,7 +111,6 @@ public final class Bibliothekar {
 			stehen(mc);
 			if (!AutoBibliothekar.laeuft() && alterSlot >= 0 && p != null) {
 				p.getInventory().setSelectedSlot(alterSlot);
-				p.setYRot(alterBlick);
 				alterSlot = -1;
 				start = null;
 			}
@@ -129,7 +128,6 @@ public final class Bibliothekar {
 		}
 		if (alterSlot < 0) {
 			alterSlot = p.getInventory().getSelectedSlot();
-			alterBlick = p.getYRot();
 			start = p.position();
 		}
 		if (pause > 0) {
@@ -141,6 +139,12 @@ public final class Bibliothekar {
 			if (mc.level.getBlockState(pos).isAir()) {
 				abbauen = false;
 				return;
+			}
+			if (zielPunkt == null) {
+				zielPunkt = Mensch.punktIn(pos);
+			}
+			if (!Mensch.schauen(p, zielPunkt, 20F) && !abbauen) {
+				return; // erst hinschauen
 			}
 			if (!abbauen) {
 				Hand.nimm(st -> st.is(ItemTags.AXES)); // mit Axt geht es schneller, ohne geht es auch
@@ -172,20 +176,25 @@ public final class Bibliothekar {
 				return;
 			}
 			stehen(mc);
+			zielPunkt = null;
 			BlockPos unten = pos.below();
+			if (!Mensch.schauen(p, Vec3.atCenterOf(unten).add(Mensch.zufall(-0.3, 0.3), 0.5, Mensch.zufall(-0.3, 0.3)), 20F)) {
+				return; // erst auf die Stelle schauen
+			}
 			BlockHitResult treffer = new BlockHitResult(Vec3.atCenterOf(unten).add(0, 0.5, 0), Direction.UP, unten, false);
 			if (mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, treffer).consumesAction()) {
 				p.swing(InteractionHand.MAIN_HAND);
 			}
-			pause = 5;
+			pause = Mensch.ticks(4, 14);
 		}
 	}
 
 	private static void laufen(Minecraft mc, LocalPlayer p, Vec3 ziel) {
 		double dx = ziel.x - p.getX();
 		double dz = ziel.z - p.getZ();
-		p.setYRot((float) Math.toDegrees(Math.atan2(-dx, dz)));
-		mc.options.keyUp.setDown(true);
+		float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
+		Mensch.drehen(p, yaw, 40F, 16F);
+		mc.options.keyUp.setDown(Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 50F);
 		geht = true;
 	}
 

@@ -122,7 +122,7 @@ final class Bild {
 		warten = 0;
 	}
 
-	/** Jeden Tick: eine Zeile pro halbe Sekunde, damit der Chat nicht überläuft. */
+	/** Jeden Tick: eine Zeile alle ungefähr 1 bis 1,5 Sekunden, wie beim Tippen. */
 	static void tick(Minecraft mc) {
 		if (SENDEN.isEmpty() || mc.player == null || mc.getConnection() == null) {
 			if (mc.player == null) {
@@ -134,6 +134,6 @@ final class Bild {
 			return;
 		}
 		mc.getConnection().sendChat(SENDEN.poll());
-		warten = 10;
+		warten = Mensch.ticks(14, 32); // so schnell, wie man tippt
 	}
 }

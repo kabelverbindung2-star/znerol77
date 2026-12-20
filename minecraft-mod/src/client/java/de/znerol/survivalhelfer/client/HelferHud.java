@@ -114,6 +114,7 @@ public final class HelferHud {
 				block(g, font, infoZeilen(player, dimension), pos[0], pos[1], 0xFFFFFF55);
 			}
 			MobRadar.zeichnen(g, font, player);
+			HolBot.zeichnen(g, mc);
 			List<String> liste = listeZeilen();
 			if (Einstellungen.hilfenListe() && !liste.isEmpty()) {
 				float[] pos = Einstellungen.listePos();
@@ -253,18 +254,13 @@ public final class HelferHud {
 		return abs < 60 ? "leicht " + s : s;
 	}
 
-	/**
-	 * Zeichnet eine Markierung an die Stelle auf dem Bildschirm, wo ein Punkt der Welt liegt.
-	 * Weil sie über die Welt gemalt wird, sieht man sie auch durch Wände.
-	 */
-	private static void markierung(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ziel, int farbe,
-			String name, int maxEntfernungFuerText) {
+	/** Wo ein Punkt der Welt auf dem Bildschirm liegt: {x, y, tiefe, skala}, oder null (hinter dir / weit draußen). */
+	static double[] projizieren(GuiGraphicsExtractor g, Minecraft mc, Vec3 ziel) {
 		Camera kamera = mc.gameRenderer.mainCamera();
 		Vec3 cam = kamera.position();
 		double vx = ziel.x - cam.x;
 		double vy = ziel.y - cam.y;
 		double vz = ziel.z - cam.z;
-
 		double yaw = Math.toRadians(kamera.yRot());
 		double pitch = Math.toRadians(kamera.xRot());
 		double fx = -Math.sin(yaw) * Math.cos(pitch);
@@ -276,22 +272,40 @@ public final class HelferHud {
 		double ux = -rz * fy;
 		double uy = rz * fx - rx * fz;
 		double uz = rx * fy;
-
 		double tiefe = vx * fx + vy * fy + vz * fz;
 		if (tiefe < 0.3) {
-			return;
+			return null;
 		}
 		double sx = vx * rx + vz * rz;
 		double sy = vx * ux + vy * uy + vz * uz;
-
 		double halbeHoehe = g.guiHeight() / 2.0;
 		double skala = halbeHoehe / Math.tan(Math.toRadians(kamera.getFov()) / 2.0);
-		int px = (int) Math.round(g.guiWidth() / 2.0 + sx / tiefe * skala);
-		int py = (int) Math.round(halbeHoehe - sy / tiefe * skala);
+		double px = g.guiWidth() / 2.0 + sx / tiefe * skala;
+		double py = halbeHoehe - sy / tiefe * skala;
 		if (px < -50 || py < -50 || px > g.guiWidth() + 50 || py > g.guiHeight() + 50) {
+			return null;
+		}
+		return new double[] {px, py, tiefe, skala};
+	}
+
+	/**
+	 * Zeichnet eine Markierung an die Stelle auf dem Bildschirm, wo ein Punkt der Welt liegt.
+	 * Weil sie über die Welt gemalt wird, sieht man sie auch durch Wände.
+	 */
+	static void markierung(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ziel, int farbe,
+			String name, int maxEntfernungFuerText) {
+		double[] b = projizieren(g, mc, ziel);
+		if (b == null) {
 			return;
 		}
-
+		int px = (int) Math.round(b[0]);
+		int py = (int) Math.round(b[1]);
+		double tiefe = b[2];
+		double skala = b[3];
+		Vec3 cam = mc.gameRenderer.mainCamera().position();
+		double vx = ziel.x - cam.x;
+		double vy = ziel.y - cam.y;
+		double vz = ziel.z - cam.z;
 		int groesse = Mth.clamp((int) Math.round(skala / tiefe * 0.5), 3, 24);
 		g.outline(px - groesse, py - groesse, groesse * 2, groesse * 2, farbe);
 		g.fill(px - 1, py - 1, px + 1, py + 1, farbe);

@@ -83,7 +83,7 @@ public final class Speer {
 	/** Vom Minecraft-Mixin: du hast gerade selbst zugestochen. Kurz warten, dann zurückwechseln. */
 	public static void gestochen() {
 		if (alterSlot >= 0 && nachStich < 0) {
-			nachStich = 4;
+			nachStich = Mensch.ticks(3, 7);
 		}
 	}
 

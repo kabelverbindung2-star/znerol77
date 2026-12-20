@@ -1,0 +1,63 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.Random;
+
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Damit Bots wie ein Mensch aussehen: weich drehen statt springen, kleines Zittern,
+ * nie genau die Blockmitte, kleine zufällige Pausen. Ändert nur das Aussehen.
+ */
+final class Mensch {
+	private Mensch() {
+	}
+
+	private static final Random ZUFALL = new Random();
+
+	static double zufall(double von, double bis) {
+		return von + ZUFALL.nextDouble() * (bis - von);
+	}
+
+	static int ticks(int von, int bis) {
+		return von + ZUFALL.nextInt(bis - von + 1);
+	}
+
+	/**
+	 * Dreht ein Stück zum Ziel: am Anfang schnell, kurz vorm Ziel langsamer, mit leichtem Zittern.
+	 * Gibt true zurück, wenn der Blick ungefähr da ist.
+	 */
+	static boolean drehen(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
+		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
+		float dp = zielPitch - p.getXRot();
+		float anteil = (float) zufall(0.28, 0.5);
+		float sy = Mth.clamp(dy * anteil, -maxProTick, maxProTick);
+		float sp = Mth.clamp(dp * anteil, -maxProTick, maxProTick);
+		// Hand zittert ein bisschen, auch wenn man schon draufschaut
+		sy += (float) zufall(-0.35, 0.35);
+		sp += (float) zufall(-0.25, 0.25);
+		p.setYRot(p.getYRot() + sy);
+		p.setXRot(Mth.clamp(p.getXRot() + sp, -90F, 90F));
+		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;
+	}
+
+	/** Weich zu einem Punkt schauen. */
+	static boolean schauen(LocalPlayer p, Vec3 ziel, float maxProTick) {
+		Vec3 d = ziel.subtract(p.getEyePosition());
+		float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+		float pitch = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+		return drehen(p, yaw, pitch, maxProTick);
+	}
+
+	/** Irgendein Punkt im Block, nicht genau die Mitte. */
+	static Vec3 punktIn(BlockPos pos) {
+		return new Vec3(pos.getX() + zufall(0.25, 0.75), pos.getY() + zufall(0.25, 0.75), pos.getZ() + zufall(0.25, 0.75));
+	}
+
+	/** Kleiner Versatz für Wegpunkte, damit der Weg nicht schnurgerade ist. */
+	static Vec3 versatz(double stark) {
+		return new Vec3(zufall(-stark, stark), 0, zufall(-stark, stark));
+	}
+}
