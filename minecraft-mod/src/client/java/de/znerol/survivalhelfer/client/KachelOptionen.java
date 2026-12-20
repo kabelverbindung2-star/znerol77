@@ -105,6 +105,12 @@ public final class KachelOptionen {
 			case "truhen_esp" -> l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite",
 					"Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
 			case "mob_esp", "mob_auswahl" -> l.add(mobs(mc));
+			case "item_esp" -> {
+				l.add(schalter(Einstellungen.ITEM_NAMEN, "Namen", "Name und Anzahl über jedem Item am Boden."));
+				l.add(schalter(Einstellungen.ITEM_STRAHL, "Lichtstrahl", "Ein leuchtender Strahl geht vom Item nach oben."));
+				l.add(regler(Einstellungen.ITEM_WEITE, "Reichweite", "Bis wie weit weg Namen und Strahlen gezeigt werden.",
+						w -> w + " Blöcke"));
+			}
 			case "mob_radar" -> {
 				l.add(mobs(mc));
 				l.add(regler(Einstellungen.RADAR_WEITE, "Reichweite", "Bis wie weit weg das Radar Mobs zeigt.",

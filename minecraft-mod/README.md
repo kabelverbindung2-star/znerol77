@@ -36,7 +36,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Warn-Abstand** – 4, 6, 8, 12 oder 16 Blöcke. Im Fenster von Mob-Warnung kannst du auch den Ton ausschalten.
 - **Mob-Radar** (Rechtsklick) – Reichweite 8 bis 64 Blöcke und wie viele Mobs in der Liste stehen.
 - **Truhen-ESP** (Rechtsklick) – Reichweite 16 bis 128 Blöcke.
-- **Item-ESP** – Gegenstände am Boden leuchten gelb.
+- **Item-ESP** – Gegenstände am Boden leuchten in der Farbe ihrer Seltenheit (weiß, gelb, türkis, pink).
+  Über jedem steht Name, Anzahl und Entfernung, und ein Lichtstrahl geht nach oben. Per Rechtsklick: Namen an/aus,
+  Lichtstrahl an/aus, Reichweite (8 bis 64 Blöcke).
+- **Spawn-Anzeige** – Kreuze auf dem Boden zeigen, wo Monster entstehen können. Rot: immer (dunkel, z. B. in
+  Höhlen). Gelb: nur nachts (draußen). Stell dort Fackeln hin, dann verschwinden die Kreuze.
 - **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen. Tempo per Rechtsklick.
 - **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung und Waypoints mit Entfernung.
 - **Zeit** – Normal, Immer Tag oder Immer Nacht. Das ändert nur, was **du** siehst, nicht die echte Uhrzeit.
@@ -55,6 +59,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Flächen-Abbau** – mit dem richtigen Werkzeug baust du 3×3 Blöcke auf einmal ab (per Rechtsklick auch 5×5). Truhen und andere Blöcke mit Inhalt werden nicht mit abgebaut.
 - **Auto-Essen** – bei wenig Hunger isst er automatisch das beste Essen aus deiner Leiste (kein verdorbenes Fleisch usw.).
   Per Rechtsklick: ab wie vielen Hungerkeulen gegessen wird (Standard 7 von 10) und ob Goldäpfel erlaubt sind (Standard: nein).
+- **Todespunkt** – stirbst du, wird die Stelle als Waypoint „Tod 14:32“ gespeichert und im Chat steht, wo es war.
+  Die letzten 3 Todespunkte bleiben, ältere werden gelöscht.
+- **Haltbarkeits-Warnung** – Ton und rote Meldung, bevor dein Werkzeug oder deine Waffe kaputtgeht
+  (bei etwa 10 % und nochmal kurz vor Schluss).
 - **Auto-MLG** – fällst du tief, setzt er kurz vor dem Boden Wasser aus dem Eimer (Eimer in Leiste oder Inventar)
   und hebt es danach wieder auf. Er schaut dabei weich nach unten, nicht ruckartig. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke) und ob das Wasser
   wieder in den Eimer soll.
@@ -88,7 +96,8 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept. Herzen (1 bis 10) und Ton per Rechtsklick.
 
 **Aussehen**
-- **Zoom** – Taste **C** gedrückt halten.
+- **Zoom** – Taste **C** gedrückt halten. Mit dem **Mausrad** zoomst du weiter rein oder raus (1,5x bis 50x),
+  weich und ohne dass der Slot wechselt. Beim Zoomen dreht die Maus langsamer, damit du genau zielen kannst.
 - **Hilfen-Liste** – zeigt am Rand, welche Hilfen gerade an sind.
 - **Sichtfeld** – von Normal bis 150.
 - **Fadenkreuz** – Normal, Kreuz, Punkt, Kreuz mit Lücke oder Kreis, in 6 Farben.
@@ -268,7 +277,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.14.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.15.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -281,7 +290,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.14.0.jar`)
+   - diese Mod (`survival-helfer-1.15.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -295,7 +304,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.14.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.15.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -303,7 +312,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.14.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.15.0.mrpack`.
 
 ## Gut zu wissen
 

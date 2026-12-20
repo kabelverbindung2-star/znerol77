@@ -2,13 +2,17 @@ package de.znerol.survivalhelfer.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import de.znerol.survivalhelfer.client.Extras;
 import de.znerol.survivalhelfer.client.Freecam;
+import de.znerol.survivalhelfer.client.SurvivalHelferClient;
 import net.minecraft.client.MouseHandler;
 import net.minecraft.client.player.LocalPlayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-/** Freecam: Mausbewegungen drehen die Kamera statt deiner Figur. */
+/** Freecam: Mausbewegungen drehen die Kamera statt deiner Figur. Zoom: Mausrad zoomt, Maus dreht langsamer. */
 @Mixin(MouseHandler.class)
 public abstract class MouseHandlerMixin {
 	@WrapOperation(method = "turnPlayer", at = @At(value = "INVOKE",
@@ -17,7 +21,16 @@ public abstract class MouseHandlerMixin {
 		if (Freecam.aktiv()) {
 			Freecam.kamera().turn(dx, dy);
 		} else {
-			original.call(player, dx, dy);
+			double f = Extras.mausFaktor();
+			original.call(player, dx * f, dy * f);
+		}
+	}
+
+	@Inject(method = "onScroll", at = @At("HEAD"), cancellable = true)
+	private void survivalhelfer$zoomScrollen(long fenster, double x, double y, CallbackInfo ci) {
+		if (SurvivalHelferClient.zoomt() && y != 0) {
+			Extras.zoomScrollen(y);
+			ci.cancel(); // sonst wechselt das Mausrad den Slot
 		}
 	}
 }

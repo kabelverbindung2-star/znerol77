@@ -100,6 +100,8 @@ public final class HelferHud {
 			}
 		}
 
+		Extras.zeichnen(g, mc, font, player);
+
 		String dimension = mc.level.dimension().identifier().toString();
 		for (Waypoints.Punkt p : Waypoints.alle()) {
 			if (p.aktiv && dimension.equals(p.dimension)) {

@@ -24,9 +24,7 @@ public abstract class CameraMixin {
 			int normal = mc.options.fov().get();
 			fov = fov * eigenesFov / normal;
 		}
-		if (SurvivalHelferClient.zoomt()) {
-			fov = fov / 4.0F;
-		}
+		fov = fov / de.znerol.survivalhelfer.client.Extras.zoomFaktor(); // weich, mit Mausrad einstellbar
 		cir.setReturnValue(fov);
 	}
 }

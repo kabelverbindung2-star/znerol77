@@ -17,6 +17,7 @@ public final class HelferState {
 	public static volatile boolean mobWarnung;
 	public static volatile boolean freecam;
 	public static volatile boolean infoAnzeige;
+	public static volatile boolean spawnAnzeige;
 
 	// Bewegen
 	public static volatile boolean fly;
@@ -30,6 +31,8 @@ public final class HelferState {
 	public static volatile boolean autoEssen;
 	public static volatile boolean lebenWarnung;
 	public static volatile boolean autoMlg;
+	public static volatile boolean todespunkt;
+	public static volatile boolean haltbarkeit;
 
 	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
 	public static volatile int flugTempo = 1;
@@ -60,11 +63,15 @@ public final class HelferState {
 		autoEssen = false;
 		lebenWarnung = false;
 		autoMlg = false;
+		spawnAnzeige = false;
+		todespunkt = false;
+		haltbarkeit = false;
 	}
 
 	public static boolean irgendwasAn() {
 		return xray || fullbright || truhenEsp || mobEsp || itemEsp || mobRadar || mobWarnung || freecam || infoAnzeige
 				|| fly || noFall || autoSprint || sprungOhnePause
-				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg;
+				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg
+				|| spawnAnzeige || todespunkt || haltbarkeit;
 	}
 }

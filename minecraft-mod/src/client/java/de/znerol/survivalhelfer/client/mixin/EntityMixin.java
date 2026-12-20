@@ -32,7 +32,7 @@ public abstract class EntityMixin {
 				cir.setReturnValue(0x55FF55);
 			}
 		} else if (HelferState.itemEsp && self instanceof ItemEntity) {
-			cir.setReturnValue(0xFFFF55);
+			cir.setReturnValue(de.znerol.survivalhelfer.client.Extras.seltenheitsFarbe(((ItemEntity) self).getItem()));
 		}
 	}
 }

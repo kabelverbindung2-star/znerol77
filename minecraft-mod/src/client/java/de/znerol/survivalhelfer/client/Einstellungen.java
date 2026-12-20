@@ -147,6 +147,9 @@ public final class Einstellungen {
 	public static final Zahl BOT_MONSTER = new Zahl("bot_monster", 0, 3, 0);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
+	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
+	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);
+	public static final Zahl ITEM_WEITE = new Zahl("item_weite", 8, 64, 32);
 	public static final Zahl SPEER_ZURUECK = new Zahl("speer_zurueck", 0, 1, 1);
 
 	private Einstellungen() {

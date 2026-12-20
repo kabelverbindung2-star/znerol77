@@ -43,7 +43,9 @@ public final class Hacks {
 			new Hack("mob_warnung", "Mob-Warnung", SEHEN, KEINE, () -> HelferState.mobWarnung, v -> HelferState.mobWarnung = v,
 					() -> Items.BELL, "Ton und Anzeige, wenn ein ausgewählter Mob zu nah kommt."),
 			new Hack("item_esp", "Item-ESP", SEHEN, KEINE, () -> HelferState.itemEsp, v -> HelferState.itemEsp = v,
-					() -> Items.DIAMOND, "Gegenstände am Boden leuchten gelb."),
+					() -> Items.DIAMOND, "Gegenstände am Boden leuchten in ihrer Seltenheits-Farbe, mit Namen und Lichtstrahl (Rechtsklick)."),
+			new Hack("spawn_anzeige", "Spawn-Anzeige", SEHEN, KEINE, () -> HelferState.spawnAnzeige, v -> HelferState.spawnAnzeige = v,
+					() -> Items.REDSTONE_TORCH, "Rote Kreuze: hier können Monster entstehen. Gelb: nur nachts. Fackeln hin, dann ist Ruhe."),
 			new Hack("freecam", "Freecam", SEHEN, KEINE, () -> HelferState.freecam, v -> HelferState.freecam = v,
 					() -> Items.ENDER_EYE, "Die Kamera fliegt frei herum, dein Spieler bleibt stehen."),
 			new Hack("info", "Koordinaten", SEHEN, GLFW.GLFW_KEY_K, () -> HelferState.infoAnzeige, v -> HelferState.infoAnzeige = v,
@@ -67,7 +69,11 @@ public final class Hacks {
 			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v,
 					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept, wenn du wenig Leben hast (ab wie vielen Herzen: Rechtsklick)."),
 			new Hack("auto_mlg", "Auto-MLG", UEBERLEBEN, KEINE, () -> HelferState.autoMlg, v -> HelferState.autoMlg = v,
-					() -> Items.WATER_BUCKET, "Fällst du tief, setzt der Mod kurz vor dem Boden Wasser aus dem Eimer und hebt es danach wieder auf.")
+					() -> Items.WATER_BUCKET, "Fällst du tief, setzt der Mod kurz vor dem Boden Wasser aus dem Eimer und hebt es danach wieder auf."),
+			new Hack("todespunkt", "Todespunkt", UEBERLEBEN, KEINE, () -> HelferState.todespunkt, v -> HelferState.todespunkt = v,
+					() -> Items.RECOVERY_COMPASS, "Stirbst du, wird die Stelle als Waypoint gespeichert, damit du deine Sachen wiederfindest."),
+			new Hack("haltbarkeit", "Haltbarkeits-Warnung", UEBERLEBEN, KEINE, () -> HelferState.haltbarkeit, v -> HelferState.haltbarkeit = v,
+					() -> Items.ANVIL, "Warnt mit Ton, bevor dein Werkzeug oder deine Waffe kaputtgeht.")
 	);
 
 	private Hacks() {
