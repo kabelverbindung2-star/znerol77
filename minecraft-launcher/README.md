@@ -14,11 +14,11 @@ Alles liegt in einem **eigenen Ordner** (`%APPDATA%\.survival-helfer`). Dein nor
 
 | Seite | Was |
 |---|---|
-| Spielen | Großer Spielen-Knopf, Fortschritt beim Laden, Protokoll vom Spiel |
-| Welten | Welten im Launcher. ★ = Spielen startet direkt in dieser Welt. Welten aus dem normalen Minecraft kopieren (Original bleibt). |
-| Mods | Fabric API und Survival-Helfer hält der Launcher aktuell. Eigene Fabric-Mods in den Ordner legen und an/aus schalten. |
+| Spielen | Großer Spielen-Knopf, Fortschritt beim Laden, Version der Mod, deine Spielzeit, Protokoll vom Spiel. Stürzt Minecraft ab, steht dort in einfachen Worten der wahrscheinliche Grund (zu wenig RAM, Mod fehlt oder passt nicht, Grafiktreiber …). |
+| Welten | Welten mit Bild, „zuletzt gespielt“ und Größe. ★ = Spielen startet direkt in dieser Welt. **Sichern** legt eine Kopie in `sicherungen` an. Welten aus dem normalen Minecraft kopieren (Original bleibt). |
+| Mods | Mods von Modrinth suchen und mit einem Klick installieren (nur passende für Fabric und 26.2, ohne Suche die beliebtesten). Was ein Mod unbedingt braucht, wird mitinstalliert. Update, Löschen, an/aus. Fabric API und Survival-Helfer hält der Launcher selbst aktuell. |
 | Konto | Anmelden mit Microsoft (Code auf microsoft.com/link eingeben, Passwort nur auf der Microsoft-Seite) |
-| Einstellungen | RAM, Launcher beim Spielen verstecken, Azure-App-ID, Spielordner |
+| Einstellungen | RAM mit Empfehlung passend zu deinem PC, Launcher beim Spielen verstecken, Azure-App-ID, Spielordner |
 
 ## Anmeldung: der Haken
 

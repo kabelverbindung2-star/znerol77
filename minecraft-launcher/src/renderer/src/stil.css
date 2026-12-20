@@ -122,7 +122,7 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 .balken { height: 8px; border-radius: 4px; background: var(--rand); overflow: hidden; }
 .balken div { height: 100%; background: var(--akzent); transition: width 0.2s; }
 
-.karten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-bottom: 18px; }
+.karten { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 18px; }
 .karte { background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 14px; }
 .karte.klickbar { cursor: pointer; }
 .karte.klickbar:hover { background: var(--karte-drauf); }
@@ -187,6 +187,28 @@ nav { display: flex; flex-direction: column; gap: 4px; }
 }
 .eingabe-zeile input:focus { border-color: var(--akzent); }
 .eingabe-zeile input.falsch { border-color: var(--rot); }
+
+.knopf-reihe { display: flex; gap: 8px; align-items: center; }
+.text-knopf.rot { color: var(--rot); }
+.abstand { margin: 8px 0; }
+.knopf.blau { background: var(--akzent); border-color: var(--akzent); color: #fff; }
+.knopf.blau:hover:not(:disabled) { background: var(--akzent-hell); }
+
+.listen-zeile.welt { justify-content: flex-start; gap: 12px; }
+.welt-bild { width: 44px; height: 44px; border-radius: 6px; image-rendering: pixelated; flex: none; }
+.welt-bild.leer { background: linear-gradient(180deg, #4ade80 0 30%, #8b5a2b 30% 100%); opacity: 0.6; }
+.welt-text { flex: 1; min-width: 0; }
+
+.mod-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 10px; margin-top: 6px; }
+.mod-karte {
+  display: flex; gap: 12px; align-items: center;
+  background: var(--karte); border: 1px solid var(--rand); border-radius: 12px; padding: 12px;
+}
+.mod-karte img, .mod-bild-leer { width: 48px; height: 48px; border-radius: 10px; flex: none; background: var(--rand); }
+.mod-text { flex: 1; min-width: 0; }
+.mod-beschreibung {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-bottom: 4px;
+}
 
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-thumb { background: var(--rand); border-radius: 4px; }

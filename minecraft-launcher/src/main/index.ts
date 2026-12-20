@@ -2,6 +2,10 @@ import { app, BrowserWindow, ipcMain, safeStorage, shell } from 'electron'
 import { spawn, type ChildProcess } from 'child_process'
 import { cp, mkdir, readdir, readFile, stat, writeFile } from 'fs/promises'
 import { join } from 'path'
+import { totalmem } from 'os'
+import { installieren, installierte, loeschen, suchen } from './kern/modrinth'
+import { nameOk, sichern, weltInfos } from './kern/welten'
+import { absturzGrund } from './kern/absturz'
 import { pfadeVon } from './kern/pfade'
 import { vorbereiten, type Status } from './kern/installieren'
 import { spielStarten } from './kern/starten'
@@ -31,9 +35,12 @@ interface Einstellungen {
   /** Weltordner, in den "Spielen" direkt springt (leer = Titelbildschirm) */
   direktWelt: string
   launcherSchliessen: boolean
+  /** Gesamte Spielzeit in Minuten (nur über diesen Launcher gestartet) */
+  spielzeitMin: number
 }
 
-const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false }
+const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, spielzeitMin: 0 }
+let modVersion = ''
 let einstellungen: Einstellungen = { ...STANDARD }
 
 interface Gespeichert {
@@ -164,7 +171,19 @@ function zustand(): unknown {
     basis,
     laeuft: spiel !== null,
     beschaeftigt: arbeit !== null,
-    verschluesselung: safeStorage.isEncryptionAvailable()
+    verschluesselung: safeStorage.isEncryptionAvailable(),
+    ramGesamtMb: Math.round(totalmem() / 1024 / 1024),
+    modVersion
+  }
+}
+
+/** Version der eingebauten Survival-Helfer-Mod, aus dem Dateinamen. */
+async function modVersionLesen(): Promise<void> {
+  try {
+    const jar = (await readdir(eigeneMods)).find((d) => /^survival-helfer-[\d.]+\.jar$/.test(d))
+    modVersion = jar ? jar.replace(/^survival-helfer-|\.jar$/g, '') : ''
+  } catch {
+    modVersion = ''
   }
 }
 
@@ -247,6 +266,7 @@ ipcMain.handle('spielen', async () => {
         welt = undefined
       }
     }
+    const letzteZeilen: string[] = []
     const prozess = await spielStarten({
       pfade,
       ...bereit,
@@ -254,13 +274,23 @@ ipcMain.handle('spielen', async () => {
       spieler: { name: konto.name, uuid: konto.uuid, token: konto.mcToken, xuid: konto.xuid },
       clientId: einstellungen.clientId,
       welt,
-      log: (z) => senden('log', z)
+      log: (z) => {
+        letzteZeilen.push(z)
+        if (letzteZeilen.length > 800) {
+          letzteZeilen.shift()
+        }
+        senden('log', z)
+      }
     })
     spiel = prozess
+    const start = Date.now()
     senden('spiel', { laeuft: true })
     prozess.on('exit', (code) => {
       spiel = null
-      senden('spiel', { laeuft: false, code })
+      einstellungen.spielzeitMin += (Date.now() - start) / 60000
+      void einstellungenSpeichern()
+      const grund = code ? absturzGrund(letzteZeilen, einstellungen.ramMb) : null
+      senden('spiel', { laeuft: false, code, grund, zustand: zustand() })
       // Fenster schon zu: dann ist der Launcher fertig. Sonst wieder zeigen (falls versteckt).
       if (fenster === null) {
         app.quit()
@@ -319,7 +349,7 @@ async function ordnerListe(ordner: string): Promise<string[]> {
 }
 
 ipcMain.handle('welten', async () => ({
-  eigene: await ordnerListe(join(pfade.instanz, 'saves')),
+  eigene: await weltInfos(join(pfade.instanz, 'saves')),
   normal: await ordnerListe(join(minecraftOrdner(), 'saves'))
 }))
 
@@ -347,7 +377,68 @@ ipcMain.handle('welt:importieren', async (_e, name: string) => {
   }
 })
 
-ipcMain.handle('mods', () => modsAuflisten(pfade))
+ipcMain.handle('welt:sichern', async (_e, name: unknown) => {
+  if (!nameOk(name)) {
+    return { ok: false, fehler: 'Ungültiger Name.' }
+  }
+  if (spiel) {
+    return { ok: false, fehler: 'Erst Minecraft schließen, sonst ist die Sicherung vielleicht nicht vollständig.' }
+  }
+  try {
+    return { ok: true, name: await sichern(join(pfade.instanz, 'saves'), join(basis, 'sicherungen'), name) }
+  } catch (fehler) {
+    return { ok: false, fehler: fehlerText(fehler) }
+  }
+})
+
+ipcMain.handle('welt:ordner', async (_e, name: unknown) => {
+  if (nameOk(name)) {
+    await shell.openPath(join(pfade.instanz, 'saves', name))
+  }
+})
+
+ipcMain.handle('mods', async () => {
+  const titel = await installierte(pfade)
+  return (await modsAuflisten(pfade)).map((m) => ({ ...m, titel: titel[m.datei.replace(/\.aus$/, '')]?.titel ?? '' }))
+})
+
+ipcMain.handle('modrinth:suchen', async (_e, text: unknown) => {
+  try {
+    return { ok: true, treffer: await suchen(MC_VERSION, typeof text === 'string' ? text.slice(0, 100) : '') }
+  } catch (fehler) {
+    return { ok: false, fehler: fehlerText(fehler) }
+  }
+})
+
+ipcMain.handle('modrinth:installieren', async (_e, id: unknown, titel: unknown) => {
+  if (typeof id !== 'string' || typeof titel !== 'string') {
+    return { ok: false, fehler: 'Ungültig.' }
+  }
+  try {
+    return { ok: true, namen: await installieren(pfade, MC_VERSION, id, titel.slice(0, 80)) }
+  } catch (fehler) {
+    return { ok: false, fehler: fehlerText(fehler) }
+  }
+})
+
+ipcMain.handle('mod:loeschen', async (_e, datei: unknown) => {
+  if (typeof datei !== 'string') {
+    return { ok: false, fehler: 'Ungültig.' }
+  }
+  if (spiel) {
+    return { ok: false, fehler: 'Erst Minecraft schließen (Windows sperrt die Datei, solange es läuft).' }
+  }
+  const launcherMods = (await modsAuflisten(pfade)).filter((m) => m.vomLauncher).map((m) => m.datei)
+  if (launcherMods.includes(datei)) {
+    return { ok: false, fehler: 'Dieser Mod gehört zum Launcher.' }
+  }
+  try {
+    await loeschen(pfade, datei)
+    return { ok: true }
+  } catch (fehler) {
+    return { ok: false, fehler: fehlerText(fehler) }
+  }
+})
 
 ipcMain.handle('mod:umschalten', async (_e, datei: string) => {
   try {
@@ -368,17 +459,17 @@ const ORDNER: Record<string, string[]> = {
 
 ipcMain.handle('ordner', async (_e, welcher: string) => {
   const teile = ORDNER[welcher]
-  if (!teile) {
+  if (!teile && welcher !== 'sicherungen') {
     return
   }
-  const ordner = join(pfade.instanz, ...teile)
+  const ordner = welcher === 'sicherungen' ? join(basis, 'sicherungen') : join(pfade.instanz, ...teile)
   await mkdir(ordner, { recursive: true })
   await shell.openPath(ordner)
 })
 
 ipcMain.handle('link', (_e, url: string) => {
   // Nur feste Microsoft-Seiten, keine beliebigen Links
-  if (/^https:\/\/(www\.)?microsoft\.com\/link|^https:\/\/login\.microsoft\.com\/device|^https:\/\/portal\.azure\.com\//.test(url)) {
+  if (/^https:\/\/modrinth\.com\/mod\/[\w-]+$/.test(url) || /^https:\/\/(www\.)?microsoft\.com\/link|^https:\/\/login\.microsoft\.com\/device|^https:\/\/portal\.azure\.com\//.test(url)) {
     void shell.openExternal(url)
   }
 })
@@ -388,6 +479,7 @@ ipcMain.handle('link', (_e, url: string) => {
 app.whenReady().then(async () => {
   await einstellungenLaden()
   await anmeldungLaden()
+  await modVersionLesen()
   fensterOeffnen()
 })
 

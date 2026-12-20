@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, stat, writeFile } from 'fs/promises'
 import { dirname } from 'path'
 
 export const LAUNCHER_NAME = 'survival-helfer-launcher'
-export const LAUNCHER_VERSION = '0.2.1'
+export const LAUNCHER_VERSION = '0.3.0'
 /** Ohne Kontaktdaten: nur der Name des Programms. */
 export const USER_AGENT = `${LAUNCHER_NAME}/${LAUNCHER_VERSION}`
 

@@ -6,6 +6,7 @@ interface Einstellungen {
   clientId: string
   direktWelt: string
   launcherSchliessen: boolean
+  spielzeitMin: number
 }
 
 interface Zustand {
@@ -17,12 +18,31 @@ interface Zustand {
   laeuft: boolean
   beschaeftigt: boolean
   verschluesselung: boolean
+  ramGesamtMb: number
+  modVersion: string
 }
 
 interface Status {
   schritt: string
   fertig: number
   gesamt: number
+}
+
+interface WeltInfo {
+  name: string
+  bild: string
+  zuletzt: number
+  groesse: number
+}
+
+interface Treffer {
+  id: string
+  slug: string
+  titel: string
+  text: string
+  bild: string
+  downloads: number
+  autor: string
 }
 
 interface Antwort {
@@ -37,6 +57,31 @@ type Seite = 'spielen' | 'welten' | 'mods' | 'konto' | 'einstellungen'
 const l = window.launcher
 
 // ------------------------------------------------------------------ kleine Symbole (SVG)
+
+function dauerText(minuten: number): string {
+  const m = Math.max(0, Math.round(minuten))
+  if (m < 60) {
+    return `${m} Min`
+  }
+  const h = Math.floor(m / 60)
+  return m % 60 ? `${h} Std ${m % 60} Min` : `${h} Std`
+}
+
+function zahl(n: number): string {
+  return n >= 1e6 ? `${(n / 1e6).toFixed(1).replace('.0', '')} Mio` : n >= 1e3 ? `${Math.round(n / 1e3)} Tsd` : String(n)
+}
+
+function groesse(bytes: number): string {
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`
+}
+
+function wann(ms: number): string {
+  const tage = Math.floor((Date.now() - ms) / 86_400_000)
+  if (tage <= 0) {
+    return `heute, ${new Date(ms).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`
+  }
+  return tage === 1 ? 'gestern' : tage < 30 ? `vor ${tage} Tagen` : new Date(ms).toLocaleDateString('de-DE')
+}
 
 function Symbol({ name }: { name: Seite | 'ordner' | 'pfeil' }): JSX.Element {
   const pfade: Record<string, ReactNode> = {
@@ -93,12 +138,24 @@ export default function App(): JSX.Element {
       l.beiStatus((s) => setStatus(s as Status)),
       l.beiLog((z) => setLog((alt) => [...alt.slice(-400), z])),
       l.beiSpiel((s) => {
-        const { laeuft: an, code: ende } = s as { laeuft: boolean; code?: number }
+        const { laeuft: an, code: ende, grund, zustand: z } = s as {
+          laeuft: boolean
+          code?: number
+          grund?: string | null
+          zustand?: Zustand
+        }
         setLaeuft(an)
+        if (z) {
+          setZustand(z)
+        }
         if (!an) {
           setStatus(null)
           if (ende && ende !== 0) {
-            setFehler(`Minecraft wurde mit Fehler ${ende} beendet. Unten im Protokoll steht, was passiert ist.`)
+            setFehler(
+              grund
+                ? `Minecraft ist abgestürzt. Wahrscheinlicher Grund: ${grund}`
+                : `Minecraft wurde mit Fehler ${ende} beendet. Unten im Protokoll steht, was passiert ist.`
+            )
           }
         }
       }),
@@ -326,8 +383,18 @@ function Spielen(p: {
 
       <section className="karten">
         <div className="karte">
-          <div className="karte-titel">Neu in 1.5</div>
-          <div className="klein">Lokale KI im Chat: „!ki Frage“ (braucht Ollama). Menü im Spiel: Shift rechts.</div>
+          <div className="karte-titel">Survival-Helfer {p.zustand.modVersion || ''}</div>
+          <div className="klein">
+            Menü im Spiel: Shift rechts. KI: „!ki …“, Hol-Bot: „!hol holz 10“, „!hol farm“. Zoom: C + Mausrad.
+          </div>
+        </div>
+        <div className="karte">
+          <div className="karte-titel">Spielzeit</div>
+          <div className="klein">
+            {p.zustand.einstellungen.spielzeitMin >= 1
+              ? `${dauerText(p.zustand.einstellungen.spielzeitMin)} mit diesem Launcher gespielt`
+              : 'Noch nicht über diesen Launcher gespielt.'}
+          </div>
         </div>
         <div className="karte klickbar" onClick={() => void l.ordner('skripte')}>
           <div className="karte-titel">Skripte</div>
@@ -363,7 +430,9 @@ function Spielen(p: {
 // ------------------------------------------------------------------ Welten
 
 function Welten(p: { zustand: Zustand; neuLaden: () => Promise<void>; fehler: (t: string | null) => void }): JSX.Element {
-  const [welten, setWelten] = useState<{ eigene: string[]; normal: string[] }>({ eigene: [], normal: [] })
+  const [welten, setWelten] = useState<{ eigene: WeltInfo[]; normal: string[] }>({ eigene: [], normal: [] })
+  const [meldung, setMeldung] = useState('')
+  const [sichert, setSichert] = useState('')
   const laden = useCallback(async () => setWelten(await l.welten()), [])
   useEffect(() => {
     void laden()
@@ -380,26 +449,58 @@ function Welten(p: { zustand: Zustand; neuLaden: () => Promise<void>; fehler: (t
     }
     await laden()
   }
-  const fehlend = welten.normal.filter((w) => !welten.eigene.includes(w))
+  const sichern = async (name: string): Promise<void> => {
+    setSichert(name)
+    setMeldung('')
+    const a = (await l.weltSichern(name)) as Antwort & { name?: string }
+    setSichert('')
+    if (a.ok) {
+      setMeldung(`Gesichert als „${a.name}“.`)
+    } else {
+      p.fehler(a.fehler ?? 'Fehler')
+    }
+  }
+  const namen = welten.eigene.map((w) => w.name)
+  const fehlend = welten.normal.filter((w) => !namen.includes(w))
 
   return (
     <div>
       <div className="kopfzeile">
         <h2>Welten</h2>
-        <button className="knopf" onClick={() => void l.ordner('welten')}>
-          <Symbol name="ordner" /> Ordner öffnen
-        </button>
+        <div className="knopf-reihe">
+          <button className="knopf" onClick={() => void l.ordner('sicherungen')}>
+            <Symbol name="ordner" /> Sicherungen
+          </button>
+          <button className="knopf" onClick={() => void l.ordner('welten')}>
+            <Symbol name="ordner" /> Ordner öffnen
+          </button>
+        </div>
       </div>
-      <p className="klein">Stern = „Spielen“ startet direkt in dieser Welt, ohne Titelbildschirm.</p>
+      <p className="klein">
+        Stern = „Spielen“ startet direkt in dieser Welt. „Sichern“ legt eine Kopie an, falls mal etwas kaputtgeht.
+      </p>
+      {meldung && <div className="klein gruen">{meldung}</div>}
       <div className="liste">
         {welten.eigene.length === 0 && <div className="leer-text">Noch keine Welten im Launcher.</div>}
         {welten.eigene.map((w) => (
-          <div className="listen-zeile" key={w}>
-            <span>{w}</span>
+          <div className="listen-zeile welt" key={w.name}>
+            {w.bild ? <img className="welt-bild" src={w.bild} alt="" /> : <div className="welt-bild leer" />}
+            <div className="welt-text">
+              <div>{w.name}</div>
+              <div className="klein">
+                {wann(w.zuletzt)} · {groesse(w.groesse)}
+              </div>
+            </div>
+            <button className="knopf klein-knopf" onClick={() => void sichern(w.name)} disabled={sichert !== ''}>
+              {sichert === w.name ? 'Sichert …' : 'Sichern'}
+            </button>
+            <button className="knopf klein-knopf" title="Ordner öffnen" onClick={() => void l.weltOrdner(w.name)}>
+              <Symbol name="ordner" />
+            </button>
             <button
-              className={`stern ${p.zustand.einstellungen.direktWelt === w ? 'an' : ''}`}
+              className={`stern ${p.zustand.einstellungen.direktWelt === w.name ? 'an' : ''}`}
               title="Direkt starten"
-              onClick={() => void direkt(w)}
+              onClick={() => void direkt(w.name)}
             >
               ★
             </button>
@@ -426,12 +527,42 @@ function Welten(p: { zustand: Zustand; neuLaden: () => Promise<void>; fehler: (t
 
 // ------------------------------------------------------------------ Mods
 
+interface ModZeile {
+  datei: string
+  vomLauncher: boolean
+  an: boolean
+  titel: string
+}
+
 function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
-  const [mods, setMods] = useState<{ datei: string; vomLauncher: boolean; an: boolean }[]>([])
+  const [mods, setMods] = useState<ModZeile[]>([])
+  const [suche, setSuche] = useState('')
+  const [treffer, setTreffer] = useState<Treffer[] | null>(null)
+  const [laedt, setLaedt] = useState(false)
+  const [installiert, setInstalliert] = useState<string>('')
+  const [meldung, setMeldung] = useState('')
   const laden = useCallback(async () => setMods(await l.mods()), [])
+  const suchen = useCallback(async (text: string) => {
+    setLaedt(true)
+    const a = (await l.modSuchen(text)) as { ok: boolean; treffer?: Treffer[]; fehler?: string }
+    setLaedt(false)
+    if (a.ok) {
+      setTreffer(a.treffer ?? [])
+    } else {
+      setTreffer([])
+      p.fehler(a.fehler ?? 'Suche ging nicht')
+    }
+  }, [p])
   useEffect(() => {
     void laden()
-  }, [laden])
+    void suchen('')
+  }, [laden]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Beim Tippen kurz warten, dann suchen
+  useEffect(() => {
+    const t = setTimeout(() => void suchen(suche), 400)
+    return () => clearTimeout(t)
+  }, [suche]) // eslint-disable-line react-hooks/exhaustive-deps
+
   const umschalten = async (datei: string): Promise<void> => {
     const a = (await l.modUmschalten(datei)) as Antwort
     if (!a.ok) {
@@ -439,6 +570,31 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
     }
     await laden()
   }
+  const loeschen = async (m: ModZeile): Promise<void> => {
+    if (!window.confirm(`„${m.titel || m.datei}“ wirklich löschen?`)) {
+      return
+    }
+    const a = (await l.modLoeschen(m.datei)) as Antwort
+    if (!a.ok) {
+      p.fehler(a.fehler ?? 'Fehler')
+    }
+    await laden()
+  }
+  const installieren = async (t: Treffer): Promise<void> => {
+    setInstalliert(t.id)
+    setMeldung('')
+    const a = (await l.modInstallieren(t.id, t.titel)) as { ok: boolean; namen?: string[]; fehler?: string }
+    setInstalliert('')
+    if (a.ok) {
+      const extra = (a.namen ?? []).slice(1)
+      setMeldung(`„${t.titel}“ installiert${extra.length ? `, dazu: ${extra.join(', ')}` : ''}. Gilt beim nächsten Start.`)
+    } else {
+      p.fehler(a.fehler ?? 'Installieren ging nicht')
+    }
+    await laden()
+  }
+  const vorhanden = new Set(mods.map((m) => m.titel).filter((t) => t))
+
   return (
     <div>
       <div className="kopfzeile">
@@ -448,19 +604,61 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
         </button>
       </div>
       <p className="klein">
-        Fabric API und Survival-Helfer hält der Launcher selbst aktuell. Eigene Mods (für Fabric {'&'} Minecraft-Version
-        passend) legst du in den Ordner und schaltest sie hier an oder aus.
+        Fabric API und Survival-Helfer hält der Launcher selbst aktuell. Unten findest du weitere Mods von Modrinth, die zu
+        Fabric und dieser Minecraft-Version passen.
       </p>
       <div className="liste">
         {mods.length === 0 && <div className="leer-text">Noch keine Mods. Einmal auf Spielen drücken.</div>}
         {mods.map((m) => (
           <div className="listen-zeile" key={m.datei}>
-            <span className={m.an ? '' : 'grau'}>{m.datei.replace(/\.aus$/, '')}</span>
+            <span className={m.an ? '' : 'grau'}>
+              {m.titel || m.datei.replace(/\.aus$/, '')}
+              {m.titel && <span className="klein"> · {m.datei.replace(/\.aus$/, '')}</span>}
+            </span>
             {m.vomLauncher ? (
               <span className="schild">vom Launcher</span>
             ) : (
-              <button className={`schalter ${m.an ? 'an' : ''}`} onClick={() => void umschalten(m.datei)}>
-                <span />
+              <div className="knopf-reihe">
+                <button className="text-knopf rot" onClick={() => void loeschen(m)}>
+                  Löschen
+                </button>
+                <button className={`schalter ${m.an ? 'an' : ''}`} onClick={() => void umschalten(m.datei)}>
+                  <span />
+                </button>
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+
+      <h3>Mods finden</h3>
+      <div className="eingabe-zeile">
+        <input value={suche} placeholder="Suchen, z. B. Minimap, Sodium, Rezepte …" onChange={(e) => setSuche(e.target.value)} />
+      </div>
+      {meldung && <div className="klein gruen abstand">{meldung}</div>}
+      <div className="klein abstand">{laedt ? 'Sucht …' : suche.trim() ? '' : 'Die beliebtesten für diese Version:'}</div>
+      <div className="mod-raster">
+        {treffer?.length === 0 && !laedt && <div className="leer-text">Nichts gefunden.</div>}
+        {treffer?.map((t) => (
+          <div className="mod-karte" key={t.id}>
+            {t.bild ? <img src={t.bild} alt="" /> : <div className="mod-bild-leer" />}
+            <div className="mod-text">
+              <div className="karte-titel">{t.titel}</div>
+              <div className="klein mod-beschreibung">{t.text}</div>
+              <div className="klein">
+                {zahl(t.downloads)} Downloads ·{' '}
+                <button className="text-knopf" onClick={() => void l.link(`https://modrinth.com/mod/${t.slug}`)}>
+                  mehr
+                </button>
+              </div>
+            </div>
+            {vorhanden.has(t.titel) ? (
+              <button className="knopf klein-knopf" onClick={() => void installieren(t)} disabled={installiert !== ''}>
+                {installiert === t.id ? '…' : 'Update'}
+              </button>
+            ) : (
+              <button className="knopf klein-knopf blau" onClick={() => void installieren(t)} disabled={installiert !== ''}>
+                {installiert === t.id ? 'Lädt …' : 'Installieren'}
               </button>
             )}
           </div>
@@ -546,6 +744,18 @@ function KontoSeite(p: {
 
 // ------------------------------------------------------------------ Einstellungen
 
+/** Empfehlung: 4 GB ohne viele Mods, 6 GB mit Shadern/vielen Mods, nie mehr als die Hälfte vom PC. */
+function ramTipp(gesamtMb: number, jetztMb: number): string {
+  const empfohlen = gesamtMb >= 16384 ? 6144 : gesamtMb >= 8192 ? 4096 : 3072
+  if (jetztMb > gesamtMb / 2) {
+    return 'Das ist mehr als die Hälfte, dann wird Windows langsam.'
+  }
+  if (jetztMb < 3072) {
+    return 'Etwas wenig, mit Mods kann es ruckeln.'
+  }
+  return `Empfohlen: ${empfohlen / 1024} GB. Mehr als 8 GB macht Minecraft meist nicht schneller.`
+}
+
 function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => void }): JSX.Element {
   const e = p.zustand.einstellungen
   const [clientId, setClientId] = useState(e.clientId)
@@ -559,13 +769,16 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
       <div className="einstellung">
         <div>
           <div className="karte-titel">Arbeitsspeicher</div>
-          <div className="klein">Wie viel RAM Minecraft bekommt. 4 GB reichen fast immer.</div>
+          <div className="klein">
+            Wie viel RAM Minecraft bekommt. Dein PC hat {Math.round(p.zustand.ramGesamtMb / 1024)} GB.{' '}
+            {ramTipp(p.zustand.ramGesamtMb, e.ramMb)}
+          </div>
         </div>
         <div className="regler">
           <input
             type="range"
             min={2048}
-            max={12288}
+            max={Math.max(4096, Math.min(16384, Math.floor(p.zustand.ramGesamtMb / 2 / 512) * 512))}
             step={512}
             value={e.ramMb}
             onChange={(ev) => void setzen({ ramMb: Number(ev.target.value) })}
