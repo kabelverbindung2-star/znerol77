@@ -114,9 +114,56 @@ public final class AutoCraften {
 		if (manager == geladenFuer) {
 			return rezepte;
 		}
-		Map<Item, List<CraftingRecipe>> karte = new IdentityHashMap<>();
+		List<net.minecraft.world.item.crafting.Recipe<?>> liste = new ArrayList<>();
 		for (RecipeHolder<?> holder : manager.getRecipes()) {
-			if (!(holder.value() instanceof CraftingRecipe r) || !(r instanceof ShapedRecipe || r instanceof ShapelessRecipe)) {
+			liste.add(holder.value());
+		}
+		rezepte = karte(liste);
+		geladenFuer = manager;
+		return rezepte;
+	}
+
+	private static Object dateienFuer;
+	private static Map<Item, List<CraftingRecipe>> dateiRezepte = Map.of();
+
+	/**
+	 * Rezepte ohne eingebauten Server (z. B. auf einem Mehrspieler-Server): die normalen Minecraft-Rezepte aus den
+	 * Spieldateien. Eigene Rezepte des Servers kennt der Bot dann nicht.
+	 */
+	public static synchronized Map<Item, List<CraftingRecipe>> rezepteAusDateien(net.minecraft.core.HolderLookup.Provider reg) {
+		if (reg == dateienFuer) {
+			return dateiRezepte;
+		}
+		List<net.minecraft.world.item.crafting.Recipe<?>> liste = new ArrayList<>();
+		var ops = net.minecraft.resources.RegistryOps.create(com.mojang.serialization.JsonOps.INSTANCE, reg);
+		java.nio.file.Path ordner = net.fabricmc.loader.api.FabricLoader.getInstance().getModContainer("minecraft")
+				.flatMap(m -> m.findPath("data/minecraft/recipe")).orElse(null);
+		if (ordner != null) {
+			try (java.util.stream.Stream<java.nio.file.Path> st = java.nio.file.Files.walk(ordner)) {
+				for (java.nio.file.Path f : (Iterable<java.nio.file.Path>) st::iterator) {
+					if (!f.toString().endsWith(".json")) {
+						continue;
+					}
+					try {
+						com.google.gson.JsonElement j = com.google.gson.JsonParser.parseString(java.nio.file.Files.readString(f));
+						net.minecraft.world.item.crafting.Recipe.CODEC.parse(ops, j).result().ifPresent(liste::add);
+					} catch (RuntimeException | java.io.IOException e) {
+						// kaputtes oder unbekanntes Rezept: überspringen
+					}
+				}
+			} catch (java.io.IOException e) {
+				SurvivalHelfer.LOGGER.warn("Konnte Rezepte nicht lesen", e);
+			}
+		}
+		dateiRezepte = karte(liste);
+		dateienFuer = reg;
+		return dateiRezepte;
+	}
+
+	private static Map<Item, List<CraftingRecipe>> karte(List<net.minecraft.world.item.crafting.Recipe<?>> liste) {
+		Map<Item, List<CraftingRecipe>> karte = new IdentityHashMap<>();
+		for (net.minecraft.world.item.crafting.Recipe<?> wert : liste) {
+			if (!(wert instanceof CraftingRecipe r) || !(r instanceof ShapedRecipe || r instanceof ShapelessRecipe)) {
 				continue;
 			}
 			try {
@@ -133,8 +180,6 @@ public final class AutoCraften {
 				// Rezept ohne festes Ergebnis: überspringen
 			}
 		}
-		rezepte = karte;
-		geladenFuer = manager;
 		return karte;
 	}
 

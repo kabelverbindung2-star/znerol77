@@ -32,7 +32,7 @@ final class AutoMlg {
 
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
-		if (p == null || mc.gameMode == null || mc.getSingleplayerServer() == null || !(HelferState.autoMlg || HolBot.aktiv())) {
+		if (p == null || mc.gameMode == null || !Erlaubt.hier(mc) || !(HelferState.autoMlg || HolBot.aktiv())) {
 			wasserGesetzt = false;
 			dreht = false;
 			zurueck = 0;

@@ -81,6 +81,14 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
+		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)
+		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
+			if (screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen) {
+				net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button
+						.builder(Component.literal("Mod-Server"), b -> client.setScreenAndShow(new ServerFreigabe(screen)))
+						.bounds(6, 6, 80, 20).build());
+			}
+		});
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Speer.tick(mc, tasteSpeer));
 		ClientTickEvents.END_CLIENT_TICK.register(Bibliothekar::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(Bild::tick);
@@ -104,7 +112,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		AttackBlockCallback.EVENT.register((player, level, hand, pos, direction) -> {
 			if (level.isClientSide() && HelferState.autoTool && player == Minecraft.getInstance().player
-					&& Minecraft.getInstance().getSingleplayerServer() != null) {
+					&& Erlaubt.hier(Minecraft.getInstance())) {
 				bestesWerkzeug(player.getInventory(), level.getBlockState(pos));
 			}
 			return InteractionResult.PASS;
@@ -145,13 +153,28 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	/** Wird Zoom gerade gehalten? */
 	public static boolean zoomt() {
 		Minecraft mc = Minecraft.getInstance();
-		return tasteZoom != null && tasteZoom.isDown() && mc.gui.screen() == null && mc.getSingleplayerServer() != null;
+		return tasteZoom != null && tasteZoom.isDown() && mc.gui.screen() == null && Erlaubt.hier(mc);
 	}
 
 	// ---------------------------------------------------------------- An/aus
 
 	/** Schaltet einen Hack und kümmert sich um alles, was dabei passieren muss. */
+	/** Diese Hilfen laufen über den eingebauten Server deiner Welt: auf fremden Servern gehen sie nicht. */
+	static boolean nurEigeneWelt(Hacks.Hack hack) {
+		return switch (hack.id()) {
+			case "fliegen", "kein_fallschaden", "abbau_3x3" -> true;
+			default -> false;
+		};
+	}
+
 	public static void setzen(Minecraft mc, Hacks.Hack hack, boolean an, boolean imChat) {
+		if (an && nurEigeneWelt(hack) && !Erlaubt.eigeneWelt(mc)) {
+			if (mc.player != null) {
+				mc.player.sendSystemMessage(Component.literal("[Helfer] " + hack.name() + " geht nur in deiner eigenen Welt "
+						+ "(läuft über den eingebauten Server).").withStyle(ChatFormatting.RED));
+			}
+			return;
+		}
 		hack.setzen().accept(an);
 		switch (hack.id()) {
 			case "xray" -> xrayGeaendert(mc);
@@ -177,7 +200,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	private static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
-		boolean eigeneWelt = player != null && mc.getSingleplayerServer() != null;
+		boolean eigeneWelt = Erlaubt.hier(mc);
 
 		Skripte.tick(mc, eigeneWelt);
 		Ki.tick(mc);
@@ -188,7 +211,15 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			return;
 		}
 
-		HelferState.host = player.getUUID();
+		HelferState.host = Erlaubt.eigeneWelt(mc) ? player.getUUID() : null;
+		if (!Erlaubt.eigeneWelt(mc)) {
+			// Auf einem Server: die Hilfen, die nur über den eingebauten Server gehen, aus
+			for (Hacks.Hack h : Hacks.ALLE) {
+				if (nurEigeneWelt(h) && h.istAn()) {
+					h.setzen().accept(false);
+				}
+			}
+		}
 		// Werte aus den Einstellungen, die der eingebaute Server braucht
 		HelferState.flugTempo = Einstellungen.FLUG_TEMPO.wert();
 		HelferState.abbauRadius = Einstellungen.ABBAU_GROESSE.wert();
@@ -284,7 +315,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			gedrueckt = true;
 		}
 		if (gedrueckt && player != null) {
-			player.sendSystemMessage(Component.literal("[Helfer] Geht nur in deiner eigenen Welt.")
+			player.sendSystemMessage(Component.literal("[Helfer] " + Erlaubt.warumNicht(mc))
 					.withStyle(ChatFormatting.RED));
 		}
 	}

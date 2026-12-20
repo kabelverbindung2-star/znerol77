@@ -604,7 +604,7 @@ public final class Skripte {
 
 	/** Ein Block wurde abgebaut (von Fabric gemeldet). */
 	public static void blockAbgebaut(BlockPos pos, BlockState state) {
-		if (Minecraft.getInstance().getSingleplayerServer() == null) {
+		if (!Erlaubt.hier(Minecraft.getInstance())) {
 			return;
 		}
 		ausloesen("block_abgebaut", LuaValue.valueOf(kurz(BuiltInRegistries.BLOCK.getKey(state.getBlock()))),
@@ -631,7 +631,7 @@ public final class Skripte {
 	 * Chat-Nachricht vor dem Senden. Gibt false zurück, wenn ein Skript-Befehl (!name) sie übernommen hat.
 	 */
 	public static boolean chat(String nachricht) {
-		if (!nachricht.startsWith("!") || Minecraft.getInstance().getSingleplayerServer() == null) {
+		if (!nachricht.startsWith("!") || !Erlaubt.hier(Minecraft.getInstance())) {
 			return true;
 		}
 		String rest = nachricht.substring(1).strip();
@@ -836,7 +836,7 @@ public final class Skripte {
 		private static void hilfeSetzen(String id, boolean an) {
 			Hacks.Hack hack = hack(id);
 			Minecraft mc = Minecraft.getInstance();
-			if (hack.istAn() != an && mc.getSingleplayerServer() != null) {
+			if (hack.istAn() != an && Erlaubt.hier(mc)) {
 				SurvivalHelferClient.setzen(mc, hack, an, true);
 			}
 		}

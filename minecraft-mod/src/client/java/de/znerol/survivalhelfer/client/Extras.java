@@ -79,7 +79,7 @@ public final class Extras {
 
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
-		if (p == null || mc.level == null || mc.getSingleplayerServer() == null) {
+		if (p == null || mc.level == null || !Erlaubt.hier(mc)) {
 			spawnStellen = List.of();
 			warTot = false;
 			return;

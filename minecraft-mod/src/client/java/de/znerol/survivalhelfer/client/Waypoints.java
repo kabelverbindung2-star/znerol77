@@ -45,8 +45,11 @@ public final class Waypoints {
 	/** Lädt die Punkte der Welt, in der du gerade bist (nur wenn sich die Welt geändert hat). */
 	public static void fuerAktuelleWelt(Minecraft mc) {
 		IntegratedServer server = mc.getSingleplayerServer();
-		Path datei = server == null ? null
-				: server.getWorldPath(LevelResource.ROOT).resolve("survivalhelfer_waypoints.json");
+		Path datei = server != null ? server.getWorldPath(LevelResource.ROOT).resolve("survivalhelfer_waypoints.json")
+				: Erlaubt.hier(mc) && mc.getCurrentServer() != null
+						? net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer_waypoints")
+								.resolve(Einstellungen.serverAdresse(mc.getCurrentServer().ip).replaceAll("[^a-z0-9._-]", "_") + ".json")
+						: null;
 		if (datei == null ? geladeneDatei == null : datei.equals(geladeneDatei)) {
 			return;
 		}
@@ -96,6 +99,7 @@ public final class Waypoints {
 			return;
 		}
 		try {
+			Files.createDirectories(geladeneDatei.getParent());
 			Files.writeString(geladeneDatei, GSON.toJson(PUNKTE, LISTEN_TYP));
 		} catch (IOException e) {
 			SurvivalHelfer.LOGGER.warn("Konnte Waypoints nicht speichern", e);

@@ -711,7 +711,7 @@ public final class MenueAnpassung {
 
 	/** Führt den Befehl einer eigenen Karte aus. Endet er mit Leerzeichen oder "…", öffnet sich der Chat zum Ergänzen. */
 	public static void befehlAusfuehren(Minecraft mc, String befehl) {
-		if (mc.player == null || mc.getSingleplayerServer() == null) {
+		if (mc.player == null || !Erlaubt.hier(mc)) {
 			return;
 		}
 		if (befehl.endsWith(" ") || befehl.endsWith("…") || befehl.endsWith("...")) {
@@ -772,7 +772,7 @@ public final class MenueAnpassung {
 		}
 		for (Hacks.Hack h : Hacks.ALLE) {
 			Boolean vorher = s.hacks().get(h.id());
-			if (vorher != null && vorher != h.istAn() && mc.getSingleplayerServer() != null) {
+			if (vorher != null && vorher != h.istAn() && Erlaubt.hier(mc)) {
 				SurvivalHelferClient.setzen(mc, h, vorher, false);
 			}
 		}

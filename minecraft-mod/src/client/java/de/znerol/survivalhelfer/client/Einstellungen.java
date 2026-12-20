@@ -65,6 +65,47 @@ public final class Einstellungen {
 		Map<String, Integer> werte = new HashMap<>();
 		/** Wie das Menü umgebaut ist (versteckte Karten, eigene Namen, eigene Karten, Farben …). */
 		MenueAnpassung.Daten menue = new MenueAnpassung.Daten();
+		/** Server (Adresse), auf denen die Mod laufen darf. Einzelspieler geht immer. */
+		List<String> erlaubteServer = new ArrayList<>();
+	}
+
+	/** Adresse vereinheitlichen: klein, ohne Leerzeichen, ohne Standard-Port. */
+	public static String serverAdresse(String ip) {
+		String a = ip == null ? "" : ip.strip().toLowerCase(java.util.Locale.ROOT);
+		if (a.endsWith(":25565")) {
+			a = a.substring(0, a.length() - 6);
+		}
+		if (a.endsWith(".")) {
+			a = a.substring(0, a.length() - 1);
+		}
+		return a;
+	}
+
+	/** Die erlaubten Server (nie null). */
+	public static List<String> erlaubteServer() {
+		if (daten.erlaubteServer == null) {
+			daten.erlaubteServer = new ArrayList<>();
+		}
+		return daten.erlaubteServer;
+	}
+
+	public static boolean serverErlaubt(String ip) {
+		String a = serverAdresse(ip);
+		return !a.isEmpty() && erlaubteServer().contains(a);
+	}
+
+	public static void serverErlauben(String ip) {
+		String a = serverAdresse(ip);
+		if (!a.isEmpty() && !erlaubteServer().contains(a)) {
+			erlaubteServer().add(a);
+			speichern();
+		}
+	}
+
+	public static void serverEntfernen(String ip) {
+		if (erlaubteServer().remove(serverAdresse(ip))) {
+			speichern();
+		}
 	}
 
 	/** Die Menü-Anpassungen (nie null). */

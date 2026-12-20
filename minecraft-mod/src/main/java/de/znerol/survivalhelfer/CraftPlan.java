@@ -45,7 +45,27 @@ public final class CraftPlan {
 
 	/** Plant so viele Wünsche wie möglich (von vorn), mit dem, was im Inventar ist. */
 	public static Plan planen(MinecraftServer server, Map<Item, Integer> inventar, List<Wunsch> wuensche) {
-		alle = AutoCraften.rezepte(server.getRecipeManager());
+		return planen(rezepte(server), inventar, wuensche);
+	}
+
+	/** Alle Crafting-Rezepte vom eingebauten Server (nur auf dem Server-Thread aufrufen). */
+	public static Map<Item, List<CraftingRecipe>> rezepte(MinecraftServer server) {
+		return AutoCraften.rezepte(server.getRecipeManager());
+	}
+
+	/** Die normalen Minecraft-Rezepte aus den Spieldateien (für Mehrspieler-Server). */
+	public static Map<Item, List<CraftingRecipe>> rezepteAusDateien(net.minecraft.core.HolderLookup.Provider reg) {
+		return AutoCraften.rezepteAusDateien(reg);
+	}
+
+	/** Item zu einem Namen (nur Items mit Rezept), oder null. */
+	public static Item finden(Map<Item, List<CraftingRecipe>> rezepte, String name) {
+		List<Item> l = AutoCraften.kandidaten(name, rezepte);
+		return l.isEmpty() ? null : l.get(0);
+	}
+
+	public static synchronized Plan planen(Map<Item, List<CraftingRecipe>> rezepte, Map<Item, Integer> inventar, List<Wunsch> wuensche) {
+		alle = rezepte;
 		Map<Item, Integer> inv = new HashMap<>(inventar);
 		List<Schritt> schritte = new ArrayList<>();
 		int geschafft = 0;

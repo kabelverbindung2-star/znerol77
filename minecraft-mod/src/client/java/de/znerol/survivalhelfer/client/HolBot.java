@@ -175,8 +175,8 @@ final class HolBot {
 
 	/** Startet den Bot. {@code wunsch} z. B. "pickaxe", "steinpickaxe", "starter", "holz 10", "diamanten". */
 	static String starten(Minecraft mc, String wunsch) {
-		if (mc.getSingleplayerServer() == null || mc.player == null) {
-			return "Geht nur in deiner eigenen Welt.";
+		if (!Erlaubt.hier(mc)) {
+			return Erlaubt.warumNicht(mc);
 		}
 		String w = wunsch.toLowerCase(Locale.ROOT).strip();
 		// Was bei Monstern passieren soll (startet den Bot nicht)
@@ -308,16 +308,24 @@ final class HolBot {
 				+ " (ändern: Rechtsklick auf die Kachel). Stoppen: !hol stop";
 	}
 
+	/** Alle Crafting-Rezepte: vom eingebauten Server, auf anderen Servern aus den Spieldateien. */
+	private static Map<Item, java.util.List<net.minecraft.world.item.crafting.CraftingRecipe>> rezepte(Minecraft mc) {
+		IntegratedServer server = mc.getSingleplayerServer();
+		if (server != null) {
+			return server.submit(() -> CraftPlan.rezepte(server)).join();
+		}
+		return CraftPlan.rezepteAusDateien(mc.level.registryAccess());
+	}
+
 	/** Für die KI: ein Item craften wie ein Mensch (Inventar oder Werkbank, Holz/Stein selbst holen). */
 	static String craftenStarten(Minecraft mc, String name, int anzahl) {
-		IntegratedServer server = mc.getSingleplayerServer();
-		if (server == null || mc.player == null) {
-			return "Geht nur in deiner eigenen Welt.";
+		if (!Erlaubt.hier(mc)) {
+			return Erlaubt.warumNicht(mc);
 		}
 		if (mc.player.isCreative() || mc.player.isSpectator()) {
 			return "Craften wie ein Mensch geht nur im Überleben-Modus.";
 		}
-		Item item = server.submit(() -> CraftPlan.finden(server, name)).join();
+		Item item = CraftPlan.finden(rezepte(mc), name);
 		if (item == null) {
 			return "Kein Rezept gefunden für: " + name;
 		}
@@ -502,7 +510,7 @@ final class HolBot {
 		}
 		LocalPlayer p = mc.player;
 		ClientLevel level = mc.level;
-		if (p == null || level == null || mc.gameMode == null || mc.getSingleplayerServer() == null) {
+		if (p == null || level == null || mc.gameMode == null || !Erlaubt.hier(mc)) {
 			aktiv = false;
 			Werkbank.abbrechen(mc);
 			tastenLos(mc);
@@ -780,7 +788,6 @@ final class HolBot {
 	 * erst eine Holzspitzhacke) oder ein Fehlertext.
 	 */
 	private static String herstellenPlanen(Minecraft mc, LocalPlayer p, boolean starten) {
-		IntegratedServer server = mc.getSingleplayerServer();
 		Map<Item, Integer> inv = new HashMap<>();
 		Item holzArt = Items.OAK_LOG;
 		for (int i = 0; i < 36; i++) {
@@ -794,14 +801,13 @@ final class HolBot {
 		}
 		Item holz = holzArt;
 		List<CraftPlan.Wunsch> w = wuensche;
-		CraftPlan.Plan[] r = server.submit(() -> {
-			CraftPlan.Plan jetzt = CraftPlan.planen(server, inv, w);
-			Map<Item, Integer> mitHolz = new HashMap<>(inv);
-			mitHolz.merge(holz, 64, Integer::sum);
-			Map<Item, Integer> mitStein = new HashMap<>(mitHolz);
-			mitStein.merge(Items.COBBLESTONE, 64, Integer::sum);
-			return new CraftPlan.Plan[] {jetzt, CraftPlan.planen(server, mitHolz, w), CraftPlan.planen(server, mitStein, w)};
-		}).join();
+		var rez = rezepte(mc);
+		CraftPlan.Plan jetzt = CraftPlan.planen(rez, inv, w);
+		Map<Item, Integer> mitHolz = new HashMap<>(inv);
+		mitHolz.merge(holz, 64, Integer::sum);
+		Map<Item, Integer> mitStein = new HashMap<>(mitHolz);
+		mitStein.merge(Items.COBBLESTONE, 64, Integer::sum);
+		CraftPlan.Plan[] r = {jetzt, CraftPlan.planen(rez, mitHolz, w), CraftPlan.planen(rez, mitStein, w)};
 		if (r[0].geschafft() == w.size() && r[0].schritte().isEmpty()) {
 			return "fertig";
 		}

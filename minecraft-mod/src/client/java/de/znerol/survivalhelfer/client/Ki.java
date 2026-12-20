@@ -475,7 +475,7 @@ public final class Ki {
 					.append(", in der Hand: ").append(hand.isEmpty() ? "nichts" : hand.getHoverName().getString())
 					.append(".\n");
 		}
-		boolean eigeneWelt = mc.getSingleplayerServer() != null;
+		boolean eigeneWelt = Erlaubt.hier(mc);
 		if (eigeneWelt) {
 			s.append("Du kannst diese Hilfen mit dem Werkzeug hilfe_schalten an- oder ausschalten (nur wenn der Spieler das will):\n");
 			for (Hacks.Hack h : Hacks.ALLE) {
@@ -692,8 +692,8 @@ public final class Ki {
 
 	/** Läuft im Spiel-Thread. Gibt zurück, was passiert ist (für die KI). */
 	private static String ausfuehren(Minecraft mc, String name, JsonObject a) {
-		if (mc.getSingleplayerServer() == null || mc.player == null || mc.level == null) {
-			return "Geht nur in der eigenen Welt.";
+		if (!Erlaubt.hier(mc)) {
+			return Erlaubt.warumNicht(mc);
 		}
 		if (!name.equals("skript_anleitung") && !name.equals("rueckgaengig")) {
 			sichernEinmal();

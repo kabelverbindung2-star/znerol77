@@ -27,7 +27,7 @@ public final class Speer {
 
 	static void tick(Minecraft mc, KeyMapping taste) {
 		LocalPlayer p = mc.player;
-		if (p == null || mc.getSingleplayerServer() == null) {
+		if (p == null || !Erlaubt.hier(mc)) {
 			while (taste.consumeClick()) {
 				// auf Servern nichts tun
 			}
