@@ -35,7 +35,7 @@ import net.minecraft.world.item.ItemStack;
 public final class Ki {
 	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
 	private static final int MAX_VERLAUF = 12;
-	private static final int MAX_RUNDEN = 3;
+	private static final int MAX_RUNDEN = 5;
 
 	/** Bisheriges Gespräch (ohne System-Text). */
 	private static final List<JsonObject> VERLAUF = new ArrayList<>();
@@ -323,15 +323,28 @@ public final class Ki {
 				String name = funktion.get("name").getAsString();
 				JsonObject argumente = argumente(funktion.get("arguments"));
 				// Craften wartet auf den Server der eigenen Welt, deshalb nicht über den Spiel-Thread
-				String ergebnis = name.equals("craften")
-						? craften(mc, argumente)
-						: mc.submit(() -> ausfuehren(mc, name, argumente)).join();
+				String ergebnis = switch (name) {
+					case "craften" -> craften(mc, argumente);
+					case "bibliothekar" -> Bibliothekar.warten(mc, text(argumente, "verzauberung"), stufe(argumente));
+					default -> mc.submit(() -> ausfuehren(mc, name, argumente)).join();
+				};
 				JsonObject werkzeug = nachricht("tool", ergebnis);
 				werkzeug.addProperty("tool_name", name);
 				weiter.add(werkzeug);
 			}
 			return runde(mc, modell, weiter, nummer + 1);
 		});
+	}
+
+	private static int stufe(JsonObject a) {
+		if (a.has("stufe") && a.get("stufe").isJsonPrimitive()) {
+			try {
+				return (int) Math.round(Double.parseDouble(a.get("stufe").getAsString().strip()));
+			} catch (NumberFormatException e) {
+				return 0;
+			}
+		}
+		return 0;
 	}
 
 	private static String craften(Minecraft mc, JsonObject a) {
@@ -430,6 +443,16 @@ public final class Ki {
 			s.append("Mit craften craftest du Items direkt aus dem Inventar (ohne Werkbank), z. B. item iron_block, anzahl 2. ")
 					.append("Item als englischer Minecraft-Name (iron_block, white_bed, torch, oak_planks); anzahl = wie viele Items. ")
 					.append("Das Ergebnis sagt dir, was geklappt hat oder welche Zutaten fehlen. Sag das dem Spieler.\n");
+			s.append("Mit bibliothekar startest du den Auto-Bibliothekar: Er stellt das Lesepult vor dem Spieler immer wieder neu hin, ")
+					.append("bis der Bibliothekar das gewünschte Verzauberungsbuch anbietet. verzauberung als englischer Name ")
+					.append("(mending, efficiency, unbreaking, fortune, silk_touch, sharpness, protection …) oder stop zum Beenden; ")
+					.append("stufe = Mindeststufe, 0 = höchste. Gerade ")
+					.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
+			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
+					.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
+					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
+					.append("Mit skript_loeschen löschst du ein Skript, das du geschrieben hast. Skripte gerade: ")
+					.append(Skripte.uebersicht()).append(".\n");
 			s.append("Benutze Werkzeuge nur, wenn der Spieler es will. Kann kein Werkzeug das Gewünschte, sag ehrlich, ")
 					.append("dass du das nicht kannst. Biete nicht von selbst Waypoints oder andere Aktionen an.\n");
 		} else {
@@ -459,6 +482,16 @@ public final class Ki {
 		liste.add(werkzeug("craften", "Craftet ein Item aus den Zutaten im Inventar des Spielers.",
 				eigenschaft("item", "string", "Englischer Minecraft-Name, z. B. iron_block, white_bed, torch", null),
 				eigenschaft("anzahl", "integer", "Wie viele Items, z. B. 1 oder 16", null)));
+		liste.add(werkzeug("bibliothekar", "Startet oder stoppt den Auto-Bibliothekar (sucht ein Verzauberungsbuch beim Dorfbewohner).",
+				eigenschaft("verzauberung", "string", "Englischer Name, z. B. mending oder efficiency; stop zum Beenden", null),
+				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
+		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
+		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
+				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),
+				eigenschaft("beschreibung", "string", "Ein Satz, was das Skript macht (steht im Menü)", null),
+				eigenschaft("code", "string", "Der komplette Lua-Code", null)));
+		liste.add(werkzeug("skript_loeschen", "Löscht ein Skript, das die KI geschrieben hat.",
+				eigenschaft("name", "string", "Name des Skripts ohne .lua", null)));
 		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Survival-Helfers.",
 				eigenschaft("name", "string", "Welche Einstellung",
 						auswahl("zeit", "sichtfeld", "fadenkreuz", "fadenkreuz_farbe", "warn_abstand", "flug_hoehe")),
@@ -568,6 +601,16 @@ public final class Ki {
 				Waypoints.hinzufuegen(wpName, pos.getX(), pos.getY(), pos.getZ(), mc.level.dimension().identifier().toString());
 				zeigen(Component.literal("Waypoint „" + wpName + "“ gespeichert.").withStyle(ChatFormatting.GREEN));
 				return "Waypoint " + wpName + " gespeichert bei " + pos.getX() + " " + pos.getY() + " " + pos.getZ() + ".";
+			}
+			case "skript_anleitung" -> {
+				return Skripte.anleitung();
+			}
+			case "skript_schreiben" -> {
+				return Skripte.vonKiSpeichern(text(a, "name"), text(a, "beschreibung"),
+						a.has("code") && a.get("code").isJsonPrimitive() ? a.get("code").getAsString() : "");
+			}
+			case "skript_loeschen" -> {
+				return Skripte.vonKiLoeschen(text(a, "name"));
 			}
 			case "xray_bloecke" -> {
 				return xrayBloecke(mc, text(a, "modus").toLowerCase(Locale.ROOT), liste(a, "bloecke"));

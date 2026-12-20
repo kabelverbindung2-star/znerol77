@@ -57,6 +57,8 @@ public final class Einstellungen {
 		List<String> xrayBloecke;
 		/** Wie hoch Fliegen über dem Boden höchstens geht (0 = unbegrenzt). */
 		int flugHoehe;
+		/** Welche Verzauberung der Auto-Bibliothekar sucht (Minecraft-Name). */
+		String bibliothekarZiel = "mending";
 	}
 
 	private Einstellungen() {
@@ -180,6 +182,20 @@ public final class Einstellungen {
 			liste.sort(null);
 			daten.xrayBloecke = liste;
 		}
+		speichern();
+	}
+
+	/** Verzauberungen, durch die die Menü-Kachel schaltet. */
+	public static final String[] BIBLIOTHEKAR_ZIELE = {"mending", "efficiency", "unbreaking", "fortune", "silk_touch",
+			"sharpness", "looting", "protection", "feather_falling", "infinity", "power", "respiration", "depth_strider"};
+
+	public static String bibliothekarZiel() {
+		return daten.bibliothekarZiel == null || daten.bibliothekarZiel.isBlank() ? "mending" : daten.bibliothekarZiel;
+	}
+
+	public static void naechstesBibliothekarZiel() {
+		int i = java.util.Arrays.asList(BIBLIOTHEKAR_ZIELE).indexOf(bibliothekarZiel());
+		daten.bibliothekarZiel = BIBLIOTHEKAR_ZIELE[(i + 1) % BIBLIOTHEKAR_ZIELE.length];
 		speichern();
 	}
 

@@ -10,6 +10,9 @@ und siehst Fehler.
 
 Die erste Zeile mit `--` ist die Beschreibung, die im Menü angezeigt wird.
 
+Die KI im Spiel kann auch Skripte schreiben (`!ki schreib ein Skript, das …`). Deren Beschreibung
+endet mit „(von der KI)“. Deine eigenen Skripte überschreibt oder löscht sie nie.
+
 Diese Datei wird bei jedem Start neu geschrieben. Eigene Notizen also nicht hier reinschreiben.
 
 ## Wenn etwas passiert: `wenn(ereignis, funktion)`

@@ -78,7 +78,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
-		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> Ki.chat(nachricht) && Craften.chat(nachricht) && Skripte.chat(nachricht));
+		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && Skripte.chat(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> Skripte.blockAbgebaut(pos, state));
 
 		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);

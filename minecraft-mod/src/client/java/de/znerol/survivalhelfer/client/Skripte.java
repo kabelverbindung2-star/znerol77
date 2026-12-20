@@ -145,6 +145,127 @@ public final class Skripte {
 		}
 	}
 
+	// ------------------------------------------------------------------ Skripte von der KI
+
+	/** Am Ende der Beschreibung steht das bei Skripten, die die KI geschrieben hat. */
+	static final String KI_MARKE = "(von der KI)";
+
+	/** Die Anleitung für Skripte (für die KI). */
+	static String anleitung() {
+		try (InputStream in = Skripte.class.getResourceAsStream("/assets/survivalhelfer/skripte/ANLEITUNG.md")) {
+			return in == null ? "Anleitung fehlt." : new String(in.readAllBytes(), StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			return "Anleitung fehlt.";
+		}
+	}
+
+	private static String dateiName(String name) {
+		String n = name.toLowerCase(Locale.ROOT).strip().replace(".lua", "")
+				.replace("ä", "ae").replace("ö", "oe").replace("ü", "ue").replace("ß", "ss")
+				.replaceAll("[^a-z0-9_]+", "_").replaceAll("^_+|_+$", "");
+		if (n.length() > 32) {
+			n = n.substring(0, 32);
+		}
+		return n.isEmpty() ? "ki_skript" : n;
+	}
+
+	private static boolean vonKi(Path datei) {
+		try {
+			return beschreibung(Files.readString(datei, StandardCharsets.UTF_8)).endsWith(KI_MARKE);
+		} catch (IOException e) {
+			return false;
+		}
+	}
+
+	/**
+	 * Speichert ein Skript der KI, lädt alle Skripte neu und sagt, ob es läuft oder welcher Fehler drin ist.
+	 * Eigene Skripte von dir überschreibt die KI nie. Läuft im Spiel-Thread.
+	 */
+	static String vonKiSpeichern(String name, String beschreibung, String code) {
+		String n = dateiName(name);
+		Path datei = ordner().resolve(n + ".lua");
+		if (Files.exists(datei) && !vonKi(datei)) {
+			n = dateiName(n + "_ki");
+			datei = ordner().resolve(n + ".lua");
+			if (Files.exists(datei) && !vonKi(datei)) {
+				return "Es gibt schon ein eigenes Skript mit diesem Namen. Nimm einen anderen Namen.";
+			}
+		}
+		// Code-Zäune (```lua … ```) entfernen, die KIs oft drumherum schreiben
+		String c = code.strip();
+		if (c.startsWith("```")) {
+			c = c.replaceFirst("^```[a-zA-Z]*\\s*", "");
+			int ende = c.lastIndexOf("```");
+			if (ende >= 0) {
+				c = c.substring(0, ende);
+			}
+		}
+		if (c.isBlank()) {
+			return "Kein Code bekommen. Schick den kompletten Lua-Code im Feld code.";
+		}
+		String b = beschreibung.strip().replace('\n', ' ');
+		if (b.isEmpty()) {
+			b = n;
+		}
+		String text = "-- " + b + " " + KI_MARKE + "\n" + c.strip() + "\n";
+		try {
+			Files.createDirectories(ordner());
+			Files.writeString(datei, text, StandardCharsets.UTF_8);
+		} catch (IOException e) {
+			return "Konnte die Datei nicht speichern: " + e.getMessage();
+		}
+		if (Einstellungen.skriptAus(n)) {
+			Einstellungen.skriptUmschalten(n);
+		}
+		neuLaden(false);
+		for (Skript s : SKRIPTE) {
+			if (s.name.equals(n)) {
+				if (s.fehler != null) {
+					nachricht(Component.literal("[KI] Skript " + n + ".lua hat einen Fehler: " + s.fehler).withStyle(ChatFormatting.RED));
+					return "Skript " + n + ".lua gespeichert, aber es hat einen FEHLER und ist gestoppt: " + s.fehler
+							+ " (Zeile 1 ist die Beschreibung, dein Code beginnt in Zeile 2.) Verbessere den Code und rufe skript_schreiben nochmal mit demselben Namen auf.";
+				}
+				List<String> b2 = new ArrayList<>();
+				for (String bf : s.befehle.keySet()) {
+					b2.add("!" + bf);
+				}
+				nachricht(Component.literal("[KI] Skript " + n + ".lua geschrieben und gestartet"
+						+ (b2.isEmpty() ? "." : ". Befehle: " + String.join(", ", b2))).withStyle(ChatFormatting.GREEN));
+				return "Skript " + n + ".lua läuft." + (b2.isEmpty() ? "" : " Chat-Befehle: " + String.join(", ", b2));
+			}
+		}
+		return "Skript gespeichert, aber nicht gefunden.";
+	}
+
+	/** Löscht ein Skript, das die KI geschrieben hat. Eigene Skripte nicht. */
+	static String vonKiLoeschen(String name) {
+		Path datei = ordner().resolve(dateiName(name) + ".lua");
+		if (!Files.exists(datei)) {
+			return "Dieses Skript gibt es nicht.";
+		}
+		if (!vonKi(datei)) {
+			return "Das ist ein eigenes Skript des Spielers, das lösche ich nicht.";
+		}
+		try {
+			Files.delete(datei);
+		} catch (IOException e) {
+			return "Konnte es nicht löschen: " + e.getMessage();
+		}
+		neuLaden(false);
+		nachricht(Component.literal("[KI] Skript " + dateiName(name) + ".lua gelöscht.").withStyle(ChatFormatting.GRAY));
+		return "Skript gelöscht.";
+	}
+
+	/** Kurze Liste aller Skripte für die KI. */
+	static String uebersicht() {
+		List<String> teile = new ArrayList<>();
+		for (Skript s : SKRIPTE) {
+			teile.add(s.name + (s.an() ? "" : " (aus)") + (s.fehler != null ? " (Fehler)" : "")
+					+ (s.beschreibung.endsWith(KI_MARKE) ? " [von dir]" : ""));
+		}
+		return teile.isEmpty() ? "keine" : String.join(", ", teile);
+	}
+
 	private static List<Path> dateien() {
 		List<Path> liste = new ArrayList<>();
 		try (DirectoryStream<Path> stream = Files.newDirectoryStream(ordner(), "*.lua")) {

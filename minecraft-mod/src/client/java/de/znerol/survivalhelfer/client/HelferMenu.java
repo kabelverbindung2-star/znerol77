@@ -187,6 +187,15 @@ public class HelferMenu extends Screen {
 						Einstellungen::flugHoeheName, "Wie hoch du beim Fliegen über dem Boden höchstens kommst.", null,
 						Einstellungen::naechsteFlugHoehe));
 			}
+			if (hack.id().equals("auto_essen")) {
+				liste.add(new Kachel("bibliothekar", "Bibliothekar", Bereich.UEBERLEBEN, () -> Items.LECTERN,
+						de.znerol.survivalhelfer.AutoBibliothekar::laeuft, null,
+						"Schau auf ein Lesepult mit Dorfbewohner und klick: Das Pult wird immer neu hingestellt, bis er das Buch unten anbietet.",
+						null, () -> Bibliothekar.umschalten(this.minecraft)));
+				liste.add(new Kachel("bibliothekar_ziel", "Buch", Bereich.UEBERLEBEN, () -> Items.ENCHANTED_BOOK, null,
+						Bibliothekar::zielName, "Welche Verzauberung der Auto-Bibliothekar sucht (höchste Stufe). Klick zum Wechseln.",
+						null, Einstellungen::naechstesBibliothekarZiel));
+			}
 			if (hack.id().equals("info")) {
 				liste.add(new Kachel("zeit", "Zeit", Bereich.SEHEN, () -> Items.CLOCK, null,
 						() -> Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()],
@@ -319,7 +328,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.7 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.8 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

@@ -41,6 +41,8 @@ public class SurvivalHelfer implements ModInitializer {
 		});
 		// Beim Verlassen der Welt alles zurücksetzen, damit nichts davon gespeichert wird.
 		ServerLifecycleEvents.SERVER_STOPPING.register(server -> {
+			// Lesepult vom Auto-Bibliothekar auf jeden Fall wieder hinstellen
+			AutoBibliothekar.stoppen(server, null);
 			if (!server.isDedicatedServer() && HelferState.host != null) {
 				ServerPlayer player = server.getPlayerList().getPlayer(HelferState.host);
 				if (player != null) {
@@ -122,7 +124,11 @@ public class SurvivalHelfer implements ModInitializer {
 	}
 
 	private static void tick(MinecraftServer server) {
-		if (server.isDedicatedServer() || HelferState.host == null) {
+		if (server.isDedicatedServer()) {
+			return;
+		}
+		AutoBibliothekar.tick(server);
+		if (HelferState.host == null) {
 			return;
 		}
 		ServerPlayer player = server.getPlayerList().getPlayer(HelferState.host);
