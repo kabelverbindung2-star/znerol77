@@ -33,6 +33,10 @@ final class Mensch {
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
 		float anteil = (float) zufall(0.28, 0.5);
+		// Bei großen Drehungen manchmal etwas zu weit drehen, dann zurück (wie mit der Maus)
+		if (Math.abs(dy) > 25F && ZUFALL.nextInt(3) == 0) {
+			anteil = (float) zufall(1.04, 1.14);
+		}
 		float sy = Mth.clamp(dy * anteil, -maxProTick, maxProTick);
 		float sp = Mth.clamp(dp * anteil, -maxProTick, maxProTick);
 		// Hand zittert ein bisschen, auch wenn man schon draufschaut
@@ -54,6 +58,17 @@ final class Mensch {
 	/** Irgendein Punkt im Block, nicht genau die Mitte. */
 	static Vec3 punktIn(BlockPos pos) {
 		return new Vec3(pos.getX() + zufall(0.25, 0.75), pos.getY() + zufall(0.25, 0.75), pos.getZ() + zufall(0.25, 0.75));
+	}
+
+	/** Ein zufälliger Punkt zum Umschauen: etwas daneben, mal oben, mal unten. */
+	static Vec3 umschauPunkt(LocalPlayer p) {
+		float yaw = p.getYRot() + (float) zufall(-70, 70);
+		float pitch = (float) zufall(-15, 25);
+		return p.getEyePosition().add(Vec3.directionFromRotation(pitch, yaw).scale(8));
+	}
+
+	static boolean chance(double wahrscheinlichkeit) {
+		return ZUFALL.nextDouble() < wahrscheinlichkeit;
 	}
 
 	/** Kleiner Versatz für Wegpunkte, damit der Weg nicht schnurgerade ist. */

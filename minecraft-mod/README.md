@@ -62,6 +62,16 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   baut ab, sammelt auf und craftet (für eine Spitzhacke: Holz, Bretter, Stöcke, Spitzhacke; für Stein auch
   Bruchstein). Auf geraden Stücken sprintet und springt er. Bei wenig Leben isst er. Nur im Überleben-Modus.
   Stoppen: `!hol stop` oder die Kachel **Hol-Bot**. Die KI kann ihn auch starten (`!ki hol mir eine Spitzhacke`).
+  **Mehr Aufträge** (auch kurz als `!farm`, `!jagen`, `!verstauen`):
+  - `!hol farm` – erntet reifes Weizen, Karotten, Kartoffeln und Rote Bete und pflanzt sofort neu. Auf dem
+    Acker springt er nicht, damit nichts zertrampelt wird.
+  - `!hol jagen 3` – jagt Tiere fürs Essen (Kuh, Schwein, Schaf, Huhn, Hase). Babys und Tiere mit Namen
+    lässt er in Ruhe, und von jeder Art bleiben mindestens 2 Erwachsene übrig.
+  - `!hol verstauen` – bringt deine Sachen in die nächste Kiste oder das nächste Fass. Werkzeug, Waffen,
+    Rüstung, Essen, Eimer, Fackeln, Totems und Enderperlen behält er. Geht auch hinterher: `!hol holz 64 verstauen`.
+  Er isst auch, wenn er Hunger hat (nicht nur bei wenig Leben), schwimmt im Wasser nach oben und macht Laub
+  weg, das im Weg ist. Menschlich: Er schaut sich in Pausen um, zögert manchmal kurz, sprintet nicht immer
+  und dreht sich manchmal ein Stück zu weit und korrigiert dann.
   **Bei Monstern** (Rechtsklick auf die Kachel, mit `!hol weglaufen` / `anhalten` / `weiter` / `verteidigen`
   oder mit den Knöpfen, die im Chat erscheinen, wenn ein Monster kommt):
   - **Weglaufen** (Standard)
@@ -258,7 +268,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.13.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.14.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -271,7 +281,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.13.0.jar`)
+   - diese Mod (`survival-helfer-1.14.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -285,7 +295,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.13.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.14.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -293,7 +303,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.13.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.14.0.mrpack`.
 
 ## Gut zu wissen
 

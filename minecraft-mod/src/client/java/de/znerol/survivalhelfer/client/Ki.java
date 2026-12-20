@@ -499,7 +499,9 @@ public final class Ki {
 					.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
 			s.append("Mit holen startest du den Hol-Bot (\"hol mir eine Spitzhacke\", \"hol mir einen Stack Dirt\"): ")
 					.append("was = pickaxe, steinpickaxe, holz 10, dirt 64 (Blockname und Anzahl) oder stop. Er läuft selbst hin, ")
-					.append("baut ab und craftet. Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
+					.append("baut ab und craftet. Außerdem: was = farm (reifes Getreide ernten und neu pflanzen), jagen 3 (Tiere fürs ")
+					.append("Essen jagen, Babys und Tiere mit Namen nie), verstauen (Sachen in die nächste Kiste) oder z. B. holz 64 verstauen. ")
+					.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
 					.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
 					.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
 			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
@@ -551,8 +553,9 @@ public final class Ki {
 				eigenschaft("verzauberung", "string", "Englischer Name, z. B. mending oder efficiency; stop zum Beenden", null),
 				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
-				+ "Er flieht vor Monstern und greift nie an.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
+				+ "Kann auch ernten (farm), Tiere fürs Essen jagen (jagen 3) und Sachen in eine Kiste bringen (verstauen). "
+				+ "Gegen Monster nur, wenn verteidigen eingestellt ist, nie gegen Spieler.",
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, holz 10, dirt 64, farm, jagen 3, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
 		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
 				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),
