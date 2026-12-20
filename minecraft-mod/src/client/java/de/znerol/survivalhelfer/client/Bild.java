@@ -78,6 +78,161 @@ final class Bild {
 		return new Teile(antwort.substring(0, a).strip(), zeilen, nachher.strip());
 	}
 
+	/** Feste Bilder für einfache Formen: die kleinen KI-Modelle malen die oft falsch. */
+	record Vorlage(String name, List<String> zeilen) {
+	}
+
+	private static final java.util.Map<String, Vorlage> VORLAGEN = new java.util.LinkedHashMap<>();
+
+	private static void vorlage(String woerter, String name, String... zeilen) {
+		Vorlage v = new Vorlage(name, List.of(zeilen));
+		for (String w : woerter.split(",")) {
+			VORLAGEN.put(w, v);
+		}
+	}
+
+	static {
+		vorlage("viereck,quadrat,square", "ein Viereck",
+				"##################",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"#                #",
+				"##################");
+		vorlage("rechteck,rectangle", "ein Rechteck",
+				"############################",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"#                          #",
+				"############################");
+		vorlage("dreieck,triangle", "ein Dreieck",
+				"          /\\",
+				"         /  \\",
+				"        /    \\",
+				"       /      \\",
+				"      /        \\",
+				"     /          \\",
+				"    /            \\",
+				"   /              \\",
+				"  /                \\",
+				" /                  \\",
+				"/____________________\\");
+		vorlage("kreis,circle,ball,kugel", "ein Kreis",
+				"       ########",
+				"    ###        ###",
+				"  ##              ##",
+				" #                  #",
+				"#                    #",
+				"#                    #",
+				"#                    #",
+				"#                    #",
+				" #                  #",
+				"  ##              ##",
+				"    ###        ###",
+				"       ########");
+		vorlage("herz,heart", "ein Herz",
+				"     ###       ###",
+				"  ######### #########",
+				" #####################",
+				"#######################",
+				"#######################",
+				" #####################",
+				" #####################",
+				"  ###################",
+				"    ###############",
+				"     #############",
+				"        #######",
+				"           #");
+		vorlage("stern,star", "ein Stern",
+				"           #",
+				"          ###",
+				"         #####",
+				"        #######",
+				"#######################",
+				"  ###################",
+				"    ###############",
+				"     #############",
+				"    ######   ######",
+				"   ####         ####",
+				"  ##               ##");
+		vorlage("haus,house,hütte,huette", "ein Haus",
+				"        /\\",
+				"       /  \\",
+				"      /    \\",
+				"     /      \\",
+				"    /        \\",
+				"   /          \\",
+				"  /            \\",
+				" /              \\",
+				"/                \\",
+				"##################",
+				"#                #",
+				"#  ###     ####  #",
+				"#  # #     #  #  #",
+				"#  # #     ####  #",
+				"#  # #           #",
+				"##################");
+		vorlage("smiley,gesicht,lächeln,laecheln,lachen", "ein Smiley",
+				"       ##########",
+				"    #####      #####",
+				"   ###            ###",
+				" ###   ##      ##   ###",
+				" ##    ##      ##    ##",
+				"##                    ##",
+				"##                    ##",
+				"##                    ##",
+				" ##  ##          ##  ##",
+				" ###   ##########   ###",
+				"   ###            ###",
+				"    #####      #####",
+				"       ##########");
+		vorlage("creeper", "ein Creeper",
+				"########################",
+				"########################",
+				"########################",
+				"########################",
+				"###      ######      ###",
+				"###      ######      ###",
+				"###      ######      ###",
+				"###      ######      ###",
+				"#########      #########",
+				"#########      #########",
+				"######            ######",
+				"######            ######",
+				"######            ######",
+				"######            ######",
+				"######   ######   ######",
+				"######   ######   ######");
+	}
+
+	/** Passt die Frage zu einer festen Form ("mal ein Viereck")? Sonst null. */
+	static Vorlage vorlageFuer(String frage) {
+		String f = frage.toLowerCase(java.util.Locale.ROOT);
+		if (!f.matches(".*\\b(mal|male|malen|zeichne|zeichnen|bild|draw)\\b.*")) {
+			return null;
+		}
+		for (String w : f.split("[^\\p{L}]+")) {
+			// auch "vierecks", "herzen", "kreise"
+			for (var e : VORLAGEN.entrySet()) {
+				if (w.equals(e.getKey()) || (w.startsWith(e.getKey()) && w.length() <= e.getKey().length() + 2)) {
+					return e.getValue();
+				}
+			}
+		}
+		return null;
+	}
+
 	record Teile(String vorher, List<String> zeilen, String nachher) {
 	}
 

@@ -179,6 +179,14 @@ public final class Ki {
 			default -> {
 			}
 		}
+		// Einfache Formen kommen aus festen Vorlagen, die malen kleine KI-Modelle oft falsch
+		Bild.Vorlage vorlage = Bild.vorlageFuer(frage);
+		if (vorlage != null) {
+			zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+			zeigen(Component.literal("Hier ist " + vorlage.name() + ":").withStyle(ChatFormatting.WHITE));
+			Bild.zeigen(mc, vorlage.zeilen());
+			return false;
+		}
 		if (denkt) {
 			zeigen(Component.literal("Moment, ich denke noch …").withStyle(ChatFormatting.GRAY));
 			return false;
@@ -446,7 +454,8 @@ public final class Ki {
 				.append("als Zeichenbild zwischen ``` und ``` (nur dafür ist das erlaubt). Höchstens ").append(Bild.MAX_ZEILEN)
 				.append(" Zeilen und ").append(Bild.MAX_BREITE).append(" Zeichen pro Zeile. Benutze nur diese Zeichen, weil sie ")
 				.append("im Minecraft-Chat gleich breit sind: / \\ _ - = + # o O ^ ~ < > und Leerzeichen, dazu Buchstaben und Ziffern ")
-				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind).\n");
+				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind). Mal genau das, was gewünscht ist, ")
+				.append("nicht etwas anderes. Mal es groß genug: etwa 20 bis 30 Zeichen breit und 8 bis 14 Zeilen hoch, nicht winzig.\n");
 		LocalPlayer p = mc.player;
 		if (p != null && mc.level != null) {
 			BlockPos pos = p.blockPosition();
