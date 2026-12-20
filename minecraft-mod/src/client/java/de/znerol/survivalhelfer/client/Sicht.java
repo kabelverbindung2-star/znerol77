@@ -143,4 +143,37 @@ final class Sicht {
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
 	}
+
+	/** Der Block im Weg, an dem gerade gearbeitet wird (bleibt, bis er weg ist). */
+	private static BlockPos weg;
+
+	/**
+	 * Wie {@link #abbauen}, aber ein Block im Weg (wenn {@code darf} ihn erlaubt) wird erst ganz abgebaut, statt jeden
+	 * Tick zwischen Ziel und Hindernis zu wechseln (sonst fängt der Fortschritt immer wieder bei null an).
+	 */
+	static int durch(Minecraft mc, LocalPlayer p, BlockPos pos, float tempo, java.util.function.Predicate<BlockPos> darf) {
+		if (weg != null) {
+			BlockState s = p.level().getBlockState(weg);
+			boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(weg)) <= p.blockInteractionRange() + 0.5;
+			if (!s.isAir() && s.getFluidState().isEmpty() && nah && darf.test(weg)) {
+				int r = abbauen(mc, p, weg, tempo);
+				if (r == IM_WEG && imWeg != null && darf.test(imWeg)) {
+					weg = imWeg;
+				}
+				if (r != NICHT_ZU_SEHEN) {
+					return IM_WEG;
+				}
+			}
+			weg = null;
+		}
+		int r = abbauen(mc, p, pos, tempo);
+		if (r == IM_WEG && imWeg != null && darf.test(imWeg)) {
+			weg = imWeg;
+		}
+		return r;
+	}
+
+	static void wegVergessen() {
+		weg = null;
+	}
 }

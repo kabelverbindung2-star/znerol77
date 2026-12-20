@@ -32,6 +32,9 @@ final class Graben {
 	private static int gaenge;
 	private static boolean quer;
 	private static int drehungen;
+	/** Flache Schritte über Löcher hinweg (in Folge) und ob der aktuelle Schritt flach ist. */
+	private static int flach;
+	private static boolean flachJetzt;
 	private static BlockPos zubauOrt;
 	private static int zubauTicks;
 	private static int zubauVersuche;
@@ -48,6 +51,8 @@ final class Graben {
 		gaenge = 0;
 		quer = false;
 		drehungen = 0;
+		flach = 0;
+		flachJetzt = false;
 		zubauOrt = null;
 		was = "";
 	}
@@ -81,7 +86,17 @@ final class Graben {
 				zubauOrt = null;
 				return drehen("Ich konnte eine gefährliche Stelle nicht zubauen.");
 			}
-			return zubauen(mc, p, zubauOrt) ? null : drehen("Ich habe keine Blöcke zum Zubauen. ");
+			int z = zubauen(mc, p, zubauOrt);
+			if (z == 2 && !strip && naechster != null && zubauOrt.equals(naechster.below()) && flach < 6) {
+				// Loch unter der nächsten Stufe, aber zu weit weg: diesen Schritt flach gehen und den Boden davor zubauen
+				flach++;
+				flachJetzt = true;
+				zubauOrt = null;
+				naechster = null;
+				return null;
+			}
+			return z == 0 ? null : z == 1 ? drehen("Ich habe keine Blöcke zum Zubauen.")
+					: drehen("An das Loch komme ich nicht ran, ich grabe woanders weiter.");
 		}
 		BlockPos fuss = p.blockPosition();
 		if (naechster == null) {
@@ -93,8 +108,9 @@ final class Graben {
 				gang = 0;
 			}
 			BlockPos vorne = fuss.relative(richtung);
-			naechster = strip ? vorne : vorne.below();
-			zellen = strip ? List.of(vorne.above(), vorne) : List.of(vorne.above(), vorne, vorne.below());
+			boolean gerade = strip || flachJetzt;
+			naechster = gerade ? vorne : vorne.below();
+			zellen = gerade ? List.of(vorne.above(), vorne) : List.of(vorne.above(), vorne, vorne.below());
 			ticks = 0;
 			zubauVersuche = 0;
 		}
@@ -131,11 +147,9 @@ final class Graben {
 			}
 			was = strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
 			HolBot.tastenLos(mc);
-			int r = Sicht.abbauen(mc, p, z, 18F);
-			if (r == Sicht.IM_WEG && Sicht.imWeg != null && Sicht.imWeg.distManhattan(z) <= 2
-					&& level.getBlockState(Sicht.imWeg).getDestroySpeed(level, Sicht.imWeg) >= 0) {
-				Sicht.abbauen(mc, p, Sicht.imWeg, 18F);
-			} else if (r == Sicht.NICHT_ZU_SEHEN) {
+			int r = Sicht.durch(mc, p, z, 18F, b -> b.distManhattan(z) <= 2
+					&& level.getBlockState(b).getDestroySpeed(level, b) >= 0);
+			if (r == Sicht.NICHT_ZU_SEHEN) {
 				Sicht.loslassen(mc);
 				return drehen("Ich sehe den Block nicht.");
 			}
@@ -155,6 +169,11 @@ final class Graben {
 			HolBot.tastenLos(mc);
 			naechster = null;
 			drehungen = 0;
+			if (flachJetzt) {
+				flachJetzt = false; // nächster Schritt wieder nach unten
+			} else {
+				flach = 0;
+			}
 			if (strip && ++gang >= (quer ? 4 : 40)) {
 				// Am Gangende: abbiegen, ein Stück quer, dann parallel zurück (wie beim Strip-Mining)
 				richtung = gaenge % 2 == 0 ? richtung.getClockWise() : richtung.getCounterClockWise();
@@ -188,7 +207,7 @@ final class Graben {
 	private static String drehen(String grund) {
 		naechster = null;
 		zubauOrt = null;
-		if (++drehungen > 4) {
+		if (++drehungen > 8) {
 			return grund + " Ich höre mit dem Graben auf.";
 		}
 		richtung = Mensch.chance(0.5) ? richtung.getClockWise() : richtung.getCounterClockWise();
@@ -205,20 +224,20 @@ final class Graben {
 
 	/**
 	 * Setzt einen Block an diese Stelle: Bau-Block in die Hand (Platz 8), hinschauen, Rechtsklick auf eine Seite
-	 * daneben. false = keine Blöcke da.
+	 * daneben. 0 = läuft, 1 = keine Blöcke da, 2 = keine Seite in Reichweite, an die man den Block setzen kann.
 	 */
-	static boolean zubauen(Minecraft mc, LocalPlayer p, BlockPos ort) {
+	static int zubauen(Minecraft mc, LocalPlayer p, BlockPos ort) {
 		HolBot.tastenLos(mc);
 		int slot = Werkbank.leisteMit(p, Werkbank::bauBlock);
 		if (slot < 0) {
 			if (Werkbank.hat(p, Werkbank::bauBlock)) {
 				Werkbank.inLeiste(p, Werkbank::bauBlock);
-				return true;
+				return 0;
 			}
-			return false;
+			return 1;
 		}
 		if (!HolBot.waehle(p, slot)) {
-			return true;
+			return 0;
 		}
 		// Eine feste Nachbarseite suchen, an die man den Block setzen kann
 		Level level = p.level();
@@ -237,7 +256,7 @@ final class Graben {
 			}
 		}
 		if (klick == null) {
-			return false;
+			return 2;
 		}
 		if (Mensch.schauen(p, klick.getLocation(), 22F)) {
 			BlockHitResult h = Sicht.fadenkreuz(p);
@@ -246,6 +265,6 @@ final class Graben {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, nutzen);
 			p.swing(InteractionHand.MAIN_HAND);
 		}
-		return true;
+		return 0;
 	}
 }

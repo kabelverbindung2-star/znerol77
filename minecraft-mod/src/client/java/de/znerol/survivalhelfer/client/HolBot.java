@@ -416,12 +416,19 @@ final class HolBot {
 		kampfTicks = 0;
 		fliehTicks = 0;
 		neuSuchen();
+		schlussText = null;
 		aktiv = true;
-		LocalPlayer p = Minecraft.getInstance().player;
-		if (p != null && Minecraft.getInstance().gui.screen() == null) {
-			Werkbank.sortieren(p); // Hotbar wie du sie hast: 1 Schwert, 2 Axt, 3 Spitzhacke, 8 Blöcke, 9 Wasser
+		startSortieren = true; // sobald kein Fenster (z. B. der Chat) mehr offen ist
+		if (Boolean.getBoolean("holbot.debug") && Minecraft.getInstance().level != null) {
+			var r = CraftPlan.rezepteAusDateien(Minecraft.getInstance().level.registryAccess());
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HB dateirezepte={} holzspitzhacke={} brot={}", r.size(),
+					r.containsKey(Items.WOODEN_PICKAXE), r.containsKey(Items.BREAD));
 		}
 	}
+
+	/** Beim Start einmal die Hotbar ordnen: 1 Schwert, 2 Axt, 3 Spitzhacke, 8 Blöcke, 9 Wasser. */
+	private static boolean startSortieren;
+	private static boolean sortiertNur;
 
 	private static String verstauenStarten(String text) {
 		art = Art.VERSTAUEN;
@@ -445,13 +452,23 @@ final class HolBot {
 			verstauenStarten("");
 			return;
 		}
+		// Zum Schluss die Hotbar ordnen (z. B. neue Steinspitzhacke auf Platz 3), dann fertig melden
+		if (schlussText == null && mc.player != null && mc.gui.screen() == null && Werkbank.sortieren(mc.player)) {
+			schlussText = text;
+			return;
+		}
+		schlussText = null;
 		stoppen(mc, null);
 		melden(text, true);
 	}
 
+	/** Gesetzt, während er am Ende noch die Hotbar ordnet. */
+	private static String schlussText;
+
 	static void stoppen(Minecraft mc, String grund) {
 		aktiv = false;
 		Werkbank.abbrechen(mc);
+		sortiertNur = false;
 		Sicht.loslassen(mc);
 		tastenLos(mc);
 		if (phase == Phase.KISTE && mc.player != null && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
@@ -513,6 +530,7 @@ final class HolBot {
 		if (p == null || level == null || mc.gameMode == null || !Erlaubt.hier(mc)) {
 			aktiv = false;
 			Werkbank.abbrechen(mc);
+			sortiertNur = false;
 			tastenLos(mc);
 			return;
 		}
@@ -526,6 +544,7 @@ final class HolBot {
 				uebernommen = true;
 				Sicht.loslassen(mc);
 				Werkbank.abbrechen(mc);
+				sortiertNur = false;
 			}
 			tastenWieDu(mc);
 			uebernahme = 20;
@@ -542,14 +561,38 @@ final class HolBot {
 		}
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
+		// Fällt er tief: Fenster zu, damit er Wasser setzen kann (AutoMlg), Sortieren später nachholen
+		if (!p.onGround() && !p.isInWater() && p.fallDistance > 2.5F && Werkbank.laeuft()) {
+			Werkbank.abbrechen(mc);
+			startSortieren = startSortieren || sortiertNur;
+			sortiertNur = false;
+		}
+		// Beim tiefen Fallen nichts steuern: AutoMlg dreht nach unten und setzt Wasser (oder Strauch/Leiter)
+		if (!p.onGround() && !p.isInWater() && !p.onClimbable() && p.fallDistance > 3F) {
+			tastenLos(mc);
+			Sicht.loslassen(mc);
+			return;
+		}
+		if (startSortieren && p.onGround() && mc.gui.screen() == null && !Werkbank.laeuft()) {
+			startSortieren = false;
+			if (Werkbank.sortieren(p)) {
+				schlussText = null;
+				sortiertNur = true;
+			}
+		}
 		if (Werkbank.laeuft()) {
 			// Kommt ein Monster nah, Fenster zu und erst darum kümmern
 			if (monster != null && nah < 5) {
 				Werkbank.abbrechen(mc);
+				sortiertNur = false;
 			} else {
 				tastenLos(mc);
 				Boolean r = Werkbank.tick(mc, p);
-				if (r != null) {
+				if (r != null && sortiertNur) {
+					sortiertNur = false; // nur sortiert: einfach weitermachen
+				} else if (r != null && schlussText != null) {
+					fertig(mc, schlussText);
+				} else if (r != null) {
 					craftFertig(mc, r);
 				}
 				return;
@@ -701,6 +744,20 @@ final class HolBot {
 			}
 		}
 
+		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 20 == 0) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HB phase={} pos={} block={} weg={}/{} next={} hind={} up={} jump={} attack={} cross={}",
+					phase, p.blockPosition(), block, wegIndex, weg.size(), wegIndex < weg.size() ? weg.get(wegIndex) : null,
+					hindernis, mc.options.keyUp.isDown(), mc.options.keyJump.isDown(), mc.options.keyAttack.isDown(),
+					Sicht.fadenkreuz(p) == null ? null : Sicht.fadenkreuz(p).getBlockPos());
+			if (p.tickCount % 200 == 0) {
+				StringBuilder hb = new StringBuilder();
+				for (int i = 0; i < 9; i++) {
+					hb.append(i + 1).append('=').append(p.getInventory().getItem(i).getItem()).append(' ');
+				}
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HB leiste {} gewählt={} leben={} essen={}", hb,
+						p.getInventory().getSelectedSlot() + 1, p.getHealth(), p.getFoodData().getFoodLevel());
+			}
+		}
 		switch (phase) {
 			case SUCHEN -> {
 				if (jagt()) {
@@ -727,6 +784,7 @@ final class HolBot {
 	}
 
 	private static void neuSuchen() {
+		Sicht.wegVergessen();
 		phase = Phase.SUCHEN;
 		zielPunkt = null;
 		weg = List.of();
@@ -1097,12 +1155,24 @@ final class HolBot {
 		}
 		BlockPos naechster = weg.get(wegIndex);
 		// Laub im Weg? Dann kurz wegmachen, wie ein Mensch es auch tun würde
-		BlockPos laub = istLaub(level, naechster.above()) ? naechster.above() : istLaub(level, naechster) ? naechster : null;
-		if (laub != null && inReichweite(p, laub)) {
-			tastenLos(mc);
-			if (Sicht.abbauen(mc, p, laub, 20F) == Sicht.IM_WEG && Sicht.imWeg != null && istLaub(level, Sicht.imWeg)) {
-				Sicht.abbauen(mc, p, Sicht.imWeg, 20F);
+		// (die ganze Spalte von Kopfhöhe bis zum Wegpunkt, z. B. beim Runterspringen aus einem Baum, und die Decke beim Hochspringen)
+		BlockPos laub = null;
+		for (int y = Math.max(p.getBlockY(), naechster.getY()) + 1; y >= naechster.getY() && laub == null; y--) {
+			BlockPos b = new BlockPos(naechster.getX(), y, naechster.getZ());
+			if (istLaub(level, b)) {
+				laub = b;
 			}
+		}
+		if (laub == null && naechster.getY() > p.getBlockY() && istLaub(level, p.blockPosition().above(2))) {
+			laub = p.blockPosition().above(2);
+		}
+		if (laub != null && inReichweite(p, laub)) {
+			if (ticks > 20 * 40) {
+				festgefahren();
+				return;
+			}
+			tastenLos(mc);
+			Sicht.durch(mc, p, laub, 20F, b -> istLaub(level, b));
 			hindernis = laub;
 			letztePos = p.position();
 			return;
@@ -1262,11 +1332,52 @@ final class HolBot {
 	/** Weg vom Monster: sprinten und springen (auch unter niedrigen Decken, das ist schneller). */
 	private static void fliehen(Minecraft mc, LocalPlayer p, Entity monster) {
 		Vec3 weg = p.position().subtract(monster.position());
-		Vec3 ziel = p.position().add(weg.x, 0, weg.z);
+		Vec3 richtung = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
+		Vec3 ziel = p.position().add(richtung.scale(4));
 		gehe(mc, p, ziel, p.horizontalCollision, true);
 		if (fliehTicks > 20 * 40) {
 			stoppen(mc, "Gestoppt: Ein Monster lässt mich nicht in Ruhe. Pass auf dich auf!");
 		}
+	}
+
+	/**
+	 * Eine Fluchtrichtung ohne Abgrund und ohne Lava: zuerst direkt weg vom Monster, sonst schräg (bis zur Seite).
+	 * Ein Mensch rennt auch nicht blind eine Klippe runter.
+	 */
+	private static Vec3 sichereFlucht(LocalPlayer p, Vec3 weg) {
+		Vec3 basis = weg.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, p.getYRot()) : weg.normalize();
+		for (int winkel : new int[] {0, 30, -30, 60, -60, 90, -90, 120, -120}) {
+			Vec3 d = basis.yRot((float) Math.toRadians(winkel));
+			if (fluchtSicher(p, d)) {
+				return d;
+			}
+		}
+		return basis;
+	}
+
+	private static boolean fluchtSicher(LocalPlayer p, Vec3 d) {
+		ClientLevel level = (ClientLevel) p.level();
+		int fussY = p.getBlockY();
+		for (int k = 1; k <= 4; k++) {
+			BlockPos spalte = BlockPos.containing(p.getX() + d.x * k, fussY, p.getZ() + d.z * k);
+			int boden = -99;
+			for (int dy = 1; dy >= -3; dy--) {
+				BlockPos b = spalte.offset(0, dy - 1, 0);
+				BlockState st = level.getBlockState(b);
+				if (st.getFluidState().is(net.minecraft.tags.FluidTags.LAVA) || st.is(BlockTags.FIRE)
+						|| level.getBlockState(b.above()).getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+					return false;
+				}
+				if (!st.getCollisionShape(level, b).isEmpty() && frei(level, b.above()) && frei(level, b.above(2))) {
+					boden = dy;
+					break;
+				}
+			}
+			if (boden == -99) {
+				return false; // tiefer als 3 Blöcke oder Wand
+			}
+		}
+		return true;
 	}
 
 	private static void turmStarten(Minecraft mc, LocalPlayer p) {
@@ -1540,11 +1651,18 @@ final class HolBot {
 		}
 		// Ist etwas im Weg (z. B. Laub vor dem Stamm), erst das wegmachen
 		if (hindernis != null) {
-			if (frei(level, hindernis) && !istLaub(level, hindernis)) {
+			BlockState hs = level.getBlockState(hindernis);
+			if (hs.isAir() || !hs.getFluidState().isEmpty()) {
 				hindernis = null;
 				Sicht.loslassen(mc);
 			} else {
-				Sicht.abbauen(mc, p, hindernis, 20F);
+				int hr = Sicht.abbauen(mc, p, hindernis, 20F);
+				if (hr == Sicht.NICHT_ZU_SEHEN) {
+					hindernis = null;
+				} else if (hr == Sicht.IM_WEG && Sicht.imWeg != null && ++hindernisse <= 6
+						&& level.getBlockState(Sicht.imWeg).getDestroySpeed(level, Sicht.imWeg) >= 0) {
+					hindernis = Sicht.imWeg;
+				}
 				return;
 			}
 		}

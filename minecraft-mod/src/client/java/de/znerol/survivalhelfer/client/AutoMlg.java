@@ -8,6 +8,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
 
@@ -46,6 +47,11 @@ final class AutoMlg {
 			return;
 		}
 		if (wasserGesetzt) {
+			if (Boolean.getBoolean("holbot.debug") && bodenPos != null) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG NACH y={} wasserOben={} wasserAuf={} inWasser={} boden={}", p.getY(),
+						p.level().getFluidState(bodenPos.above()).isEmpty() ? "nein" : "ja",
+						p.level().getFluidState(bodenPos.above(2)).isEmpty() ? "nein" : "ja", p.isInWater(), p.onGround());
+			}
 			aufheben(mc, p);
 			return;
 		}
@@ -71,7 +77,7 @@ final class AutoMlg {
 		}
 		// Ein paar Ticks vorher den Eimer nehmen und anfangen, nach unten zu schauen
 		if (!dreht) {
-			if (abstand / Math.max(0.1, -tempo.y) > 7) {
+			if (abstand / Math.max(0.1, -tempo.y) > 10) {
 				return;
 			}
 			int slot = p.getInventory().getSelectedSlot();
@@ -100,13 +106,33 @@ final class AutoMlg {
 			}
 			return;
 		}
-		Mensch.drehen(p, p.getYRot(), zielPitch, 35F);
-		// So weit fällt man in diesem Tick ungefähr (Schwerkraft eingerechnet)
-		double naechsterFall = -(tempo.y - 0.08) * 0.98;
-		if (p.getXRot() < 70F || abstand > naechsterFall + 0.8 || abstand + p.getEyeHeight() > p.blockInteractionRange()) {
+		// Genau auf die Landestelle schauen (nicht nur ungefähr nach unten, sonst landet das Wasser daneben)
+		Mensch.schauen(p, landePunkt, 60F);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG y={} vy={} abstand={} pitch={} treffer={} boden={}", p.getY(), tempo.y,
+					abstand, p.getXRot(), h == null ? null : h.getBlockPos(), bodenPos);
+		}
+		// Trifft er den Boden oder eine Pflanze darauf (Gras, Laubstreu …)? Beides geht für den Eimer.
+		boolean pflanze = h != null && h.getBlockPos().equals(bodenPos.above())
+				&& p.level().getBlockState(h.getBlockPos()).getCollisionShape(p.level(), h.getBlockPos()).isEmpty();
+		if (h == null || !(pflanze || (h.getBlockPos().equals(bodenPos) && h.getDirection() == Direction.UP))) {
 			return;
 		}
-		mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		// Der Server prüft die Reichweite (im Test nachgewiesen) noch von der Position des letzten Ticks aus, die beim
+		// schnellen Fallen fast 2 Blöcke höher ist: erst klicken, wenn auch die in Reichweite ist.
+		double naechsterFall = -(tempo.y - 0.08) * 0.98;
+		if (p.yo - boden + p.getEyeHeight() > p.blockInteractionRange() - 0.05 && abstand > naechsterFall + 0.05) {
+			return; // nächsten Tick ist es sicherer (sonst ist es die letzte Gelegenheit)
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG KLICK abstand={} vorher={} boden={} treffer={}", abstand, p.yo - boden, bodenPos, h.getBlockPos());
+		}
+		net.minecraft.world.InteractionResult ergebnis = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG ERGEBNIS {} hand={} wasserOben={}", ergebnis, p.getMainHandItem().getItem(),
+					p.level().getFluidState(bodenPos.above()).isEmpty() ? "nein" : "ja");
+		}
 		dreht = false;
 		wasserGesetzt = true;
 		warten = 60;
@@ -173,20 +199,47 @@ final class AutoMlg {
 	}
 
 	/** Oberkante des ersten festen Blocks unter den Füßen, oder NaN. */
+	/** Wo er genau aufkommt (Punkt auf der Oberseite von {@link #bodenPos}). */
+	private static Vec3 landePunkt;
+
+	/**
+	 * Höchster Boden unter der ganzen Hitbox (nicht nur unter der Mitte: mit der Kante landet man oft auf einem
+	 * höheren Nachbarblock). NaN, wenn unter der Mitte Wasser/Lava ist oder nichts in Reichweite.
+	 */
 	private static double bodenUnter(LocalPlayer p, int tiefe) {
-		BlockPos.MutableBlockPos pos = p.blockPosition().mutable();
-		for (int i = 0; i <= tiefe && pos.getY() >= p.level().getMinY(); i++) {
-			BlockState state = p.level().getBlockState(pos);
-			if (!state.getFluidState().isEmpty()) {
-				return Double.NaN; // Wasser oder Lava darunter: nichts tun
+		net.minecraft.world.phys.AABB bb = p.getBoundingBox();
+		double best = Double.NaN;
+		BlockPos bestPos = null;
+		for (int x = net.minecraft.util.Mth.floor(bb.minX); x <= net.minecraft.util.Mth.floor(bb.maxX - 1.0E-7); x++) {
+			for (int z = net.minecraft.util.Mth.floor(bb.minZ); z <= net.minecraft.util.Mth.floor(bb.maxZ - 1.0E-7); z++) {
+				BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, p.getBlockY(), z);
+				for (int i = 0; i <= tiefe && pos.getY() >= p.level().getMinY(); i++) {
+					BlockState state = p.level().getBlockState(pos);
+					if (!state.getFluidState().isEmpty()) {
+						if (x == p.getBlockX() && z == p.getBlockZ()) {
+							return Double.NaN; // Wasser oder Lava darunter: nichts tun
+						}
+						break;
+					}
+					VoxelShape form = state.getCollisionShape(p.level(), pos);
+					if (!form.isEmpty() && pos.getY() + form.max(Direction.Axis.Y) <= p.getY() + 0.001) {
+						double top = pos.getY() + form.max(Direction.Axis.Y);
+						if (Double.isNaN(best) || top > best) {
+							best = top;
+							bestPos = pos.immutable();
+						}
+						break;
+					}
+					pos.move(Direction.DOWN);
+				}
 			}
-			VoxelShape form = state.getCollisionShape(p.level(), pos);
-			if (!form.isEmpty() && pos.getY() + form.max(Direction.Axis.Y) <= p.getY() + 0.001) {
-				bodenPos = pos.immutable();
-				return pos.getY() + form.max(Direction.Axis.Y);
-			}
-			pos.move(Direction.DOWN);
 		}
-		return Double.NaN;
+		if (bestPos != null) {
+			bodenPos = bestPos;
+			landePunkt = new Vec3(net.minecraft.util.Mth.clamp(p.getX(), bestPos.getX() + 0.1, bestPos.getX() + 0.9), best,
+					net.minecraft.util.Mth.clamp(p.getZ(), bestPos.getZ() + 0.1, bestPos.getZ() + 0.9));
+		}
+		return best;
 	}
+
 }

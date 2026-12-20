@@ -63,6 +63,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   Die letzten 3 Todespunkte bleiben, ältere werden gelöscht.
 - **Haltbarkeits-Warnung** – Ton und rote Meldung, bevor dein Werkzeug oder deine Waffe kaputtgeht
   (bei etwa 10 % und nochmal kurz vor Schluss).
+- **Mod-Server (Mehrspieler)** – auf einem Server läuft die Mod nur, wenn du ihn freigibst: im Mehrspieler-Menü oben
+  links auf **Mod-Server**, Adresse eintragen (oder einen gespeicherten Server anklicken). Fliegen, Kein Fallschaden und
+  Flächen-Abbau gehen auf Servern nicht (die laufen über den eingebauten Server deiner Welt). Achtung: Auf fremden
+  Servern sind Hacks und Bots meist verboten und können zum Bann führen.
 - **Auto-MLG** – fällst du tief, setzt er kurz vor dem Boden Wasser aus dem Eimer (Eimer in Leiste oder Inventar)
   und hebt es danach wieder auf. Er schaut dabei weich nach unten, nicht ruckartig. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke) und ob das Wasser
   wieder in den Eimer soll.
@@ -70,6 +74,21 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   baut ab, sammelt auf und craftet (für eine Spitzhacke: Holz, Bretter, Stöcke, Spitzhacke; für Stein auch
   Bruchstein). Auf geraden Stücken sprintet und springt er. Bei wenig Leben isst er. Nur im Überleben-Modus.
   Stoppen: `!hol stop` oder die Kachel **Hol-Bot**. Die KI kann ihn auch starten (`!ki hol mir eine Spitzhacke`).
+  **Seit 1.16.0 spielt er wie ein Mensch** (er kann nichts, was ein normaler Spieler nicht kann):
+  - Kein X-Ray: er nimmt nur Blöcke, die er vom Auge aus sieht. Ist Laub oder Erde im Weg, baut er das zuerst ab.
+  - Sieht er nichts, läuft er herum und schaut sich um (mehrere Richtungen), statt sofort aufzugeben.
+  - Kein Stein zu sehen: er gräbt eine Treppe nach unten (nie senkrecht). Lava und Löcher baut er zu; kommt er an ein
+    Loch nicht ran, geht er einen Schritt flach und baut den Boden zu oder gräbt in eine andere Richtung.
+  - `!hol eisen` (Höhe 16) und `!hol diamanten` (Höhe -58, braucht eine Eisenspitzhacke): Treppe runter, dann
+    Strip-Mining (2 hoch, 1 breit, gerade Gänge). Nur Erz, das er wirklich sieht.
+  - Craften wie ein Mensch: Bretter, Stöcke, Werkbank im Inventar (2x2), Werkzeuge nur an einer Werkbank, die er
+    hinstellt und danach wieder abbaut. Klicks mit kleinen Pausen. Auch das KI-Craften geht so.
+  - `!hol starter` (oder `!hol holztools`): Holzspitzhacke, -schwert, -axt, -schaufel, danach Essen (Tiere, Brot).
+  - Hotbar wie bei dir: 1 Schwert, 2 Axt, 3 Spitzhacke, 8 Blöcke, 9 Wassereimer.
+  - **Essen-Vorrat** (Rechtsklick auf die Kachel, Standard 10): hat er weniger, jagt er nebenbei ein Tier.
+  - Monster: Standard ist **Verteidigen**, keine Rückfragen im Chat. Vor Creepern rennt er immer weg (nicht in
+    Abgründe), bei 5 Herzen oder weniger auch; hilft das nicht, baut er sich hoch.
+  - Du drückst W/A/S/D/Leertaste/Shift: er lässt sofort los, wartet und macht etwa 1 Sekunde nach dem Loslassen weiter.
   **Mehr Aufträge** (auch kurz als `!farm`, `!jagen`, `!verstauen`):
   - `!hol farm` – erntet reifes Weizen, Karotten, Kartoffeln und Rote Bete und pflanzt sofort neu. Auf dem
     Acker springt er nicht, damit nichts zertrampelt wird.
@@ -285,7 +304,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.15.1.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.16.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -298,7 +317,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.15.1.jar`)
+   - diese Mod (`survival-helfer-1.16.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -312,7 +331,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.15.1.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.16.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -320,7 +339,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.15.1.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.16.0.mrpack`.
 
 ## Gut zu wissen
 
