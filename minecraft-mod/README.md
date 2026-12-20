@@ -70,8 +70,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   der eigenen Welt. Achtung: Auf fremden
   Servern sind Hacks und Bots meist verboten und können zum Bann führen.
 - **Auto-MLG** – fällst du tief, setzt er kurz vor dem Boden Wasser aus dem Eimer (Eimer in Leiste oder Inventar)
-  und hebt es danach wieder auf. Er schaut dabei weich nach unten, nicht ruckartig. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke) und ob das Wasser
-  wieder in den Eimer soll.
+  und hebt es danach wieder auf. Er schaut dabei weich nach unten, nicht ruckartig. Seit 1.18.0 zielt er an Gras und
+  Laubstreu vorbei auf den Boden (sonst landete das Wasser einen Block zu hoch), und liegt nur Laub unter dir, setzt er
+  erst einen Block aus der Leiste darauf und dann das Wasser. Per Rechtsklick: ab welcher Fallhöhe (Standard 6 Blöcke)
+  und ob das Wasser wieder in den Eimer soll.
 - **Hol-Bot** – `!hol pickaxe`, `!hol steinpickaxe`, `!hol holz 10`, `!hol dirt 64`: er läuft selbst hin,
   baut ab, sammelt auf und craftet (für eine Spitzhacke: Holz, Bretter, Stöcke, Spitzhacke; für Stein auch
   Bruchstein). Auf geraden Stücken sprintet und springt er. Bei wenig Leben isst er. Nur im Überleben-Modus.
@@ -94,6 +96,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   **Mehr Aufträge** (auch kurz als `!farm`, `!jagen`, `!verstauen`):
   - `!hol farm` – erntet reifes Weizen, Karotten, Kartoffeln und Rote Bete und pflanzt sofort neu. Auf dem
     Acker springt er nicht, damit nichts zertrampelt wird.
+  - `!hol monster 5` (auch `!hol mobs`, `!hol zombies`, `!hol kill`) – tötet Monster, die er sieht (Zombies,
+    Skelette, Spinnen …), mit Sprung-Krit. Creepern weicht er aus, Endermen und Zombie-Piglins lässt er in Ruhe.
+    Bei 5 Herzen oder weniger läuft er weg und isst. `!hol verteidigen` stellt nur ein, dass er sich wehrt.
   - `!hol jagen 3` – jagt Tiere fürs Essen (Kuh, Schwein, Schaf, Huhn, Hase). Babys und Tiere mit Namen
     lässt er in Ruhe, und von jeder Art bleiben mindestens 2 Erwachsene übrig.
   - `!hol verstauen` – bringt deine Sachen in die nächste Kiste oder das nächste Fass. Werkzeug, Waffen,
@@ -306,7 +311,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.17.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.18.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -319,7 +324,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.17.0.jar`)
+   - diese Mod (`survival-helfer-1.18.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -333,7 +338,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.17.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.18.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -341,7 +346,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.17.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.18.0.mrpack`.
 
 ## Gut zu wissen
 

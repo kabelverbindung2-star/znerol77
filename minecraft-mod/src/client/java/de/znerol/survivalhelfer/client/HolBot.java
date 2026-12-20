@@ -105,6 +105,9 @@ final class HolBot {
 	private static int essenPruefen;
 	private static int erlegt;
 	private static int jagdZiel;
+	/** Jagt der Bot Monster statt Tiere ("!hol monster")? */
+	private static boolean monsterJagd;
+	private static boolean naechsteMonsterJagd;
 	private static final java.util.Set<Integer> VERSCHONT = new java.util.HashSet<>();
 	private static BlockPos pflanzOrt;
 	private static Item saat;
@@ -166,7 +169,7 @@ final class HolBot {
 		String rest = n.substring(4).strip();
 		if (rest.isEmpty()) {
 			melden("Was soll ich holen? z. B. !hol pickaxe, !hol steinpickaxe, !hol starter, !hol holz 10, !hol diamanten, "
-					+ "!hol eisen, !hol farm, !hol jagen, !hol verstauen. Stoppen: !hol stop", false);
+					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol verstauen. Stoppen: !hol stop", false);
 			return false;
 		}
 		melden(starten(Minecraft.getInstance(), rest), false);
@@ -180,7 +183,26 @@ final class HolBot {
 		}
 		String w = wunsch.toLowerCase(Locale.ROOT).strip();
 		// Was bei Monstern passieren soll (startet den Bot nicht)
-		if (w.matches(".*(angreif|greif|attack|kämpf|kaempf|töte|toete|verteidig|wehr).*") || w.matches("(hau drauf|kill)")) {
+		if (w.matches(".*(monster|mobs?\\b|zombie|skelett|spinne|kill|töte|toete|töten|toeten|kämpf|kaempf|hau drauf).*")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			int n = 0;
+			for (String t : w.split("\\s+")) {
+				if (t.matches("\\d{1,3}")) {
+					n = Integer.parseInt(t);
+				}
+			}
+			sammelBlock = null;
+			DANACH.clear();
+			danachVerstauen = false;
+			steinSuche = false;
+			naechsteMonsterJagd = true;
+			jagenStarten(n > 0 ? n : 5);
+			return "Hol-Bot tötet " + jagdZiel + " Monster, die er sieht (Zombies, Skelette, Spinnen …). Creepern weiche ich aus, "
+					+ "Endermen und Zombie-Piglins lasse ich in Ruhe. Bei wenig Leben laufe ich weg und esse. Stoppen: !hol stop";
+		}
+		if (w.matches(".*(angreif|greif|attack|verteidig|wehr).*")) {
 			Einstellungen.BOT_MONSTER.setzen(3);
 			return "Ich verteidige mich jetzt gegen Monster (nie gegen Spieler). Vor Creepern und bei wenig Leben laufe ich weg.";
 		}
@@ -361,8 +383,8 @@ final class HolBot {
 	private static void jagenStarten(int anzahl) {
 		art = Art.JAGEN;
 		jagdZiel = Math.max(1, Math.min(32, anzahl));
-		zielName = jagdZiel + " Tiere";
-		sammelName = "Tier";
+		zielName = jagdZiel + (naechsteMonsterJagd ? " Monster" : " Tiere");
+		sammelName = naechsteMonsterJagd ? "Monster" : "Tier";
 		beginnen();
 	}
 
@@ -403,6 +425,8 @@ final class HolBot {
 	}
 
 	private static void beginnen() {
+		monsterJagd = naechsteMonsterJagd;
+		naechsteMonsterJagd = false;
 		abgebaut = 0;
 		erlegt = 0;
 		verstaut = 0;
@@ -568,7 +592,7 @@ final class HolBot {
 			sortiertNur = false;
 		}
 		// Beim tiefen Fallen nichts steuern: AutoMlg dreht nach unten und setzt Wasser (oder Strauch/Leiter)
-		if (!p.onGround() && !p.isInWater() && !p.onClimbable() && p.fallDistance > 3F) {
+		if (!p.onGround() && !p.isInWater() && !p.onClimbable() && p.fallDistance > 3F || AutoMlg.beschaeftigt()) {
 			tastenLos(mc);
 			Sicht.loslassen(mc);
 			return;
@@ -614,7 +638,7 @@ final class HolBot {
 			return;
 		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
-		int modus = Einstellungen.BOT_MONSTER.wert();
+		int modus = monsterJagd ? 3 : Einstellungen.BOT_MONSTER.wert();
 		boolean creeper = monster instanceof Creeper && nah < 7;
 		boolean schwach = p.getHealth() <= 10;
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
@@ -654,8 +678,18 @@ final class HolBot {
 			unterbrochen = true;
 			phase = schwach ? Phase.ERHOLEN : Phase.SUCHEN;
 		}
+		// Monster-Jagd: ein Monster in der Nähe wird gleich das Ziel (dann zählt es auch)
+		if (monsterJagd && monster != null && phase != Phase.JAGEN && phase != Phase.ERHOLEN && !schwach && nah < 12
+				&& jagbar(monster) && p.hasLineOfSight(monster)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			beute = monster;
+			phase = Phase.JAGEN;
+			ticks = 0;
+			unterbrochen = false;
+		}
 		// Verteidigen: nur Monster, nie Spieler. Fliehende Monster sprintend verfolgen.
-		if (monster != null && modus == 3 && !schwach && nah < 12 && kampfTicks < 20 * 30 && p.hasLineOfSight(monster)) {
+		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < 12 && kampfTicks < 20 * 30 && p.hasLineOfSight(monster)) {
 			if (kampfTicks == 0) {
 				Sicht.loslassen(mc);
 			}
@@ -727,7 +761,7 @@ final class HolBot {
 			fertig(mc, "Fertig: " + abgebaut + " Pflanzen geerntet und neu gepflanzt.");
 			return;
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
-			fertig(mc, "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
+			fertig(mc, monsterJagd ? "Fertig: " + erlegt + " Monster getötet." : "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
 			return;
 		}
 		// 4. Wenig Essen dabei? Nebenbei ein sichtbares Tier jagen
@@ -1322,9 +1356,24 @@ final class HolBot {
 		}
 	}
 
+	/**
+	 * Monster, gegen die man kämpfen kann. Nicht: Endermen (außer wütend), Zombie-Piglins (die ganze Gruppe wird
+	 * wütend), Warden, Ghast (fliegt), Shulker.
+	 */
+	private static boolean kaempfbar(Entity e) {
+		if (e instanceof net.minecraft.world.entity.monster.EnderMan m) {
+			return m.isCreepy();
+		}
+		return !(e instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin
+				|| e instanceof net.minecraft.world.entity.monster.warden.Warden
+				|| e instanceof net.minecraft.world.entity.monster.Ghast
+				|| e instanceof net.minecraft.world.entity.monster.Shulker);
+	}
+
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
 						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
+								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								&& (e.distanceTo(p) < 4 || p.hasLineOfSight(e)))
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
@@ -1521,7 +1570,7 @@ final class HolBot {
 				case ABBAUEN -> art == Art.FARM ? "erntet (" + abgebaut + " bisher)" : "baut " + sammelName + " ab"
 						+ (art == Art.ERZ || art == Art.SAMMELN ? " (" + abgebaut + "/" + sammelZiel + ")" : "");
 				case AUFSAMMELN -> "sammelt auf";
-				case JAGEN -> nebenJagd ? "jagt kurz für Essen" : "jagt (" + erlegt + "/" + jagdZiel + ")";
+				case JAGEN -> nebenJagd ? "jagt kurz für Essen" : (monsterJagd ? "kämpft (" : "jagt (") + erlegt + "/" + jagdZiel + ")";
 				case PFLANZEN -> "pflanzt neu";
 				case KISTE -> "räumt in die Kiste (" + verstaut + " Stapel)";
 				case GRABEN -> Graben.was + (art == Art.ERZ ? ", " + sammelName + " " + abgebaut + "/" + sammelZiel : "");
@@ -1762,6 +1811,10 @@ final class HolBot {
 	// ------------------------------------------------------------------ Jagen
 
 	private static boolean jagbar(Entity e) {
+		if (monsterJagd && !nebenJagd) {
+			return e instanceof Enemy && !(e instanceof Creeper) && kaempfbar(e) && e.isAlive() && !e.hasCustomName()
+					&& !VERSCHONT.contains(e.getId());
+		}
 		net.minecraft.world.entity.EntityType<?> t = e.getType();
 		boolean essbar = t == net.minecraft.world.entity.EntityTypes.COW || t == net.minecraft.world.entity.EntityTypes.PIG
 				|| t == net.minecraft.world.entity.EntityTypes.SHEEP || t == net.minecraft.world.entity.EntityTypes.CHICKEN
@@ -1792,6 +1845,9 @@ final class HolBot {
 			}
 			if (erkundet < MAX_ERKUNDEN) {
 				erkunden(mc, p, level);
+			} else if (monsterJagd) {
+				fertig(mc, erlegt > 0 ? "Fertig: " + erlegt + " Monster getötet. Mehr Monster sehe ich hier nicht."
+						: "Ich sehe hier keine Monster, die ich töten kann.");
 			} else if (erlegt > 0) {
 				fertig(mc, "Fertig: " + tiere(erlegt) + " gejagt. Mehr Tiere, die ich jagen darf, sehe ich hier nicht.");
 			} else {

@@ -576,8 +576,8 @@ public final class Ki {
 				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
 				+ "Kann auch ernten (farm), Tiere fürs Essen jagen (jagen 3) und Sachen in eine Kiste bringen (verstauen). "
-				+ "Gegen Monster nur, wenn verteidigen eingestellt ist, nie gegen Spieler.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
+				+ "Monster töten (monster 5: Zombies, Skelette, Spinnen; Creepern weicht er aus). Nie gegen Spieler.",
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, monster 5, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
 		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
 				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),

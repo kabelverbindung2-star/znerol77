@@ -31,6 +31,11 @@ final class AutoMlg {
 	private AutoMlg() {
 	}
 
+	/** Setzt oder holt er gerade Wasser? Dann soll der Hol-Bot kurz nichts steuern. */
+	static boolean beschaeftigt() {
+		return wasserGesetzt || dreht;
+	}
+
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
 		if (p == null || mc.gameMode == null || !Erlaubt.hier(mc) || !(HelferState.autoMlg || HolBot.aktiv())) {
@@ -107,16 +112,53 @@ final class AutoMlg {
 			return;
 		}
 		// Genau auf die Landestelle schauen (nicht nur ungefähr nach unten, sonst landet das Wasser daneben)
-		Mensch.schauen(p, landePunkt, 60F);
+		// Pflanzen (Gras, Laubstreu) nicht treffen: sonst landet das Wasser einen Block zu hoch
+		Vec3 frei = freieStelle(p, boden);
+		Mensch.schauen(p, frei != null ? frei : landePunkt, 60F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG y={} vy={} abstand={} pitch={} treffer={} boden={}", p.getY(), tempo.y,
 					abstand, p.getXRot(), h == null ? null : h.getBlockPos(), bodenPos);
 		}
 		// Trifft er den Boden oder eine Pflanze darauf (Gras, Laubstreu …)? Beides geht für den Eimer.
-		boolean pflanze = h != null && h.getBlockPos().equals(bodenPos.above())
-				&& p.level().getBlockState(h.getBlockPos()).getCollisionShape(p.level(), h.getBlockPos()).isEmpty();
-		if (h == null || !(pflanze || (h.getBlockPos().equals(bodenPos) && h.getDirection() == Direction.UP))) {
+		// Auch ein Nachbarblock in gleicher Höhe zählt, solange das Wasser dort noch unter der Hitbox landet
+		// (beim Fallen mit Schwung wechselt der Block unter den Füßen von Tick zu Tick).
+		// Nur Laub (o. Ä.) unter dir: erst einen Block draufsetzen, dann Wasser darauf (sonst saugt das Laub das Wasser auf)
+		int blockSlot = -1;
+		if (h != null && !landetDarauf(p, h, boden) && laubZiel(p, h, boden)) {
+			blockSlot = Werkbank.leisteMit(p, Werkbank::bauBlock);
+		}
+		if (blockSlot >= 0) {
+			double naechsterFall = -(tempo.y - 0.08) * 0.98;
+			// Der Block passt nur hin, solange du noch über ihm bist
+			if (abstand < 1.02 || abstand - naechsterFall > 1.05 && p.yo - boden + p.getEyeHeight() > p.blockInteractionRange() - 0.05) {
+				if (abstand >= 1.02) {
+					return; // nächsten Tick
+				}
+			} else {
+				int eimer = p.getInventory().getSelectedSlot();
+				p.getInventory().setSelectedSlot(blockSlot);
+				net.minecraft.world.InteractionResult r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND,
+						new BlockHitResult(h.getLocation(), Direction.UP, h.getBlockPos(), false));
+				p.getInventory().setSelectedSlot(eimer);
+				if (Boolean.getBoolean("holbot.debug")) {
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG BLOCK {} abstand={}", r, abstand);
+				}
+				h = Sicht.fadenkreuz(p);
+				boden += 1;
+				bodenPos = bodenPos.above();
+				if (h == null || !h.getBlockPos().equals(bodenPos)) {
+					return;
+				}
+				useAndFinish(mc, p, abstand - 1, h);
+				return;
+			}
+		}
+		if (h == null || !landetDarauf(p, h, boden)) {
+			if (h != null && Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG NEIN seite={} block={} boden={} bb={}", h.getDirection(),
+						p.level().getBlockState(h.getBlockPos()), boden, p.getBoundingBox());
+			}
 			return;
 		}
 		// Der Server prüft die Reichweite (im Test nachgewiesen) noch von der Position des letzten Ticks aus, die beim
@@ -125,8 +167,13 @@ final class AutoMlg {
 		if (p.yo - boden + p.getEyeHeight() > p.blockInteractionRange() - 0.05 && abstand > naechsterFall + 0.05) {
 			return; // nächsten Tick ist es sicherer (sonst ist es die letzte Gelegenheit)
 		}
+		useAndFinish(mc, p, abstand, h);
+	}
+
+	private static void useAndFinish(Minecraft mc, LocalPlayer p, double abstand, BlockHitResult h) {
 		if (Boolean.getBoolean("holbot.debug")) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG KLICK abstand={} vorher={} boden={} treffer={}", abstand, p.yo - boden, bodenPos, h.getBlockPos());
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG KLICK abstand={} boden={} treffer={} block={}", abstand, bodenPos, h.getBlockPos(),
+					p.level().getBlockState(h.getBlockPos()));
 		}
 		net.minecraft.world.InteractionResult ergebnis = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
 		if (Boolean.getBoolean("holbot.debug")) {
@@ -151,11 +198,21 @@ final class AutoMlg {
 		if (aufhebenIn-- > 0) {
 			return; // kurz durchatmen, dann aufheben
 		}
-		if (Einstellungen.MLG_AUFHEBEN.an() && p.getInventory().getSelectedItem().is(Items.BUCKET)
-				&& p.level().getFluidState(p.blockPosition()).isSource()) {
-			mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		BlockPos wasser = bodenPos == null ? null : bodenPos.above();
+		if (!Einstellungen.MLG_AUFHEBEN.an() || wasser == null || !p.getInventory().getSelectedItem().is(Items.BUCKET)
+				|| !p.level().getFluidState(wasser).isSource()) {
+			fertig(p);
+			return;
 		}
-		fertig(p);
+		// Zum Wasser schauen und aufheben, wenn der Blick es trifft
+		Mensch.schauen(p, Vec3.atCenterOf(wasser).add(0, -0.3, 0), 30F);
+		Vec3 auge = p.getEyePosition();
+		BlockHitResult h = p.level().clip(new net.minecraft.world.level.ClipContext(auge, auge.add(p.getViewVector(1F).scale(p.blockInteractionRange())),
+				net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.SOURCE_ONLY, p));
+		if (h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && h.getBlockPos().equals(wasser)) {
+			mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+			fertig(p);
+		}
 	}
 
 	private static void fertig(LocalPlayer p) {
@@ -165,6 +222,93 @@ final class AutoMlg {
 		}
 		alterSlot = -1;
 		wasserGesetzt = false;
+	}
+
+	/**
+	 * Ein Punkt auf der Oberseite eines Landeblocks, den der Blick direkt trifft (nicht durch eine Pflanze verdeckt),
+	 * möglichst nah an der Landestelle. null, wenn keiner frei ist.
+	 */
+	private static Vec3 freieStelle(LocalPlayer p, double boden) {
+		Vec3 auge = p.getEyePosition();
+		Vec3 v = p.getDeltaMovement();
+		net.minecraft.world.phys.AABB bb = p.getBoundingBox().expandTowards(v.x * 2, 0, v.z * 2);
+		Vec3 best = null;
+		double bestAbstand = 99;
+		int y = net.minecraft.util.Mth.floor(boden - 0.01);
+		for (int x = net.minecraft.util.Mth.floor(bb.minX); x <= net.minecraft.util.Mth.floor(bb.maxX); x++) {
+			for (int z = net.minecraft.util.Mth.floor(bb.minZ); z <= net.minecraft.util.Mth.floor(bb.maxZ); z++) {
+				BlockPos pos = new BlockPos(x, y, z);
+				BlockState st = p.level().getBlockState(pos);
+				VoxelShape form = st.getCollisionShape(p.level(), pos);
+				if (form.isEmpty() || nimmtWasserAuf(st) || Math.abs(y + form.max(Direction.Axis.Y) - boden) > 0.01) {
+					continue;
+				}
+				for (double a = 0.12; a < 0.9; a += 0.19) {
+					for (double b = 0.12; b < 0.9; b += 0.19) {
+						Vec3 punkt = new Vec3(x + a, boden, z + b);
+						if (!punkt.closerThan(auge, p.blockInteractionRange() + 3)) {
+							continue;
+						}
+						BlockHitResult h = p.level().clip(new net.minecraft.world.level.ClipContext(auge, punkt.add(punkt.subtract(auge).normalize().scale(0.05)),
+								net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+						if (h.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK || !h.getBlockPos().equals(pos)
+								|| h.getDirection() != Direction.UP) {
+							continue;
+						}
+						double d = punkt.distanceToSqr(landePunkt);
+						if (d < bestAbstand) {
+							bestAbstand = d;
+							best = punkt;
+						}
+					}
+				}
+			}
+		}
+		return best;
+	}
+
+	/** Trifft der Blick oben auf Laub (oder einen anderen wasserspeichernden Block) in Landehöhe unter dir? */
+	private static boolean laubZiel(LocalPlayer p, BlockHitResult h, double boden) {
+		BlockPos pos = h.getBlockPos();
+		BlockState st = p.level().getBlockState(pos);
+		VoxelShape form = st.getCollisionShape(p.level(), pos);
+		if (h.getDirection() != Direction.UP || !nimmtWasserAuf(st) || form.isEmpty()
+				|| Math.abs(pos.getY() + form.max(Direction.Axis.Y) - boden) > 0.01 || !p.level().getBlockState(pos.above()).canBeReplaced()) {
+			return false;
+		}
+		net.minecraft.world.phys.AABB bb = p.getBoundingBox().inflate(0.05, 0, 0.05);
+		return pos.getX() < bb.maxX && pos.getX() + 1 > bb.minX && pos.getZ() < bb.maxZ && pos.getZ() + 1 > bb.minZ;
+	}
+
+	/** Trifft der Blick die Oberseite eines Blocks (oder eine Pflanze darauf) in Landehöhe unter der Hitbox? */
+	private static boolean landetDarauf(LocalPlayer p, BlockHitResult h, double boden) {
+		BlockPos pos = h.getBlockPos();
+		BlockState state = p.level().getBlockState(pos);
+		if (state.getCollisionShape(p.level(), pos).isEmpty() && (!state.canBeReplaced() || freieStelle(p, boden) != null)) {
+			return false; // Pflanze getroffen, obwohl es eine freie Stelle gibt: weiter zielen
+		}
+		BlockPos unten = state.getCollisionShape(p.level(), pos).isEmpty() ? pos.below() : pos;
+		if (unten == pos && h.getDirection() != Direction.UP) {
+			return false;
+		}
+		BlockState untenState = p.level().getBlockState(unten);
+		if (nimmtWasserAuf(untenState)) {
+			return false; // Laub, Treppen, Stufen …: das Wasser ginge in den Block statt darauf
+		}
+		VoxelShape form = untenState.getCollisionShape(p.level(), unten);
+		if (form.isEmpty() || Math.abs(unten.getY() + form.max(Direction.Axis.Y) - boden) > 0.01) {
+			return false;
+		}
+		Vec3 v = p.getDeltaMovement();
+		net.minecraft.world.phys.AABB bb = p.getBoundingBox().expandTowards(v.x * 2, 0, v.z * 2).inflate(0.05, 0, 0.05);
+		return unten.getX() < bb.maxX && unten.getX() + 1 > bb.minX && unten.getZ() < bb.maxZ && unten.getZ() + 1 > bb.minZ;
+	}
+
+	/** Wasserspeichernde Blöcke (Laub, Stufen, Treppen …) nehmen das Wasser in sich auf, es landet nicht darauf. */
+	private static boolean nimmtWasserAuf(BlockState s) {
+		return s.getBlock() instanceof net.minecraft.world.level.block.LiquidBlockContainer
+				&& s.hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+				&& !s.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
 	}
 
 	private static net.minecraft.world.phys.BlockHitResult ersatz;
@@ -224,7 +368,10 @@ final class AutoMlg {
 					VoxelShape form = state.getCollisionShape(p.level(), pos);
 					if (!form.isEmpty() && pos.getY() + form.max(Direction.Axis.Y) <= p.getY() + 0.001) {
 						double top = pos.getY() + form.max(Direction.Axis.Y);
-						if (Double.isNaN(best) || top > best) {
+						// Bei gleicher Höhe lieber einen Block, auf dem Wasser liegen bleibt (nicht Laub)
+						boolean besser = bestPos != null && Math.abs(top - best) < 0.01
+								&& nimmtWasserAuf(p.level().getBlockState(bestPos)) && !nimmtWasserAuf(state);
+						if (Double.isNaN(best) || top > best + 0.01 || besser) {
 							best = top;
 							bestPos = pos.immutable();
 						}
