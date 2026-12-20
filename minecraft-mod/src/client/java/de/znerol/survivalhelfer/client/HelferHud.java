@@ -25,7 +25,6 @@ import net.minecraft.world.phys.Vec3;
 
 /** Alles, was die Mod auf den Bildschirm zeichnet. */
 public final class HelferHud {
-	private static final int TRUHEN_RADIUS_CHUNKS = 4;
 	private static final int MAX_TRUHEN = 60;
 
 	private record Truhe(BlockPos pos, int farbe, String name) {
@@ -47,10 +46,11 @@ public final class HelferHud {
 			return;
 		}
 		List<Truhe> gefunden = new ArrayList<>();
+		int weite = Einstellungen.TRUHEN_WEITE.wert();
 		int cx = player.blockPosition().getX() >> 4;
 		int cz = player.blockPosition().getZ() >> 4;
-		for (int x = cx - TRUHEN_RADIUS_CHUNKS; x <= cx + TRUHEN_RADIUS_CHUNKS; x++) {
-			for (int z = cz - TRUHEN_RADIUS_CHUNKS; z <= cz + TRUHEN_RADIUS_CHUNKS; z++) {
+		for (int x = cx - weite; x <= cx + weite; x++) {
+			for (int z = cz - weite; z <= cz + weite; z++) {
 				LevelChunk chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
 				if (chunk == null) {
 					continue;
@@ -121,7 +121,7 @@ public final class HelferHud {
 			}
 		}
 
-		if (HelferState.lebenWarnung && player.getHealth() <= 6.0F && player.isAlive()
+		if (HelferState.lebenWarnung && player.getHealth() <= Einstellungen.LEBEN_AB.wert() * 2 && player.isAlive()
 				&& (player.tickCount / 10) % 2 == 0) {
 			g.centeredText(font, "WENIG LEBEN!", g.guiWidth() / 2, g.guiHeight() / 2 - 30, 0xFFFF3333);
 		}

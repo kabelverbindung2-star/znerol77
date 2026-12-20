@@ -78,7 +78,8 @@ public class SurvivalHelfer implements ModInitializer {
 	private static boolean imFlaechenAbbau;
 
 	/**
-	 * 3x3-Abbau: baut die 8 Blöcke um den abgebauten Block mit ab, quer zur Blickrichtung.
+	 * Flächen-Abbau: baut die 8 Blöcke um den abgebauten Block mit ab, quer zur Blickrichtung
+	 * (bei 5x5 die 24 Blöcke drumherum).
 	 * Nur Blöcke, für die dein Werkzeug passt (Spitzhacke: Stein und Erze, Schaufel: Erde ...).
 	 * Truhen, Öfen und andere Blöcke mit Inhalt werden nie mit abgebaut.
 	 */
@@ -93,8 +94,9 @@ public class SurvivalHelfer implements ModInitializer {
 
 		imFlaechenAbbau = true;
 		try {
-			for (int a = -1; a <= 1; a++) {
-				for (int b = -1; b <= 1; b++) {
+			int r = Math.max(1, Math.min(2, HelferState.abbauRadius));
+			for (int a = -r; a <= r; a++) {
+				for (int b = -r; b <= r; b++) {
 					if (a == 0 && b == 0) {
 						continue;
 					}
@@ -139,8 +141,10 @@ public class SurvivalHelfer implements ModInitializer {
 		// Fliegen
 		Abilities abilities = player.getAbilities();
 		if (HelferState.fly) {
-			if (!abilities.mayfly) {
+			float tempo = NORMAL_FLUG_TEMPO * Math.max(1, Math.min(5, HelferState.flugTempo));
+			if (!abilities.mayfly || abilities.getFlyingSpeed() != tempo) {
 				abilities.mayfly = true;
+				abilities.setFlyingSpeed(tempo);
 				player.onUpdateAbilities();
 			}
 			flyGesetzt = true;
@@ -167,12 +171,23 @@ public class SurvivalHelfer implements ModInitializer {
 
 	private static void flugZuruecksetzen(ServerPlayer player) {
 		Abilities abilities = player.getAbilities();
+		boolean geaendert = false;
+		if (abilities.getFlyingSpeed() != NORMAL_FLUG_TEMPO) {
+			abilities.setFlyingSpeed(NORMAL_FLUG_TEMPO);
+			geaendert = true;
+		}
 		if (!player.isCreative() && !player.isSpectator() && abilities.mayfly) {
 			abilities.mayfly = false;
 			abilities.flying = false;
+			geaendert = true;
+		}
+		if (geaendert) {
 			player.onUpdateAbilities();
 		}
 	}
+
+	/** Das normale Flug-Tempo von Minecraft (Kreativmodus). */
+	private static final float NORMAL_FLUG_TEMPO = 0.05F;
 
 	/** Nur unsere eigene Nachtsicht (unendlich, ohne Partikel, ohne Symbol) entfernen, nicht die von einem Trank. */
 	private static void eigeneNachtsichtEntfernen(ServerPlayer player) {

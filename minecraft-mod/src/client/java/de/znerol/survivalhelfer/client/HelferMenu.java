@@ -30,7 +30,7 @@ import org.lwjgl.glfw.GLFW;
 /**
  * Das Menü (Rechte Umschalttaste) im modernen Stil:
  * links die Bereiche, rechts Kacheln mit Symbolen, oben eine Suche.
- * Linksklick schaltet an/aus, Rechtsklick pinnt eine Kachel an (Favoriten).
+ * Linksklick schaltet an/aus, Rechtsklick öffnet die Einstellungen der Kachel (mit Taste und Favorit).
  */
 public class HelferMenu extends Screen {
 	// Farben
@@ -78,7 +78,7 @@ public class HelferMenu extends Screen {
 	 * Eine Kachel. {@code an} ist null bei Einstellungen ohne An/Aus,
 	 * {@code wert} ist null bei normalen Hilfen, {@code klick} null bei reinen Infos.
 	 */
-	private record Kachel(String id, String name, Bereich bereich, Supplier<Item> symbol,
+	record Kachel(String id, String name, Bereich bereich, Supplier<Item> symbol,
 			BooleanSupplier an, Supplier<String> wert, String text, KeyMapping taste, Runnable klick) {
 	}
 
@@ -253,6 +253,15 @@ public class HelferMenu extends Screen {
 		return liste;
 	}
 
+	private boolean hatEinstellungen(Kachel k) {
+		return !KachelOptionen.fuer(k.id(), this.minecraft).isEmpty();
+	}
+
+	/** Rechtsklick: das Einstellungs-Fenster dieser Kachel. */
+	private void einstellungen(Kachel k) {
+		this.minecraft.setScreenAndShow(new KachelFenster(k, KachelOptionen.fuer(k.id(), this.minecraft)));
+	}
+
 	private static Item farbSymbol() {
 		return switch (Einstellungen.farbName()) {
 			case "Grün" -> Items.DYE.lime();
@@ -317,7 +326,7 @@ public class HelferMenu extends Screen {
 					? "Ordner: config/survivalhelfer/skripte"
 					: offen == Bereich.KI && !sucht
 							? "Im Chat: !ki Frage   !ki neu   !ki modell"
-							: "Linksklick: an/aus   Rechtsklick: Favorit ★");
+							: "Linksklick: an/aus   Rechtsklick: Einstellungen");
 		}
 
 		// Die Eingabefelder kommen über alles andere
@@ -328,7 +337,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.8 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.9 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
@@ -388,7 +397,7 @@ public class HelferMenu extends Screen {
 	private void kacheln(GuiGraphicsExtractor g, int mx, int my, boolean sucht) {
 		List<Kachel> liste = sichtbareKacheln();
 		if (liste.isEmpty()) {
-			String text = sucht ? "Nichts gefunden." : "Noch keine Favoriten. Rechtsklick auf eine Kachel pinnt sie hier an.";
+			String text = sucht ? "Nichts gefunden." : "Noch keine Favoriten. Rechtsklick auf eine Kachel, dann „Favorit“.";
 			g.textWithWordWrap(this.font, Component.literal(text), ix + 4, iy + 8, ib - 8, GRAU);
 			return;
 		}
@@ -437,12 +446,17 @@ public class HelferMenu extends Screen {
 			if (Einstellungen.angepinnt(k.id())) {
 				g.text(this.font, "★", x + breite - 10, y + 3, GOLD);
 			}
+			if (hatEinstellungen(k)) {
+				// Drei kleine Punkte: Rechtsklick hat hier mehr Einstellungen
+				for (int p = 0; p < 3; p++) {
+					g.fill(x + 5 + p * 3, y + 5, x + 6 + p * 3, y + 6, drauf ? TEXT : DUNKEL);
+				}
+			}
 
 			int sichtOben = Math.max(y, iy);
 			int sichtH = Math.min(y + KARTE_HOEHE, iy + ih) - sichtOben;
 			if (sichtH > 0) {
-				String id = k.id();
-				flaechen.add(new Flaeche(x, sichtOben, breite, sichtH, k.klick(), () -> Einstellungen.anpinnenUmschalten(id)));
+				flaechen.add(new Flaeche(x, sichtOben, breite, sichtH, k.klick(), () -> einstellungen(k)));
 			}
 		}
 		g.disableScissor();

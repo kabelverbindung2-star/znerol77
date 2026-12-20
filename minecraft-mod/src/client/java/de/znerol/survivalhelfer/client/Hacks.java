@@ -60,12 +60,12 @@ public final class Hacks {
 
 			new Hack("auto_tool", "Auto-Werkzeug", UEBERLEBEN, KEINE, () -> HelferState.autoTool, v -> HelferState.autoTool = v,
 					() -> Items.DIAMOND_PICKAXE, "Nimmt beim Abbauen das beste Werkzeug aus der Leiste."),
-			new Hack("abbau_3x3", "3x3-Abbau", UEBERLEBEN, KEINE, () -> HelferState.abbau3x3, v -> HelferState.abbau3x3 = v,
-					() -> Items.NETHERITE_PICKAXE, "Baut mit dem richtigen Werkzeug 3x3 Blöcke auf einmal ab."),
+			new Hack("abbau_3x3", "Flächen-Abbau", UEBERLEBEN, KEINE, () -> HelferState.abbau3x3, v -> HelferState.abbau3x3 = v,
+					() -> Items.NETHERITE_PICKAXE, "Baut mit dem richtigen Werkzeug 3x3 (oder 5x5) Blöcke auf einmal ab."),
 			new Hack("auto_essen", "Auto-Essen", UEBERLEBEN, KEINE, () -> HelferState.autoEssen, v -> HelferState.autoEssen = v,
 					() -> Items.BREAD, "Isst automatisch, wenn du Hunger hast."),
 			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v,
-					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept bei 3 Herzen oder weniger.")
+					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept, wenn du wenig Leben hast (ab wie vielen Herzen: Rechtsklick).")
 	);
 
 	private Hacks() {

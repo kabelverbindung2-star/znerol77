@@ -10,7 +10,6 @@ import net.minecraft.world.phys.Vec3;
  * Deine Figur bleibt stehen. Nur die Kamera bewegt sich, an der Welt ändert sich nichts.
  */
 public final class Freecam {
-	private static final double TEMPO = 0.6;
 	private static ArmorStand kamera;
 
 	private Freecam() {
@@ -65,7 +64,8 @@ public final class Freecam {
 		if (mc.options.keyJump.isDown()) hoch += 1;
 		if (mc.options.keyShift.isDown()) hoch -= 1;
 
-		double tempo = mc.options.keySprint.isDown() ? TEMPO * 2.5 : TEMPO;
+		double grund = Einstellungen.FREECAM_TEMPO.wert() * 0.2;
+		double tempo = mc.options.keySprint.isDown() ? grund * 2.5 : grund;
 		double yaw = Math.toRadians(kamera.getYRot());
 		double sin = Math.sin(yaw);
 		double cos = Math.cos(yaw);

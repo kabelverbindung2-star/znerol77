@@ -5,9 +5,11 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Set;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -59,7 +61,49 @@ public final class Einstellungen {
 		int flugHoehe;
 		/** Welche Verzauberung der Auto-Bibliothekar sucht (Minecraft-Name). */
 		String bibliothekarZiel = "mending";
+		/** Weitere Zahlen-Einstellungen aus den Rechtsklick-Fenstern (Name → Wert). */
+		Map<String, Integer> werte = new HashMap<>();
 	}
+
+	// ---- Einstellungen aus den Rechtsklick-Fenstern. Jede hat einen Namen, einen Bereich und einen Standardwert.
+
+	/** Eine Zahl-Einstellung. Bei Ja/Nein ist min 0 und max 1. */
+	public record Zahl(String name, int min, int max, int standard) {
+		public int wert() {
+			Integer w = daten.werte.get(name);
+			return w == null ? standard : Math.max(min, Math.min(max, w));
+		}
+
+		public boolean an() {
+			return wert() != 0;
+		}
+
+		public void setzen(int wert) {
+			daten.werte.put(name, Math.max(min, Math.min(max, wert)));
+			speichern();
+		}
+	}
+
+	/** Truhen-ESP: Reichweite in Chunks (16 Blöcke). */
+	public static final Zahl TRUHEN_WEITE = new Zahl("truhen_weite", 1, 8, 4);
+	/** Mob-Radar: Reichweite in Blöcken und wie viele Mobs in der Liste stehen. */
+	public static final Zahl RADAR_WEITE = new Zahl("radar_weite", 8, 64, 32);
+	public static final Zahl RADAR_ZEILEN = new Zahl("radar_zeilen", 1, 12, 6);
+	/** Mob-Warnung: mit Ton? */
+	public static final Zahl WARN_TON = new Zahl("warn_ton", 0, 1, 1);
+	/** Freecam-Tempo (1 bis 10, 3 = normal). */
+	public static final Zahl FREECAM_TEMPO = new Zahl("freecam_tempo", 1, 10, 3);
+	/** Flug-Tempo (1 = wie im Kreativmodus). */
+	public static final Zahl FLUG_TEMPO = new Zahl("flug_tempo", 1, 5, 1);
+	/** Flächen-Abbau: 1 = 3x3, 2 = 5x5. */
+	public static final Zahl ABBAU_GROESSE = new Zahl("abbau_groesse", 1, 2, 1);
+	/** Auto-Essen isst, wenn höchstens so viele Hungerkeulen voll sind. */
+	public static final Zahl ESSEN_AB = new Zahl("essen_ab", 1, 9, 7);
+	/** Auto-Essen darf auch Goldäpfel und Goldkarotten essen. */
+	public static final Zahl ESSEN_GOLD = new Zahl("essen_gold", 0, 1, 0);
+	/** Leben-Warnung: ab wie vielen Herzen und mit Ton? */
+	public static final Zahl LEBEN_AB = new Zahl("leben_ab", 1, 10, 3);
+	public static final Zahl LEBEN_TON = new Zahl("leben_ton", 0, 1, 1);
 
 	private Einstellungen() {
 	}
@@ -330,6 +374,9 @@ public final class Einstellungen {
 				geladen.radarY = klemmen(geladen.radarY);
 				if (geladen.skripteAus == null) {
 					geladen.skripteAus = new ArrayList<>();
+				}
+				if (geladen.werte == null) {
+					geladen.werte = new HashMap<>();
 				}
 				if (geladen.angepinnt == null) {
 					geladen.angepinnt = new ArrayList<>();

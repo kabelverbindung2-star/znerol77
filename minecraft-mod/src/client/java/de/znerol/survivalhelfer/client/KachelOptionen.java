@@ -1,0 +1,155 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+import net.minecraft.client.Minecraft;
+
+/** Welche Einstellungen das Rechtsklick-Fenster einer Kachel zeigt. */
+public final class KachelOptionen {
+
+	/** Eine Zeile im Fenster. */
+	public sealed interface Option permits Regler, Schalter, Knopf {
+		String name();
+
+		String text();
+	}
+
+	/** Schieberegler für eine Zahl von min bis max. */
+	public record Regler(String name, String text, int min, int max, IntSupplier holen, IntConsumer setzen,
+			IntFunction<String> anzeige) implements Option {
+		public int wert() {
+			return Math.max(min, Math.min(max, holen.getAsInt()));
+		}
+
+		public void neu(int wert) {
+			int w = Math.max(min, Math.min(max, wert));
+			if (w != holen.getAsInt()) {
+				setzen.accept(w);
+			}
+		}
+	}
+
+	/** An/Aus-Schalter. */
+	public record Schalter(String name, String text, BooleanSupplier holen, Consumer<Boolean> setzen) implements Option {
+	}
+
+	/** Knopf mit Wert (klick null = nur Anzeige). */
+	public record Knopf(String name, String text, Supplier<String> wert, Runnable klick) implements Option {
+	}
+
+	private KachelOptionen() {
+	}
+
+	private static Regler regler(Einstellungen.Zahl zahl, String name, String text, IntFunction<String> anzeige) {
+		return new Regler(name, text, zahl.min(), zahl.max(), zahl::wert, zahl::setzen, anzeige);
+	}
+
+	private static Schalter schalter(Einstellungen.Zahl zahl, String name, String text) {
+		return new Schalter(name, text, zahl::an, an -> zahl.setzen(an ? 1 : 0));
+	}
+
+	/** Regler, der durch eine feste Liste von Werten geht. */
+	private static Regler liste(String name, String text, int[] werte, IntSupplier aktuell, IntConsumer setzen,
+			IntFunction<String> anzeige) {
+		return new Regler(name, text, 0, werte.length - 1, () -> index(werte, aktuell.getAsInt()),
+				i -> setzen.accept(werte[i]), i -> anzeige.apply(werte[i]));
+	}
+
+	private static int index(int[] werte, int wert) {
+		int beste = 0;
+		for (int i = 1; i < werte.length; i++) {
+			if (Math.abs(werte[i] - wert) < Math.abs(werte[beste] - wert)) {
+				beste = i;
+			}
+		}
+		return beste;
+	}
+
+	private static Knopf mobs(Minecraft mc) {
+		return new Knopf("Mobs", "Welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung beachten.",
+				() -> Einstellungen.mobAuswahl().size() + " Arten  ›", () -> mc.setScreenAndShow(new MobAuswahlScreen()));
+	}
+
+	private static Regler warnAbstand() {
+		return liste("Warn-Abstand", "Ab welcher Entfernung die Mob-Warnung kommt.", Einstellungen.WARN_ABSTAENDE,
+				Einstellungen::warnAbstand, Einstellungen::warnAbstand, w -> w + " m");
+	}
+
+	private static Regler flugHoehe() {
+		return new Regler("Höchste Höhe", "Wie hoch du über dem Boden fliegen kannst. Ganz links: unbegrenzt.",
+				0, 64, Einstellungen::flugHoehe, Einstellungen::flugHoehe, h -> h == 0 ? "Unbegrenzt" : h + " Blöcke");
+	}
+
+	private static Knopf buch() {
+		return new Knopf("Gesuchtes Buch", "Welche Verzauberung der Auto-Bibliothekar sucht (höchste Stufe).",
+				Bibliothekar::zielName, Einstellungen::naechstesBibliothekarZiel);
+	}
+
+	/** Die Einstellungen für eine Kachel (leer, wenn es keine gibt). */
+	public static List<Option> fuer(String id, Minecraft mc) {
+		List<Option> l = new ArrayList<>();
+		switch (id) {
+			case "xray", "xray_bloecke" -> {
+				l.add(new Knopf("Gezeigt", "Ändern mit der KI, z. B. „!ki zeig nur Diamanten“.", Xray::beschreibung, null));
+				l.add(new Knopf("Zurücksetzen", "X-Ray zeigt wieder alle Erze, antiken Schrott und Spawner.",
+						() -> "Alle Erze", () -> Xray.auswahlSetzen(mc, null)));
+			}
+			case "truhen_esp" -> l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite",
+					"Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
+			case "mob_esp", "mob_auswahl" -> l.add(mobs(mc));
+			case "mob_radar" -> {
+				l.add(mobs(mc));
+				l.add(regler(Einstellungen.RADAR_WEITE, "Reichweite", "Bis wie weit weg das Radar Mobs zeigt.",
+						w -> w + " Blöcke"));
+				l.add(regler(Einstellungen.RADAR_ZEILEN, "Anzahl", "Wie viele Mobs höchstens in der Liste stehen.",
+						String::valueOf));
+			}
+			case "mob_warnung", "warn_abstand" -> {
+				l.add(mobs(mc));
+				l.add(warnAbstand());
+				l.add(schalter(Einstellungen.WARN_TON, "Ton", "Glocke, wenn ein Mob zu nah kommt."));
+			}
+			case "freecam" -> l.add(regler(Einstellungen.FREECAM_TEMPO, "Tempo",
+					"Wie schnell die Kamera fliegt. Mit Sprint-Taste noch schneller.", t -> t == 3 ? "3 (normal)" : String.valueOf(t)));
+			case "fliegen", "flug_hoehe" -> {
+				l.add(flugHoehe());
+				l.add(regler(Einstellungen.FLUG_TEMPO, "Tempo", "Wie schnell du fliegst. 1x ist wie im Kreativmodus.",
+						t -> t + "x"));
+			}
+			case "abbau_3x3" -> l.add(new Knopf("Größe", "Wie viele Blöcke auf einmal abgebaut werden.",
+					() -> Einstellungen.ABBAU_GROESSE.wert() == 2 ? "5x5" : "3x3",
+					() -> Einstellungen.ABBAU_GROESSE.setzen(Einstellungen.ABBAU_GROESSE.wert() == 2 ? 1 : 2)));
+			case "auto_essen" -> {
+				l.add(regler(Einstellungen.ESSEN_AB, "Essen ab",
+						"Gegessen wird, wenn nur noch so viele von 10 Hungerkeulen voll sind.", k -> k + " Keulen"));
+				l.add(schalter(Einstellungen.ESSEN_GOLD, "Gold-Essen",
+						"Darf auch Goldäpfel und goldene Karotten essen."));
+			}
+			case "leben_warnung" -> {
+				l.add(regler(Einstellungen.LEBEN_AB, "Warnen ab", "Ab wie vielen Herzen (oder weniger) gewarnt wird.",
+						h -> h + (h == 1 ? " Herz" : " Herzen")));
+				l.add(schalter(Einstellungen.LEBEN_TON, "Ton", "Piepen, solange du wenig Leben hast."));
+			}
+			case "bibliothekar", "bibliothekar_ziel" -> l.add(buch());
+			case "zeit" -> l.add(new Knopf("Zeit", "Immer Tag oder Nacht, nur für dich.",
+					() -> Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()], Einstellungen::naechsteZeit));
+			case "sichtfeld" -> l.add(liste("Sichtfeld", "Wie weit du zur Seite siehst. Ganz links: normal.",
+					Einstellungen.FOV_WERTE, Einstellungen::fov, Einstellungen::fov, f -> f == 0 ? "Normal" : String.valueOf(f)));
+			case "fadenkreuz", "farbe" -> {
+				l.add(new Knopf("Form", "Form vom Fadenkreuz.",
+						() -> Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()], Einstellungen::naechstesFadenkreuz));
+				l.add(new Knopf("Farbe", "Farbe vom Fadenkreuz.", Einstellungen::farbName, Einstellungen::naechsteFarbe));
+			}
+			default -> {
+			}
+		}
+		return l;
+	}
+}

@@ -11,7 +11,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 
 - **Links** sind die Bereiche: Favoriten, Sehen, Bewegen, Überleben, Aussehen, Skripte, Waypoints.
 - **Rechts** sind die Kacheln. **Linksklick** schaltet an oder aus. Grün „AN“ und ein blauer Strich heißt: ist an.
-- **Rechtsklick** auf eine Kachel macht sie zum **Favoriten** (gelber Stern). Alle Favoriten findest du unter „Favoriten“.
+- **Rechtsklick** auf eine Kachel öffnet ihr **Einstellungs-Fenster**: an/aus, die Einstellungen dieser Hilfe,
+  die **Taste** (klicken, dann neue Taste drücken; Entf = keine Taste) und **Favorit** (gelber Stern, steht dann unter „Favoriten“).
+  Kacheln mit drei kleinen Punkten oben links haben eigene Einstellungen. Alles gilt sofort, ohne Neustart.
+  Regler kann man ziehen, anklicken oder mit dem Mausrad verstellen.
 - **Oben rechts** ist eine **Suche**. Sie sucht in allen Bereichen.
 - Zeigst du mit der Maus auf eine Kachel, steht da, was sie macht und welche Taste dazu gehört.
 - **HUD bearbeiten:** Hier ziehst du die Koordinaten, die Liste der aktiven Hilfen und das Mob-Radar mit der Maus an ihren Platz.
@@ -30,23 +33,26 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Mob-Warnung** – kommt ein ausgewählter Mob näher als der Warn-Abstand, gibt es eine Meldung und einen Glockenton.
 - **Mob-Auswahl** – hier stellst du ein, welche Mobs ESP, Radar und Warnung beachten (Standard: alle Monster).
   Knöpfe für Monster, Friedliche, Alle, Keine.
-- **Warn-Abstand** – 4, 6, 8, 12 oder 16 Blöcke.
+- **Warn-Abstand** – 4, 6, 8, 12 oder 16 Blöcke. Im Fenster von Mob-Warnung kannst du auch den Ton ausschalten.
+- **Mob-Radar** (Rechtsklick) – Reichweite 8 bis 64 Blöcke und wie viele Mobs in der Liste stehen.
+- **Truhen-ESP** (Rechtsklick) – Reichweite 16 bis 128 Blöcke.
 - **Item-ESP** – Gegenstände am Boden leuchten gelb.
-- **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen.
+- **Freecam** – die Kamera fliegt frei herum (W/A/S/D, Leertaste, Shift), dein Spieler bleibt stehen. Tempo per Rechtsklick.
 - **Koordinaten** – zeigt X, Y, Z, Himmelsrichtung und Waypoints mit Entfernung.
 - **Zeit** – Normal, Immer Tag oder Immer Nacht. Das ändert nur, was **du** siehst, nicht die echte Uhrzeit.
 
 **Bewegen**
-- **Fliegen** – 2× schnell Leertaste, dann fliegst du wie im Kreativmodus. Unter **Flug-Höhe** stellst du ein, wie hoch du über dem Boden höchstens kommst (2, 5, 10, 20, 50 Blöcke oder unbegrenzt).
+- **Fliegen** – 2× schnell Leertaste, dann fliegst du wie im Kreativmodus. Unter **Flug-Höhe** stellst du ein, wie hoch du über dem Boden höchstens kommst (2, 5, 10, 20, 50 Blöcke oder unbegrenzt; im Rechtsklick-Fenster jede Höhe bis 64). Dort gibt es auch das **Flug-Tempo** (1x bis 5x).
 - **Kein Fallschaden** – du kannst aus jeder Höhe fallen.
 - **Auto-Sprint** – du sprintest immer, wenn du nach vorne läufst.
 - **Sprung ohne Pause** – beim Gedrückthalten der Leertaste springst du ohne die kleine Pause dazwischen.
 
 **Überleben**
 - **Auto-Werkzeug** – wenn du einen Block anfängst abzubauen, nimmt er das beste Werkzeug aus deiner Leiste. Fast kaputte Werkzeuge werden übersprungen.
-- **3x3-Abbau** – mit dem richtigen Werkzeug baust du 3×3 Blöcke auf einmal ab. Truhen und andere Blöcke mit Inhalt werden nicht mit abgebaut.
-- **Auto-Essen** – bei wenig Hunger isst er automatisch das beste Essen aus deiner Leiste (keine goldenen Äpfel, kein verdorbenes Fleisch usw.).
-- **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept.
+- **Flächen-Abbau** – mit dem richtigen Werkzeug baust du 3×3 Blöcke auf einmal ab (per Rechtsklick auch 5×5). Truhen und andere Blöcke mit Inhalt werden nicht mit abgebaut.
+- **Auto-Essen** – bei wenig Hunger isst er automatisch das beste Essen aus deiner Leiste (kein verdorbenes Fleisch usw.).
+  Per Rechtsklick: ab wie vielen Hungerkeulen gegessen wird (Standard 7 von 10) und ob Goldäpfel erlaubt sind (Standard: nein).
+- **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept. Herzen (1 bis 10) und Ton per Rechtsklick.
 
 **Aussehen**
 - **Zoom** – Taste **C** gedrückt halten.
@@ -98,6 +104,7 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
 - `!ki zeig nur Creeper und Zombies` → Mob-Auswahl für Mob-ESP, Radar und Warnung
 - `!ki ich will nur 2 Blöcke hoch fliegen` → Flug-Höhe
 - `!ki mach immer Nacht` / `!ki rotes Fadenkreuz` / `!ki Sichtfeld 110` → Einstellungen
+- `!ki iss erst ab 5 Keulen` / `!ki flieg 3x so schnell` / `!ki warn mich ab 5 Herzen` → Werte aus den Rechtsklick-Fenstern
 - `!ki craft mir 2 Eisenblöcke` / `!ki mach mir ein Bett` → Auto-Craften
 - `!ki such mir Mending beim Villager` → Auto-Bibliothekar
 - `!ki schreib ein Skript, das aus 9 Eisenbarren automatisch einen Block macht` → die KI schreibt ein Lua-Skript,
@@ -108,7 +115,7 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
 
 Die KI weiß deine Position, Leben, Hunger, ob Tag oder Nacht ist, was du in der Hand hast und welche Hilfen an sind.
 Sie kann Hilfen schalten, Waypoints setzen, craften, den Bibliothekar starten, Skripte schreiben, X-Ray-Blöcke, Mob-Auswahl, Flug-Höhe, Zeit, Sichtfeld,
-Fadenkreuz und Warn-Abstand einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
+Fadenkreuz, Warn-Abstand und die Werte aus den Rechtsklick-Fenstern einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
 Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
 
 ## Skripte
@@ -167,7 +174,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.8.0.mrpack` herunterladen.
+1. Die Datei `survival-helfer-1.9.0.mrpack` herunterladen.
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -180,7 +187,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.8.0.jar`)
+   - diese Mod (`survival-helfer-1.9.0.jar`)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -194,7 +201,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.8.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.9.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -202,7 +209,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.8.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.9.0.mrpack`.
 
 ## Gut zu wissen
 

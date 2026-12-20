@@ -48,8 +48,9 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	/** Essen, das Auto-Essen nie anrührt (macht krank oder ist zu wertvoll). */
 	private static final Set<String> KEIN_AUTO_ESSEN = Set.of(
-			"rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew",
-			"chorus_fruit", "golden_apple", "enchanted_golden_apple", "golden_carrot");
+			"rotten_flesh", "spider_eye", "poisonous_potato", "pufferfish", "suspicious_stew", "chorus_fruit");
+	/** Wertvolles Essen: nur, wenn es im Auto-Essen-Fenster erlaubt ist. */
+	private static final Set<String> GOLD_ESSEN = Set.of("golden_apple", "enchanted_golden_apple", "golden_carrot");
 
 	private static final List<KeyMapping> HACK_TASTEN = new ArrayList<>();
 	private static KeyMapping tasteMenu;
@@ -162,6 +163,9 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 
 		HelferState.host = player.getUUID();
+		// Werte aus den Einstellungen, die der eingebaute Server braucht
+		HelferState.flugTempo = Einstellungen.FLUG_TEMPO.wert();
+		HelferState.abbauRadius = Einstellungen.ABBAU_GROESSE.wert();
 		Waypoints.fuerAktuelleWelt(mc);
 
 		for (int i = 0; i < Hacks.ALLE.size(); i++) {
@@ -318,7 +322,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			return;
 		}
 		if (!HelferState.autoEssen || mc.gui.screen() != null || player.isUsingItem() || HelferState.freecam
-				|| player.getAbilities().instabuild || player.getFoodData().getFoodLevel() > 14) {
+				|| player.getAbilities().instabuild || player.getFoodData().getFoodLevel() > Einstellungen.ESSEN_AB.wert() * 2) {
 			return;
 		}
 		int besterSlot = -1;
@@ -330,7 +334,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 				continue;
 			}
 			String name = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
-			if (KEIN_AUTO_ESSEN.contains(name)) {
+			if (KEIN_AUTO_ESSEN.contains(name) || (GOLD_ESSEN.contains(name) && !Einstellungen.ESSEN_GOLD.an())) {
 				continue;
 			}
 			if (essen.nutrition() > besteNahrung) {
@@ -352,11 +356,11 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	// ---------------------------------------------------------------- Leben-Warnung
 
 	private static void lebenWarnung(Minecraft mc, LocalPlayer player) {
-		if (!HelferState.lebenWarnung || !player.isAlive() || player.getHealth() > 6.0F) {
+		if (!HelferState.lebenWarnung || !player.isAlive() || player.getHealth() > Einstellungen.LEBEN_AB.wert() * 2) {
 			warnTon = 0;
 			return;
 		}
-		if (warnTon-- <= 0) {
+		if (warnTon-- <= 0 && Einstellungen.LEBEN_TON.an()) {
 			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BASS, 1.0F));
 			warnTon = 30;
 		}

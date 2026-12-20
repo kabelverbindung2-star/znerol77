@@ -30,6 +30,10 @@ public final class HelferState {
 	public static volatile boolean autoEssen;
 	public static volatile boolean lebenWarnung;
 
+	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
+	public static volatile int flugTempo = 1;
+	public static volatile int abbauRadius = 1;
+
 	/** Der Spieler, dem die Welt gehört. Nur er bekommt die Hacks. */
 	public static volatile UUID host;
 

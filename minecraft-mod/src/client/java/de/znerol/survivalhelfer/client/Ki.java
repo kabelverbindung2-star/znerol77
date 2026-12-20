@@ -7,8 +7,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -439,7 +441,13 @@ public final class Ki {
 					.append("), fadenkreuz_farbe (").append(String.join(", ", Einstellungen.FARB_NAMEN)).append("; gerade ")
 					.append(Einstellungen.farbName()).append("), warn_abstand (Meter, gerade ").append(Einstellungen.warnAbstand())
 					.append("), flug_hoehe (höchste Flughöhe über dem Boden in Blöcken, 0 = unbegrenzt; gerade ")
-					.append(Einstellungen.flugHoeheName()).append(").\n");
+					.append(Einstellungen.flugHoeheName()).append(")");
+			for (Map.Entry<String, KiZahl> e : ZAHLEN.entrySet()) {
+				Einstellungen.Zahl z = e.getValue().zahl();
+				s.append(", ").append(e.getKey()).append(" (").append(e.getValue().text()).append(", ")
+						.append(z.min()).append(" bis ").append(z.max()).append("; gerade ").append(z.wert()).append(')');
+			}
+			s.append(".\n");
 			s.append("Mit craften craftest du Items direkt aus dem Inventar (ohne Werkbank), z. B. item iron_block, anzahl 2. ")
 					.append("Item als englischer Minecraft-Name (iron_block, white_bed, torch, oak_planks); anzahl = wie viele Items. ")
 					.append("Das Ergebnis sagt dir, was geklappt hat oder welche Zutaten fehlen. Sag das dem Spieler.\n");
@@ -494,7 +502,7 @@ public final class Ki {
 				eigenschaft("name", "string", "Name des Skripts ohne .lua", null)));
 		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Survival-Helfers.",
 				eigenschaft("name", "string", "Welche Einstellung",
-						auswahl("zeit", "sichtfeld", "fadenkreuz", "fadenkreuz_farbe", "warn_abstand", "flug_hoehe")),
+						auswahl(einstellungsNamen())),
 				eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
 		return liste;
 	}
@@ -719,6 +727,32 @@ public final class Ki {
 		return ergebnis;
 	}
 
+	private record KiZahl(Einstellungen.Zahl zahl, String text) {
+	}
+
+	/** Zahl-Einstellungen aus den Rechtsklick-Fenstern, die die KI ändern darf: Name → {Zahl, Erklärung}. */
+	private static final Map<String, KiZahl> ZAHLEN = new LinkedHashMap<>();
+
+	static {
+		ZAHLEN.put("essen_ab", new KiZahl(Einstellungen.ESSEN_AB, "Auto-Essen isst ab so vielen Hungerkeulen"));
+		ZAHLEN.put("gold_essen", new KiZahl(Einstellungen.ESSEN_GOLD, "Auto-Essen darf Goldäpfel essen, 1 = ja"));
+		ZAHLEN.put("leben_warnung_ab", new KiZahl(Einstellungen.LEBEN_AB, "Leben-Warnung ab so vielen Herzen"));
+		ZAHLEN.put("leben_warnung_ton", new KiZahl(Einstellungen.LEBEN_TON, "1 = mit Ton"));
+		ZAHLEN.put("mob_warnung_ton", new KiZahl(Einstellungen.WARN_TON, "1 = mit Ton"));
+		ZAHLEN.put("flug_tempo", new KiZahl(Einstellungen.FLUG_TEMPO, "Flug-Tempo, 1 = normal"));
+		ZAHLEN.put("freecam_tempo", new KiZahl(Einstellungen.FREECAM_TEMPO, "3 = normal"));
+		ZAHLEN.put("radar_weite", new KiZahl(Einstellungen.RADAR_WEITE, "Mob-Radar-Reichweite in Blöcken"));
+		ZAHLEN.put("radar_anzahl", new KiZahl(Einstellungen.RADAR_ZEILEN, "so viele Mobs in der Radar-Liste"));
+		ZAHLEN.put("truhen_weite", new KiZahl(Einstellungen.TRUHEN_WEITE, "Truhen-ESP-Reichweite in Chunks"));
+		ZAHLEN.put("abbau_groesse", new KiZahl(Einstellungen.ABBAU_GROESSE, "1 = 3x3, 2 = 5x5"));
+	}
+
+	private static String[] einstellungsNamen() {
+		List<String> namen = new ArrayList<>(List.of("zeit", "sichtfeld", "fadenkreuz", "fadenkreuz_farbe", "warn_abstand", "flug_hoehe"));
+		namen.addAll(ZAHLEN.keySet());
+		return namen.toArray(String[]::new);
+	}
+
 	private static String einstellungSetzen(String name, String wert) {
 		String w = wert.toLowerCase(Locale.ROOT).strip();
 		Integer zahl = null;
@@ -771,7 +805,19 @@ public final class Ki {
 				return "Flug-Höhe: " + Einstellungen.flugHoeheName() + ".";
 			}
 			default -> {
-				return "Diese Einstellung gibt es nicht: " + name;
+				KiZahl eintrag = ZAHLEN.get(name);
+				if (eintrag == null) {
+					return "Diese Einstellung gibt es nicht: " + name;
+				}
+				Einstellungen.Zahl z = eintrag.zahl();
+				if (zahl == null && z.max() == 1) {
+					zahl = w.contains("aus") || w.contains("nein") || w.contains("off") ? 0 : 1;
+				}
+				if (zahl == null) {
+					return "Bitte eine Zahl von " + z.min() + " bis " + z.max() + " angeben.";
+				}
+				z.setzen(zahl);
+				return name + ": " + z.wert() + " (" + eintrag.text() + ").";
 			}
 		}
 	}

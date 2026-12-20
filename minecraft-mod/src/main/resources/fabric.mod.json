@@ -3,7 +3,7 @@
 	"id": "survivalhelfer",
 	"version": "${version}",
 	"name": "Survival-Helfer",
-	"description": "Hilfen für deine eigene Survival-Welt: modernes Menü, X-Ray, ESP, Freecam, Waypoints, Auto-Werkzeug, 3x3-Abbau, Lua-Skripte und mehr. Funktioniert nur in Einzelspieler-Welten.",
+	"description": "Hilfen für deine eigene Survival-Welt: modernes Menü, X-Ray, ESP, Freecam, Waypoints, Auto-Werkzeug, Flächen-Abbau, Lua-Skripte und mehr. Funktioniert nur in Einzelspieler-Welten.",
 	"authors": [
 		"znerol"
 	],

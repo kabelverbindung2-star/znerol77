@@ -26,8 +26,6 @@ import net.minecraft.world.entity.player.Player;
  * Die Kamera bewegt sich dabei nie von selbst.
  */
 public final class MobRadar {
-	private static final double WEITE = 32;
-	private static final int MAX_ZEILEN = 6;
 	private static final int NAH = 0xFFFF5555;
 	private static final int NORMAL = 0xFFFFAA55;
 
@@ -49,10 +47,12 @@ public final class MobRadar {
 			return;
 		}
 
+		// Suchen bis zur Radar-Weite, aber mindestens etwas über den Warn-Abstand hinaus
+		double weite = Math.max(Einstellungen.RADAR_WEITE.wert(), Einstellungen.warnAbstand() + 4);
 		List<LivingEntity> gefunden = new ArrayList<>(mc.level.getEntitiesOfClass(LivingEntity.class,
-				player.getBoundingBox().inflate(WEITE),
+				player.getBoundingBox().inflate(weite),
 				e -> e != player && e.isAlive() && !(e instanceof ArmorStand) && !(e instanceof Player)
-						&& e.distanceTo(player) <= WEITE && MobArten.gewaehlt(e.getType())));
+						&& e.distanceTo(player) <= weite && MobArten.gewaehlt(e.getType())));
 		gefunden.sort(Comparator.comparingDouble(e -> e.distanceTo(player)));
 		nah = gefunden;
 
@@ -83,15 +83,28 @@ public final class MobRadar {
 			String seite = HelferHud.seite(player.getYRot(), e.getX() - player.getX(), e.getZ() - player.getZ());
 			player.sendOverlayMessage(Component.literal("⚠ " + name + " in der Nähe! " + meter + " m, " + seite)
 					.withStyle(ChatFormatting.RED));
-			mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL, 1.0F));
+			if (Einstellungen.WARN_TON.an()) {
+				mc.getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.NOTE_BLOCK_BELL, 1.0F));
+			}
 		}
 		Skripte.mobNah(MobArten.id(e.getType()), meter);
+	}
+
+	/** Wie viele der nahen Mobs das Radar zeigt (Reichweite und Zeilen aus den Einstellungen). */
+	private static int anzahl(LocalPlayer player) {
+		int max = Math.min(nah.size(), Einstellungen.RADAR_ZEILEN.wert());
+		int weite = Einstellungen.RADAR_WEITE.wert();
+		int i = 0;
+		while (i < max && nah.get(i).distanceTo(player) <= weite) {
+			i++;
+		}
+		return i;
 	}
 
 	/** Die Zeilen für die Liste (auch für den HUD-Editor). */
 	public static List<String> zeilen(LocalPlayer player) {
 		List<String> zeilen = new ArrayList<>();
-		for (int i = 0; i < nah.size() && i < MAX_ZEILEN; i++) {
+		for (int i = 0, n = anzahl(player); i < n; i++) {
 			LivingEntity e = nah.get(i);
 			double dx = e.getX() - player.getX();
 			double dz = e.getZ() - player.getZ();
@@ -103,7 +116,7 @@ public final class MobRadar {
 
 	/** Liste und Pfeile zeichnen. */
 	public static void zeichnen(GuiGraphicsExtractor g, Font font, LocalPlayer player) {
-		if (!HelferState.mobRadar || nah.isEmpty()) {
+		if (!HelferState.mobRadar || anzahl(player) == 0) {
 			return;
 		}
 		float[] pos = Einstellungen.radarPos();
@@ -113,7 +126,7 @@ public final class MobRadar {
 		int cx = g.guiWidth() / 2;
 		int cy = g.guiHeight() / 2;
 		double grenze = Einstellungen.warnAbstand();
-		for (int i = 0; i < nah.size() && i < MAX_ZEILEN; i++) {
+		for (int i = 0, n = anzahl(player); i < n; i++) {
 			LivingEntity e = nah.get(i);
 			double dx = e.getX() - player.getX();
 			double dz = e.getZ() - player.getZ();
