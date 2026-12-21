@@ -139,6 +139,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
 - **Spider** – gegen eine Wand laufen, dann kletterst du hoch.
 - **Elytra-Fly** – mit der Elytra ohne Raketen fliegen: W in Blickrichtung, Leertaste hoch, Schleichen runter, loslassen = schweben.
 - **Boot-Fly** – im Boot oder auf dem Pferd: Leertaste hoch, Schleichen runter.
+- **Auto-Schleichen** (1.21.0) – du schleichst die ganze Zeit.
+
+**Neu in 1.21.0** (auch nur in deiner Welt und auf Mod-Servern)
+- Sehen: **Tracers** (Linien zu Spielern), **Nametags** (Name, Leben, Entfernung durch Wände), **Hole-ESP** (sichere Obsidian-/Bedrock-Löcher), **Flugbahnen** (wo Perle, Pfeil, Dreizack, Trank landen), **Ziel-ESP** (dein letzter Gegner).
+- Kampf: **Crystal-Aura** (End-Kristalle setzen und zerschlagen – die Explosion trifft dich auch!), **Mace-Swap** (im Fallen zum Streitkolben), **W-Tap**, **Jump-Reset**, **Auto-Clicker** (Maustaste halten), **Treffer-Partikel**.
+- Überleben: **Fast-Use** (Rechtsklick ohne Pause, z. B. Erfahrungsflaschen), **Wetter-Melder**, **Auto-Reconnect** (nach 5 Sekunden neu verbinden, nur zu einem Mod-Server).
+- Aus der Anubis-Liste **nicht** eingebaut: die „Donut“-, „Macro“- und „Base Finding“-Sachen (für einen fremden großen Server und gegen dessen Moderatoren), Discord/Spotify-Anzeige, Fake-Lag, Click-TP (der Server lässt das nicht zu) und reine Schmuck-Effekte wie 3D-Hand oder Pharao-Kopfschmuck.
 
 **Aussehen**
 - **Zoom** – Taste **C** gedrückt halten. Mit dem **Mausrad** zoomst du weiter rein oder raus (1,5x bis 50x),
@@ -330,7 +337,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.20.0.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
+1. Die Datei `survival-helfer-1.21.0.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -343,7 +350,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.20.0.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
+   - diese Mod (`survival-helfer-1.21.0.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -357,7 +364,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.20.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.21.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -365,7 +372,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.20.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.21.0.mrpack`.
 
 ## Gut zu wissen
 

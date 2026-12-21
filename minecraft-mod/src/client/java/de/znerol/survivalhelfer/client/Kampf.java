@@ -16,6 +16,14 @@ import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.BlockHitResult;
 
 /**
  * Kampf-Hacks: Shield-Breaker, Auto-Totem, Kill-Aura, Trigger-Bot, Kritische Treffer.
@@ -27,6 +35,16 @@ public final class Kampf {
 	private static int slotVorher = -1;
 	private static int zurueckIn;
 	private static int totemPause;
+	private static LivingEntity letztesZiel;
+	private static int zielZeit;
+	private static int wTap;
+	private static int alteVerletzung;
+	private static int kristallPause;
+
+	/** Wen du zuletzt gehauen hast (für Ziel-ESP), 3 Sekunden lang. */
+	public static LivingEntity ziel() {
+		return zielZeit > 0 ? letztesZiel : null;
+	}
 
 	private Kampf() {
 	}
@@ -42,6 +60,22 @@ public final class Kampf {
 			autoTotem(mc, p);
 		}
 		axtZurueck(p);
+		if (zielZeit > 0) {
+			zielZeit--;
+		}
+		// W-Tap: nach einem Treffer kurz aufhören zu sprinten und gleich wieder anfangen (mehr Rückstoß beim nächsten Schlag)
+		if (wTap > 0) {
+			wTap--;
+			p.setSprinting(wTap == 0 && mc.options.keyUp.isDown());
+		}
+		// Jump-Reset: im Moment des Treffers springen, dann fliegst du weniger weit weg
+		if (HelferState.jumpReset && p.hurtTime > alteVerletzung && p.onGround() && mc.gui.screen() == null) {
+			p.jumpFromGround();
+		}
+		alteVerletzung = p.hurtTime;
+		if (HelferState.kristallAura && mc.gui.screen() == null) {
+			kristallAura(mc, p);
+		}
 		if (mc.gui.screen() != null || p.isUsingItem()) {
 			return;
 		}
@@ -64,6 +98,12 @@ public final class Kampf {
 		}
 		if (HelferState.triggerBot && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof LivingEntity e && gegner(p, e)) {
 			angreifen(mc, p, e);
+			return;
+		}
+		// Auto-Clicker: Linke Maustaste halten = jedes Mal hauen, sobald der Schlag aufgeladen ist
+		if (HelferState.autoClicker && mc.options.keyAttack.isDown() && mc.hitResult instanceof EntityHitResult t
+				&& t.getEntity() instanceof LivingEntity e && e != p && e.isAlive()) {
+			angreifen(mc, p, e);
 		}
 	}
 
@@ -80,6 +120,17 @@ public final class Kampf {
 		}
 		if (HelferState.schildBrecher && ziel instanceof Player g && g.isBlocking()) {
 			axtNehmen(p);
+		} else if (HelferState.maceSwap && p.fallDistance > 1.5) {
+			nehmen(p, Items.MACE); // Streitkolben: je tiefer du fällst, desto mehr Schaden
+		}
+		letztesZiel = (LivingEntity) ziel;
+		zielZeit = 60;
+		if (HelferState.wTap && p.isSprinting()) {
+			wTap = 2;
+		}
+		if (HelferState.trefferPartikel) {
+			mc.particleEngine.createTrackingEmitter(ziel, ParticleTypes.CRIT, 12);
+			mc.particleEngine.createTrackingEmitter(ziel, ParticleTypes.ENCHANTED_HIT, 8);
 		}
 		if (HelferState.kritisch && mc.getConnection() != null && p.onGround() && !p.isInWater() && !p.isInLava()
 				&& !p.onClimbable() && !p.isPassenger() && !p.isFallFlying()) {
@@ -149,13 +200,22 @@ public final class Kampf {
 	// ---------------------------------------------------------------- Shield-Breaker
 
 	private static void axtNehmen(LocalPlayer p) {
+		nehmen(p, s -> s.is(ItemTags.AXES));
+	}
+
+	private static void nehmen(LocalPlayer p, net.minecraft.world.item.Item item) {
+		nehmen(p, s -> s.is(item));
+	}
+
+	/** Nimmt das passende Item aus der Leiste; nach kurzer Zeit geht es zurück zum alten Platz. */
+	private static void nehmen(LocalPlayer p, java.util.function.Predicate<ItemStack> passt) {
 		Inventory inv = p.getInventory();
-		if (inv.getItem(inv.getSelectedSlot()).is(ItemTags.AXES)) {
+		if (passt.test(inv.getItem(inv.getSelectedSlot()))) {
 			zurueckIn = 10;
 			return;
 		}
 		for (int i = 0; i < 9; i++) {
-			if (inv.getItem(i).is(ItemTags.AXES)) {
+			if (passt.test(inv.getItem(i))) {
 				if (slotVorher < 0) {
 					slotVorher = inv.getSelectedSlot();
 				}
@@ -172,6 +232,76 @@ public final class Kampf {
 		}
 		p.getInventory().setSelectedSlot(slotVorher);
 		slotVorher = -1;
+	}
+
+	// ---------------------------------------------------------------- Crystal-Aura
+
+	/** Zerstört End-Kristalle nahe Gegnern und setzt neue auf Obsidian/Bedrock neben sie. */
+	private static void kristallAura(Minecraft mc, LocalPlayer p) {
+		if (kristallPause > 0) {
+			kristallPause--;
+			return;
+		}
+		Player gegner = null;
+		double best = 12 * 12;
+		for (Player s : mc.level.players()) {
+			if (s != p && gegner(p, s) && p.distanceToSqr(s) < best) {
+				best = p.distanceToSqr(s);
+				gegner = s;
+			}
+		}
+		if (gegner == null) {
+			return;
+		}
+		// 1. Kristalle in Reichweite zerschlagen
+		for (Entity e : mc.level.entitiesForRendering()) {
+			if (e instanceof EndCrystal k && p.distanceToSqr(k) < 4.5 * 4.5 && k.distanceToSqr(gegner) < 6 * 6 && p.hasLineOfSight(k)) {
+				mc.gameMode.attack(p, k);
+				p.swing(InteractionHand.MAIN_HAND);
+				kristallPause = 2;
+				return;
+			}
+		}
+		// 2. Neuen Kristall setzen
+		int slot = -1;
+		Inventory inv = p.getInventory();
+		for (int i = 0; i < 9; i++) {
+			if (inv.getItem(i).is(Items.END_CRYSTAL)) {
+				slot = i;
+				break;
+			}
+		}
+		if (slot < 0) {
+			return;
+		}
+		BlockPos bester = null;
+		double besteDist = 3.5 * 3.5;
+		for (BlockPos pos : BlockPos.betweenClosed(p.blockPosition().offset(-4, -3, -4), p.blockPosition().offset(4, 2, 4))) {
+			var b = mc.level.getBlockState(pos).getBlock();
+			if ((b != Blocks.OBSIDIAN && b != Blocks.BEDROCK) || !mc.level.getBlockState(pos.above()).isAir()
+					|| p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos)) > 4.5 * 4.5) {
+				continue;
+			}
+			AABB platz = new AABB(pos.above()).expandTowards(0, 1, 0);
+			if (!mc.level.getEntities((Entity) null, platz, e -> !(e instanceof EndCrystal)).isEmpty()) {
+				continue;
+			}
+			double d = Vec3.atCenterOf(pos.above()).distanceToSqr(gegner.position());
+			if (d < besteDist) {
+				besteDist = d;
+				bester = pos.immutable();
+			}
+		}
+		if (bester == null) {
+			return;
+		}
+		int vorher = inv.getSelectedSlot();
+		inv.setSelectedSlot(slot);
+		mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND,
+				new BlockHitResult(Vec3.atCenterOf(bester).add(0, 0.5, 0), Direction.UP, bester, false));
+		p.swing(InteractionHand.MAIN_HAND);
+		inv.setSelectedSlot(vorher);
+		kristallPause = 3;
 	}
 
 	// ---------------------------------------------------------------- Auto-Totem

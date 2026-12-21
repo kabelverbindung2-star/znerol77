@@ -48,6 +48,22 @@ public final class HelferState {
 	public static volatile boolean elytraFly;
 	public static volatile boolean bootFly;
 	public static volatile boolean aimAssist;
+	public static volatile boolean tracers;
+	public static volatile boolean nametags;
+	public static volatile boolean lochEsp;
+	public static volatile boolean flugbahn;
+	public static volatile boolean zielEsp;
+	public static volatile boolean kristallAura;
+	public static volatile boolean maceSwap;
+	public static volatile boolean wTap;
+	public static volatile boolean jumpReset;
+	public static volatile boolean autoClicker;
+	public static volatile boolean trefferPartikel;
+	public static volatile boolean fastUse;
+	public static volatile boolean wetterMelder;
+	public static volatile boolean autoSchleichen;
+	/** Bleibt auch nach dem Rausfliegen an (sonst könnte es nie neu verbinden). */
+	public static volatile boolean autoReconnect;
 
 	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
 	public static volatile int flugTempo = 1;
@@ -94,6 +110,20 @@ public final class HelferState {
 		elytraFly = false;
 		bootFly = false;
 		aimAssist = false;
+		tracers = false;
+		nametags = false;
+		lochEsp = false;
+		flugbahn = false;
+		zielEsp = false;
+		kristallAura = false;
+		maceSwap = false;
+		wTap = false;
+		jumpReset = false;
+		autoClicker = false;
+		trefferPartikel = false;
+		fastUse = false;
+		wetterMelder = false;
+		autoSchleichen = false;
 	}
 
 	public static boolean irgendwasAn() {
@@ -102,6 +132,7 @@ public final class HelferState {
 				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg
 				|| spawnAnzeige || todespunkt || haltbarkeit
 				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp
-				|| autoLaufen || jesus || spider || speed || elytraFly || bootFly || aimAssist;
+				|| autoLaufen || jesus || spider || speed || elytraFly || bootFly || aimAssist
+				|| tracers || nametags || lochEsp || flugbahn || zielEsp || kristallAura || maceSwap || wTap || jumpReset || autoClicker || trefferPartikel || fastUse || wetterMelder || autoSchleichen;
 	}
 }
