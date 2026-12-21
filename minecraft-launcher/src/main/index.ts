@@ -321,7 +321,7 @@ ipcMain.handle('offiziell', async () => {
     const fabric = await fabricProfil(pfade, MC_VERSION, loader, arbeit.signal)
     await modsBereitstellen(pfade, MC_VERSION, eigeneMods, arbeit.signal)
     await eintragen(pfade, fabric, einstellungen.ramMb)
-    senden('status', { schritt: 'Profil „Survival-Helfer“ eingetragen', fertig: 1, gesamt: 1 })
+    senden('status', { schritt: 'Profil „Saskia Client“ eingetragen', fertig: 1, gesamt: 1 })
     const programm = await launcherProgramm()
     let gestartet = false
     if (programm) {

@@ -189,8 +189,8 @@ export default function App(): JSX.Element {
     } else {
       setHinweis(
         a.gestartet
-          ? 'Der Minecraft-Launcher öffnet sich. Wähle dort unten links das Profil „Survival-Helfer“ und drück auf Spielen.'
-          : 'Profil eingetragen. Öffne jetzt den Minecraft-Launcher selbst und wähle unten links „Survival-Helfer“.'
+          ? 'Der Minecraft-Launcher öffnet sich. Wähle dort unten links das Profil „Saskia Client“ und drück auf Spielen.'
+          : 'Profil eingetragen. Öffne jetzt den Minecraft-Launcher selbst und wähle unten links „Saskia Client“.'
       )
     }
   }
@@ -330,7 +330,7 @@ function Spielen(p: {
         <div className="banner-text">
           <h1>znerol77</h1>
           <p>
-            Minecraft {p.zustand.mc} · Fabric · Survival-Helfer-Mod
+            Minecraft {p.zustand.mc} · Fabric · Saskia Client
             {welt ? ` · startet direkt in „${welt}“` : ''}
           </p>
         </div>
@@ -383,7 +383,7 @@ function Spielen(p: {
 
       <section className="karten">
         <div className="karte">
-          <div className="karte-titel">Survival-Helfer {p.zustand.modVersion || ''}</div>
+          <div className="karte-titel">Saskia Client {p.zustand.modVersion || ''}</div>
           <div className="klein">
             Menü im Spiel: Shift rechts. KI: „!ki …“, Hol-Bot: „!hol holz 10“, „!hol farm“. Zoom: C + Mausrad.
           </div>
@@ -604,7 +604,7 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
         </button>
       </div>
       <p className="klein">
-        Fabric API und Survival-Helfer hält der Launcher selbst aktuell. Unten findest du weitere Mods von Modrinth, die zu
+        Fabric API und Saskia Client hält der Launcher selbst aktuell. Unten findest du weitere Mods von Modrinth, die zu
         Fabric und dieser Minecraft-Version passen.
       </p>
       <div className="liste">

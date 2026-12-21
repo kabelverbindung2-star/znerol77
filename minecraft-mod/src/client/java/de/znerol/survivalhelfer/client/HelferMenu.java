@@ -177,7 +177,7 @@ public class HelferMenu extends Screen {
 	private int ih;
 
 	public HelferMenu() {
-		super(Component.literal("Survival-Helfer"));
+		super(Component.literal("Saskia Client"));
 	}
 
 	private static boolean offen(Bereich b) {
@@ -538,8 +538,8 @@ public class HelferMenu extends Screen {
 	private void seitenleiste(GuiGraphicsExtractor g, int mx, int my, boolean sucht) {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
-		g.text(this.font, Component.literal("Survival-Helfer").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.18.0 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, Component.literal("Saskia Client").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
+		g.text(this.font, "Version 1.18.1 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

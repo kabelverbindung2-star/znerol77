@@ -54,7 +54,7 @@ export async function eintragen(pfade: Pfade, fabric: VersionsDatei, ramMb: numb
     const alt = daten.profiles[PROFIL_ID] ?? {}
     daten.profiles[PROFIL_ID] = {
       ...alt,
-      name: 'Survival-Helfer',
+      name: 'Saskia Client',
       type: 'custom',
       icon: 'Grass',
       created: alt.created ?? jetzt,

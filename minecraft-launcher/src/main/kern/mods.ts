@@ -81,7 +81,9 @@ export async function modsBereitstellen(
     jetzt.push(d)
     const treffer = /^(.*?)-(\d[\w.+-]*)\.jar$/.exec(d)
     info.push({
-      name: treffer ? treffer[1].replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : basename(d, '.jar'),
+      name: treffer?.[1] === 'survival-helfer'
+        ? 'Saskia Client'
+        : treffer ? treffer[1].replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : basename(d, '.jar'),
       datei: d,
       version: treffer ? treffer[2] : ''
     })

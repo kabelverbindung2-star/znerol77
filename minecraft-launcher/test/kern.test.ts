@@ -165,7 +165,7 @@ test('Mods: Fabric API + eigene Mod, Update räumt alte auf, eigene Mods des Spi
   modrinthNachbauen('0.1+26.2')
   let info = await modsBereitstellen(p, '26.2', eigene)
   assert.deepEqual(info.map((m) => m.version), ['0.1+26.2', '1.4.0'])
-  assert.equal(info[1].name, 'Survival Helfer')
+  assert.equal(info[1].name, 'Saskia Client')
 
   // Der Spieler legt einen eigenen Mod dazu
   await writeFile(join(p.instanz, 'mods', 'sodium.jar'), 'fremd')

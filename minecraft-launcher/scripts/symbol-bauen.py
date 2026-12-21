@@ -1,5 +1,5 @@
 """Baut das Programm-Symbol (build/icon.png, build/icon.ico) und das Installer-Bild (build/installerSidebar.bmp).
-Aufruf: python3 scripts/symbol-bauen.py (braucht Pillow). Eigenes Motiv: Erdblock mit Spitzhacke auf Himmel."""
+Aufruf: python3 scripts/symbol-bauen.py (braucht Pillow). Motiv: das Zeichen für Sulfat (SO4 2-)."""
 import random
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -95,22 +95,47 @@ def spitzhacke(bild, x0, y0, p):
         d.rectangle([x0 + x * p, y0 + y * p, x0 + (x + 1) * p - 1, y0 + (y + 1) * p - 1], fill=c + (255,))
 
 
+def verlauf(w, h, a, b):
+    """Diagonaler Farbverlauf von a (oben links) nach b (unten rechts)."""
+    klein = Image.new('RGB', (64, 64))
+    for y in range(64):
+        for x in range(64):
+            klein.putpixel((x, y), mischen(a, b, (x + y) / 126))
+    return klein.resize((w, h), Image.BICUBIC).convert('RGBA')
+
+
 def motiv(groesse):
-    bild = hintergrund(groesse, groesse, int(groesse * 0.22))
-    d = ImageDraw.Draw(bild)
-    p = groesse // 64
-    wolke(d, int(groesse * 0.12), int(groesse * 0.13), p * 2)
-    wolke(d, int(groesse * 0.64), int(groesse * 0.2), p * 2)
-    # Schatten unter dem Block
-    schatten = Image.new('RGBA', bild.size, (0, 0, 0, 0))
-    ImageDraw.Draw(schatten).ellipse([groesse * 0.2, groesse * 0.8, groesse * 0.8, groesse * 0.9], fill=(0, 30, 80, 120))
-    bild.alpha_composite(schatten.filter(ImageFilter.GaussianBlur(groesse * 0.03)))
-    block(bild, groesse // 2, int(groesse * 0.42), int(groesse * 0.29), int(groesse * 0.165), int(groesse * 0.33))
-    spitzhacke(bild, int(groesse * 0.5), int(groesse * 0.47), int(groesse * 0.028))
-    # Ecken wieder durchsichtig
-    maske = Image.new('L', bild.size, 0)
-    ImageDraw.Draw(maske).rounded_rectangle([0, 0, groesse - 1, groesse - 1], radius=int(groesse * 0.22), fill=255)
-    bild.putalpha(Image.composite(bild.getchannel('A'), Image.new('L', bild.size, 0), maske))
+    """Das Zeichen für Sulfat (SO4 2-) auf einer Kachel mit Farbverlauf."""
+    g = groesse
+    farbe = verlauf(g, g, (123, 47, 247), (31, 182, 255))
+    # weicher heller Schein oben links
+    schein = Image.new('L', (g, g), 0)
+    ImageDraw.Draw(schein).ellipse([-g * 0.2, -g * 0.3, g * 0.75, g * 0.55], fill=90)
+    farbe = Image.composite(Image.new('RGBA', (g, g), (255, 255, 255, 255)), farbe, schein.filter(ImageFilter.GaussianBlur(g * 0.12)))
+    fett = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
+    gross = ImageFont.truetype(fett, int(g * 0.34))
+    klein = ImageFont.truetype(fett, int(g * 0.175))
+    d0 = ImageDraw.Draw(farbe)
+    b_so = d0.textlength('SO', font=gross)
+    b_hoch = max(d0.textlength('4', font=klein), d0.textlength('2\u2212', font=klein))
+    x = (g - (b_so + g * 0.01 + b_hoch)) / 2
+    y = g * 0.30
+    teile = [('SO', gross, (x, y), (255, 255, 255)),
+             ('4', klein, (x + b_so + g * 0.01, y + g * 0.235), (255, 255, 255)),
+             ('2\u2212', klein, (x + b_so + g * 0.01, y - g * 0.05), (255, 222, 89))]
+    # Schatten
+    schatten = Image.new('RGBA', (g, g), (0, 0, 0, 0))
+    ds = ImageDraw.Draw(schatten)
+    for text, f, (tx, ty), _ in teile:
+        ds.text((tx + g * 0.012, ty + g * 0.02), text, font=f, fill=(20, 0, 60, 150))
+    farbe.alpha_composite(schatten.filter(ImageFilter.GaussianBlur(g * 0.015)))
+    d = ImageDraw.Draw(farbe)
+    for text, f, pos, c in teile:
+        d.text(pos, text, font=f, fill=c + (255,))
+    maske = Image.new('L', (g, g), 0)
+    ImageDraw.Draw(maske).rounded_rectangle([0, 0, g - 1, g - 1], radius=int(g * 0.22), fill=255)
+    bild = Image.new('RGBA', (g, g), (0, 0, 0, 0))
+    bild.paste(farbe, (0, 0), maske)
     return bild
 
 
@@ -121,7 +146,7 @@ def main():
     gross.resize((256, 256), Image.LANCZOS).save(ZIEL.parent / 'src' / 'renderer' / 'src' / 'bilder' / 'block.png')
     gross.resize((256, 256), Image.LANCZOS).save(ZIEL / 'icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     # Installer-Seitenbild (164 x 314)
-    seite = hintergrund(164, 314, 0)
+    seite = verlauf(164, 314, (123, 47, 247), (31, 182, 255))
     symbol = gross.resize((132, 132), Image.LANCZOS)
     seite.alpha_composite(symbol, (16, 40))
     d = ImageDraw.Draw(seite)

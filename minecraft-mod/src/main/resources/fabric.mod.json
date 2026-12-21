@@ -2,7 +2,7 @@
 	"schemaVersion": 1,
 	"id": "survivalhelfer",
 	"version": "${version}",
-	"name": "Survival-Helfer",
+	"name": "Saskia Client",
 	"description": "Hilfen für deine eigene Survival-Welt: modernes Menü, X-Ray, ESP, Freecam, Waypoints, Auto-Werkzeug, Flächen-Abbau, Lua-Skripte, Mod-Laden (Sodium, JEI, Minimap …) und mehr. Die Hilfen funktionieren nur in Einzelspieler-Welten.",
 	"authors": [
 		"znerol"

@@ -556,7 +556,7 @@ public final class Ki {
 			ids.add(h.id());
 		}
 		JsonArray liste = new JsonArray();
-		liste.add(werkzeug("hilfe_schalten", "Schaltet eine Hilfe des Survival-Helfers an oder aus.",
+		liste.add(werkzeug("hilfe_schalten", "Schaltet eine Hilfe des Saskia Clients an oder aus.",
 				eigenschaft("id", "string", "Die ID der Hilfe", ids), eigenschaft("an", "boolean", "true = an, false = aus", null)));
 		liste.add(werkzeug("waypoint_setzen", "Speichert die aktuelle Position des Spielers als Waypoint.",
 				eigenschaft("name", "string", "Name des Waypoints, z. B. Haus oder Mine", null)));
@@ -585,11 +585,11 @@ public final class Ki {
 				eigenschaft("code", "string", "Der komplette Lua-Code", null)));
 		liste.add(werkzeug("skript_loeschen", "Löscht ein Skript, das die KI geschrieben hat.",
 				eigenschaft("name", "string", "Name des Skripts ohne .lua", null)));
-		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Survival-Helfers.",
+		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Saskia Clients.",
 				eigenschaft("name", "string", "Welche Einstellung",
 						auswahl(einstellungsNamen())),
 				eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
-		liste.add(werkzeug("menue_karte", "Ändert eine Karte im Menü des Survival-Helfers.",
+		liste.add(werkzeug("menue_karte", "Ändert eine Karte im Menü des Saskia Clients.",
 				eigenschaft("karte", "string", "Name der Karte, z. B. X-Ray oder Flächen-Abbau", null),
 				eigenschaft("aktion", "string", "Was passieren soll",
 						auswahl("verstecken", "zeigen", "umbenennen", "verschieben", "symbol", "nach_vorne", "nach_hinten",
