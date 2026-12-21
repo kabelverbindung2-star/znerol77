@@ -15,6 +15,7 @@ public final class Hacks {
 	public static final String SEHEN = "Sehen";
 	public static final String BEWEGEN = "Bewegen";
 	public static final String UEBERLEBEN = "Überleben";
+	public static final String KAMPF = "Kampf";
 
 	/**
 	 * Ein Hack. {@code symbol} ist das Item, das im Menü als Bild gezeigt wird,
@@ -73,7 +74,20 @@ public final class Hacks {
 			new Hack("todespunkt", "Todespunkt", UEBERLEBEN, KEINE, () -> HelferState.todespunkt, v -> HelferState.todespunkt = v,
 					() -> Items.RECOVERY_COMPASS, "Stirbst du, wird die Stelle als Waypoint gespeichert, damit du deine Sachen wiederfindest."),
 			new Hack("haltbarkeit", "Haltbarkeits-Warnung", UEBERLEBEN, KEINE, () -> HelferState.haltbarkeit, v -> HelferState.haltbarkeit = v,
-					() -> Items.ANVIL, "Warnt mit Ton, bevor dein Werkzeug oder deine Waffe kaputtgeht.")
+					() -> Items.ANVIL, "Warnt mit Ton, bevor dein Werkzeug oder deine Waffe kaputtgeht."),
+
+			new Hack("schild_brecher", "Shield-Breaker", KAMPF, KEINE, () -> HelferState.schildBrecher, v -> HelferState.schildBrecher = v,
+					() -> Items.SHIELD, "Blockt dein Gegner mit dem Schild, nimmt der Mod deine Axt (aus der Leiste): Ein Schlag und sein Schild ist 5 Sekunden aus. Danach zurück zum Schwert."),
+			new Hack("auto_totem", "Auto-Totem", KAMPF, KEINE, () -> HelferState.autoTotem, v -> HelferState.autoTotem = v,
+					() -> Items.TOTEM_OF_UNDYING, "Legt immer ein Totem aus dem Inventar in die zweite Hand."),
+			new Hack("kill_aura", "Kill-Aura", KAMPF, KEINE, () -> HelferState.killAura, v -> HelferState.killAura = v,
+					() -> Items.NETHERITE_SWORD, "Haut automatisch Spieler und Monster in deiner Nähe (Spieler zuerst), sobald dein Schlag aufgeladen ist."),
+			new Hack("trigger_bot", "Trigger-Bot", KAMPF, KEINE, () -> HelferState.triggerBot, v -> HelferState.triggerBot = v,
+					() -> Items.CROSSBOW, "Haut automatisch, wenn dein Fadenkreuz auf einem Gegner ist."),
+			new Hack("kritisch", "Kritische Treffer", KAMPF, KEINE, () -> HelferState.kritisch, v -> HelferState.kritisch = v,
+					() -> Items.BLAZE_POWDER, "Jeder Schlag im Stehen wird ein kritischer Treffer (nicht beim Sprinten)."),
+			new Hack("spieler_esp", "Spieler-ESP", KAMPF, KEINE, () -> HelferState.spielerEsp, v -> HelferState.spielerEsp = v,
+					() -> Items.PLAYER_HEAD, "Andere Spieler leuchten durch Wände.")
 	);
 
 	private Hacks() {

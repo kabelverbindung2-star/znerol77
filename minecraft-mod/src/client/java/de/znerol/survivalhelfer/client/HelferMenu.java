@@ -61,6 +61,7 @@ public class HelferMenu extends Screen {
 		SEHEN(Hacks.SEHEN, () -> Items.SPYGLASS),
 		BEWEGEN(Hacks.BEWEGEN, () -> Items.FEATHER),
 		UEBERLEBEN(Hacks.UEBERLEBEN, () -> Items.GOLDEN_APPLE),
+		KAMPF(Hacks.KAMPF, () -> Items.NETHERITE_SWORD),
 		AUSSEHEN("Aussehen", () -> Items.PAINTING),
 		SKRIPTE("Skripte", () -> Items.WRITABLE_BOOK),
 		KI("KI", () -> Items.AMETHYST_SHARD),
@@ -246,6 +247,7 @@ public class HelferMenu extends Screen {
 			Bereich bereich = switch (hack.kategorie()) {
 				case Hacks.BEWEGEN -> Bereich.BEWEGEN;
 				case Hacks.UEBERLEBEN -> Bereich.UEBERLEBEN;
+				case Hacks.KAMPF -> Bereich.KAMPF;
 				default -> Bereich.SEHEN;
 			};
 			liste.add(new Kachel(hack.id(), hack.name(), bereich, hack.symbol(), hack.an(), null, hack.text(),
@@ -539,7 +541,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Saskia Client").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.18.1 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.19.0 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

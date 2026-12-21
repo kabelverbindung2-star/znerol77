@@ -13,6 +13,8 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import de.znerol.survivalhelfer.client.Speer;
+import de.znerol.survivalhelfer.client.Kampf;
+import net.minecraft.world.phys.EntityHitResult;
 
 /** Mob-ESP und Item-ESP: Mobs und Items leuchten mit einem Umriss, den man durch Wände sieht. */
 @Mixin(Minecraft.class)
@@ -20,6 +22,10 @@ public abstract class MinecraftMixin {
 	@Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
 	private void survivalhelfer$leuchten(Entity entity, CallbackInfoReturnable<Boolean> cir) {
 		Minecraft mc = (Minecraft) (Object) this;
+		if (Kampf.spielerLeuchten(mc, entity)) {
+			cir.setReturnValue(true);
+			return;
+		}
 		if (mc.getSingleplayerServer() == null || entity == mc.player) {
 			return;
 		}
@@ -31,7 +37,16 @@ public abstract class MinecraftMixin {
 		}
 	}
 
-	/** Speer-Taste: nur mitbekommen, dass du selbst zugestochen hast (der Mod greift nie selbst an). */
+	/** Kampf-Hacks: direkt vor deinem eigenen Schlag (Axt gegen Schild, kritischer Treffer). */
+	@Inject(method = "startAttack", at = @At("HEAD"))
+	private void survivalhelfer$vorSchlag(CallbackInfoReturnable<Boolean> cir) {
+		Minecraft mc = (Minecraft) (Object) this;
+		if (mc.hitResult instanceof EntityHitResult t) {
+			Kampf.vorAngriff(mc, t.getEntity());
+		}
+	}
+
+	/** Speer-Taste: nur mitbekommen, dass du selbst zugestochen hast. */
 	@Inject(method = "startAttack", at = @At("RETURN"))
 	private void survivalhelfer$gestochen(CallbackInfoReturnable<Boolean> cir) {
 		Speer.gestochen();

@@ -81,6 +81,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
 		ClientTickEvents.START_CLIENT_TICK.register(MehrspielerHilfen::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(Kampf::tick);
 		MehrspielerHilfen.registrieren();
 		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
 		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)

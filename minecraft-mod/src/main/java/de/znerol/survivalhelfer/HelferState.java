@@ -34,6 +34,14 @@ public final class HelferState {
 	public static volatile boolean todespunkt;
 	public static volatile boolean haltbarkeit;
 
+	// Kampf
+	public static volatile boolean schildBrecher;
+	public static volatile boolean autoTotem;
+	public static volatile boolean killAura;
+	public static volatile boolean triggerBot;
+	public static volatile boolean kritisch;
+	public static volatile boolean spielerEsp;
+
 	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
 	public static volatile int flugTempo = 1;
 	public static volatile int abbauRadius = 1;
@@ -66,12 +74,19 @@ public final class HelferState {
 		spawnAnzeige = false;
 		todespunkt = false;
 		haltbarkeit = false;
+		schildBrecher = false;
+		autoTotem = false;
+		killAura = false;
+		triggerBot = false;
+		kritisch = false;
+		spielerEsp = false;
 	}
 
 	public static boolean irgendwasAn() {
 		return xray || fullbright || truhenEsp || mobEsp || itemEsp || mobRadar || mobWarnung || freecam || infoAnzeige
 				|| fly || noFall || autoSprint || sprungOhnePause
 				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg
-				|| spawnAnzeige || todespunkt || haltbarkeit;
+				|| spawnAnzeige || todespunkt || haltbarkeit
+				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp;
 	}
 }

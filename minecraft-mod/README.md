@@ -123,6 +123,14 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   herankommt.
 - **Leben-Warnung** – bei 3 Herzen oder weniger blinkt „WENIG LEBEN!“ und es piept. Herzen (1 bis 10) und Ton per Rechtsklick.
 
+**Kampf** (neu in 1.19.0, nur in deiner Welt und auf Servern aus der Liste „Mod-Server“)
+- **Shield-Breaker** – blockt dein Gegner mit dem Schild, nimmt der Mod die Axt aus deiner Leiste. Ein Schlag, und sein Schild ist 5 Sekunden aus. Danach geht es zurück zum vorherigen Platz.
+- **Auto-Totem** – legt immer ein Totem aus dem Inventar in die zweite Hand.
+- **Kill-Aura** – haut automatisch Spieler (zuerst) und Monster bis 3,6 Blöcke, die du siehst, sobald dein Schlag aufgeladen ist. Spieler im Kreativ-/Zuschauermodus und Leute aus deinem Team nicht.
+- **Trigger-Bot** – haut automatisch, wenn dein Fadenkreuz auf einem Gegner ist.
+- **Kritische Treffer** – jeder Schlag im Stehen zählt als kritischer Treffer (nicht beim Sprinten, nicht im Wasser).
+- **Spieler-ESP** – andere Spieler leuchten durch Wände.
+
 **Aussehen**
 - **Zoom** – Taste **C** gedrückt halten. Mit dem **Mausrad** zoomst du weiter rein oder raus (1,5x bis 50x),
   weich und ohne dass der Slot wechselt. Beim Zoomen dreht die Maus langsamer, damit du genau zielen kannst.
@@ -313,7 +321,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.18.1.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
+1. Die Datei `survival-helfer-1.19.0.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -326,7 +334,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.18.1.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
+   - diese Mod (`survival-helfer-1.19.0.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -340,7 +348,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.18.1.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.19.0.jar`.
 
 Das Modpack baust du mit:
 
@@ -348,7 +356,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.18.1.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.19.0.mrpack`.
 
 ## Gut zu wissen
 
