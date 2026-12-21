@@ -1,5 +1,7 @@
 appId: de.znerol.survivalhelfer.launcher
-productName: znerol77 Launcher
+productName: SO₄²⁻
+# Programmdatei ohne Sonderzeichen
+executableName: SO4-Launcher
 directories:
   buildResources: build
   output: release
@@ -16,14 +18,14 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: znerol77-Launcher-Setup-${version}.${ext}
+  artifactName: SO4-Launcher-Setup-${version}.${ext}
   icon: build/icon.ico
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: znerol77 Launcher
+  shortcutName: SO₄²⁻
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   installerHeaderIcon: build/icon.ico

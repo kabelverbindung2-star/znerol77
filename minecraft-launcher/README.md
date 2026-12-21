@@ -72,7 +72,7 @@ deshalb dort die ZIP-Version.
 
 ## Updates
 
-Der installierte Launcher (Name: **znerol77 Launcher**) aktualisiert sich selbst (electron-updater). Jeder Push baut auf GitHub einen neuen
+Der installierte Launcher (Name: **SO₄²⁻**) aktualisiert sich selbst (electron-updater). Jeder Push baut auf GitHub einen neuen
 Installer (Version 0.4.<Laufnummer>) und legt ihn in die feste Release **launcher-update**. Der Launcher schaut beim
 Start und alle 2 Stunden dort nach, lädt neue Versionen im Hintergrund und fragt dann "Jetzt neu starten?".
 Bei "Später" (oder wenn Minecraft gerade läuft) wird beim Schließen installiert. Die Mod steckt im Installer und

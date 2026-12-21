@@ -1,7 +1,7 @@
 {
   "name": "survival-helfer-launcher",
   "version": "0.3.0",
-  "description": "znerol77 Launcher: Minecraft mit Fabric und der Survival-Helfer-Mod mit einem Klick",
+  "description": "SO₄²⁻ Launcher: Minecraft mit Fabric und der Survival-Helfer-Mod mit einem Klick",
   "main": "./out/main/index.js",
   "author": "Znerol",
   "private": true,

@@ -96,7 +96,7 @@ jobs:
           V="0.4.${{ github.run_number }}"
           R="${{ github.repository }}"
           gh release delete launcher-update --repo "$R" --yes --cleanup-tag || true
-          gh release create launcher-update znerol77-Launcher-Setup-$V.exe znerol77-Launcher-Setup-$V.exe.blockmap latest.yml \
+          gh release create launcher-update SO4-Launcher-Setup-$V.exe SO4-Launcher-Setup-$V.exe.blockmap latest.yml \
             --repo "$R" --target "${{ github.sha }}" --latest=false \
-            --title "znerol77 Launcher (Updates)" \
+            --title "SO₄²⁻ Launcher (Updates)" \
             --notes "Version $V. Automatisch gebaut. Der installierte Launcher holt sich Updates von hier selbst."

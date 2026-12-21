@@ -151,7 +151,7 @@ def main():
     seite.alpha_composite(symbol, (16, 40))
     d = ImageDraw.Draw(seite)
     fett = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
-    for text, y, gr in [('znerol77', 200, 26), ('Launcher', 236, 18)]:
+    for text, y, gr in [('SO\u2084\u00b2\u207b', 196, 34), ('Launcher', 240, 18)]:
         f = ImageFont.truetype(fett, gr)
         b = d.textlength(text, font=f)
         d.text(((164 - b) / 2 + 1, y + 1), text, font=f, fill=(0, 0, 0))
