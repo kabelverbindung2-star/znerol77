@@ -137,7 +137,7 @@ function fensterOeffnen(): void {
     minHeight: 560,
     backgroundColor: '#111318',
     autoHideMenuBar: true,
-    title: 'Survival-Helfer Launcher',
+    title: 'znerol77 Launcher',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
       sandbox: false,

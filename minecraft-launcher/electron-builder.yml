@@ -1,5 +1,5 @@
 appId: de.znerol.survivalhelfer.launcher
-productName: Survival-Helfer Launcher
+productName: znerol77 Launcher
 directories:
   buildResources: build
   output: release
@@ -16,13 +16,19 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: Survival-Helfer-Launcher-Setup-${version}.${ext}
+  artifactName: znerol77-Launcher-Setup-${version}.${ext}
+  icon: build/icon.ico
 nsis:
   oneClick: false
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: always
   createStartMenuShortcut: true
-  shortcutName: Survival-Helfer Launcher
+  shortcutName: znerol77 Launcher
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
+  installerSidebar: build/installerSidebar.bmp
+  uninstallerSidebar: build/installerSidebar.bmp
   runAfterFinish: true
 publish:
   provider: generic

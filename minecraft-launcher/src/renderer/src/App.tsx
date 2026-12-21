@@ -227,7 +227,7 @@ export default function App(): JSX.Element {
         <div className="marke">
           <img className="logo" src={block} alt="" />
           <div>
-            <div className="titel">Survival-Helfer</div>
+            <div className="titel">znerol77</div>
             <div className="klein">Launcher {zustand.version}</div>
           </div>
         </div>
@@ -328,7 +328,7 @@ function Spielen(p: {
     <div className="spielen">
       <section className="banner">
         <div className="banner-text">
-          <h1>Survival-Helfer</h1>
+          <h1>znerol77</h1>
           <p>
             Minecraft {p.zustand.mc} · Fabric · Survival-Helfer-Mod
             {welt ? ` · startet direkt in „${welt}“` : ''}

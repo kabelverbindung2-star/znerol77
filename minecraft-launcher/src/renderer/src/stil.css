@@ -52,7 +52,7 @@ p { color: var(--grau); line-height: 1.5; }
   padding: 18px 12px;
 }
 .marke { display: flex; gap: 10px; align-items: center; padding: 0 6px 18px; }
-.logo { width: 38px; height: 38px; image-rendering: pixelated; }
+.logo { width: 38px; height: 38px; }
 .titel { font-weight: 700; }
 nav { display: flex; flex-direction: column; gap: 4px; }
 .zeile {
