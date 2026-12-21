@@ -24,3 +24,6 @@ nsis:
   createStartMenuShortcut: true
   shortcutName: Survival-Helfer Launcher
   runAfterFinish: true
+publish:
+  provider: generic
+  url: https://github.com/kabelverbindung2-star/znerol77/releases/download/launcher-update

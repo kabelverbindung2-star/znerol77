@@ -70,6 +70,18 @@ npx electron-builder --win zip --x64 -c.win.signAndEditExecutable=false
 Unter Windows geht auch `npm run dist:win` (Installer mit Symbol). Unter Linux braucht der Installer Wine,
 deshalb dort die ZIP-Version.
 
+## Updates
+
+Der installierte Launcher aktualisiert sich selbst (electron-updater). Jeder Push baut auf GitHub einen neuen
+Installer (Version 0.4.<Laufnummer>) und legt ihn in die feste Release **launcher-update**. Der Launcher schaut beim
+Start und alle 2 Stunden dort nach, lädt neue Versionen im Hintergrund und fragt dann "Jetzt neu starten?".
+Bei "Später" (oder wenn Minecraft gerade läuft) wird beim Schließen installiert. Die Mod steckt im Installer und
+wird so mit aktualisiert.
+
+Die Release wird absichtlich nicht als "neueste" markiert: Die neueste Release des Repos gehört ZnerolMonitor,
+das sich darüber aktualisiert. Ein privates Repo würde dessen Updates kaputt machen, deshalb sind die
+Launcher-Updates öffentlich.
+
 ## Aufbau
 
 | Datei | Was |

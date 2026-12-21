@@ -29,5 +29,8 @@
     "typescript": "^5.9.3",
     "undici": "^8.14.1",
     "vite": "^5.4.21"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

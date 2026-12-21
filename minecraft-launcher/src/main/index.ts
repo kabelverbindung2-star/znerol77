@@ -21,6 +21,7 @@ import {
   type Konto
 } from './kern/konto'
 import { AbbruchFehler } from './kern/netz'
+import { updatesStarten } from './update'
 
 /** Die Minecraft-Version, für die die Mod gebaut ist. */
 const MC_VERSION = '26.2'
@@ -481,6 +482,7 @@ app.whenReady().then(async () => {
   await anmeldungLaden()
   await modVersionLesen()
   fensterOeffnen()
+  updatesStarten(() => fenster, () => spiel !== null)
 })
 
 app.on('window-all-closed', () => {

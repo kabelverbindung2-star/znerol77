@@ -2,7 +2,9 @@ name: Launcher unter Windows testen
 
 # Baut Mod und Launcher auf einem echten Windows-Rechner, lädt Minecraft mit dem
 # Launcher-Kern herunter, startet es kurz an und baut den Installer.
-# Veröffentlicht nichts: der Installer liegt nur als Download beim Lauf.
+# Danach kommt der Installer in die feste Release "launcher-update": Von dort holt sich der
+# installierte Launcher seine Updates selbst. Die Release wird NICHT als "neueste" markiert,
+# weil die neueste Release ZnerolMonitor gehört (das sich darüber aktualisiert).
 on:
   push:
     branches:
@@ -16,7 +18,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: launcher-update
+  cancel-in-progress: false
 
 jobs:
   windows:
@@ -43,6 +49,11 @@ jobs:
       - name: Launcher-Pakete installieren
         working-directory: minecraft-launcher
         run: npm ci
+
+      - name: Launcher-Version hochzählen (jeder Lauf eine neue Version, sonst gibt es kein Update)
+        working-directory: minecraft-launcher
+        shell: bash
+        run: npm version "0.4.${{ github.run_number }}" --no-git-tag-version
 
       - name: Typen prüfen
         working-directory: minecraft-launcher
@@ -73,3 +84,19 @@ jobs:
           name: survival-helfer-launcher-windows
           path: minecraft-launcher/release/*.exe
           retention-days: 14
+
+      - name: Als Release veröffentlichen (für die automatischen Updates)
+        if: github.event_name == 'push'
+        working-directory: minecraft-launcher/release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la
+          V="0.4.${{ github.run_number }}"
+          R="${{ github.repository }}"
+          gh release delete launcher-update --repo "$R" --yes --cleanup-tag || true
+          gh release create launcher-update Survival-Helfer-Launcher-Setup-$V.exe Survival-Helfer-Launcher-Setup-$V.exe.blockmap latest.yml \
+            --repo "$R" --target "${{ github.sha }}" --latest=false \
+            --title "Survival-Helfer Launcher (Updates)" \
+            --notes "Version $V. Automatisch gebaut. Der installierte Launcher holt sich Updates von hier selbst."
