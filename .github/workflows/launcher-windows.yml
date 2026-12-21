@@ -44,7 +44,7 @@ jobs:
 
       - name: Mod bauen
         working-directory: minecraft-mod
-        run: ./gradlew.bat build --no-daemon
+        run: ./gradlew.bat build mrpack --no-daemon
 
       - name: Launcher-Pakete installieren
         working-directory: minecraft-launcher
@@ -103,6 +103,29 @@ jobs:
               --repo "$R" --target "${{ github.sha }}" --latest=false \
               --title "SO₄²⁻ Launcher (Updates)" \
               --notes "Version $V. Automatisch gebaut. Der installierte Launcher holt sich Updates von hier selbst."; then
+              exit 0
+            fi
+            echo "Versuch $i fehlgeschlagen, nochmal ..."
+          done
+          exit 1
+
+      - name: Mod einzeln veröffentlichen (ohne Launcher, Release "saskia-client")
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          R="${{ github.repository }}"
+          JAR=$(ls minecraft-mod/build/libs/survival-helfer-*.jar | grep -v sources | sort -V | tail -1)
+          PACK=$(ls minecraft-mod/build/distributions/survival-helfer-*.mrpack | sort -V | tail -1)
+          ls -la "$JAR" "$PACK"
+          for i in 1 2 3 4; do
+            gh release delete saskia-client --repo "$R" --yes --cleanup-tag || true
+            sleep $((i * 10))
+            if gh release create saskia-client "$JAR" "$PACK" \
+              --repo "$R" --target "${{ github.sha }}" --latest=false \
+              --title "Saskia Client (Mod einzeln)" \
+              --notes "Die Mod ohne Launcher. Braucht Minecraft 26.2, Fabric Loader und Fabric API. Anleitung: minecraft-mod/README.md"; then
               exit 0
             fi
             echo "Versuch $i fehlgeschlagen, nochmal ..."
