@@ -352,9 +352,11 @@ function Spielen(p: {
             {p.arbeitet ? 'Wird vorbereitet …' : 'SPIELEN'}
           </button>
         ) : (
-          <button className="gross" onClick={p.zumKonto}>
-            <Symbol name="konto" />
-            Erst anmelden
+          // Ohne eigene Anmeldung (die braucht Mojangs Freigabe) startet SPIELEN über den
+          // offiziellen Minecraft-Launcher: Dort ist man schon angemeldet.
+          <button className="gross" onClick={p.offiziell} disabled={p.arbeitet}>
+            <Symbol name="spielen" />
+            {p.arbeitet ? 'Wird vorbereitet …' : 'SPIELEN'}
           </button>
         )}
         {p.arbeitet && (
@@ -362,9 +364,11 @@ function Spielen(p: {
             Abbrechen
           </button>
         )}
-        <button className="knopf" onClick={p.offiziell} disabled={p.arbeitet || p.laeuft}>
-          Über offiziellen Launcher spielen
-        </button>
+        {angemeldet && (
+          <button className="knopf" onClick={p.offiziell} disabled={p.arbeitet || p.laeuft}>
+            Über offiziellen Launcher spielen
+          </button>
+        )}
       </section>
 
       {p.status && (
