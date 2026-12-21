@@ -61,6 +61,19 @@ public final class Hacks {
 			new Hack("sprung_ohne_pause", "Sprung ohne Pause", BEWEGEN, KEINE, () -> HelferState.sprungOhnePause, v -> HelferState.sprungOhnePause = v,
 					() -> Items.RABBIT_FOOT, "Beim Halten der Leertaste springst du ohne Pause."),
 
+			new Hack("auto_laufen", "Auto-Laufen", BEWEGEN, KEINE, () -> HelferState.autoLaufen, v -> HelferState.autoLaufen = v,
+					() -> Items.LEATHER_BOOTS, "Du läufst von selbst geradeaus (wie W gedrückt halten)."),
+			new Hack("speed", "Speed", BEWEGEN, KEINE, () -> HelferState.speed, v -> HelferState.speed = v,
+					() -> Items.GOLDEN_BOOTS, "Am Boden läufst du deutlich schneller."),
+			new Hack("jesus", "Jesus", BEWEGEN, KEINE, () -> HelferState.jesus, v -> HelferState.jesus = v,
+					() -> Items.LILY_PAD, "Du läufst über Wasser und Lava. Schleichen: untertauchen."),
+			new Hack("spider", "Spider", BEWEGEN, KEINE, () -> HelferState.spider, v -> HelferState.spider = v,
+					() -> Items.COBWEB, "Lauf gegen eine Wand, dann kletterst du sie hoch."),
+			new Hack("elytra_fly", "Elytra-Fly", BEWEGEN, KEINE, () -> HelferState.elytraFly, v -> HelferState.elytraFly = v,
+					() -> Items.ELYTRA, "Mit der Elytra fliegen ohne Raketen: W = in Blickrichtung, Leertaste hoch, Schleichen runter, loslassen = schweben."),
+			new Hack("boot_fly", "Boot-Fly", BEWEGEN, KEINE, () -> HelferState.bootFly, v -> HelferState.bootFly = v,
+					() -> Items.OAK_BOAT, "Im Boot (oder auf dem Pferd): Leertaste hoch, Schleichen runter."),
+
 			new Hack("auto_tool", "Auto-Werkzeug", UEBERLEBEN, KEINE, () -> HelferState.autoTool, v -> HelferState.autoTool = v,
 					() -> Items.DIAMOND_PICKAXE, "Nimmt beim Abbauen das beste Werkzeug aus der Leiste."),
 			new Hack("abbau_3x3", "Flächen-Abbau", UEBERLEBEN, KEINE, () -> HelferState.abbau3x3, v -> HelferState.abbau3x3 = v,
@@ -87,7 +100,9 @@ public final class Hacks {
 			new Hack("kritisch", "Kritische Treffer", KAMPF, KEINE, () -> HelferState.kritisch, v -> HelferState.kritisch = v,
 					() -> Items.BLAZE_POWDER, "Jeder Schlag im Stehen wird ein kritischer Treffer (nicht beim Sprinten)."),
 			new Hack("spieler_esp", "Spieler-ESP", KAMPF, KEINE, () -> HelferState.spielerEsp, v -> HelferState.spielerEsp = v,
-					() -> Items.PLAYER_HEAD, "Andere Spieler leuchten durch Wände.")
+					() -> Items.PLAYER_HEAD, "Andere Spieler leuchten durch Wände."),
+			new Hack("aim_assist", "Aim-Assist", KAMPF, KEINE, () -> HelferState.aimAssist, v -> HelferState.aimAssist = v,
+					() -> Items.TARGET, "Zieht dein Fadenkreuz langsam auf den Gegner, der schon fast im Fadenkreuz ist.")
 	);
 
 	private Hacks() {

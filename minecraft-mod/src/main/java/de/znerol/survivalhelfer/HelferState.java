@@ -41,6 +41,13 @@ public final class HelferState {
 	public static volatile boolean triggerBot;
 	public static volatile boolean kritisch;
 	public static volatile boolean spielerEsp;
+	public static volatile boolean autoLaufen;
+	public static volatile boolean jesus;
+	public static volatile boolean spider;
+	public static volatile boolean speed;
+	public static volatile boolean elytraFly;
+	public static volatile boolean bootFly;
+	public static volatile boolean aimAssist;
 
 	/** Einstellungen, die der Client setzt: Flug-Tempo (1 = normal) und Abbau-Radius (1 = 3x3, 2 = 5x5). */
 	public static volatile int flugTempo = 1;
@@ -80,6 +87,13 @@ public final class HelferState {
 		triggerBot = false;
 		kritisch = false;
 		spielerEsp = false;
+		autoLaufen = false;
+		jesus = false;
+		spider = false;
+		speed = false;
+		elytraFly = false;
+		bootFly = false;
+		aimAssist = false;
 	}
 
 	public static boolean irgendwasAn() {
@@ -87,6 +101,7 @@ public final class HelferState {
 				|| fly || noFall || autoSprint || sprungOhnePause
 				|| autoTool || abbau3x3 || autoEssen || lebenWarnung || autoMlg
 				|| spawnAnzeige || todespunkt || haltbarkeit
-				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp;
+				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp
+				|| autoLaufen || jesus || spider || speed || elytraFly || bootFly || aimAssist;
 	}
 }

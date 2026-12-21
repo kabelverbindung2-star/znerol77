@@ -15,6 +15,7 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * Kampf-Hacks: Shield-Breaker, Auto-Totem, Kill-Aura, Trigger-Bot, Kritische Treffer.
@@ -43,6 +44,9 @@ public final class Kampf {
 		axtZurueck(p);
 		if (mc.gui.screen() != null || p.isUsingItem()) {
 			return;
+		}
+		if (HelferState.aimAssist) {
+			zielen(mc, p);
 		}
 		boolean bereit = p.getAttackStrengthScale(0.5F) >= 0.95F;
 		if (HelferState.schildBrecher && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof Player g && g.isBlocking()) {
@@ -120,6 +124,26 @@ public final class Kampf {
 			}
 		}
 		return bestes;
+	}
+
+	/** Aim-Assist: Gegner bis 6 Blöcke, die schon fast im Fadenkreuz sind (unter 35 Grad), sanft anvisieren. */
+	private static void zielen(Minecraft mc, LocalPlayer p) {
+		Vec3 blick = p.getViewVector(1.0F);
+		LivingEntity bestes = null;
+		double besterWinkel = Math.cos(Math.toRadians(35));
+		for (Entity e : mc.level.entitiesForRendering()) {
+			if (e instanceof LivingEntity l && gegner(p, l) && p.distanceToSqr(l) < 36 && p.hasLineOfSight(l)) {
+				Vec3 zu = l.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
+				double c = zu.dot(blick);
+				if (c > besterWinkel) {
+					besterWinkel = c;
+					bestes = l;
+				}
+			}
+		}
+		if (bestes != null) {
+			Mensch.schauen(p, bestes.getBoundingBox().getCenter(), 3.5F);
+		}
 	}
 
 	// ---------------------------------------------------------------- Shield-Breaker
