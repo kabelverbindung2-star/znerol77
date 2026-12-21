@@ -83,7 +83,7 @@ function wann(ms: number): string {
   return tage === 1 ? 'gestern' : tage < 30 ? `vor ${tage} Tagen` : new Date(ms).toLocaleDateString('de-DE')
 }
 
-function Symbol({ name }: { name: Seite | 'ordner' | 'pfeil' }): JSX.Element {
+function Symbol({ name }: { name: Seite | 'ordner' | 'pfeil' | 'uhr' | 'code' | 'bild' }): JSX.Element {
   const pfade: Record<string, ReactNode> = {
     spielen: <path d="M8 5v14l11-7z" />,
     welten: (
@@ -103,12 +103,81 @@ function Symbol({ name }: { name: Seite | 'ordner' | 'pfeil' }): JSX.Element {
       <path d="M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zm9 4.7v-2.4l-2.6-.6a7 7 0 0 0-.7-1.6l1.4-2.3-1.7-1.7-2.3 1.4a7 7 0 0 0-1.6-.7L13.2 3h-2.4l-.6 2.6a7 7 0 0 0-1.6.7L6.3 4.9 4.6 6.6 6 8.9a7 7 0 0 0-.7 1.6L3 10.8v2.4l2.6.6c.2.6.4 1.1.7 1.6l-1.4 2.3 1.7 1.7 2.3-1.4c.5.3 1 .5 1.6.7l.6 2.6h2.4l.6-2.6c.6-.2 1.1-.4 1.6-.7l2.3 1.4 1.7-1.7-1.4-2.3c.3-.5.5-1 .7-1.6z" />
     ),
     ordner: <path d="M3 6h7l2 2h9v11H3z" />,
+    uhr: (
+      <>
+        <circle cx="12" cy="12" r="9" fill="none" strokeWidth="2" stroke="currentColor" />
+        <path d="M12 7v5l3 2" fill="none" strokeWidth="2" strokeLinecap="round" stroke="currentColor" />
+      </>
+    ),
+    code: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5" fill="none" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />,
+    bild: (
+      <>
+        <rect x="3" y="5" width="18" height="14" rx="3" fill="none" strokeWidth="2" stroke="currentColor" />
+        <circle cx="9" cy="10" r="1.8" />
+        <path d="M5 17l5-4 3 2 3-3 3 3" fill="none" strokeWidth="2" strokeLinejoin="round" stroke="currentColor" />
+      </>
+    ),
     pfeil: <path d="M5 12h12M13 7l5 5-5 5" fill="none" strokeWidth="2" stroke="currentColor" />
   }
   return (
     <svg className="symbol" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
       {pfade[name]}
     </svg>
+  )
+}
+
+// Sulfat-Ion als schwebendes Molekül: S in der Mitte, vier O drumherum
+function Molekuel(): JSX.Element {
+  const o: [number, number, number][] = [
+    [150, 38, 24],
+    [48, 186, 24],
+    [252, 186, 24],
+    [150, 246, 30]
+  ]
+  return (
+    <div className="molekuel" aria-hidden>
+      <svg viewBox="0 0 300 300">
+        <defs>
+          <radialGradient id="kugelS" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="55%" stopColor="#c4b5fd" />
+            <stop offset="100%" stopColor="#6d28d9" />
+          </radialGradient>
+          <radialGradient id="kugelO" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stopColor="#ffffff" />
+            <stop offset="60%" stopColor="#a5f3fc" />
+            <stop offset="100%" stopColor="#0e7490" />
+          </radialGradient>
+          <filter id="leuchten" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="8" />
+          </filter>
+        </defs>
+        <g className="bahn">
+          <ellipse cx="150" cy="150" rx="140" ry="52" fill="none" stroke="rgba(255,255,255,0.10)" />
+          <circle cx="290" cy="150" r="3" fill="#22d3ee" />
+        </g>
+        <g className="bahn2">
+          <ellipse cx="150" cy="150" rx="60" ry="138" fill="none" stroke="rgba(255,255,255,0.07)" />
+          <circle cx="150" cy="12" r="2.5" fill="#a78bfa" />
+        </g>
+        {o.map(([x, y], i) => (
+          <g key={i} stroke="rgba(255,255,255,0.55)" strokeWidth="3" strokeLinecap="round">
+            <line x1="150" y1="140" x2={x} y2={y} />
+            {i < 2 && <line x1={150 + 8} y1={140 + 4} x2={x + 8} y2={y + 4} strokeWidth="2" opacity="0.6" />}
+          </g>
+        ))}
+        <circle cx="150" cy="140" r="44" fill="#8b5cf6" opacity="0.5" filter="url(#leuchten)" />
+        <circle cx="150" cy="140" r="34" fill="url(#kugelS)" />
+        <text x="150" y="150" textAnchor="middle" fontSize="28" fontWeight="800" fill="#1e1b4b">S</text>
+        {o.map(([x, y, r], i) => (
+          <g key={i}>
+            <circle cx={x} cy={y} r={r} fill="url(#kugelO)" />
+            <text x={x} y={y + 8} textAnchor="middle" fontSize="22" fontWeight="800" fill="#083344">O</text>
+          </g>
+        ))}
+        <text x="196" y="44" fontSize="24" fontWeight="800" fill="#e4e4e7">2−</text>
+      </svg>
+    </div>
   )
 }
 
@@ -223,12 +292,16 @@ export default function App(): JSX.Element {
 
   return (
     <div className="app">
+      <div className="ziehleiste">SO₄²⁻ Launcher</div>
       <aside className="seite">
         <div className="marke">
           <img className="logo" src={block} alt="" />
           <div>
             <div className="titel">SO₄²⁻</div>
-            <div className="klein">Launcher {zustand.version} · Updates an</div>
+            <div className="version">
+              <span className="punkt" />
+              v{zustand.version} · Auto-Update
+            </div>
           </div>
         </div>
         <nav>
@@ -253,7 +326,7 @@ export default function App(): JSX.Element {
               <div className="kopf leer">?</div>
               <div>
                 <div>Nicht angemeldet</div>
-                <div className="klein">Klick zum Anmelden</div>
+                <div className="klein">Zum Spielen nicht nötig</div>
               </div>
             </>
           )}
@@ -328,20 +401,12 @@ function Spielen(p: {
     <div className="spielen">
       <section className="banner">
         <div className="banner-text">
+          <div className="etikett">
+            Minecraft {p.zustand.mc} · Fabric{welt ? ` · direkt in „${welt}“` : ''}
+          </div>
           <h1>SO₄²⁻</h1>
-          <p>
-            Minecraft {p.zustand.mc} · Fabric · Saskia Client
-            {welt ? ` · startet direkt in „${welt}“` : ''}
-          </p>
-        </div>
-        <div className="bloecke" aria-hidden>
-          <span />
-          <span />
-          <span />
-        </div>
-      </section>
-
-      <section className="startfeld">
+          <p>Saskia Client {p.zustand.modVersion || ''} – bereit zum Spielen.</p>
+          <div className="startfeld">
         {p.laeuft ? (
           <button className="gross an" disabled>
             Minecraft läuft
@@ -369,6 +434,9 @@ function Spielen(p: {
             Über offiziellen Launcher spielen
           </button>
         )}
+          </div>
+        </div>
+        <Molekuel />
       </section>
 
       {p.status && (
@@ -387,12 +455,14 @@ function Spielen(p: {
 
       <section className="karten">
         <div className="karte">
+          <div className="karte-symbol"><Symbol name="mods" /></div>
           <div className="karte-titel">Saskia Client {p.zustand.modVersion || ''}</div>
           <div className="klein">
             Menü im Spiel: Shift rechts. KI: „!ki …“, Hol-Bot: „!hol holz 10“, „!hol farm“. Zoom: C + Mausrad.
           </div>
         </div>
         <div className="karte">
+          <div className="karte-symbol"><Symbol name="uhr" /></div>
           <div className="karte-titel">Spielzeit</div>
           <div className="klein">
             {p.zustand.einstellungen.spielzeitMin >= 1
@@ -401,10 +471,12 @@ function Spielen(p: {
           </div>
         </div>
         <div className="karte klickbar" onClick={() => void l.ordner('skripte')}>
+          <div className="karte-symbol"><Symbol name="code" /></div>
           <div className="karte-titel">Skripte</div>
           <div className="klein">Eigene Lua-Skripte. Klick öffnet den Ordner.</div>
         </div>
         <div className="karte klickbar" onClick={() => void l.ordner('screenshots')}>
+          <div className="karte-symbol"><Symbol name="bild" /></div>
           <div className="karte-titel">Screenshots</div>
           <div className="klein">F2 im Spiel. Klick öffnet den Ordner.</div>
         </div>

@@ -131,12 +131,15 @@ async function gueltigesKonto(): Promise<Konto> {
 
 function fensterOeffnen(): void {
   fenster = new BrowserWindow({
-    width: 1040,
-    height: 660,
+    width: 1120,
+    height: 720,
     minWidth: 860,
     minHeight: 560,
-    backgroundColor: '#111318',
+    backgroundColor: '#07070a',
     autoHideMenuBar: true,
+    // Moderne Titelleiste: eigene dunkle Fläche, die Fenster-Knöpfe zeichnet das System darüber
+    titleBarStyle: 'hidden',
+    titleBarOverlay: { color: '#07070a', symbolColor: '#d4d4d8', height: 40 },
     title: 'SO₄²⁻',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
