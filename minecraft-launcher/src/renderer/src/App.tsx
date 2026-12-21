@@ -228,7 +228,7 @@ export default function App(): JSX.Element {
           <img className="logo" src={block} alt="" />
           <div>
             <div className="titel">SO₄²⁻</div>
-            <div className="klein">Launcher {zustand.version}</div>
+            <div className="klein">Launcher {zustand.version} · Updates an</div>
           </div>
         </div>
         <nav>
