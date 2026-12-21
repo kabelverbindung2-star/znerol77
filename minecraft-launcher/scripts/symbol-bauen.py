@@ -107,10 +107,10 @@ def verlauf(w, h, a, b):
 def motiv(groesse):
     """Das Zeichen für Sulfat (SO4 2-) auf einer Kachel mit Farbverlauf."""
     g = groesse
-    farbe = verlauf(g, g, (123, 47, 247), (31, 182, 255))
+    farbe = verlauf(g, g, (38, 38, 38), (0, 0, 0))
     # weicher heller Schein oben links
     schein = Image.new('L', (g, g), 0)
-    ImageDraw.Draw(schein).ellipse([-g * 0.2, -g * 0.3, g * 0.75, g * 0.55], fill=90)
+    ImageDraw.Draw(schein).ellipse([-g * 0.2, -g * 0.3, g * 0.75, g * 0.55], fill=35)
     farbe = Image.composite(Image.new('RGBA', (g, g), (255, 255, 255, 255)), farbe, schein.filter(ImageFilter.GaussianBlur(g * 0.12)))
     fett = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
     gross = ImageFont.truetype(fett, int(g * 0.34))
@@ -122,12 +122,12 @@ def motiv(groesse):
     y = g * 0.30
     teile = [('SO', gross, (x, y), (255, 255, 255)),
              ('4', klein, (x + b_so + g * 0.01, y + g * 0.235), (255, 255, 255)),
-             ('2\u2212', klein, (x + b_so + g * 0.01, y - g * 0.05), (255, 222, 89))]
+             ('2\u2212', klein, (x + b_so + g * 0.01, y - g * 0.05), (255, 255, 255))]
     # Schatten
     schatten = Image.new('RGBA', (g, g), (0, 0, 0, 0))
     ds = ImageDraw.Draw(schatten)
     for text, f, (tx, ty), _ in teile:
-        ds.text((tx + g * 0.012, ty + g * 0.02), text, font=f, fill=(20, 0, 60, 150))
+        ds.text((tx + g * 0.012, ty + g * 0.02), text, font=f, fill=(0, 0, 0, 200))
     farbe.alpha_composite(schatten.filter(ImageFilter.GaussianBlur(g * 0.015)))
     d = ImageDraw.Draw(farbe)
     for text, f, pos, c in teile:
@@ -146,7 +146,7 @@ def main():
     gross.resize((256, 256), Image.LANCZOS).save(ZIEL.parent / 'src' / 'renderer' / 'src' / 'bilder' / 'block.png')
     gross.resize((256, 256), Image.LANCZOS).save(ZIEL / 'icon.ico', sizes=[(s, s) for s in (16, 24, 32, 48, 64, 128, 256)])
     # Installer-Seitenbild (164 x 314)
-    seite = verlauf(164, 314, (123, 47, 247), (31, 182, 255))
+    seite = verlauf(164, 314, (38, 38, 38), (0, 0, 0))
     symbol = gross.resize((132, 132), Image.LANCZOS)
     seite.alpha_composite(symbol, (16, 40))
     d = ImageDraw.Draw(seite)
@@ -154,7 +154,7 @@ def main():
     for text, y, gr in [('znerol77', 200, 26), ('Launcher', 236, 18)]:
         f = ImageFont.truetype(fett, gr)
         b = d.textlength(text, font=f)
-        d.text(((164 - b) / 2 + 1, y + 1), text, font=f, fill=(0, 40, 90))
+        d.text(((164 - b) / 2 + 1, y + 1), text, font=f, fill=(0, 0, 0))
         d.text(((164 - b) / 2, y), text, font=f, fill=(255, 255, 255))
     seite.convert('RGB').save(ZIEL / 'installerSidebar.bmp')
     print('fertig')
