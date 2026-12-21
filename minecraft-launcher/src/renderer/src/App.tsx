@@ -323,10 +323,12 @@ export default function App(): JSX.Element {
             </>
           ) : (
             <>
-              <div className="kopf leer">?</div>
+              <div className="kopf leer">
+                <Symbol name="konto" />
+              </div>
               <div>
-                <div>Nicht angemeldet</div>
-                <div className="klein">Zum Spielen nicht nötig</div>
+                <div>Minecraft-Konto</div>
+                <div className="klein">über MC-Launcher</div>
               </div>
             </>
           )}
@@ -367,6 +369,7 @@ export default function App(): JSX.Element {
             anmelden={anmelden}
             setZustand={setZustand}
             zuEinstellungen={() => setSeite('einstellungen')}
+            spielen={offiziell}
           />
         )}
         {seite === 'einstellungen' && <EinstellungenSeite zustand={zustand} setZustand={setZustand} />}
@@ -435,6 +438,9 @@ function Spielen(p: {
           </button>
         )}
           </div>
+          {!angemeldet && !p.laeuft && (
+            <div className="unter-knopf">Öffnet den Minecraft-Launcher – dort bist du schon angemeldet.</div>
+          )}
         </div>
         <Molekuel />
       </section>
@@ -753,6 +759,7 @@ function KontoSeite(p: {
   anmelden: () => void
   setZustand: (z: Zustand) => void
   zuEinstellungen: () => void
+  spielen: () => void
 }): JSX.Element {
   const k = p.zustand.konto
   return (
@@ -769,23 +776,39 @@ function KontoSeite(p: {
             Abmelden
           </button>
         </div>
+      ) : !p.zustand.einstellungen.clientId ? (
+        <div className="erklaer-karte">
+          <div className="karte-titel">Du meldest dich im Minecraft-Launcher an</div>
+          <p className="klein">
+            SO₄²⁻ startet das Spiel über den normalen Minecraft-Launcher. Dort bist du schon mit deinem Microsoft-Konto
+            angemeldet – hier musst du nichts tun.
+          </p>
+          <ol className="schritte">
+            <li>
+              <span>
+                In SO₄²⁻ auf <b>SPIELEN</b> drücken.
+              </span>
+            </li>
+            <li>
+              <span>Der Minecraft-Launcher geht auf, „Saskia Client“ ist ausgewählt.</span>
+            </li>
+            <li>
+              <span>
+                Dort auf <b>Spielen</b> drücken – fertig.
+              </span>
+            </li>
+          </ol>
+          <button className="gross" onClick={p.spielen}>
+            <Symbol name="spielen" />
+            SPIELEN
+          </button>
+        </div>
       ) : (
         <>
           <p>
             Melde dich mit dem Microsoft-Konto an, auf dem du Minecraft gekauft hast. Du gibst dein Passwort nur auf der
             echten Microsoft-Seite ein, nie im Launcher.
           </p>
-          {!p.zustand.einstellungen.clientId && (
-            <div className="meldung gelb-rand">
-              Für die eigene Anmeldung braucht der Launcher eine Azure-App-ID, die Mojang freigegeben hat. Die ist noch nicht
-              eingetragen.{' '}
-              <button className="text-knopf" onClick={p.zuEinstellungen}>
-                Zu den Einstellungen
-              </button>
-              <br />
-              Bis dahin: auf „Spielen“ → „Über offiziellen Launcher spielen“.
-            </div>
-          )}
           {p.code ? (
             <div className="code-karte">
               <div className="klein">1. Öffne diese Seite:</div>
@@ -808,7 +831,7 @@ function KontoSeite(p: {
           )}
         </>
       )}
-      {!p.zustand.verschluesselung && (
+      {!p.zustand.verschluesselung && !!p.zustand.einstellungen.clientId && (
         <p className="klein gelb">
           Hinweis: Auf diesem System kann die Anmeldung nicht verschlüsselt gespeichert werden. Du musst dich bei jedem Start
           neu anmelden.
@@ -873,6 +896,18 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
         </button>
       </div>
 
+      <div className="einstellung">
+        <div>
+          <div className="karte-titel">Spielordner</div>
+          <div className="klein">{p.zustand.basis}</div>
+        </div>
+        <button className="knopf" onClick={() => void l.ordner('spiel')}>
+          <Symbol name="ordner" /> Öffnen
+        </button>
+      </div>
+
+      <details className="profi">
+        <summary>Für Profis</summary>
       <div className="einstellung spalte">
         <div>
           <div className="karte-titel">Azure-App-ID (für die eigene Anmeldung)</div>
@@ -896,15 +931,7 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
         {!idOk && <div className="klein rot">Das sieht nicht wie eine App-ID aus (Format 8-4-4-4-12).</div>}
       </div>
 
-      <div className="einstellung">
-        <div>
-          <div className="karte-titel">Spielordner</div>
-          <div className="klein">{p.zustand.basis}</div>
-        </div>
-        <button className="knopf" onClick={() => void l.ordner('spiel')}>
-          <Symbol name="ordner" /> Öffnen
-        </button>
-      </div>
+      </details>
     </div>
   )
 }

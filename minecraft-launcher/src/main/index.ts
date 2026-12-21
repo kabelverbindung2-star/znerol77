@@ -327,7 +327,14 @@ ipcMain.handle('offiziell', async () => {
     senden('status', { schritt: 'Profil „Saskia Client“ eingetragen', fertig: 1, gesamt: 1 })
     const programm = await launcherProgramm()
     let gestartet = false
-    if (programm) {
+    if (!programm && process.platform === 'win32') {
+      // Launcher aus dem Microsoft Store / der Xbox-App: hat keine normale .exe, wird über den App-Ordner gestartet
+      spawn('explorer.exe', ['shell:AppsFolder\\Microsoft.4297127D64EC6_8wekyb3d8bbwe!Minecraft'], {
+        detached: true,
+        stdio: 'ignore'
+      }).unref()
+      gestartet = true
+    } else if (programm) {
       if (programm.endsWith('.app')) {
         gestartet = (await shell.openPath(programm)) === ''
       } else {
