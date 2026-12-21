@@ -4,6 +4,7 @@ import de.znerol.survivalhelfer.HelferState;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
@@ -47,14 +48,26 @@ public final class Bewegung {
 		// Elytra-Fly: mit der Elytra fliegen wie mit Fliegen (Blickrichtung, Leertaste hoch, Schleichen runter)
 		if (HelferState.elytraFly && p.isFallFlying()) {
 			Vec3 neu = o.keyUp.isDown() ? p.getLookAngle().scale(1.6) : Vec3.ZERO;
-			double y = o.keyJump.isDown() ? 0.8 : o.keyShift.isDown() ? -0.8 : neu.y + 0.08;
+			double y = o.keyJump.isDown() ? 0.8 : o.keyShift.isDown() ? -0.8 : neu.y + 0.02;
 			p.setDeltaMovement(neu.x, y, neu.z);
 			return;
 		}
 		// Jesus: auf Wasser und Lava laufen (Schleichen = untertauchen)
-		if (HelferState.jesus && (p.isInWater() || p.isInLava()) && !o.keyShift.isDown() && !p.isUnderWater()) {
-			p.setDeltaMovement(v.x, Math.max(v.y, 0.11), v.z);
-			v = p.getDeltaMovement();
+		if (HelferState.jesus && !o.keyShift.isDown()) {
+			if (p.isInWater() || p.isInLava()) {
+				// im Wasser: nach oben drücken, bis die Füße an der Oberfläche sind
+				p.setDeltaMovement(v.x, Math.max(v.y, 0.12), v.z);
+				v = p.getDeltaMovement();
+			} else if (v.y < 0 && !p.onGround()) {
+				// knapp über dem Wasser: nicht wieder reinfallen (du stehst auf der Oberfläche)
+				BlockPos unten = BlockPos.containing(p.getX(), p.getY() - 0.1, p.getZ());
+				if (!p.level().getFluidState(unten).isEmpty() && p.level().getFluidState(unten.above()).isEmpty()
+						&& p.getY() - unten.getY() < 1.2) {
+					p.setDeltaMovement(v.x, 0, v.z);
+					p.fallDistance = 0;
+					v = p.getDeltaMovement();
+				}
+			}
 		}
 		// Spider: Wände hochklettern
 		if (HelferState.spider && p.horizontalCollision && o.keyUp.isDown() && !p.onClimbable()) {

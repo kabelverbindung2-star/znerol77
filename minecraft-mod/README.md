@@ -337,7 +337,7 @@ Waypoints werden pro Welt im Welt-Ordner gespeichert. Die An/Aus-Schalter sind n
 Du brauchst die **Modrinth-App** (https://modrinth.com/app) oder **Prism Launcher** (https://prismlauncher.org).
 Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-Konto an.
 
-1. Die Datei `survival-helfer-1.21.0.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
+1. Die Datei `survival-helfer-1.21.1.mrpack` herunterladen: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client
 2. **Modrinth-App:** neue Instanz anlegen und dort „aus Datei importieren“ wählen.
    **Prism Launcher:** „Instanz hinzufügen“ → „Importieren“.
    Dann die `.mrpack`-Datei auswählen.
@@ -350,7 +350,7 @@ Beide sind kostenlos, und du meldest dich dort ganz normal mit deinem Microsoft-
 2. **Fabric API** für 26.2 herunterladen (z. B. von https://modrinth.com/mod/fabric-api, Version `0.161.2+26.2` oder neuer für 26.2).
 3. Beide Dateien in den `mods`-Ordner legen:
    - Fabric API (`fabric-api-…+26.2.jar`)
-   - diese Mod (`survival-helfer-1.21.0.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
+   - diese Mod (`survival-helfer-1.21.1.jar`, zum Herunterladen hier: https://github.com/kabelverbindung2-star/znerol77/releases/tag/saskia-client)
 
    Den Ordner findest du so: Windows-Taste + R, `%appdata%\.minecraft` eingeben, Enter. Falls es dort keinen Ordner `mods` gibt, leg ihn an.
    Eine ältere `survival-helfer-….jar` vorher löschen.
@@ -364,7 +364,7 @@ Dafür brauchst du Java 25.
 ./gradlew build
 ```
 
-Die fertige Datei liegt danach in `build/libs/survival-helfer-1.21.0.jar`.
+Die fertige Datei liegt danach in `build/libs/survival-helfer-1.21.1.jar`.
 
 Das Modpack baust du mit:
 
@@ -372,7 +372,7 @@ Das Modpack baust du mit:
 ./gradlew mrpack
 ```
 
-Es liegt danach in `build/distributions/survival-helfer-1.21.0.mrpack`.
+Es liegt danach in `build/distributions/survival-helfer-1.21.1.mrpack`.
 
 ## Gut zu wissen
 
