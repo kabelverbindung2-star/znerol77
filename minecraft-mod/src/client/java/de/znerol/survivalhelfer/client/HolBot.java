@@ -63,6 +63,9 @@ final class HolBot {
 	/** Basen-Suche läuft ("!hol such base"), auch während er zwischendurch Essen jagt. */
 	private static boolean basenLauf;
 	private static int genervt;
+	/** Basen-Suche: feste Richtung ("!hol such base west"), sonst null; basenWinkel = aktuelle Richtung (bleibt über Pausen). */
+	private static Float basenRichtung;
+	private static float basenWinkel;
 
 	static boolean basenModus() {
 		return aktiv && basenLauf;
@@ -247,12 +250,26 @@ final class HolBot {
 			fortschritt = false;
 			weiterIn = 0;
 		}
+		Float richtungWort = null;
+		java.util.regex.Matcher rm = java.util.regex.Pattern.compile("^(.*?) ?(nach )?(nordwesten|nordwest|nordosten|nordost|südwesten|südwest|"
+				+ "südosten|südost|suedwest|suedost|northwest|northeast|southwest|southeast|westen|west|osten|ost|east|norden|nord|north|süden|süd|sued|south)$")
+				.matcher(w);
+		if (rm.matches() && rm.group(1).matches(".*bas.*")) {
+			String r = rm.group(3);
+			richtungWort = r.startsWith("nordw") || r.equals("northwest") ? 135F : r.startsWith("nordo") || r.equals("northeast") ? -135F
+					: r.matches("(süd|sued)w.*|southwest") ? 45F : r.matches("(süd|sued)o.*|southeast") ? -45F
+					: r.startsWith("west") ? 90F : r.startsWith("ost") || r.equals("east") ? -90F
+					: r.startsWith("nord") || r.equals("north") ? 180F : 0F;
+			w = rm.group(1).strip();
+		}
 		if (w.matches("((such|suche|find)e? ?(eine )?basen?|basen? ?(suchen|finden)|base|basen|bases?)")) {
+			basenRichtung = richtungWort;
+			basenWinkel = richtungWort != null ? richtungWort : (float) Mensch.zufall(0, 360);
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Im Kreativ-/Zuschauermodus suche ich keine Basen.";
 			}
 			basenStarten(true);
-			return "Ich suche Basen: lange Strecken laufen, Base-ESP und Grab-Spuren sind an. Sichere Base: ich grabe mich ein "
+			return "Ich suche Basen" + (richtungWort != null ? " Richtung " + rm.group(3) : "") + ": lange Strecken laufen (Boot über Wasser), Base-ESP und Grab-Spuren sind an. Sichere Base: ich grabe mich ein "
 					+ "und warte. Spieler in der Nähe: verstecken, kommt er näher: ausloggen (nicht in den 20 s nach einem Kampf). "
 					+ "Stoppen: !hol stop";
 		}
@@ -616,6 +633,7 @@ final class HolBot {
 	static void stoppen(Minecraft mc, String grund) {
 		aktiv = false;
 		basenLauf = false;
+		Boot.abbrechen(mc);
 		Werkbank.abbrechen(mc);
 		Ofen.abbrechen(mc);
 		Schutz.abbrechen(mc);
@@ -807,8 +825,19 @@ final class HolBot {
 		if (BasenSuche.ruestungTick(mc, p)) {
 			return;
 		}
+		if (aktiv && ticks % 100 == 0) {
+			BasenSuche.schildNehmen(mc, p); // Schild immer in die zweite Hand
+		}
 		if (basenLauf) {
 			if (BasenSuche.tick(mc, p)) {
+				Boot.abbrechen(mc);
+				return;
+			}
+			if (!Boot.laeuft() && p.getVehicle() instanceof net.minecraft.world.entity.vehicle.boat.AbstractBoat) {
+				Boot.weiterfahren(basenRichtung != null ? basenRichtung : basenWinkel);
+			}
+			if (Boot.laeuft()) {
+				Boot.tick(mc, p);
 				return;
 			}
 			if (BasenSuche.wartetSchleichend() && naechstesMonster(p, 6) == null) {
@@ -882,9 +911,10 @@ final class HolBot {
 			genervt = monster != null && nah < 8 ? genervt + (p.hurtTime > 0 ? 6 : 1) : Math.max(0, genervt - 2);
 			int viele = level.getEntities(p, p.getBoundingBox().inflate(10), e -> e instanceof net.minecraft.world.entity.monster.Enemy
 					&& e.isAlive()).size();
-			boolean schaffbar = viele <= 2 && p.getHealth() > 12 && !(monster instanceof Creeper)
+			// eher angreifen: nach ~2 s Nerven, bis 3 Monster, ab 4 Herzen (mit Waffe), nie gegen Creeper
+			boolean schaffbar = viele <= 3 && p.getHealth() > 8 && !(monster instanceof Creeper)
 					&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
-			modus = genervt > 160 && schaffbar ? 3 : 0;
+			modus = genervt > 40 && schaffbar ? 3 : 0;
 		}
 		boolean creeper = monster instanceof Creeper && nah < 7;
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
@@ -1706,6 +1736,12 @@ final class HolBot {
 		if (art == Art.RUECKWEG && todOrt != null) {
 			// Zurück zu den Sachen: immer Richtung Todesort
 			erkundWinkel = (float) Math.toDegrees(Math.atan2(-(todOrt.getX() + 0.5 - p.getX()), todOrt.getZ() + 0.5 - p.getZ()));
+		} else if (art == Art.BASEN) {
+			erkundWinkel = basenRichtung != null ? basenRichtung : basenWinkel; // Richtung bleibt (auch nach Pausen)
+			if (Boot.hatBoot(p) && Boot.wasserVorne(level, p, erkundWinkel)) {
+				Boot.starten(erkundWinkel);
+				return;
+			}
 		} else if (erkundet == 0) {
 			erkundWinkel = (float) Mensch.zufall(0, 360);
 		}
@@ -1714,7 +1750,7 @@ final class HolBot {
 		for (float abweichung : new float[] {0F, 20F, -20F, 45F, -45F, 90F, -90F, 160F}) {
 			float winkel = erkundWinkel + abweichung;
 			Vec3 richtung = Vec3.directionFromRotation(0, winkel);
-			for (int weite : new int[] {32, 24, 16}) {
+			for (int weite : art == Art.BASEN ? new int[] {48, 32, 24, 16} : new int[] {32, 24, 16}) {
 				BlockPos ziel = BlockPos.containing(p.position().add(richtung.scale(weite)));
 				for (int dy = 6; dy >= -8; dy--) {
 					BlockPos z = ziel.atY(p.getBlockY() + dy);
@@ -1731,6 +1767,8 @@ final class HolBot {
 						erkunden = true;
 						erkundWinkel = winkel; // in der neuen Richtung bleiben
 						if (art == Art.BASEN) {
+							// feste Richtung: nur kurz ausweichen, danach wieder zurück auf Kurs
+							basenWinkel = basenRichtung != null ? basenRichtung : winkel;
 							BasenSuche.weitergekommen();
 							oben(p, "sucht Basen (Strecke " + erkundet + ")", ChatFormatting.YELLOW);
 						} else {
@@ -1747,7 +1785,11 @@ final class HolBot {
 			return; // unter der Erde und kein Weg: nach oben graben
 		}
 		if (art == Art.BASEN && BasenSuche.festgefahren()) {
-			erkundWinkel += 180; // hier geht es nicht weiter: umdrehen
+			if (basenRichtung == null) {
+				basenWinkel += 180; // hier geht es nicht weiter: umdrehen
+			} else {
+				erkundWinkel += Mensch.chance(0.5) ? 90 : -90; // feste Richtung: seitlich drumherum versuchen
+			}
 		}
 		ueberlegen(p, 15, 30); // hier kommt man nicht weg: wenigstens umschauen
 	}

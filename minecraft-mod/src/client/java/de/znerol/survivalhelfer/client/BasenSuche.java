@@ -66,6 +66,9 @@ final class BasenSuche {
 			return;
 		}
 		String t = text.getString().toLowerCase(Locale.ROOT);
+		if (t.contains("hol-bot") || t.contains("kampf-sperre") || t.contains("[helfer]") || t.contains("[base-esp]")) {
+			return; // eigene Meldungen zählen nicht
+		}
 		if (t.contains("combat") || t.contains("kampf") || t.contains("pvp") || t.contains("combatlog") || t.contains("in fight")) {
 			kampf();
 		}
@@ -130,7 +133,6 @@ final class BasenSuche {
 		if (p.hurtTime >= 9 && angreifer != null) {
 			kampf();
 		}
-		schildNehmen(mc, p);
 
 		// Ausloggen gewünscht: erst wenn die Kampf-Sperre vorbei ist; bis dahin weglaufen
 		if (ausloggenGrund != null) {
@@ -270,8 +272,8 @@ final class BasenSuche {
 	}
 
 	/** Schild aus dem Inventar in die zweite Hand (wenn die frei ist). */
-	private static void schildNehmen(Minecraft mc, LocalPlayer p) {
-		if (p.tickCount % 100 != 0 || !p.getOffhandItem().isEmpty() || mc.gui.screen() != null || p.containerMenu != p.inventoryMenu) {
+	static void schildNehmen(Minecraft mc, LocalPlayer p) {
+		if (!p.getOffhandItem().isEmpty() || mc.gui.screen() != null || p.containerMenu != p.inventoryMenu) {
 			return;
 		}
 		for (int i = 0; i < 36; i++) {

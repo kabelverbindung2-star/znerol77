@@ -248,6 +248,10 @@ final class BotKampf {
 		if (ziel instanceof LivingEntity l && l.isUsingItem() && d > 4) {
 			return true; // spannt den Bogen
 		}
+		// Gegen Monster im Nahkampf: zwischen den eigenen Schlägen blocken (Schild hoch, bis der nächste Schlag geht)
+		if (ziel instanceof net.minecraft.world.entity.monster.Enemy && d < 3.2 && !bereit && p.getAttackStrengthScale(0.5F) < 0.7F) {
+			return true;
+		}
 		// Gegen Spieler: zwischen den eigenen Schlägen blocken, wenn er nah ist (nicht immer, sonst sieht es nach Bot aus)
 		return ziel instanceof Player && d < 3.5 && !bereit && p.getAttackStrengthScale(0.5F) < 0.6F && Mensch.chance(0.7);
 	}

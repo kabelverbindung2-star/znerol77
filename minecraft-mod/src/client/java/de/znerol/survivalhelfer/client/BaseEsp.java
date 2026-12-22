@@ -263,6 +263,9 @@ public final class BaseEsp {
 				ay += be.getBlockPos().getY();
 				an++;
 			}
+			if (beId.equals("chest") && (be.getBlockPos().getX() & 15) == 9 && (be.getBlockPos().getZ() & 15) == 9 && imSand(level, be.getBlockPos())) {
+				arten.merge("schatz", 1, Integer::sum); // vergrabener Schatz liegt immer bei Chunk-Block 9/9, im Sand
+			}
 			double pk = punkte(be, was);
 			if (pk == 0) {
 				continue;
@@ -354,13 +357,16 @@ public final class BaseEsp {
 		// Natürliches Bauwerk? Dann zählt es nur als Base, wenn klare Spieler-Zeichen da sind.
 		long schluessel = chunk.getPos().pack();
 		String bauwerk = bauwerk(arten, was);
+		if (bauwerk != null && bauwerk.startsWith("Verlies (Spawner") && spawnerNah(level, bloecke)) {
+			bauwerk = "Verlies"; // Spawner steht im Nachbar-Chunk (Verlies auf der Chunk-Grenze)
+		}
 		boolean sicher = bauwerk != null;
 		if (bauwerk == null && was.getOrDefault("Kiste", 0) < 4) {
 			// Nachbar-Chunk ist ein Bauwerk (nicht bei einem Kistenlager: das ist von Spielern) → dieser Teil gehört wohl dazu (Bauwerke sind größer als ein Chunk)
 			for (int dx = -1; dx <= 1 && bauwerk == null; dx++) {
 				for (int dz = -1; dz <= 1 && bauwerk == null; dz++) {
 					Struktur s = STRUKTUREN.get(ChunkPos.pack(chunk.getPos().x() + dx, chunk.getPos().z() + dz));
-					if ((dx != 0 || dz != 0) && s != null && s.sicher()) {
+					if ((dx != 0 || dz != 0) && s != null && s.sicher() && !immerZeigen(s.name())) {
 						bauwerk = s.name();
 					}
 				}
@@ -475,8 +481,43 @@ public final class BaseEsp {
 		return new Vec3(x / n + 0.5, y / n + 0.5, z / n + 0.5);
 	}
 
+	/** Steht in bis zu 7 Blöcken um eine der Kisten ein Spawner? */
+	private static boolean spawnerNah(ClientLevel level, List<BlockPos> bloecke) {
+		for (BlockPos k : bloecke) {
+			if (!level.getBlockState(k).is(net.minecraft.world.level.block.Blocks.CHEST)) {
+				continue;
+			}
+			for (BlockPos p : BlockPos.betweenClosed(k.offset(-7, -4, -7), k.offset(7, 4, 7))) {
+				if (level.getBlockState(p).is(net.minecraft.world.level.block.Blocks.SPAWNER)) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Mindestens 2 der 6 Nachbarn sind Sand, Sandstein oder Kies. */
+	private static boolean imSand(ClientLevel level, BlockPos pos) {
+		int sand = 0;
+		for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+			String id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos.relative(d)).getBlock()).getPath();
+			if (id.equals("sand") || id.equals("red_sand") || id.endsWith("sandstone") || id.equals("gravel")) {
+				sand++;
+			}
+		}
+		return sand >= 2;
+	}
+
+	/** Diese Bauwerke werden immer angezeigt (auch mit wenigen Punkten). */
+	private static boolean immerZeigen(String name) {
+		return name.startsWith("Vergrabener Schatz") || name.startsWith("Verlies (Spawner");
+	}
+
 	private static String bauwerk(Map<String, Integer> a, Map<String, Integer> was) {
 		java.util.function.ToIntFunction<String> z = k -> a.getOrDefault(k, 0);
+		if (z.applyAsInt("schatz") > 0 && was.getOrDefault("Kiste", 0) == 1) {
+			return "Vergrabener Schatz";
+		}
 		if (z.applyAsInt("trial_spawner") + z.applyAsInt("vault") > 0 || z.applyAsInt("kupfer") >= 25) {
 			return "Trial Chamber";
 		}
@@ -547,7 +588,7 @@ public final class BaseEsp {
 			// gleiche Art im Umkreis von 64 Blöcken = ein Bauwerk, ein Schild
 			List<Struktur> schilder = new ArrayList<>();
 			for (Struktur s : STRUKTUREN.values()) {
-				if (s.punkte() < Einstellungen.BASE_PUNKTE.wert()) {
+				if (s.punkte() < Einstellungen.BASE_PUNKTE.wert() && !immerZeigen(s.name())) {
 					continue;
 				}
 				boolean doppelt = false;
@@ -563,8 +604,8 @@ public final class BaseEsp {
 			}
 			Struktur nah = null;
 			for (Struktur s : schilder) {
-				HelferHud.markierung(g, mc, font, s.mitte(), s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88,
-						s.sicher() ? s.name() + " (keine Base)" : "Struktur/Base? (" + s.name() + ")", 100000);
+				HelferHud.markierung(g, mc, font, s.mitte(), s.name().startsWith("Vergrabener") ? 0xFFFFD700 : s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88,
+						immerZeigen(s.name()) ? s.name() : s.sicher() ? s.name() + " (keine Base)" : "Struktur/Base? (" + s.name() + ")", 100000);
 				if (nah == null || s.mitte().distanceToSqr(ich) < nah.mitte().distanceToSqr(ich)) {
 					nah = s;
 				}

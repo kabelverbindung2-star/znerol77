@@ -114,6 +114,21 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.43.0: Basen-Suche läuft weiter, fährt Boot, kämpft mehr; Schatz und Verlies ohne Spawner**
+    - **Feste Richtung:** `!hol such base west` (auch ost, nord, süd, nordwest …) – er läuft stur in diese Richtung,
+      weicht nur kurz aus und kehrt dann auf Kurs zurück. Ohne Richtung behält er seine Richtung jetzt auch nach Pausen
+      (Essen, Weglaufen, Ausgraben), statt jedes Mal eine neue zu würfeln. Strecken bis 48 Blöcke am Stück.
+    - **Boot:** Wasser voraus und ein Boot dabei → Boot aufs Wasser, einsteigen, geradeaus fahren, am Ufer aussteigen,
+      Boot abbauen und einsammeln. Sitzt er aus Versehen in einem Boot, fährt er weiter bis ans Ufer.
+    - **Mehr Angriff:** Ein Monster, das ~2 s nervt, wird angegriffen (bis 3 Monster, ab 4 Herzen, mit Waffe; nie Creeper).
+    - **Schild:** kommt bei jedem Bot-Auftrag in die zweite Hand und wird auch gegen Monster im Nahkampf zwischen den
+      eigenen Schlägen hochgehalten.
+    - Fehler behoben: Seine eigene Meldung „Kampf-Sperre“ hat die Kampf-Sperre immer wieder verlängert.
+    - **Base-ESP:** Vergrabener Schatz (Kiste bei Chunk-Block 9/9 im Sand, gold) und „Verlies (Spawner abgebaut?)“
+      werden jetzt immer angezeigt. Liegt der Spawner im Nachbar-Chunk, gilt es als normales Verlies (kein Fehlalarm).
+    *Getestet: Schatz (echter, per /locate) und Verlies ohne Spawner sichtbar; Boot: setzen, 125 Blöcke nach Norden
+    fahren, aussteigen, abbauen, einsammeln, weiterlaufen; feste Richtung „nord“; Kampf gegen 2 Zombies (getötet).
+    Nicht sicher gesehen: das Schild-Blocken gegen Monster. Nicht getestet: alle anderen Richtungswörter.*
   - **Neu in 1.42.1: „Hell“ geht jetzt auch auf Servern.** Die Nachtsicht kam bisher vom Server-Teil des Mods – das
     ging nur im Einzelspieler (auf Aternos & Co. ist der Mod nicht auf dem Server). Jetzt setzt dein Spiel die Nachtsicht
     selbst (ohne Partikel/Symbol), nur auf freigegebenen Mod-Servern. Gilt auch für X-Ray (macht mit hell).
