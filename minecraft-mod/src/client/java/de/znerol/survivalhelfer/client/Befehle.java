@@ -1,0 +1,47 @@
+package de.znerol.survivalhelfer.client;
+
+import net.minecraft.ChatFormatting;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+
+/** "!c": alle Chat-Befehle des Saskia Clients auflisten (seit 1.28.0). Es gibt keine Vorschläge beim Tippen. */
+final class Befehle {
+	private Befehle() {
+	}
+
+	private static final String[][] LISTE = {
+			{"!c", "diese Liste"},
+			{"!hol <Sache> [Anzahl]", "Hol-Bot holt etwas, z. B. !hol holz 10, !hol dirt 64"},
+			{"!hol pickaxe / steinpickaxe / starter", "Werkzeug bauen (starter = Holzwerkzeug + Essen)"},
+			{"!hol eisen / diamanten / kohle", "Erz abbauen (gräbt eine Treppe nach unten)"},
+			{"!hol farm / jagen / verstauen", "ernten, Tiere jagen, Sachen in eine Kiste"},
+			{"!hol monster [Anzahl]", "Monster töten"},
+			{"!hol pvp / !hol spieler <Name>", "gegen Spieler kämpfen (nur freigegebene Server)"},
+			{"!hol besser", "Modus \"Immer besser werden\" (plant selbst, bis du stoppst)"},
+			{"!hol verteidigen / weglaufen / anhalten / weiter", "was er bei Monstern macht"},
+			{"!hol stop", "Hol-Bot stoppen"},
+			{"!farm / !jagen / !verstauen", "Kurzformen"},
+			{"!craft <Item> [Anzahl]", "craften wie ein Mensch"},
+			{"!bibliothekar <Verzauberung> / !bib", "Auto-Bibliothekar"},
+			{"!ki <Frage>", "lokale KI fragen oder steuern"},
+			{"!an / !aus / eigene Befehle", "aus deinen Lua-Skripten"},
+	};
+
+	/** false = Nachricht war "!c" (nicht senden). */
+	static boolean chat(String nachricht) {
+		String n = nachricht.strip().toLowerCase(java.util.Locale.ROOT);
+		if (!(n.equals("!c") || n.equals("!befehle") || n.equals("!hilfe"))) {
+			return true;
+		}
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null) {
+			return false;
+		}
+		mc.player.sendSystemMessage(Component.literal("Saskia Client – Befehle:").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+		for (String[] z : LISTE) {
+			mc.player.sendSystemMessage(Component.literal(z[0]).withStyle(ChatFormatting.AQUA)
+					.append(Component.literal(" – " + z[1]).withStyle(ChatFormatting.GRAY)));
+		}
+		return false;
+	}
+}

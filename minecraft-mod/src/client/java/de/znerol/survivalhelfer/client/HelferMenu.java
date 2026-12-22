@@ -347,6 +347,38 @@ public class HelferMenu extends Screen {
 				() -> "!ki Frage",
 				"Im Chat: \"!ki Frage\". Die KI kann Fragen beantworten, Hilfen an/aus schalten und Waypoints setzen "
 						+ "(z. B. \"!ki mach X-Ray an\"). Sie läuft auf deinem PC, nichts geht ins Internet.", null, null));
+		liste.add(new Kachel("tasten_steuerung", "Tasten in Steuerung", Bereich.AUSSEHEN, () -> Items.TRIPWIRE_HOOK,
+				Einstellungen.TASTEN_ZEIGEN::an, () -> Einstellungen.TASTEN_ZEIGEN.an() ? "sichtbar" : "versteckt",
+				"Zeigt die Tasten des Saskia Clients unter Optionen → Steuerung → Tastenbelegung. Normal versteckt: "
+						+ "ändern geht hier im Menü mit Rechtsklick auf eine Karte.", null,
+				() -> {
+					Einstellungen.TASTEN_ZEIGEN.setzen(Einstellungen.TASTEN_ZEIGEN.an() ? 0 : 1);
+					rebuildWidgets();
+				}));
+		liste.add(new Kachel("mod_server", "Mod-Server", Bereich.AUSSEHEN, () -> Items.COMMAND_BLOCK, null,
+				() -> {
+					net.minecraft.client.multiplayer.ServerData d = this.minecraft.getCurrentServer();
+					return d == null ? "Liste" : Einstellungen.serverErlaubt(d.ip) ? "hier frei" : "hier gesperrt";
+				},
+				"Auf welchen Servern die Mod läuft. Bist du auf einem gesperrten Server, kannst du ihn hier freigeben "
+						+ "(nur, wenn Mods dort erlaubt sind). Ohne Freigabe geht nichts – das schützt dich vor Versehen.", null,
+				() -> {
+					net.minecraft.client.multiplayer.ServerData d = this.minecraft.getCurrentServer();
+					if (d != null && !Einstellungen.serverErlaubt(d.ip)) {
+						String ip = d.ip;
+						HelferMenu menu = this;
+						this.minecraft.setScreenAndShow(new net.minecraft.client.gui.screens.ConfirmScreen(ja -> {
+							if (ja) {
+								Einstellungen.serverErlauben(ip);
+							}
+							this.minecraft.setScreenAndShow(menu);
+						}, Component.literal("Diesen Server freigeben?"),
+								Component.literal("Nur wenn auf " + Einstellungen.serverAdresse(ip) + " Mods und Hacks erlaubt sind, "
+										+ "z. B. auf deinem eigenen Server. Sonst ist es gegen die Regeln und du kannst gebannt werden.")));
+					} else {
+						this.minecraft.setScreenAndShow(new ServerFreigabe(this));
+					}
+				}));
 		liste.add(new Kachel("hud", "HUD bearbeiten", Bereich.AUSSEHEN, () -> Items.ITEM_FRAME, null,
 				() -> "Verschieben", "Koordinaten und Hilfen-Liste mit der Maus verschieben.", null,
 				() -> this.minecraft.setScreenAndShow(new HudEditor())));
@@ -541,7 +573,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Saskia Client").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.27.0 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.28.0 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

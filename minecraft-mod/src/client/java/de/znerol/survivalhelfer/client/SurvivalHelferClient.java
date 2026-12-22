@@ -130,7 +130,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	 * Gibt true zurück, wenn er erkannt wurde (dann geht er nicht in den Chat).
 	 */
 	public static boolean eigenerBefehl(String nachricht) {
-		return !(Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && HolBot.chat(nachricht) && Skripte.chat(nachricht));
+		return !(Befehle.chat(nachricht) && Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && HolBot.chat(nachricht) && Skripte.chat(nachricht));
 	}
 
 	private static KeyMapping taste(String name, int key) {
@@ -142,6 +142,11 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	public static KeyMapping tasteVon(Hacks.Hack hack) {
 		int i = Hacks.ALLE.indexOf(hack);
 		return i >= 0 && i < HACK_TASTEN.size() ? HACK_TASTEN.get(i) : null;
+	}
+
+	/** Tasten des Saskia Clients unter Optionen → Steuerung verstecken? (Umschalten im Menü, Bereich Aussehen.) */
+	public static boolean inSteuerungVerstecken(KeyMapping k) {
+		return !Einstellungen.TASTEN_ZEIGEN.an() && k.getCategory() == KATEGORIE;
 	}
 
 	public static KeyMapping menuTaste() {

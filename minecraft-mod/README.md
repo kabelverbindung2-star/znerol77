@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.28.0 (ungetestet):** `!c` (auch `!befehle`, `!hilfe`) listet alle Chat-Befehle auf. Die Tasten des
+    Clients sind unter Optionen → Steuerung versteckt (wieder zeigen: Menü → Aussehen → „Tasten in Steuerung“).
+    Menü → Aussehen → „Mod-Server“: Liste der freigegebenen Server, oder – wenn du auf einem gesperrten Server bist –
+    diesen Server mit Nachfrage freigeben. Einen Schalter „Schutz aus“ gibt es bewusst nicht.
   - **Neu in 1.27.0 (ungetestet):** Beim Suchen läuft er lange geradeaus in eine Richtung (vorher drehte er sich
     jedes Mal weit weg und lief im Kreis), im Modus „Immer besser werden“ bis etwa 900 Blöcke weit. Er isst früher
     (wenn die Hungerleiste unter 7 Keulen ist). Du kannst selbst essen, während er läuft (rechte Maustaste: er wartet).

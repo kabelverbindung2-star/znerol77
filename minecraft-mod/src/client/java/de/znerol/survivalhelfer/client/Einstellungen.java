@@ -190,6 +190,8 @@ public final class Einstellungen {
 	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
+	/** Tasten des Clients unter Optionen → Steuerung zeigen (Standard: versteckt, ändern geht im Menü mit Rechtsklick). */
+	public static final Zahl TASTEN_ZEIGEN = new Zahl("tasten_zeigen", 0, 1, 0);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
 	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);
 	public static final Zahl ITEM_WEITE = new Zahl("item_weite", 8, 64, 32);
