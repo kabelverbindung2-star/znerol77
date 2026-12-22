@@ -287,6 +287,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		GrabSpuren.tick(mc);
 		BlockEsp.tick(mc);
 		Kuchen.tick(mc);
+		Hell.tick(mc);
 		if (player.tickCount % 2 == 0) {
 			BaseEsp.verpasstTick(mc);
 		}

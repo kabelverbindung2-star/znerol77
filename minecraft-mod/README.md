@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.42.1: „Hell“ geht jetzt auch auf Servern.** Die Nachtsicht kam bisher vom Server-Teil des Mods – das
+    ging nur im Einzelspieler (auf Aternos & Co. ist der Mod nicht auf dem Server). Jetzt setzt dein Spiel die Nachtsicht
+    selbst (ohne Partikel/Symbol), nur auf freigegebenen Mod-Servern. Gilt auch für X-Ray (macht mit hell).
+    *Getestet: auf einem Test-Server ohne Mod nachts an (hell) und aus (wieder dunkel).*
   - **Neu in 1.42.0: kein Ruckeln mehr bei vielen Kisten, Farben je Block, mehr Base-Erkennung**
     - **Ruckeln behoben:** Die Rahmen um Blöcke wurden Pixel für Pixel gezeichnet. Bei vielen Kisten (Spawn!) waren das
       ~15 000–19 000 Zeichen-Befehle pro Bild, jetzt ~600–1000 (ein gedrehter Strich pro Kante). Zusammenfassen der Basen
