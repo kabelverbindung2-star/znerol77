@@ -124,7 +124,7 @@ public final class KachelOptionen {
 				l.add(schalter(Einstellungen.WARN_TON, "Ton", "Glocke, wenn ein Mob zu nah kommt."));
 			}
 			case "freecam" -> l.add(regler(Einstellungen.FREECAM_TEMPO, "Tempo",
-					"Wie schnell die Kamera fliegt. Mit Sprint-Taste noch schneller.", t -> t == 3 ? "3 (normal)" : String.valueOf(t)));
+					"Wie schnell die Kamera fliegt. Sprint-Taste: 3x so schnell. In der Freecam ändert das Mausrad das Tempo.", t -> t == 4 ? "4 (normal)" : String.valueOf(t)));
 			case "fliegen", "flug_hoehe" -> {
 				l.add(flugHoehe());
 				l.add(regler(Einstellungen.FLUG_TEMPO, "Tempo", "Wie schnell du fliegst. 1x ist wie im Kreativmodus.",

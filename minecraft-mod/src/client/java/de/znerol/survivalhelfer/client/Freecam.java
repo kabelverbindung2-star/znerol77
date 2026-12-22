@@ -11,6 +11,9 @@ import net.minecraft.world.phys.Vec3;
  */
 public final class Freecam {
 	private static ArmorStand kamera;
+	private static net.minecraft.client.CameraType vorherPerspektive;
+	private static boolean smartCullVorher;
+	private static Vec3 tempoJetzt = Vec3.ZERO;
 
 	private Freecam() {
 	}
@@ -34,7 +37,23 @@ public final class Freecam {
 		kamera.noPhysics = true;
 		kamera.snapTo(start.x, start.y, start.z, player.getYRot(), player.getXRot());
 		kamera.setOldPosAndRot();
+		tempoJetzt = Vec3.ZERO;
+		// Immer aus der Ich-Sicht (in F5 wären vorne/hinten und links/rechts vertauscht)
+		vorherPerspektive = mc.options.getCameraType();
+		mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+		// In Wänden nichts wegschneiden (sonst sieht man in Höhlen und durch Wände fast nichts)
+		smartCullVorher = mc.smartCull;
+		mc.smartCull = false;
 		mc.setCameraEntity(kamera);
+	}
+
+	/** Mausrad in der Freecam: Tempo ändern. */
+	public static void scrollen(Minecraft mc, double y) {
+		Einstellungen.FREECAM_TEMPO.setzen(Einstellungen.FREECAM_TEMPO.wert() + (y > 0 ? 1 : -1));
+		if (mc.player != null) {
+			mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Freecam-Tempo: " + Einstellungen.FREECAM_TEMPO.wert()
+					+ " (Mausrad, Sprint-Taste = 3x)"));
+		}
 	}
 
 	public static void beenden(Minecraft mc) {
@@ -42,6 +61,11 @@ public final class Freecam {
 			return;
 		}
 		kamera = null;
+		if (vorherPerspektive != null) {
+			mc.options.setCameraType(vorherPerspektive);
+			vorherPerspektive = null;
+		}
+		mc.smartCull = smartCullVorher;
 		if (mc.player != null) {
 			mc.setCameraEntity(mc.player);
 		}
@@ -74,16 +98,23 @@ public final class Freecam {
 		if (taste(mc, mc.options.keyJump)) hoch += 1;
 		if (taste(mc, mc.options.keyShift)) hoch -= 1;
 
-		double grund = Einstellungen.FREECAM_TEMPO.wert() * 0.2;
-		double tempo = taste(mc, mc.options.keySprint) ? grund * 2.5 : grund;
+		if (!mc.options.getCameraType().isFirstPerson()) {
+			mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); // F5 in der Freecam: zurück
+		}
+		double grund = Einstellungen.FREECAM_TEMPO.wert() * 0.25;
+		double tempo = taste(mc, mc.options.keySprint) ? grund * 3 : grund;
+		// Richtung so, wie du gerade schaust (wie im Zuschauermodus)
 		double yaw = Math.toRadians(kamera.getYRot());
 		double sin = Math.sin(yaw);
 		double cos = Math.cos(yaw);
-		double dx = (-sin * vor + cos * seite) * tempo;
-		double dz = (cos * vor + sin * seite) * tempo;
-		double dy = hoch * tempo;
-
+		double laenge = Math.max(1, Math.sqrt(vor * vor + seite * seite));
+		Vec3 ziel = new Vec3((-sin * vor + cos * seite) / laenge * tempo, hoch * tempo, (cos * vor + sin * seite) / laenge * tempo);
+		// Weich anfahren und abbremsen
+		tempoJetzt = tempoJetzt.scale(0.45).add(ziel.scale(0.55));
+		if (tempoJetzt.lengthSqr() < 1.0E-4) {
+			tempoJetzt = Vec3.ZERO;
+		}
 		Vec3 pos = kamera.position();
-		kamera.setPos(pos.x + dx, pos.y + dy, pos.z + dz);
+		kamera.setPos(pos.x + tempoJetzt.x, pos.y + tempoJetzt.y, pos.z + tempoJetzt.z);
 	}
 }

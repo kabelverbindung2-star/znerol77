@@ -166,7 +166,7 @@ public final class Einstellungen {
 	/** Mob-Warnung: mit Ton? */
 	public static final Zahl WARN_TON = new Zahl("warn_ton", 0, 1, 1);
 	/** Freecam-Tempo (1 bis 10, 3 = normal). */
-	public static final Zahl FREECAM_TEMPO = new Zahl("freecam_tempo", 1, 10, 3);
+	public static final Zahl FREECAM_TEMPO = new Zahl("freecam_tempo", 1, 20, 4);
 	/** Flug-Tempo (1 = wie im Kreativmodus). */
 	public static final Zahl FLUG_TEMPO = new Zahl("flug_tempo", 1, 5, 1);
 	/** Flächen-Abbau: 1 = 3x3, 2 = 5x5. */

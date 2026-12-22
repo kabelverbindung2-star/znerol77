@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.34.0 (ungetestet):** Freecam neu: immer aus der Ich-Sicht (in F5 von vorne waren vorne/hinten und
+    links/rechts vertauscht), nichts wird in Wänden weggeschnitten (bessere Sicht), weiches Anfahren, schneller
+    (Standard-Tempo 4, bis 20), Sprint-Taste = 3x so schnell, Mausrad ändert das Tempo. Shift = runter, Leertaste = hoch.
   - **Neu in 1.33.0 (ungetestet):** Kill-Aura einstellbar (Rechtsklick auf die Karte): „Nur ein Ziel“ (bleibt bei einem
     Gegner, bis er tot oder weg ist), Reichweite 2,5–6 Blöcke (Standard 3,6; über ca. 3,5 merken Anti-Cheats es leicht),
     Ziele (Spieler + Monster / nur Spieler / nur Monster) und „Menschlich“ (Aus / Leicht / Normal / Stark: dreht sich zum

@@ -31,6 +31,9 @@ public abstract class MouseHandlerMixin {
 		if (SurvivalHelferClient.zoomt() && y != 0) {
 			Extras.zoomScrollen(y);
 			ci.cancel(); // sonst wechselt das Mausrad den Slot
+		} else if (Freecam.aktiv() && y != 0 && net.minecraft.client.Minecraft.getInstance().gui.screen() == null) {
+			Freecam.scrollen(net.minecraft.client.Minecraft.getInstance(), y);
+			ci.cancel();
 		}
 	}
 }
