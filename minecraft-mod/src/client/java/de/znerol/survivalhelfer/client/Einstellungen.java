@@ -191,6 +191,16 @@ public final class Einstellungen {
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
 	/** Tasten des Clients unter Optionen → Steuerung zeigen (Standard: versteckt, ändern geht im Menü mit Rechtsklick). */
+	/** Kill-Aura: Reichweite in Zehntel-Blöcken (30 = 3,0 Blöcke). */
+	public static final Zahl AURA_WEITE = new Zahl("aura_weite", 25, 60, 36);
+	/** Kill-Aura: 1 = bei einem Ziel bleiben, bis es tot oder weg ist; 0 = immer das nächste. */
+	public static final Zahl AURA_EIN_ZIEL = new Zahl("aura_ein_ziel", 0, 1, 1);
+	/** Kill-Aura: 0 = Spieler und Monster, 1 = nur Spieler, 2 = nur Monster. */
+	public static final Zahl AURA_ZIELE = new Zahl("aura_ziele", 0, 2, 0);
+	/** Kill-Aura: wie menschlich (0 = aus/sofort, 1 = leicht, 2 = normal, 3 = stark). */
+	public static final Zahl AURA_MENSCH = new Zahl("aura_mensch", 0, 3, 2);
+	public static final String[] AURA_ZIELE_NAMEN = {"Spieler + Monster", "Nur Spieler", "Nur Monster"};
+	public static final String[] AURA_MENSCH_NAMEN = {"Aus (sofort)", "Leicht", "Normal", "Stark"};
 	public static final Zahl TASTEN_ZEIGEN = new Zahl("tasten_zeigen", 0, 1, 0);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
 	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);

@@ -30,7 +30,10 @@ import net.minecraft.world.phys.BlockHitResult;
  * Nur in der eigenen Welt und auf Servern aus der Liste "Mod-Server" (Erlaubt.hier).
  */
 public final class Kampf {
-	private static final double AURA_REICHWEITE = 3.6;
+	/** Kill-Aura: festes Ziel ("Nur ein Ziel"), Reaktionszeit, Wartezeit nach dem Aufladen. */
+	private static LivingEntity auraZiel;
+	private static int auraReaktion;
+	private static int auraWarten = -1;
 
 	private static int slotVorher = -1;
 	private static int zurueckIn;
@@ -86,15 +89,15 @@ public final class Kampf {
 		if (HelferState.schildBrecher && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof Player g && g.isBlocking()) {
 			axtNehmen(p); // dein eigener Klick trifft dann mit der Axt
 		}
+		if (HelferState.killAura) {
+			auraZielen(mc, p); // auch während der Schlag lädt: zum Gegner drehen
+		}
 		if (!bereit) {
+			auraWarten = -1;
 			return;
 		}
-		if (HelferState.killAura) {
-			LivingEntity ziel = naechstesZiel(mc, p);
-			if (ziel != null) {
-				angreifen(mc, p, ziel);
-				return;
-			}
+		if (HelferState.killAura && killAura(mc, p)) {
+			return;
 		}
 		if (HelferState.triggerBot && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof LivingEntity e && gegner(p, e)) {
 			angreifen(mc, p, e);
@@ -158,11 +161,84 @@ public final class Kampf {
 		return e instanceof Enemy;
 	}
 
+	private static double auraWeite() {
+		return Einstellungen.AURA_WEITE.wert() / 10.0;
+	}
+
+	/** Passt der Gegner zur Einstellung "Ziele" und ist er erreichbar? */
+	private static boolean auraPasst(LocalPlayer p, LivingEntity l) {
+		int z = Einstellungen.AURA_ZIELE.wert();
+		if (!gegner(p, l) || (z == 1 && !(l instanceof Player)) || (z == 2 && l instanceof Player) || !p.hasLineOfSight(l)) {
+			return false;
+		}
+		// Abstand bis zur Hitbox (so misst auch der Server)
+		Vec3 auge = p.getEyePosition();
+		return l.getBoundingBox().distanceToSqr(auge) <= auraWeite() * auraWeite();
+	}
+
+	/** Wählt das Ziel (oder bleibt beim alten) und dreht sich je nach "Menschlich" hin. */
+	private static void auraZielen(Minecraft mc, LocalPlayer p) {
+		if (auraZiel != null && (!auraPasst(p, auraZiel) || Einstellungen.AURA_EIN_ZIEL.wert() == 0)) {
+			auraZiel = null;
+		}
+		if (auraZiel == null) {
+			auraZiel = naechstesZiel(mc, p);
+			int m = Einstellungen.AURA_MENSCH.wert();
+			auraReaktion = m <= 1 ? 0 : m == 2 ? Mensch.ticks(3, 7) : Mensch.ticks(5, 11);
+		}
+		if (auraZiel == null) {
+			return;
+		}
+		if (auraReaktion > 0) {
+			auraReaktion--;
+			return;
+		}
+		int m = Einstellungen.AURA_MENSCH.wert();
+		if (m > 0) {
+			// Auf den Körper zielen (nicht genau auf die Mitte), etwas vor die Bewegung
+			Vec3 punkt = auraZiel.position().add(0, auraZiel.getBbHeight() * 0.6, 0).add(auraZiel.getDeltaMovement().scale(m >= 2 ? 1.5 : 0));
+			Mensch.schauen(p, punkt, m == 1 ? 25F : m == 2 ? 14F : 9F);
+		}
+	}
+
+	/** Haut das Ziel, wenn alles passt. true = gehauen (oder bewusst gewartet). */
+	private static boolean killAura(Minecraft mc, LocalPlayer p) {
+		if (auraZiel == null || auraReaktion > 0) {
+			return false;
+		}
+		int m = Einstellungen.AURA_MENSCH.wert();
+		if (m >= 2) {
+			// Nur hauen, wenn der Gegner ungefähr im Blick ist
+			Vec3 zu = auraZiel.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
+			if (zu.dot(p.getViewVector(1.0F)) < Math.cos(Math.toRadians(m == 2 ? 30 : 18))) {
+				return true;
+			}
+			// Nicht genau im ersten Tick nach dem Aufladen hauen
+			if (auraWarten < 0) {
+				auraWarten = m == 2 ? Mensch.ticks(0, 3) : Mensch.ticks(1, 6);
+			}
+			if (auraWarten-- > 0) {
+				return true;
+			}
+			if (Mensch.chance(m == 2 ? 0.05 : 0.09)) {
+				p.swing(InteractionHand.MAIN_HAND); // daneben geschlagen
+				p.resetAttackStrengthTicker();
+				return true;
+			}
+		}
+		angreifen(mc, p, auraZiel);
+		auraWarten = -1;
+		if (!auraZiel.isAlive() || Einstellungen.AURA_EIN_ZIEL.wert() == 0) {
+			auraZiel = null;
+		}
+		return true;
+	}
+
 	private static LivingEntity naechstesZiel(Minecraft mc, LocalPlayer p) {
 		LivingEntity bestes = null;
-		double besteDist = AURA_REICHWEITE * AURA_REICHWEITE;
+		double besteDist = Double.MAX_VALUE;
 		for (Entity e : mc.level.entitiesForRendering()) {
-			if (e instanceof LivingEntity l && gegner(p, l) && p.hasLineOfSight(l)) {
+			if (e instanceof LivingEntity l && auraPasst(p, l)) {
 				double d = p.distanceToSqr(l);
 				// Spieler zuerst, dann das nächste Monster
 				if (l instanceof Player) {

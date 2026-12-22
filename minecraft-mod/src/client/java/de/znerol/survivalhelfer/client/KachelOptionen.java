@@ -158,6 +158,17 @@ public final class KachelOptionen {
 						() -> Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()], Einstellungen::naechstesFadenkreuz));
 				l.add(new Knopf("Farbe", "Farbe vom Fadenkreuz.", Einstellungen::farbName, Einstellungen::naechsteFarbe));
 			}
+			case "kill_aura" -> {
+				l.add(schalter(Einstellungen.AURA_EIN_ZIEL, "Nur ein Ziel", "An: bleibt bei einem Gegner, bis er tot "
+						+ "oder außer Reichweite ist. Aus: haut immer den nächsten."));
+				l.add(regler(Einstellungen.AURA_WEITE, "Reichweite", "Wie weit die Aura haut. Normal sind 3 Blöcke. "
+						+ "Mehr als etwa 3,5 merken Anti-Cheats leicht, über 6 lehnt jeder Server ab.",
+						w -> String.format(java.util.Locale.ROOT, "%.1f Blöcke", w / 10.0)));
+				l.add(regler(Einstellungen.AURA_ZIELE, "Ziele", "Wen die Aura haut.", z -> Einstellungen.AURA_ZIELE_NAMEN[z]));
+				l.add(regler(Einstellungen.AURA_MENSCH, "Menschlich", "Aus: haut sofort, ohne hinzuschauen. Leicht: dreht "
+						+ "sich zum Gegner. Normal: dazu Reaktionszeit, haut nur mit dem Gegner im Blick, ab und zu daneben. "
+						+ "Stark: langsamer, unregelmäßiger, öfter daneben.", m -> Einstellungen.AURA_MENSCH_NAMEN[m]));
+			}
 			case "auto_mlg" -> {
 				l.add(regler(Einstellungen.MLG_AB, "Ab Fallhöhe", "Ab wie vielen Blöcken Fall der Mod Wasser setzt. "
 						+ "Du brauchst einen Wassereimer in Leiste oder Inventar.", b -> b + " Blöcke"));

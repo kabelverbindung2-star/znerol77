@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.33.0 (ungetestet):** Kill-Aura einstellbar (Rechtsklick auf die Karte): „Nur ein Ziel“ (bleibt bei einem
+    Gegner, bis er tot oder weg ist), Reichweite 2,5–6 Blöcke (Standard 3,6; über ca. 3,5 merken Anti-Cheats es leicht),
+    Ziele (Spieler + Monster / nur Spieler / nur Monster) und „Menschlich“ (Aus / Leicht / Normal / Stark: dreht sich zum
+    Gegner, Reaktionszeit, haut nur mit dem Gegner im Blick, unregelmäßig, ab und zu daneben).
   - **Neu in 1.32.0 (ungetestet):** Erz-Gespür: Beim Gänge-Graben spürt er grob, in welcher Richtung viel Erz ist
     (kein genauer Ort, etwas Zufall – kein X-Ray), und gräbt dorthin. Sieht er beim Erz-Suchen eine Höhle in der Nähe,
     geht er zuerst dort hinein (schneller als graben). Hat er keine passende Spitzhacke (kaputt oder nie gehabt), baut er
