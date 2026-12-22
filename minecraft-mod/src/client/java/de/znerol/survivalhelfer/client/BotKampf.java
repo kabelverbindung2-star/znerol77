@@ -175,7 +175,8 @@ final class BotKampf {
 			return;
 		}
 		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
-		boolean krit = !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		boolean kopfFrei = p.level().getBlockState(p.blockPosition().above(2)).getCollisionShape(p.level(), p.blockPosition().above(2)).isEmpty();
+		boolean krit = kopfFrei && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
@@ -224,8 +225,10 @@ final class BotKampf {
 		// Kreisen nur in der Nähe; weiter weg im Zickzack, wenn das Ziel schießen kann
 		boolean schiesst = ziel instanceof LivingEntity l && l.isUsingItem();
 		boolean kreisen = (nah || (schiesst && d < 16)) && !p.isInWater();
-		mc.options.keyLeft.setDown(kreisen && links);
-		mc.options.keyRight.setDown(kreisen && !links);
+		if (!Schutz.ausweichen(mc, p)) { // Pfeil kommt: ausweichen geht vor
+			mc.options.keyLeft.setDown(kreisen && links);
+			mc.options.keyRight.setDown(kreisen && !links);
+		}
 		mc.options.keySprint.setDown(vor && p.getFoodData().getFoodLevel() > 6 && (d > 3.2 || spieler) && wTap == 0);
 		// Hindernis oder Wasser: springen
 		if (p.isInWater() || (vor && p.horizontalCollision && p.onGround())) {

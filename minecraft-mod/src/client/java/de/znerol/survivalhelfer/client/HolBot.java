@@ -58,7 +58,7 @@ final class HolBot {
 	private enum Phase { SUCHEN, LAUFEN, ABBAUEN, AUFSAMMELN, FLIEHEN, ESSEN, JAGEN, PFLANZEN, KISTE, GRABEN, TURM, ERHOLEN }
 
 	/** Was der Bot gerade erledigt. */
-	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN }
+	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN, DUENGEN }
 
 	private static final int SUCH_RADIUS = 24;
 	private static final int MAX_KNOTEN = 6000;
@@ -557,6 +557,8 @@ final class HolBot {
 		aktiv = false;
 		Werkbank.abbrechen(mc);
 		Ofen.abbrechen(mc);
+		Schutz.abbrechen(mc);
+		Duenger.abbrechen();
 		if (fortschritt && grund != null && mc.level != null) {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
 			GESPERRT.put(fortSchritt, mc.level.getGameTime() + 20 * 180);
@@ -575,7 +577,7 @@ final class HolBot {
 		}
 	}
 
-	private static void melden(String text, boolean wichtig) {
+	static void melden(String text, boolean wichtig) {
 		Skripte.nachricht(Component.literal("[Hol-Bot] ").withStyle(ChatFormatting.GOLD)
 				.append(Component.literal(text).withStyle(wichtig ? ChatFormatting.YELLOW : ChatFormatting.WHITE)));
 	}
@@ -694,6 +696,16 @@ final class HolBot {
 				return;
 			}
 		}
+		if (Duenger.laeuft()) {
+			if (monster != null && nah < 6) {
+				Duenger.abbrechen();
+			} else {
+				if (Duenger.tick(mc, p) != null) {
+					fertig(mc, "Fertig: " + Duenger.gedüngt() + "x mit Knochenmehl gedüngt.");
+				}
+				return;
+			}
+		}
 		if (Ofen.laeuft()) {
 			if (monster != null && nah < 5) {
 				Ofen.abbrechen(mc); // erst um das Monster kümmern, danach neu anfangen
@@ -718,6 +730,34 @@ final class HolBot {
 			return;
 		}
 		ticks++;
+
+		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
+		if (Schutz.laeuft()) {
+			Entity nahe = naechstesMonster(p, 3);
+			if (nahe != null && p.hurtTime > 0) {
+				kaempfen(mc, p, nahe); // eins ist mit reingekommen
+				return;
+			}
+			oben(p, "hat sich eingegraben und wartet", ChatFormatting.AQUA);
+			Boolean r = Schutz.tick(mc, p);
+			if (Boolean.TRUE.equals(r)) {
+				turmStarten(mc, p); // Deckel ist offen: wieder hochbauen
+			} else if (r != null) {
+				tastenLos(mc);
+				neuSuchen();
+			}
+			return;
+		}
+		if (phase != Phase.TURM && !monsterJagd && !spielerJagd && ticks % 20 == 0 && Schutz.sollEingraben(p)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			melden("Hier sind zu viele Monster. Ich grabe mich ein.", false);
+			Schutz.starten(p);
+			return;
+		}
+		if (phase != Phase.TURM) {
+			Schutz.ausweichen(mc, p); // Pfeilen ausweichen
+		}
 
 		if (phase == Phase.TURM) {
 			turm(mc, p);
@@ -810,8 +850,11 @@ final class HolBot {
 		// 2. Essen
 		int essen = p.getFoodData().getFoodLevel();
 		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 6 || (phase == Phase.ERHOLEN && essen < 20);
-		if (phase != Phase.ESSEN && phase != Phase.KISTE && hunger && Werkbank.hat(p, HolBot::istEssen)) {
-			if (nimm(p, HolBot::istEssen)) {
+		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
+		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
+				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
+		if (phase != Phase.ESSEN && phase != Phase.KISTE && hunger && Werkbank.hat(p, essbar)) {
+			if (nimm(p, essbar)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
 				nachEssen = phase == Phase.ERHOLEN ? Phase.ERHOLEN : Phase.SUCHEN;
@@ -822,7 +865,7 @@ final class HolBot {
 			return;
 		}
 		if (phase == Phase.ESSEN) {
-			if (p.getFoodData().getFoodLevel() > hungerVorher || ticks > 60 || !istEssen(p.getMainHandItem())) {
+			if (p.getFoodData().getFoodLevel() > hungerVorher || ticks > 60 || !essbar.test(p.getMainHandItem())) {
 				mc.options.keyUse.setDown(false);
 				neuSuchen();
 				phase = nachEssen;
@@ -899,6 +942,9 @@ final class HolBot {
 				} else if (art == Art.SCHMELZEN) {
 					tastenLos(mc);
 					Ofen.starten();
+				} else if (art == Art.DUENGEN) {
+					tastenLos(mc);
+					Duenger.starten();
 				} else {
 					suchen(mc, p, level);
 				}
@@ -1076,6 +1122,23 @@ final class HolBot {
 		}
 		if (frei < 5) {
 			plan.add(new Object[] {"Verstauen", "verstauen"});
+		}
+		// Knochen -> Knochenmehl -> Getreide schneller reif machen, dann ernten
+		int knochen = zaehlen(p, s -> s.is(Items.BONE));
+		if (knochen > 0) {
+			plan.add(new Object[] {"Knochenmehl", (Runnable) () -> herstellen(
+					List.of(new CraftPlan.Wunsch(Items.BONE_MEAL, zaehlen(p, s -> s.is(Items.BONE_MEAL)) + knochen * 3)), "Knochenmehl")});
+		}
+		if (zaehlen(p, s -> s.is(Items.BONE_MEAL)) > 0 && Duenger.unreif(p, 16) != null) {
+			plan.add(new Object[] {"Düngen", (Runnable) () -> {
+				art = Art.DUENGEN;
+				zielName = "Düngen";
+				sammelBlock = null;
+				sammelName = "";
+				beginnen();
+				Duenger.starten();
+				DANACH.add(() -> farmStarten(st -> st.getBlock() instanceof CropBlock c && c.isMaxAge(st), 32));
+			}});
 		}
 		if (roh >= 4 && brennstoff) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
@@ -1648,8 +1711,10 @@ final class HolBot {
 		mc.options.keySprint.setDown(sprint);
 		// Auf dem Acker nicht hüpfen, sonst wird das Feld zertrampelt
 		boolean acker = art == Art.FARM && !flucht;
+		// Nur hüpfen, wenn über dem Kopf Platz ist (im Gang stößt man sich sonst nur den Kopf)
+		boolean kopfFrei = frei((ClientLevel) p.level(), p.blockPosition().above(2));
 		mc.options.keyJump.setDown(p.isInWater()
-				|| (p.onGround() && (springen || (sprint && huepfen && !acker && Mensch.chance(0.8)))));
+				|| (p.onGround() && (springen || (sprint && huepfen && !acker && kopfFrei && Mensch.chance(0.8)))));
 	}
 
 	/** Die nächsten Wegstücke sind flach und gerade: dann lohnt sich Sprint-Springen. */
@@ -1704,7 +1769,8 @@ final class HolBot {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
 						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
-								&& (e.distanceTo(p) < 4 || p.hasLineOfSight(e)))
+								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.
+								&& (p.hasLineOfSight(e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 
@@ -1712,6 +1778,11 @@ final class HolBot {
 	private static void fliehen(Minecraft mc, LocalPlayer p, Entity monster) {
 		Vec3 weg = p.position().subtract(monster.position());
 		Vec3 richtung = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
+		if (richtung == null) {
+			// Eingegraben, überall Wand: Weglaufen geht nicht, also wehren
+			kaempfen(mc, p, monster);
+			return;
+		}
 		Vec3 ziel = p.position().add(richtung.scale(4));
 		gehe(mc, p, ziel, p.horizontalCollision, true);
 		if (fliehTicks > 20 * 40) {
@@ -1731,7 +1802,7 @@ final class HolBot {
 				return d;
 			}
 		}
-		return basis;
+		return null; // kein Weg frei
 	}
 
 	private static boolean fluchtSicher(LocalPlayer p, Vec3 d) {
@@ -2343,6 +2414,14 @@ final class HolBot {
 	}
 
 	// ------------------------------------------------------------------ Hilfen
+
+	/** Was er gerade essen darf (normal oder im Notfall). */
+	private static Predicate<ItemStack> essbar = HolBot::istEssen;
+
+	/** Notfall-Essen im Fortschritt-Modus: alles Essbare außer Kugelfisch und giftigen Kartoffeln. */
+	private static boolean notEssen(ItemStack s) {
+		return !s.isEmpty() && s.has(DataComponents.FOOD) && !s.is(Items.PUFFERFISH) && !s.is(Items.POISONOUS_POTATO);
+	}
 
 	private static boolean istEssen(ItemStack s) {
 		return !s.isEmpty() && s.has(DataComponents.FOOD) && !s.is(Items.ROTTEN_FLESH) && !s.is(Items.SPIDER_EYE)

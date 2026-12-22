@@ -109,6 +109,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Diamanten, Ernte, Verstauen). Bessere Rüstung zieht er selbst an. Klappt ein Schritt nicht, sperrt er ihn
     3 Minuten und macht etwas anderes. Stirbt er, belebt er sich wieder und fängt von vorn an. Nether, Ende und
     Drache kann er noch nicht.
+    Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
+    Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Selbstschutz (1.24.0, ungetestet):** Fliegt ein Pfeil auf den Bot zu, macht er einen Schritt zur Seite.
+    Spannt ein Skelett den Bogen, läuft er im Zickzack. Sind nachts zu viele Monster in Sicht (4 oder mehr, am Tag
+    6), gräbt er sich 3 Blöcke tief ein, macht über sich zu und wartet bis zum Morgen. Dann baut er sich wieder hoch.
+    Monster hinter Erde oder Wänden beachtet er nicht mehr (vorher lief er unter der Erde vor Monstern weg, die oben
+    standen), und unter einer niedrigen Decke springt er nicht mehr.
   - `!hol pvp` / `!hol spieler Steve 3` (seit 1.22.0) – kämpft gegen Spieler (alle oder nur den genannten), nur auf
     freigegebenen Servern, nie gegen Verbündete oder Kreativ-Spieler. Er sucht sie bis 96 Blöcke weit und läuft hin.
   - **Neue Kampf-Steuerung (1.22.0)** für Monster und Spieler: beste Waffe (Axt gegen Schilde, Streitkolben im
