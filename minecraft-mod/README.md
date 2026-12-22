@@ -102,6 +102,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Skelette, Spinnen …), mit Sprung-Krit. Creepern weicht er aus, Endermen und Zombie-Piglins lässt er in Ruhe.
     Bei 5 Herzen oder weniger läuft er weg und isst. `!hol verteidigen` stellt nur ein, dass er sich wehrt –
     seit 1.22.0 schlägt er dann auch **Spieler zurück, die ihn angreifen**.
+  - `!hol besser` (auch `!hol durchspielen`, seit 1.23.0) – Modus **„Immer besser werden“**: Der Bot plant selbst
+    und macht immer weiter, bis du `!hol stop` schreibst: Holzwerkzeug → Essen → Steinwerkzeug → Eisen holen →
+    **im Ofen schmelzen** (Ofen baut er selbst, Brennstoff: Kohle, Bretter oder Holz) → Eisenspitzhacke, -schwert,
+    Eisenrüstung, Schild, Eimer → Diamanten → Diamantausrüstung → danach immer weiter Vorräte (Essen, Eisen, Holz,
+    Diamanten, Ernte, Verstauen). Bessere Rüstung zieht er selbst an. Klappt ein Schritt nicht, sperrt er ihn
+    3 Minuten und macht etwas anderes. Stirbt er, belebt er sich wieder und fängt von vorn an. Nether, Ende und
+    Drache kann er noch nicht.
   - `!hol pvp` / `!hol spieler Steve 3` (seit 1.22.0) – kämpft gegen Spieler (alle oder nur den genannten), nur auf
     freigegebenen Servern, nie gegen Verbündete oder Kreativ-Spieler. Er sucht sie bis 96 Blöcke weit und läuft hin.
   - **Neue Kampf-Steuerung (1.22.0)** für Monster und Spieler: beste Waffe (Axt gegen Schilde, Streitkolben im

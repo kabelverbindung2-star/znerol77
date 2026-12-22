@@ -58,7 +58,7 @@ final class HolBot {
 	private enum Phase { SUCHEN, LAUFEN, ABBAUEN, AUFSAMMELN, FLIEHEN, ESSEN, JAGEN, PFLANZEN, KISTE, GRABEN, TURM, ERHOLEN }
 
 	/** Was der Bot gerade erledigt. */
-	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN }
+	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN }
 
 	private static final int SUCH_RADIUS = 24;
 	private static final int MAX_KNOTEN = 6000;
@@ -112,6 +112,17 @@ final class HolBot {
 	private static boolean naechsteSpielerJagd;
 	/** Nur dieser Spieler (null = alle außer Verbündeten). */
 	private static String spielerName;
+	/** Modus "Immer besser werden" ("!hol besser"): plant nach jedem Auftrag selbst den nächsten, bis du stoppst. */
+	private static boolean fortschritt;
+	/** Ticks bis zum nächsten Schritt im Fortschritt-Modus (0 = nichts geplant). */
+	private static int weiterIn;
+	private static int totWarten;
+	private static String fortSchritt = "";
+	private static int runde;
+	/** Gerade fehlgeschlagene Schritte: Name -> Spielzeit, ab der er es wieder versucht. */
+	private static final Map<String, Long> GESPERRT = new HashMap<>();
+	/** Läuft starten() gerade aus dem Fortschritt-Modus heraus (dann den Modus nicht beenden)? */
+	private static boolean intern;
 	private static final java.util.Set<Integer> VERSCHONT = new java.util.HashSet<>();
 	private static BlockPos pflanzOrt;
 	private static Item saat;
@@ -173,7 +184,7 @@ final class HolBot {
 		String rest = n.substring(4).strip();
 		if (rest.isEmpty()) {
 			melden("Was soll ich holen? z. B. !hol pickaxe, !hol steinpickaxe, !hol starter, !hol holz 10, !hol diamanten, "
-					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol pvp, !hol spieler <Name>, !hol verstauen. Stoppen: !hol stop", false);
+					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol pvp, !hol spieler <Name>, !hol besser, !hol verstauen. Stoppen: !hol stop", false);
 			return false;
 		}
 		melden(starten(Minecraft.getInstance(), rest), false);
@@ -186,6 +197,22 @@ final class HolBot {
 			return Erlaubt.warumNicht(mc);
 		}
 		String w = wunsch.toLowerCase(Locale.ROOT).strip();
+		if (!intern) {
+			fortschritt = false;
+			weiterIn = 0;
+		}
+		if (w.matches("(besser|immer besser|fortschritt|durchspielen|spiel durchspielen|endlos|progress|auto)")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			fortschritt = true;
+			GESPERRT.clear();
+			runde = 0;
+			weiterIn = 1;
+			return "Modus \"Immer besser werden\": Ich plane selbst – Holzwerkzeug, Essen, Steinwerkzeug, Eisen holen und "
+					+ "schmelzen, Eisenrüstung und -werkzeug, Diamanten, Diamantausrüstung, danach immer weiter Vorräte. "
+					+ "Klappt ein Schritt nicht, mache ich erst etwas anderes. Sterbe ich, fange ich neu an. Stoppen: !hol stop";
+		}
 		// Spieler bekämpfen (PvP): "!hol pvp", "!hol spieler", "!hol spieler Steve", "!hol pvp 3"
 		if (w.matches("(pvp|spieler|player|players|spieler töten|spieler toeten)( .*)?")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
@@ -248,6 +275,9 @@ final class HolBot {
 			return "Ich mache bei Monstern weiter und laufe nur weg, wenn eins ganz nah ist.";
 		}
 		if (w.equals("stop") || w.equals("stopp") || w.equals("aus")) {
+			if (!aktiv && weiterIn > 0) {
+				return "Modus \"Immer besser werden\" gestoppt.";
+			}
 			if (!aktiv) {
 				return "Der Hol-Bot läuft gerade nicht.";
 			}
@@ -514,7 +544,10 @@ final class HolBot {
 		}
 		schlussText = null;
 		stoppen(mc, null);
-		melden(text, true);
+		melden(text, !fortschritt);
+		if (fortschritt) {
+			weiterIn = Mensch.ticks(30, 70); // kurz durchatmen, dann der nächste Schritt
+		}
 	}
 
 	/** Gesetzt, während er am Ende noch die Hotbar ordnet. */
@@ -523,6 +556,12 @@ final class HolBot {
 	static void stoppen(Minecraft mc, String grund) {
 		aktiv = false;
 		Werkbank.abbrechen(mc);
+		Ofen.abbrechen(mc);
+		if (fortschritt && grund != null && mc.level != null) {
+			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
+			GESPERRT.put(fortSchritt, mc.level.getGameTime() + 20 * 180);
+			weiterIn = 60;
+		}
 		sortiertNur = false;
 		Sicht.loslassen(mc);
 		tastenLos(mc);
@@ -578,6 +617,7 @@ final class HolBot {
 
 	static void tick(Minecraft mc) {
 		if (!aktiv) {
+			fortschrittWarten(mc);
 			return;
 		}
 		LocalPlayer p = mc.player;
@@ -650,6 +690,20 @@ final class HolBot {
 					fertig(mc, schlussText);
 				} else if (r != null) {
 					craftFertig(mc, r);
+				}
+				return;
+			}
+		}
+		if (Ofen.laeuft()) {
+			if (monster != null && nah < 5) {
+				Ofen.abbrechen(mc); // erst um das Monster kümmern, danach neu anfangen
+			} else {
+				Boolean r = Ofen.tick(mc, p);
+				if (Boolean.TRUE.equals(r)) {
+					fertig(mc, Ofen.geschmolzen() > 0 ? "Fertig: " + Ofen.geschmolzen() + " Sachen im Ofen geschmolzen."
+							: "Fertig: Es gab nichts zu schmelzen.");
+				} else if (r != null) {
+					stoppen(mc, "Gestoppt: " + Ofen.fehler());
 				}
 				return;
 			}
@@ -842,6 +896,9 @@ final class HolBot {
 					beuteSuchen(mc, p, level);
 				} else if (art == Art.HERSTELLEN) {
 					herstellenSuchen(mc, p, level);
+				} else if (art == Art.SCHMELZEN) {
+					tastenLos(mc);
+					Ofen.starten();
 				} else {
 					suchen(mc, p, level);
 				}
@@ -854,6 +911,271 @@ final class HolBot {
 			case KISTE -> kisteOeffnen(mc, p);
 			case GRABEN -> graben(mc, p, level);
 			default -> neuSuchen();
+		}
+	}
+
+	// ------------------------------------------------------------------ Modus "Immer besser werden"
+
+	private static void schmelzenStarten() {
+		art = Art.SCHMELZEN;
+		zielName = "Schmelzen";
+		sammelBlock = null;
+		sammelName = "";
+		beginnen();
+		Ofen.starten();
+	}
+
+	/** Läuft, solange der Bot zwischen zwei Schritten wartet: nach dem Tod wiederbeleben, dann den nächsten Schritt. */
+	private static void fortschrittWarten(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (!fortschritt || p == null || mc.level == null || !Erlaubt.hier(mc)) {
+			return;
+		}
+		if (!p.isAlive()) {
+			if (++totWarten % 60 == 20) {
+				p.respawn(); // wie "Wiederbeleben" drücken
+			}
+			weiterIn = 100;
+			return;
+		}
+		totWarten = 0;
+		if (weiterIn > 0 && --weiterIn == 0) {
+			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+				mc.gui.setScreen(null);
+			}
+			if (mc.gui.screen() != null) {
+				weiterIn = 40; // du hast ein Fenster offen: warten
+				return;
+			}
+			fortschrittWeiter(mc, p);
+		}
+	}
+
+	private record Teil(Item item, int kosten) {
+	}
+
+	private static final Teil[] EISEN = {new Teil(Items.IRON_PICKAXE, 3), new Teil(Items.IRON_SWORD, 2),
+			new Teil(Items.IRON_CHESTPLATE, 8), new Teil(Items.IRON_LEGGINGS, 7), new Teil(Items.IRON_HELMET, 5),
+			new Teil(Items.IRON_BOOTS, 4), new Teil(Items.IRON_AXE, 3)};
+	private static final Teil[] DIAMANT = {new Teil(Items.DIAMOND_PICKAXE, 3), new Teil(Items.DIAMOND_SWORD, 2),
+			new Teil(Items.DIAMOND_CHESTPLATE, 8), new Teil(Items.DIAMOND_LEGGINGS, 7), new Teil(Items.DIAMOND_HELMET, 5),
+			new Teil(Items.DIAMOND_BOOTS, 4), new Teil(Items.DIAMOND_AXE, 3)};
+
+	private static String endung(Item i) {
+		String id = BuiltInRegistries.ITEM.getKey(i).getPath();
+		return id.substring(id.indexOf('_'));
+	}
+
+	/** Holz/Gold/Leder 1, Stein/Kupfer/Kette 2, Eisen 3, Diamant 4, Netherit 5. */
+	private static int stufeVon(ItemStack s) {
+		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+		return id.startsWith("netherite") ? 5 : id.startsWith("diamond") ? 4 : id.startsWith("iron") ? 3
+				: id.startsWith("stone") || id.startsWith("copper") || id.startsWith("chainmail") ? 2 : 1;
+	}
+
+	/** Beste Stufe einer Sorte (z. B. "_sword"), im Inventar oder angezogen. */
+	private static int stufe(LocalPlayer p, String endung) {
+		int beste = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith(endung)) {
+				beste = Math.max(beste, stufeVon(s));
+			}
+		}
+		for (net.minecraft.world.entity.EquipmentSlot e : net.minecraft.world.entity.EquipmentSlot.values()) {
+			ItemStack s = p.getItemBySlot(e);
+			if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith(endung)) {
+				beste = Math.max(beste, stufeVon(s));
+			}
+		}
+		return beste;
+	}
+
+	/** Bessere Rüstung aus dem Inventar anziehen (Shift-Klick), die alte kommt ins Inventar. */
+	private static void anziehen(Minecraft mc, LocalPlayer p) {
+		if (mc.gui.screen() != null || !p.containerMenu.getCarried().isEmpty() || p.containerMenu != p.inventoryMenu) {
+			return;
+		}
+		net.minecraft.world.entity.EquipmentSlot[] teile = {net.minecraft.world.entity.EquipmentSlot.HEAD,
+				net.minecraft.world.entity.EquipmentSlot.CHEST, net.minecraft.world.entity.EquipmentSlot.LEGS,
+				net.minecraft.world.entity.EquipmentSlot.FEET};
+		String[] endungen = {"_helmet", "_chestplate", "_leggings", "_boots"};
+		for (int k = 0; k < 4; k++) {
+			ItemStack an = p.getItemBySlot(teile[k]);
+			int jetzt = an.isEmpty() ? 0 : stufeVon(an);
+			int beste = -1;
+			for (int i = 0; i < 36; i++) {
+				ItemStack s = p.getInventory().getItem(i);
+				if (!s.isEmpty() && BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith(endungen[k]) && stufeVon(s) > jetzt) {
+					beste = i;
+					jetzt = stufeVon(s);
+				}
+			}
+			if (beste < 0) {
+				continue;
+			}
+			int id = p.inventoryMenu.containerId;
+			if (!an.isEmpty()) {
+				mc.gameMode.handleContainerInput(id, 5 + k, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, p); // alte ausziehen
+			}
+			mc.gameMode.handleContainerInput(id, beste < 9 ? 36 + beste : beste, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, p);
+			melden("Ich ziehe " + itemName(p.getItemBySlot(teile[k]).getItem()) + " an.", false);
+		}
+	}
+
+	private static boolean gesperrt(Minecraft mc, String name) {
+		Long bis = GESPERRT.get(name);
+		return bis != null && mc.level.getGameTime() < bis;
+	}
+
+	/** Schaut, was fehlt, und startet den nächsten sinnvollen Schritt. */
+	private static void fortschrittWeiter(Minecraft mc, LocalPlayer p) {
+		anziehen(mc, p);
+		runde++;
+		List<Object[]> plan = new ArrayList<>(); // {Name, Befehl (String) oder Runnable}
+		int picke = stufe(p, "_pickaxe");
+		int essen = zaehlen(p, HolBot::istEssen);
+		int roh = zaehlen(p, s -> s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
+				|| s.is(Items.RABBIT) || s.is(Items.COD) || s.is(Items.SALMON));
+		boolean brennstoff = Werkbank.hat(p, Ofen::brennstoff);
+		if (picke < 1) {
+			plan.add(new Object[] {"Holzwerkzeug", "starter"});
+		}
+		if (essen < 3) {
+			plan.add(new Object[] {"Essen", "jagen 3"});
+			if (roh > 0 && brennstoff) {
+				plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
+			}
+		}
+		List<CraftPlan.Wunsch> stein = new ArrayList<>();
+		if (picke < 2) {
+			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));
+		}
+		if (stufe(p, "_sword") < 2) {
+			stein.add(new CraftPlan.Wunsch(Items.STONE_SWORD, 1));
+		}
+		if (stufe(p, "_axe") < 2) {
+			stein.add(new CraftPlan.Wunsch(Items.STONE_AXE, 1));
+		}
+		if (picke >= 1 && !stein.isEmpty()) {
+			plan.add(new Object[] {"Steinwerkzeug", (Runnable) () -> herstellen(stein, "Steinwerkzeug")});
+		}
+		// Eisen: was fehlt noch, was kann ich schon bauen?
+		if (picke >= 2) {
+			metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
+		}
+		if (picke >= 3) {
+			metallPlanen(mc, p, plan, DIAMANT, 4, Items.DIAMOND, "Diamant", false);
+		}
+		// Alles da: immer weiter Vorräte sammeln
+		int frei = 0;
+		for (int i = 0; i < 36; i++) {
+			if (p.getInventory().getItem(i).isEmpty()) {
+				frei++;
+			}
+		}
+		if (frei < 5) {
+			plan.add(new Object[] {"Verstauen", "verstauen"});
+		}
+		if (roh >= 4 && brennstoff) {
+			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
+		}
+		String[] vorrat = picke >= 3 ? new String[] {"jagen 4", "eisen 8", "holz 16", "diamanten 3", "farm 32"}
+				: new String[] {"jagen 4", "holz 16", "eisen 6", "farm 32"};
+		for (int i = 0; i < vorrat.length; i++) {
+			String v = vorrat[(runde + i) % vorrat.length];
+			plan.add(new Object[] {"Vorrat " + v, v});
+		}
+		for (Object[] schritt : plan) {
+			String name = (String) schritt[0];
+			if (gesperrt(mc, name)) {
+				continue;
+			}
+			fortSchritt = name;
+			melden("Immer besser werden – nächster Schritt: " + name, false);
+			intern = true;
+			try {
+				if (schritt[1] instanceof Runnable r) {
+					DANACH.clear();
+					danachVerstauen = false;
+					r.run();
+				} else {
+					String antwort = starten(mc, (String) schritt[1]);
+					if (!aktiv) {
+						// ging gar nicht erst los (z. B. "Für Diamanten brauche ich …"): sperren, gleich das Nächste
+						GESPERRT.put(name, mc.level.getGameTime() + 20 * 180);
+						melden(antwort, false);
+						continue;
+					}
+				}
+			} finally {
+				intern = false;
+			}
+			return;
+		}
+		weiterIn = 20 * 30; // gerade geht nichts: in 30 Sekunden nochmal schauen
+	}
+
+	/** Eisen- oder Diamant-Ausrüstung: bauen, was geht; sonst schmelzen oder Erz holen. */
+	private static void metallPlanen(Minecraft mc, LocalPlayer p, List<Object[]> plan, Teil[] teile, int stufe, Item metall,
+			String name, boolean eisen) {
+		List<Teil> fehlt = new ArrayList<>();
+		for (Teil t : teile) {
+			if (stufe(p, endung(t.item())) < stufe) {
+				fehlt.add(t);
+			}
+		}
+		if (eisen && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
+			fehlt.add(new Teil(Items.SHIELD, 1));
+		}
+		if (eisen && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
+			fehlt.add(new Teil(Items.BUCKET, 3));
+		}
+		if (fehlt.isEmpty()) {
+			return;
+		}
+		int hab = zaehlen(p, s -> s.is(metall));
+		int brauche = 0;
+		List<CraftPlan.Wunsch> bauen = new ArrayList<>();
+		int rest = hab;
+		for (Teil t : fehlt) {
+			brauche += t.kosten();
+			if (t.kosten() <= rest) {
+				rest -= t.kosten();
+				bauen.add(new CraftPlan.Wunsch(t.item(), 1));
+			}
+		}
+		if (!bauen.isEmpty()) {
+			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
+		}
+		if (eisen && zaehlen(p, s -> s.is(Items.RAW_IRON)) > 0) {
+			if (Werkbank.hat(p, Ofen::brennstoff)) {
+				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> schmelzenMitOfen(p)});
+			} else {
+				plan.add(new Object[] {"Brennstoff", "holz 6"});
+			}
+		}
+		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
+		if (fehltMetall > 0) {
+			plan.add(new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))});
+		}
+	}
+
+	/** Schmelzen; fehlt ein Ofen (auch keiner in der Nähe), erst einen bauen. */
+	private static void schmelzenMitOfen(LocalPlayer p) {
+		boolean ofenDa = Werkbank.hat(p, s -> s.is(Items.FURNACE));
+		BlockPos fuss = p.blockPosition();
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {
+			if (p.level().getBlockState(b).is(Blocks.FURNACE)) {
+				ofenDa = true;
+				break;
+			}
+		}
+		if (ofenDa) {
+			schmelzenStarten();
+		} else {
+			herstellen(List.of(new CraftPlan.Wunsch(Items.FURNACE, 1)), "Ofen");
+			DANACH.add(HolBot::schmelzenStarten);
 		}
 	}
 

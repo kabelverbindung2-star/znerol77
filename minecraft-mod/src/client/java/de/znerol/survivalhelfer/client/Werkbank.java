@@ -474,7 +474,7 @@ final class Werkbank {
 	}
 
 	/** Ein Block in Reichweite, auf den man die Werkbank stellen kann (nicht da, wo man selbst steht). */
-	private static BlockPos platzFuerTisch(LocalPlayer p) {
+	static BlockPos platzFuerTisch(LocalPlayer p) {
 		BlockPos fuss = p.blockPosition();
 		Vec3 blick = p.getViewVector(1F);
 		BlockPos beste = null;
