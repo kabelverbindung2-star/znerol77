@@ -313,6 +313,7 @@ final class HolBot {
 		art = Art.SAMMELN;
 		danachVerstauen = false;
 		DANACH.clear();
+		aufgabe = wunsch; // für "weitermachen" nach dem Bau einer neuen Spitzhacke
 		steinSuche = false;
 		if (w.matches(".*(verstau|einlager|kiste|truhe|fass).*")) {
 			String ohne = w.replaceAll("\\b(und|dann|danach|in|die|der|eine|kiste|truhe|fass|verstauen|verstau|einlagern)\\b", " ")
@@ -385,7 +386,7 @@ final class HolBot {
 		if (w.matches(".*(jag|fleisch|essen|nahrung|food|tiere).*")) {
 			jagenStarten(anzahl > 0 ? anzahl : 3);
 			return "Hol-Bot jagt " + jagdZiel + " Tiere (Kuh, Schwein, Schaf, Huhn, Hase). Babys und Tiere mit Namen lasse ich "
-					+ "in Ruhe, und von jeder Art bleiben mindestens 2 übrig." + danach + " Stoppen: !hol stop";
+					+ "in Ruhe. Sehe ich keine, gehe ich nach oben und laufe herum." + danach + " Stoppen: !hol stop";
 		}
 		sammelName = w;
 		Predicate<BlockState> pr = blockFinden(w);
@@ -507,6 +508,7 @@ final class HolBot {
 		erkundet = 0;
 		grabenLaeuft = false;
 		ausgraben = false;
+		hoehlen.clear();
 		nebenJagd = false;
 		UNERREICHBAR.clear();
 		VERSCHONT.clear();
@@ -1566,6 +1568,8 @@ final class HolBot {
 						: "Hier sehe ich nichts Reifes. Versuch es später nochmal.");
 			} else if (art == Art.VERSTAUEN) {
 				stoppen(mc, "Gestoppt: Keine Kiste oder kein Fass in der Nähe, an das ich drankomme.");
+			} else if (art == Art.ERZ && hoehleStarten(p, level)) {
+				melden("Da ist eine Höhle. Ich schaue dort nach Erz (geht schneller als graben).", false);
 			} else if (art == Art.ERZ || steinSuche) {
 				grabenStarten(mc, p);
 			} else if (erkundet < maxErkunden()) {
@@ -1677,7 +1681,91 @@ final class HolBot {
 	/** Gräbt er sich gerade nach oben (Ausgraben)? */
 	private static boolean ausgraben;
 
+	/** Der letzte Befehl (z. B. "stein 64"), um nach einer neuen Spitzhacke weiterzumachen. */
+	private static String aufgabe;
+
+	/** Kann er diesen Block mit etwas aus dem Inventar so abbauen, dass er etwas bekommt? */
+	private static boolean werkzeugDa(LocalPlayer p, BlockState s) {
+		if (!s.requiresCorrectToolForDrops()) {
+			return true;
+		}
+		for (int i = 0; i < 36; i++) {
+			ItemStack st = p.getInventory().getItem(i);
+			if (!st.isEmpty() && st.isCorrectToolForDrops(s)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Keine passende Spitzhacke (kaputt gegangen oder nie gehabt): erst eine bauen, dann weitermachen. */
+	private static void spitzhackeFehlt(Minecraft mc, LocalPlayer p, BlockState s) {
+		Sicht.loslassen(mc);
+		tastenLos(mc);
+		if (fortschritt) {
+			stoppen(mc, null); // der Planer baut zuerst Werkzeug
+			weiterIn = 20;
+			melden("Ich habe keine passende Spitzhacke mehr. Ich baue zuerst eine.", false);
+			return;
+		}
+		Item pick = new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(s) ? Items.WOODEN_PICKAXE
+				: new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(s) ? Items.STONE_PICKAXE : Items.IRON_PICKAXE;
+		String weiter = aufgabe;
+		herstellen(List.of(new CraftPlan.Wunsch(pick, zaehlen(p, x -> x.is(pick)) + 1)), itemName(pick));
+		if (weiter != null) {
+			DANACH.addFirst(() -> starten(mc, weiter));
+		}
+		melden("Ohne passende Spitzhacke bekomme ich hier nichts. Ich baue erst eine " + itemName(pick) + ", dann mache ich weiter.", false);
+	}
+
+	/** Höhlen, in denen er bei dieser Aufgabe schon war. */
+	private static final List<BlockPos> hoehlen = new ArrayList<>();
+
+	/**
+	 * Erz suchen: eine Höhle in der Nähe (offen erreichbar, ohne Himmel, etwas tiefer, viel Luft) ist schneller als
+	 * graben. Höchstens 6 Höhlen pro Aufgabe, jede nur einmal.
+	 */
+	private static boolean hoehleStarten(LocalPlayer p, ClientLevel level) {
+		if (hoehlen.size() >= 6) {
+			return false;
+		}
+		BlockPos fuss = p.blockPosition();
+		List<BlockPos> kandidaten = new ArrayList<>();
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-20, -14, -20), fuss.offset(20, 3, 20))) {
+			if (((b.getX() | b.getZ()) & 1) != 0 || b.distSqr(fuss) < 64 || level.canSeeSky(b) || !begehbar(level, b)) {
+				continue;
+			}
+			BlockPos k = b.immutable();
+			if (hoehlen.stream().anyMatch(h -> h.distSqr(k) < 16 * 16)) {
+				continue;
+			}
+			int luft = 0;
+			for (BlockPos l : BlockPos.betweenClosed(k.offset(-2, 0, -2), k.offset(2, 2, 2))) {
+				if (level.getBlockState(l).isAir()) {
+					luft++;
+				}
+			}
+			if (luft >= 40 && !level.getFluidState(k).is(net.minecraft.tags.FluidTags.LAVA)) {
+				kandidaten.add(k);
+			}
+		}
+		kandidaten.sort(Comparator.comparingInt((BlockPos k) -> k.getY()).thenComparingDouble(k -> k.distSqr(fuss)));
+		BlockPos start = stehPlatz(level, p);
+		for (int i = 0; i < Math.min(4, kandidaten.size()); i++) {
+			BlockPos k = kandidaten.get(i);
+			List<BlockPos> w = wegFinden(level, start, k);
+			if (w != null && w.size() > 3) {
+				hoehlen.add(k);
+				wegStarten(p, w);
+				erkunden = true;
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
+		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
 			stoppen(mc, "Gestoppt: Zum Graben brauche ich eine Spitzhacke (!hol pickaxe).");
 			return;
@@ -1695,6 +1783,10 @@ final class HolBot {
 	}
 
 	private static void graben(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (besteSpitzhacke(p) < 1) { // beim Graben kaputt gegangen
+			spitzhackeFehlt(mc, p, Blocks.STONE.defaultBlockState());
+			return;
+		}
 		if (ticks % 10 == 0) {
 			if (art == Art.ERZ) {
 				List<BlockPos> erz = sichtbareZiele(level, p, 5, 1);
@@ -2287,6 +2379,10 @@ final class HolBot {
 		if (art == Art.FARM) {
 			saat = saatFuer(zustand);
 		}
+		if (!werkzeugDa(p, zustand)) {
+			spitzhackeFehlt(mc, p, zustand);
+			return;
+		}
 		if (!inReichweite(p, block) || ticks > 20 * 25) {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
@@ -2423,10 +2519,8 @@ final class HolBot {
 				|| (e instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())) {
 			return false;
 		}
-		// Von jeder Art mindestens 2 Erwachsene übrig lassen, damit sie sich vermehren können
-		long andere = e.level().getEntities(e, e.getBoundingBox().inflate(32), x -> x.getType() == t && x.isAlive()
-				&& !(x instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())).size();
-		return andere >= 2;
+		// Früher blieben die letzten 2 jeder Art übrig. Das lohnt sich nur mit einer Tierfarm (die baut er noch nicht).
+		return true;
 	}
 
 	private static Entity sichtbaresTier(LocalPlayer p) {
@@ -2444,7 +2538,9 @@ final class HolBot {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen
 				return;
 			}
-			if (erkundet < maxErkunden()) {
+			if (!spielerJagd && !monsterJagd && !level.canSeeSky(p.blockPosition()) && ausgrabenStarten(mc, p, level)) {
+				erkundet = 0; // Tiere gibt es oben: erst nach oben, dann umschauen und herumlaufen
+			} else if (erkundet < maxErkunden()) {
 				erkunden(mc, p, level);
 			} else if (ausgrabenStarten(mc, p, level)) {
 				erkundet = 0;
@@ -2458,8 +2554,8 @@ final class HolBot {
 			} else if (erlegt > 0) {
 				fertig(mc, "Fertig: " + tiere(erlegt) + " gejagt. Mehr Tiere, die ich jagen darf, sehe ich hier nicht.");
 			} else {
-				stoppen(mc, "Gestoppt: Ich sehe keine Tiere, die ich jagen darf (Babys, Tiere mit Namen und die letzten 2 "
-						+ "jeder Art lasse ich in Ruhe).");
+				stoppen(mc, "Gestoppt: Ich sehe keine Tiere, die ich jagen darf (Babys, Tiere mit Namen "
+						+ "lasse ich in Ruhe).");
 			}
 			return;
 		}

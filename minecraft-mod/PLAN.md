@@ -33,6 +33,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 1w | Bot ruhiger: kein Sprint-Hüpfen, langsameres und selteneres Umschauen | 1.29.0 – **nicht im Spiel getestet**, nur gebaut |
 | 1x | Großer Hunger ohne Essen: Arbeit unterbrechen, erst Essen holen. Offen: Tunnel zu Tieren graben, wenn draußen viele Monster sind | 1.30.0 – **nicht im Spiel getestet**, nur gebaut |
 | 1y | Rechts-Shift auf gesperrtem Server: Nachfrage mit Warnung, „Ja“ gibt den Server frei | 1.31.0 – **nicht im Spiel getestet**, nur gebaut |
+| 1z | Erz-Gespür (grobe Richtung), Höhlen zum Erz-Suchen, Spitzhacke fehlt → erst bauen, Jagen ohne „letzte 2“, unter der Erde erst nach oben. Offen: Tierfarm bauen | 1.32.0 – **nicht im Spiel getestet**, nur gebaut |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |

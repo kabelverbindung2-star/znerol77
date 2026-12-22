@@ -40,6 +40,39 @@ final class Graben {
 	private static int zubauVersuche;
 	/** Für die Anzeige. */
 	static String was = "";
+	/** Welches Erz er "erahnt" (null = kein Gespür). Gesetzt vom Hol-Bot beim Erz-Graben. */
+	static java.util.function.Predicate<BlockState> gespuer;
+
+	/**
+	 * Erz-Gespür: grob, in welcher Himmelsrichtung im Umkreis von 24 Blöcken viel Erz ist. Kein genauer Ort, nur
+	 * etwa die Hälfte der Blöcke zählt mit, dazu etwas Zufall – besser als ein normaler Spieler, aber kein X-Ray.
+	 */
+	private static Direction ahnung(Level level, BlockPos fuss) {
+		if (gespuer == null) {
+			return null;
+		}
+		int[] n = new int[4];
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-24, -4, -24), fuss.offset(24, 4, 24))) {
+			if (((b.getX() + b.getY() + b.getZ()) & 1) != 0 || !gespuer.test(level.getBlockState(b))) {
+				continue;
+			}
+			int dx = b.getX() - fuss.getX();
+			int dz = b.getZ() - fuss.getZ();
+			Direction d = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? Direction.EAST : Direction.WEST)
+					: (dz > 0 ? Direction.SOUTH : Direction.NORTH);
+			n[d.get2DDataValue()]++;
+		}
+		Direction beste = null;
+		double bestWert = 2.5; // zu wenig Erz: kein Gefühl
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			double w = n[d.get2DDataValue()] + Mensch.zufall(0, 2);
+			if (w > bestWert) {
+				bestWert = w;
+				beste = d;
+			}
+		}
+		return beste;
+	}
 
 	/** Startet das Graben. {@code zielY}: bis zu dieser Höhe als Treppe, danach gerade Gänge (wenn {@code stripDanach}). */
 	static void starten(LocalPlayer p, int hoehe) {
@@ -120,6 +153,11 @@ final class Graben {
 				}
 				strip = true;
 				gang = 0;
+				Direction a = ahnung(p.level(), fuss);
+				if (a != null) {
+					richtung = a;
+					was = "hat ein Gefühl, wo Erz ist";
+				}
 			}
 			BlockPos vorne = fuss.relative(richtung);
 			boolean gerade = strip || flachJetzt;
@@ -188,6 +226,15 @@ final class Graben {
 				flachJetzt = false; // nächster Schritt wieder nach unten
 			} else {
 				flach = 0;
+			}
+			if (strip && !quer && gang > 0 && gang % 10 == 0) {
+				// Unterwegs ab und zu "nachspüren": liegt das Erz eher seitlich, dorthin abbiegen
+				Direction a = ahnung(p.level(), fuss);
+				if (a != null && a != richtung && a != richtung.getOpposite()) {
+					richtung = a;
+					gang = 0;
+					return null;
+				}
 			}
 			if (strip && ++gang >= (quer ? 4 : 40)) {
 				// Am Gangende: abbiegen, ein Stück quer, dann parallel zurück (wie beim Strip-Mining)

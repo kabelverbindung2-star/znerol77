@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.32.0 (ungetestet):** Erz-Gespür: Beim Gänge-Graben spürt er grob, in welcher Richtung viel Erz ist
+    (kein genauer Ort, etwas Zufall – kein X-Ray), und gräbt dorthin. Sieht er beim Erz-Suchen eine Höhle in der Nähe,
+    geht er zuerst dort hinein (schneller als graben). Hat er keine passende Spitzhacke (kaputt oder nie gehabt), baut er
+    erst eine und macht dann weiter, statt Stein mit der Hand zu schlagen. Beim Jagen lässt er nicht mehr „die letzten 2“
+    übrig. Sieht er unter der Erde keine Tiere, gräbt er sich zuerst nach oben.
   - **Neu in 1.31.0 (ungetestet):** Rechts-Shift auf einem nicht freigegebenen Server fragt zuerst: „Darfst du hier
     Mods benutzen?“ – „Ja“ gibt den Server frei (dauerhaft), „Nein“ öffnet das Menü, die Hilfen bleiben dort aus
     (bis zum Spielende fragt es dann nicht nochmal).
