@@ -77,7 +77,7 @@ final class MaceHelfer {
 				drehPitch *= 0.3F;
 			}
 			if (ziel == null) {
-				status(mc, p, "kein Gegner fast vor dir (unter dir, bis " + (int) sichtWinkel + "° neben dem Fadenkreuz)");
+				status(mc, p, warumKeiner(mc, p, sichtWinkel));
 				return;
 			}
 		}
@@ -101,8 +101,8 @@ final class MaceHelfer {
 
 		double d = p.getEyePosition().distanceTo(ziel.getBoundingBox().getCenter());
 		status(mc, p, (modus == 2 ? "wartet auf " : "zielt auf ") + ziel.getName().getString() + " (" + (int) d + " m)"
-				+ (gleitet ? (Einstellungen.MACE_ELYTRA.an() && slot(p, MaceHelfer::brustpanzer) >= 0 ? " – Gleitflug, wechselt gleich"
-						: " – Gleitflug: Sturz-Schlag erst ohne Elytra (Brustpanzer in die Leiste)") : ""));
+				+ (gleitet ? (Einstellungen.MACE_ELYTRA.an() && slot(p, MaceHelfer::brustpanzer) >= 0 ? " – wechselt gleich"
+						: " – Brustpanzer in die Leiste!") : ""));
 
 		// Elytra-Mace: kurz vor dem Ziel Brustpanzer anziehen (nur ohne Gleitflug gibt es den Sturz-Schlag)
 		if (gleitet && Einstellungen.MACE_ELYTRA.an() && modus != 1) {
@@ -243,7 +243,7 @@ final class MaceHelfer {
 	/** Zeigt über der Leiste, was der Helfer gerade macht (abschaltbar). */
 	private static void status(Minecraft mc, LocalPlayer p, String text) {
 		if (Einstellungen.MACE_STATUS.an() && p.tickCount % 5 == 0) {
-			p.sendOverlayMessage(Component.literal("Mace-Helfer: " + text).withStyle(ChatFormatting.GOLD));
+			p.sendOverlayMessage(Component.literal("Mace: " + text).withStyle(ChatFormatting.GOLD));
 		}
 	}
 
@@ -267,6 +267,40 @@ final class MaceHelfer {
 		}
 		Vec3 zu = e.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
 		return zu.dot(p.getViewVector(1.0F)) >= Math.cos(Math.toRadians(winkel));
+	}
+
+	/** Sagt beim nächsten Wesen, warum es nicht genommen wird – damit man weiß, was los ist. */
+	private static String warumKeiner(Minecraft mc, LocalPlayer p, double winkel) {
+		LivingEntity naechster = null;
+		for (Entity e : mc.level.entitiesForRendering()) {
+			if (e instanceof LivingEntity l && l != p && l.isAlive() && !(l instanceof net.minecraft.world.entity.decoration.ArmorStand)
+					&& p.distanceTo(l) <= 48 && (naechster == null || winkelZu(p, l) < winkelZu(p, naechster))) {
+				naechster = l;
+			}
+		}
+		if (naechster == null) {
+			return "niemand in der Nähe";
+		}
+		String name = naechster.getName().getString() + " " + (int) p.distanceTo(naechster) + "m: ";
+		String grund = Ziele.grund("mace_helfer", p, naechster);
+		if (grund != null) {
+			return name + grund;
+		}
+		if (p.distanceTo(naechster) > 40) {
+			return name + "zu weit";
+		}
+		if (naechster.getY() > p.getY() + 1) {
+			return name + "nicht unter dir";
+		}
+		if (!p.hasLineOfSight(naechster)) {
+			return name + "keine Sicht";
+		}
+		return name + (int) winkelZu(p, naechster) + "° daneben (erlaubt " + (int) winkel + "°)";
+	}
+
+	private static double winkelZu(LocalPlayer p, LivingEntity e) {
+		Vec3 zu = e.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
+		return Math.toDegrees(Math.acos(Mth.clamp(zu.dot(p.getViewVector(1.0F)), -1, 1)));
 	}
 
 	private static LivingEntity finden(Minecraft mc, LocalPlayer p, double winkel) {

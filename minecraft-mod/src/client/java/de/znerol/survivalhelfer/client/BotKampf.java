@@ -75,7 +75,7 @@ final class BotKampf {
 			Player bester = null;
 			for (Player s : p.level().players()) {
 				if (s != p && s.isAlive() && s.swinging && s.distanceTo(p) < 5 && !s.isCreative() && !s.isSpectator()
-						&& !p.isAlliedTo(s) && (bester == null || s.distanceTo(p) < bester.distanceTo(p))) {
+						&& !Ziele.verbuendet(p, s) && (bester == null || s.distanceTo(p) < bester.distanceTo(p))) {
 					bester = s;
 				}
 			}

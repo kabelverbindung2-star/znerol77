@@ -2504,7 +2504,7 @@ final class HolBot {
 	private static boolean jagbar(Entity e) {
 		if (spielerJagd && !nebenJagd) {
 			return e instanceof net.minecraft.world.entity.player.Player s && s != Minecraft.getInstance().player && s.isAlive()
-					&& !s.isCreative() && !s.isSpectator() && !Minecraft.getInstance().player.isAlliedTo(s)
+					&& !s.isCreative() && !s.isSpectator() && !Ziele.verbuendet(Minecraft.getInstance().player, s)
 					&& (spielerName == null || s.getName().getString().equalsIgnoreCase(spielerName));
 		}
 		if (monsterJagd && !nebenJagd) {

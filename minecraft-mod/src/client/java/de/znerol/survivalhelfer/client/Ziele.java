@@ -26,19 +26,45 @@ final class Ziele {
 	}
 
 	static boolean passt(String hack, LocalPlayer p, LivingEntity e) {
-		if (e == p || !e.isAlive() || e instanceof ArmorStand || e.isInvulnerable()) {
-			return false;
+		return grund(hack, p, e) == null;
+	}
+
+	/** Warum dieses Wesen kein Ziel ist (für die Status-Anzeige), oder null, wenn es passt. */
+	static String grund(String hack, LocalPlayer p, LivingEntity e) {
+		if (e == p || !e.isAlive() || e instanceof ArmorStand) {
+			return "kein Gegner";
+		}
+		if (e.isInvulnerable()) {
+			return "unverwundbar";
 		}
 		if (e instanceof Player s) {
-			return zahl(hack, "spieler").an() && !s.isCreative() && !s.isSpectator() && !p.isAlliedTo(s);
+			if (!zahl(hack, "spieler").an()) {
+				return "Ziel Spieler ist aus";
+			}
+			if (s.isCreative() || s.isSpectator()) {
+				return "Kreativ/Zuschauer";
+			}
+			if (verbuendet(p, s)) {
+				return "dein Team";
+			}
+			return null;
 		}
 		if (e instanceof Enemy) {
-			return zahl(hack, "feinde").an();
+			return zahl(hack, "feinde").an() ? null : "Ziel feindliche Mobs ist aus";
 		}
 		if (e instanceof OwnableEntity o && o.getOwner() == p) {
-			return false;
+			return "dein zahmes Tier";
 		}
-		return zahl(hack, "tiere").an();
+		return zahl(hack, "tiere").an() ? null : "Ziel friedliche Mobs ist aus";
+	}
+
+	/**
+	 * Wirklich im selben Team? Viele Server stecken ALLE Spieler in ein Team (z. B. damit man nicht zusammenstößt oder
+	 * für die Tab-Liste). Das zählt nur, wenn das Team Schläge untereinander verbietet.
+	 */
+	static boolean verbuendet(LocalPlayer p, Player s) {
+		net.minecraft.world.scores.PlayerTeam team = p.getTeam();
+		return team != null && team == s.getTeam() && !team.isAllowFriendlyFire();
 	}
 
 	/** Die drei Schalter für das Rechtsklick-Fenster. */

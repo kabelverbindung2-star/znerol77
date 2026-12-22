@@ -164,7 +164,7 @@ public final class Kampf {
 			return false;
 		}
 		if (e instanceof Player s) {
-			return !s.isCreative() && !s.isSpectator() && !p.isAlliedTo(s);
+			return !s.isCreative() && !s.isSpectator() && !Ziele.verbuendet(p, s);
 		}
 		return e instanceof Enemy;
 	}

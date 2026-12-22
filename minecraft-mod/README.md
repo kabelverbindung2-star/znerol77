@@ -114,6 +114,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.38.1:** Mace-Helfer sagt jetzt beim nächsten Wesen, **warum** er es nicht nimmt (z. B. „Steve 12m: 70°
+    daneben (erlaubt 58°)“, „nicht unter dir“, „keine Sicht“, „dein Team“, „Ziel Spieler ist aus“). Außerdem: Viele
+    Server stecken alle Spieler in ein gemeinsames Team (für die Tab-Liste oder gegen Zusammenstoßen) – dann galten bisher
+    alle als „Verbündete“ und wurden nie angegriffen. Jetzt zählt das gemeinsame Team nur noch, wenn es Schläge
+    untereinander wirklich verbietet. Gilt für alle Kampf-Hilfen und den Bot. *Getestet: Anzeige im Spiel. Die
+    Team-Änderung nicht (geht nur mit einem zweiten Spieler).*
   - **Neu in 1.38.0:** Mace-Helfer stärker und menschlicher: dreht wie eine echte Maus (beschleunigt, bremst ab,
     leichtes Zittern, Zielpunkt wandert), rechnet voraus, wo der Gegner ist, wenn du unten ankommst (aus seiner Bewegung –
     wichtig bei Spielern, deren Tempo dein Spiel sonst nicht kennt), sucht Gegner bis 40 Blöcke. Neu: **Elytra-Wechsel** –
