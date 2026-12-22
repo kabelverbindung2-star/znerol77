@@ -100,7 +100,15 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Acker springt er nicht, damit nichts zertrampelt wird.
   - `!hol monster 5` (auch `!hol mobs`, `!hol zombies`, `!hol kill`) – tötet Monster, die er sieht (Zombies,
     Skelette, Spinnen …), mit Sprung-Krit. Creepern weicht er aus, Endermen und Zombie-Piglins lässt er in Ruhe.
-    Bei 5 Herzen oder weniger läuft er weg und isst. `!hol verteidigen` stellt nur ein, dass er sich wehrt.
+    Bei 5 Herzen oder weniger läuft er weg und isst. `!hol verteidigen` stellt nur ein, dass er sich wehrt –
+    seit 1.22.0 schlägt er dann auch **Spieler zurück, die ihn angreifen**.
+  - `!hol pvp` / `!hol spieler Steve 3` (seit 1.22.0) – kämpft gegen Spieler (alle oder nur den genannten), nur auf
+    freigegebenen Servern, nie gegen Verbündete oder Kreativ-Spieler. Er sucht sie bis 96 Blöcke weit und läuft hin.
+  - **Neue Kampf-Steuerung (1.22.0)** für Monster und Spieler: beste Waffe (Axt gegen Schilde, Streitkolben im
+    Fallen), kreist um den Gegner, Sprung-Krits, W-Tap und Abstand halten gegen Spieler, Jump-Reset bei Treffern,
+    Schild gegen gespannte Bögen und Creeper, **ein** Goldapfel und Totem in die zweite Hand bei wenig Leben, Bogen
+    mit Vorhalt für Gegner ab 9 Blöcken. Damit es menschlich aussieht: Reaktionszeit beim Zielwechsel, Maus mit
+    Überdrehen und Zittern, zielt mal auf Brust, mal auf Kopf, klickt nicht im gleichen Takt und verfehlt selten.
   - `!hol jagen 3` – jagt Tiere fürs Essen (Kuh, Schwein, Schaf, Huhn, Hase). Babys und Tiere mit Namen
     lässt er in Ruhe, und von jeder Art bleiben mindestens 2 Erwachsene übrig.
   - `!hol verstauen` – bringt deine Sachen in die nächste Kiste oder das nächste Fass. Werkzeug, Waffen,

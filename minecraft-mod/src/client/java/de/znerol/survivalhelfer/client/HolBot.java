@@ -90,7 +90,6 @@ final class HolBot {
 	private static float gehBlick = 15F;
 	static final String[] MONSTER_MODI = {"Weglaufen", "Anhalten, du kämpfst", "Weitermachen", "Verteidigen"};
 	private static int kampfTicks;
-	private static int kritWarten;
 	private static int fliehTicks;
 	private static boolean unterbrochen;
 	private static boolean wartetAufDich;
@@ -108,6 +107,11 @@ final class HolBot {
 	/** Jagt der Bot Monster statt Tiere ("!hol monster")? */
 	private static boolean monsterJagd;
 	private static boolean naechsteMonsterJagd;
+	/** Jagt der Bot Spieler ("!hol pvp" / "!hol spieler Name")? Nur auf erlaubten Servern, nie Verbündete. */
+	private static boolean spielerJagd;
+	private static boolean naechsteSpielerJagd;
+	/** Nur dieser Spieler (null = alle außer Verbündeten). */
+	private static String spielerName;
 	private static final java.util.Set<Integer> VERSCHONT = new java.util.HashSet<>();
 	private static BlockPos pflanzOrt;
 	private static Item saat;
@@ -169,7 +173,7 @@ final class HolBot {
 		String rest = n.substring(4).strip();
 		if (rest.isEmpty()) {
 			melden("Was soll ich holen? z. B. !hol pickaxe, !hol steinpickaxe, !hol starter, !hol holz 10, !hol diamanten, "
-					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol verstauen. Stoppen: !hol stop", false);
+					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol pvp, !hol spieler <Name>, !hol verstauen. Stoppen: !hol stop", false);
 			return false;
 		}
 		melden(starten(Minecraft.getInstance(), rest), false);
@@ -182,6 +186,30 @@ final class HolBot {
 			return Erlaubt.warumNicht(mc);
 		}
 		String w = wunsch.toLowerCase(Locale.ROOT).strip();
+		// Spieler bekämpfen (PvP): "!hol pvp", "!hol spieler", "!hol spieler Steve", "!hol pvp 3"
+		if (w.matches("(pvp|spieler|player|players|spieler töten|spieler toeten)( .*)?")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			int n = 0;
+			String name = null;
+			for (String t : wunsch.strip().split("\\s+")) {
+				if (t.matches("\\d{1,3}")) {
+					n = Integer.parseInt(t);
+				} else if (!t.toLowerCase(Locale.ROOT).matches("pvp|spieler|player|players|töten|toeten|kill")) {
+					name = t;
+				}
+			}
+			sammelBlock = null;
+			DANACH.clear();
+			danachVerstauen = false;
+			steinSuche = false;
+			naechsteSpielerJagd = true;
+			spielerName = name;
+			jagenStarten(n > 0 ? n : 3);
+			return "Hol-Bot kämpft gegen " + (name != null ? name : "Spieler") + " (" + jagdZiel + "x). Verbündete und "
+					+ "Kreativ-Spieler lasse ich in Ruhe. Bei wenig Leben esse ich Goldäpfel und nehme ein Totem. Stoppen: !hol stop";
+		}
 		// Was bei Monstern passieren soll (startet den Bot nicht)
 		if (w.matches(".*(monster|mobs?\\b|zombie|skelett|spinne|kill|töte|toete|töten|toeten|kämpf|kaempf|hau drauf).*")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
@@ -204,7 +232,8 @@ final class HolBot {
 		}
 		if (w.matches(".*(angreif|greif|attack|verteidig|wehr).*")) {
 			Einstellungen.BOT_MONSTER.setzen(3);
-			return "Ich verteidige mich jetzt gegen Monster (nie gegen Spieler). Vor Creepern und bei wenig Leben laufe ich weg.";
+			return "Ich verteidige mich jetzt gegen Monster und schlage Spieler zurück, die mich angreifen. Vor Creepern und "
+					+ "bei wenig Leben laufe ich weg.";
 		}
 		if (w.matches("(weglaufen|weg|flüchten|fluechten|fliehen|renn weg|lauf weg)")) {
 			Einstellungen.BOT_MONSTER.setzen(0);
@@ -383,8 +412,8 @@ final class HolBot {
 	private static void jagenStarten(int anzahl) {
 		art = Art.JAGEN;
 		jagdZiel = Math.max(1, Math.min(32, anzahl));
-		zielName = jagdZiel + (naechsteMonsterJagd ? " Monster" : " Tiere");
-		sammelName = naechsteMonsterJagd ? "Monster" : "Tier";
+		zielName = jagdZiel + (naechsteSpielerJagd ? " Spieler" : naechsteMonsterJagd ? " Monster" : " Tiere");
+		sammelName = naechsteSpielerJagd ? "Spieler" : naechsteMonsterJagd ? "Monster" : "Tier";
 		beginnen();
 	}
 
@@ -427,6 +456,8 @@ final class HolBot {
 	private static void beginnen() {
 		monsterJagd = naechsteMonsterJagd;
 		naechsteMonsterJagd = false;
+		spielerJagd = naechsteSpielerJagd;
+		naechsteSpielerJagd = false;
 		abgebaut = 0;
 		erlegt = 0;
 		verstaut = 0;
@@ -551,6 +582,7 @@ final class HolBot {
 		}
 		LocalPlayer p = mc.player;
 		ClientLevel level = mc.level;
+		BotKampf.aufraeumen(mc);
 		if (p == null || level == null || mc.gameMode == null || !Erlaubt.hier(mc)) {
 			aktiv = false;
 			Werkbank.abbrechen(mc);
@@ -638,7 +670,7 @@ final class HolBot {
 			return;
 		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
-		int modus = monsterJagd ? 3 : Einstellungen.BOT_MONSTER.wert();
+		int modus = monsterJagd || spielerJagd ? 3 : Einstellungen.BOT_MONSTER.wert();
 		boolean creeper = monster instanceof Creeper && nah < 7;
 		boolean schwach = p.getHealth() <= 10;
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
@@ -696,6 +728,18 @@ final class HolBot {
 			kampfTicks++;
 			unterbrochen = true;
 			kaempfen(mc, p, monster);
+			return;
+		}
+		// Zurückschlagen: ein Spieler hat uns gerade geschlagen (nur im Verteidigen-Modus, nie Verbündete)
+		net.minecraft.world.entity.player.Player gegner = modus == 3 ? BotKampf.angreifer(p) : null;
+		if (gegner != null && !(spielerJagd && phase == Phase.JAGEN) && p.getHealth() > 4) {
+			if (kampfTicks == 0) {
+				Sicht.loslassen(mc);
+			}
+			kampfTicks++;
+			unterbrochen = true;
+			oben(p, "kämpft gegen " + gegner.getName().getString(), ChatFormatting.RED);
+			BotKampf.tick(mc, p, gegner);
 			return;
 		}
 		if (monster == null) {
@@ -761,7 +805,7 @@ final class HolBot {
 			fertig(mc, "Fertig: " + abgebaut + " Pflanzen geerntet und neu gepflanzt.");
 			return;
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
-			fertig(mc, monsterJagd ? "Fertig: " + erlegt + " Monster getötet." : "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
+			fertig(mc, spielerJagd ? "Fertig: " + erlegt + "x gegen Spieler gewonnen." : monsterJagd ? "Fertig: " + erlegt + " Monster getötet." : "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
 			return;
 		}
 		// 4. Wenig Essen dabei? Nebenbei ein sichtbares Tier jagen
@@ -1317,43 +1361,7 @@ final class HolBot {
 	 * springen und im Fallen mit voll aufgeladenem Schlag treffen (kritischer Treffer).
 	 */
 	private static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
-		int waffe = Werkbank.leisteMit(p, st -> st.is(ItemTags.SWORDS));
-		if (waffe < 0) {
-			waffe = Werkbank.leisteMit(p, st -> st.is(ItemTags.AXES));
-		}
-		if (waffe >= 0) {
-			waehle(p, waffe);
-		}
-		Vec3 ziel = monster.position().add(0, monster.getBbHeight() * 0.7, 0);
-		boolean drauf = Mensch.schauen(p, ziel, 26F);
-		double d = p.distanceTo(monster);
-		if (d > 2.6) {
-			gehe(mc, p, monster.position(), p.horizontalCollision);
-			mc.options.keySprint.setDown(p.getFoodData().getFoodLevel() > 6 && d > 3.5); // hinterher sprinten
-		} else {
-			mc.options.keyUp.setDown(false);
-			mc.options.keySprint.setDown(false);
-			mc.options.keyJump.setDown(false);
-		}
-		boolean bereit = p.getAttackStrengthScale(0.5F) >= 0.95F;
-		boolean trifft = drauf && d <= p.entityInteractionRange() && p.hasLineOfSight(monster);
-		if (!bereit || !trifft) {
-			kritWarten = 0;
-			return;
-		}
-		if (!p.onGround() && p.getDeltaMovement().y < -0.05) {
-			mc.gameMode.attack(p, monster); // im Fallen: kritischer Treffer
-			p.swing(InteractionHand.MAIN_HAND);
-			kritWarten = 0;
-		} else if (p.onGround()) {
-			if (kritWarten++ < 12 && !p.isInWater()) {
-				mc.options.keyJump.setDown(true); // zum Schlag springen
-			} else {
-				mc.gameMode.attack(p, monster); // Decke zu niedrig: dann eben normal
-				p.swing(InteractionHand.MAIN_HAND);
-				kritWarten = 0;
-			}
-		}
+		BotKampf.tick(mc, p, monster);
 	}
 
 	/**
@@ -1570,7 +1578,7 @@ final class HolBot {
 				case ABBAUEN -> art == Art.FARM ? "erntet (" + abgebaut + " bisher)" : "baut " + sammelName + " ab"
 						+ (art == Art.ERZ || art == Art.SAMMELN ? " (" + abgebaut + "/" + sammelZiel + ")" : "");
 				case AUFSAMMELN -> "sammelt auf";
-				case JAGEN -> nebenJagd ? "jagt kurz für Essen" : (monsterJagd ? "kämpft (" : "jagt (") + erlegt + "/" + jagdZiel + ")";
+				case JAGEN -> nebenJagd ? "jagt kurz für Essen" : (monsterJagd || spielerJagd ? "kämpft (" : "jagt (") + erlegt + "/" + jagdZiel + ")";
 				case PFLANZEN -> "pflanzt neu";
 				case KISTE -> "räumt in die Kiste (" + verstaut + " Stapel)";
 				case GRABEN -> Graben.was + (art == Art.ERZ ? ", " + sammelName + " " + abgebaut + "/" + sammelZiel : "");
@@ -1609,6 +1617,9 @@ final class HolBot {
 		mc.options.keyJump.setDown(aktiv && mc.player != null && mc.player.isInWater()); // im Wasser oben bleiben
 		mc.options.keySprint.setDown(false);
 		mc.options.keyUse.setDown(false);
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
+		mc.options.keyDown.setDown(false);
 	}
 
 	// ------------------------------------------------------------------ Hand und Hotbar
@@ -1811,6 +1822,11 @@ final class HolBot {
 	// ------------------------------------------------------------------ Jagen
 
 	private static boolean jagbar(Entity e) {
+		if (spielerJagd && !nebenJagd) {
+			return e instanceof net.minecraft.world.entity.player.Player s && s != Minecraft.getInstance().player && s.isAlive()
+					&& !s.isCreative() && !s.isSpectator() && !Minecraft.getInstance().player.isAlliedTo(s)
+					&& (spielerName == null || s.getName().getString().equalsIgnoreCase(spielerName));
+		}
 		if (monsterJagd && !nebenJagd) {
 			return e instanceof Enemy && !(e instanceof Creeper) && kaempfbar(e) && e.isAlive() && !e.hasCustomName()
 					&& !VERSCHONT.contains(e.getId());
@@ -1836,8 +1852,9 @@ final class HolBot {
 
 	private static void beuteSuchen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		tastenLos(mc);
-		List<Entity> tiere = new ArrayList<>(level.getEntities(p, p.getBoundingBox().inflate(nebenJagd ? 20 : SUCH_RADIUS),
-				e -> jagbar(e) && p.hasLineOfSight(e)));
+		boolean pvp = spielerJagd && !nebenJagd;
+		List<Entity> tiere = new ArrayList<>(level.getEntities(p, p.getBoundingBox().inflate(nebenJagd ? 20 : pvp ? 96 : SUCH_RADIUS),
+				e -> jagbar(e) && (pvp || p.hasLineOfSight(e))));
 		if (tiere.isEmpty()) {
 			if (nebenJagd) {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen
@@ -1845,6 +1862,10 @@ final class HolBot {
 			}
 			if (erkundet < MAX_ERKUNDEN) {
 				erkunden(mc, p, level);
+			} else if (spielerJagd) {
+				fertig(mc, erlegt > 0 ? "Fertig: " + erlegt + "x gewonnen. Mehr Gegner sehe ich gerade nicht."
+						: spielerName != null ? "Ich sehe " + spielerName + " nicht (oder er ist Verbündeter/kreativ)."
+						: "Ich sehe keine Spieler, gegen die ich kämpfen darf.");
 			} else if (monsterJagd) {
 				fertig(mc, erlegt > 0 ? "Fertig: " + erlegt + " Monster getötet. Mehr Monster sehe ich hier nicht."
 						: "Ich sehe hier keine Monster, die ich töten kann.");
@@ -1863,7 +1884,7 @@ final class HolBot {
 			if (!nebenJagd) {
 				sammelName = t.getName().getString();
 			}
-			if (p.distanceTo(t) < 6) {
+			if (p.distanceTo(t) < 6 || (pvp && p.distanceTo(t) < 40 && p.hasLineOfSight(t))) {
 				phase = Phase.JAGEN;
 				ticks = 0;
 				return;
@@ -1902,6 +1923,17 @@ final class HolBot {
 				neuSuchen();
 			}
 			beute = null;
+			return;
+		}
+		boolean pvp = spielerJagd && !nebenJagd;
+		if (pvp && !beute.isRemoved() && p.distanceTo(beute) <= 40 && ticks <= 20 * 120) {
+			// Hinter Ecken/Wänden: neuen Weg suchen, sonst direkt drauf
+			if (!p.hasLineOfSight(beute) && p.distanceTo(beute) > 4 && ticks % 40 == 0) {
+				neuSuchen();
+				return;
+			}
+			oben(p, "kämpft gegen " + beute.getName().getString(), ChatFormatting.RED);
+			BotKampf.tick(mc, p, beute);
 			return;
 		}
 		if (p.distanceTo(beute) > 8 || ticks > 20 * 25) {
@@ -1992,7 +2024,8 @@ final class HolBot {
 
 	private static boolean istEssen(ItemStack s) {
 		return !s.isEmpty() && s.has(DataComponents.FOOD) && !s.is(Items.ROTTEN_FLESH) && !s.is(Items.SPIDER_EYE)
-				&& !s.is(Items.POISONOUS_POTATO) && !s.is(Items.PUFFERFISH);
+				&& !s.is(Items.POISONOUS_POTATO) && !s.is(Items.PUFFERFISH) && !s.is(Items.GOLDEN_APPLE)
+				&& !s.is(Items.ENCHANTED_GOLDEN_APPLE); // Goldäpfel nur im Kampf (BotKampf)
 	}
 
 	private static int zaehlen(LocalPlayer p, Predicate<ItemStack> passt) {

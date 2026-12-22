@@ -1,0 +1,391 @@
+package de.znerol.survivalhelfer.client;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ContainerInput;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Kampf-Steuerung des Hol-Bots (seit 1.22.0), für Monster und Spieler.
+ *
+ * Kämpft wie ein guter Spieler: beste Waffe, kreisen (strafen), kritische Treffer aus dem Sprung, W-Tap gegen
+ * Spieler, Jump-Reset bei Treffern, Schild gegen Pfeile und Creeper, Goldapfel und Totem bei wenig Leben, Bogen
+ * für Ziele weiter weg. Damit es menschlich aussieht: Reaktionszeit beim Zielwechsel, Maus mit Überdrehen und
+ * Zittern, nicht immer genau auf den Kopf, Klicks nicht immer im gleichen Takt, ab und zu ein Fehlschlag.
+ */
+final class BotKampf {
+	private BotKampf() {
+	}
+
+	private static Entity altesZiel;
+	private static int reaktion;
+	private static Vec3 koerperPunkt = Vec3.ZERO;
+	private static int punktWechsel;
+	private static boolean links;
+	private static int seiteWechsel;
+	private static int klickWarten = -1;
+	private static int wTap;
+	private static int kritWarten;
+	private static int alteVerletzung;
+	private static int totemPause;
+	private static int schildFrei;
+	private static boolean benutzt;
+	private static boolean gesperrt;
+	private static boolean isst;
+	private static boolean spannt;
+	private static int aepfelVorher;
+	/** Spieler, der uns zuletzt geschlagen hat (für "zurückschlagen"), und bis wann. */
+	private static Player angreifer;
+	private static int angreiferZeit;
+
+	/** Einmal pro Tick vom Hol-Bot aufgerufen: Tasten loslassen, wenn seit einem Tick nicht mehr gekämpft wird. */
+	static void aufraeumen(Minecraft mc) {
+		if (!benutzt && gesperrt) {
+			loslassen(mc);
+		}
+		benutzt = false;
+	}
+
+	static void loslassen(Minecraft mc) {
+		gesperrt = false;
+		isst = false;
+		spannt = false;
+		altesZiel = null;
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
+		mc.options.keyDown.setDown(false);
+		mc.options.keyUse.setDown(false);
+	}
+
+	/** Merkt sich, welcher Spieler uns gerade geschlagen hat (der nächste, der gerade zuschlägt). */
+	static Player angreifer(LocalPlayer p) {
+		if (p.hurtTime > 0 && p.hurtTime >= 9) {
+			Player bester = null;
+			for (Player s : p.level().players()) {
+				if (s != p && s.isAlive() && s.swinging && s.distanceTo(p) < 5 && !s.isCreative() && !s.isSpectator()
+						&& !p.isAlliedTo(s) && (bester == null || s.distanceTo(p) < bester.distanceTo(p))) {
+					bester = s;
+				}
+			}
+			if (bester != null) {
+				angreifer = bester;
+				angreiferZeit = 20 * 20;
+			}
+		}
+		if (angreiferZeit > 0) {
+			angreiferZeit--;
+		}
+		if (angreifer != null && (angreiferZeit <= 0 || !angreifer.isAlive() || angreifer.isRemoved() || angreifer.distanceTo(p) > 24)) {
+			angreifer = null;
+		}
+		return angreifer;
+	}
+
+	/** Ein Tick Kampf gegen {@code ziel}. */
+	static void tick(Minecraft mc, LocalPlayer p, Entity ziel) {
+		benutzt = true;
+		gesperrt = true;
+		double d = p.distanceTo(ziel);
+		boolean spieler = ziel instanceof Player;
+
+		// Neues Ziel: kurz "reagieren", wie ein Mensch, der erst hinschauen muss
+		if (ziel != altesZiel) {
+			altesZiel = ziel;
+			reaktion = Mensch.ticks(3, 7);
+			klickWarten = -1;
+			neuerKoerperPunkt(ziel);
+		}
+		if (--punktWechsel <= 0) {
+			neuerKoerperPunkt(ziel);
+		}
+
+		// Jump-Reset: im Moment des Treffers springen, dann fliegt man weniger weit weg
+		boolean getroffen = p.hurtTime > alteVerletzung;
+		alteVerletzung = p.hurtTime;
+		if (getroffen && p.onGround() && Mensch.chance(0.8)) {
+			p.jumpFromGround();
+		}
+
+		totem(mc, p);
+
+		// Wenig Leben: Goldapfel essen und dabei zurückweichen
+		if (essen(mc, p, ziel)) {
+			return;
+		}
+
+		Vec3 punkt = ziel.position().add(koerperPunkt).add(ziel.getDeltaMovement().scale(Mensch.zufall(1, 3)));
+		if (reaktion > 0) {
+			reaktion--;
+			Mensch.schauen(p, punkt, 6F);
+			return;
+		}
+
+		// Weit weg und Bogen da: schießen
+		if (bogen(mc, p, ziel, d)) {
+			return;
+		}
+		if (spannt) {
+			spannt = false;
+			mc.options.keyUse.setDown(false);
+		}
+
+		waffeNehmen(p, ziel);
+		float tempo = (float) Mth.clamp(Mensch.zufall(14, 26) + d * 1.5, 14, 40);
+		boolean drauf = Mensch.schauen(p, punkt, tempo);
+
+		// Schild gegen gespannte Bögen, explodierende Creeper und Spieler, während wir noch nicht schlagen können
+		boolean bereit = p.getAttackStrengthScale(0.5F) >= 0.92F;
+		boolean schild = p.getOffhandItem().is(Items.SHIELD) && blockenSinnvoll(p, ziel, d, bereit);
+		if (schild) {
+			mc.options.keyUse.setDown(true);
+			schildFrei = 2;
+		} else if (schildFrei > 0) {
+			mc.options.keyUse.setDown(false);
+			schildFrei--;
+		}
+
+		bewegen(mc, p, ziel, d, spieler);
+
+		// Schlagen
+		boolean imFadenkreuz = mc.hitResult instanceof EntityHitResult eh && eh.getEntity() == ziel;
+		boolean trifft = (imFadenkreuz || drauf) && d <= p.entityInteractionRange() && p.hasLineOfSight(ziel);
+		if (!bereit || !trifft || schild || schildFrei > 0) {
+			if (!bereit) {
+				klickWarten = -1;
+			}
+			kritWarten = 0;
+			return;
+		}
+		if (klickWarten < 0) {
+			klickWarten = Mensch.ticks(0, 3); // nicht jeder Klick im gleichen Takt
+		}
+		if (klickWarten-- > 0) {
+			return;
+		}
+		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
+		boolean krit = !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		if (krit && p.onGround() && kritWarten++ < 10) {
+			mc.options.keyJump.setDown(true);
+			return;
+		}
+		if (krit && !p.onGround() && p.getDeltaMovement().y > -0.05 && kritWarten++ < 14) {
+			return; // noch im Hochsprung: auf das Fallen warten
+		}
+		mc.options.keyJump.setDown(false);
+		kritWarten = 0;
+		klickWarten = -1;
+		if (Mensch.chance(0.04)) {
+			p.swing(InteractionHand.MAIN_HAND); // auch ein guter Spieler verfehlt mal
+			return;
+		}
+		mc.gameMode.attack(p, ziel);
+		p.swing(InteractionHand.MAIN_HAND);
+		if (p.isSprinting() && spieler) {
+			wTap = Mensch.ticks(2, 4); // W-Tap: kurz loslassen, damit der nächste Schlag wieder Rückstoß hat
+		}
+		if (Mensch.chance(0.35)) {
+			links = !links; // nach dem Schlag oft die Seite wechseln
+		}
+	}
+
+	private static void neuerKoerperPunkt(Entity ziel) {
+		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * Mensch.zufall(0.5, 0.88), Mensch.zufall(-0.15, 0.15));
+		punktWechsel = Mensch.ticks(15, 40);
+	}
+
+	/** Laufen: hin, um das Ziel kreisen, bei Spielern auf Abstand bleiben, vor Creepern zurück. */
+	private static void bewegen(Minecraft mc, LocalPlayer p, Entity ziel, double d, boolean spieler) {
+		boolean creeperGefahr = ziel instanceof Creeper c && c.getSwelling(1F) > 0.1F;
+		if (--seiteWechsel <= 0) {
+			links = Mensch.chance(0.5);
+			seiteWechsel = Mensch.ticks(8, 28);
+		}
+		boolean nah = d < 3.4;
+		boolean vor = !creeperGefahr && d > (spieler ? 2.7 : 2.2);
+		boolean zurueck = creeperGefahr || (spieler && d < 1.6);
+		if (wTap > 0) {
+			wTap--;
+			vor = false;
+		}
+		mc.options.keyUp.setDown(vor);
+		mc.options.keyDown.setDown(zurueck);
+		// Kreisen nur in der Nähe; weiter weg im Zickzack, wenn das Ziel schießen kann
+		boolean schiesst = ziel instanceof LivingEntity l && l.isUsingItem();
+		boolean kreisen = (nah || (schiesst && d < 16)) && !p.isInWater();
+		mc.options.keyLeft.setDown(kreisen && links);
+		mc.options.keyRight.setDown(kreisen && !links);
+		mc.options.keySprint.setDown(vor && p.getFoodData().getFoodLevel() > 6 && (d > 3.2 || spieler) && wTap == 0);
+		// Hindernis oder Wasser: springen
+		if (p.isInWater() || (vor && p.horizontalCollision && p.onGround())) {
+			mc.options.keyJump.setDown(true);
+		} else if (kritWarten == 0) {
+			mc.options.keyJump.setDown(false);
+		}
+	}
+
+	private static boolean blockenSinnvoll(LocalPlayer p, Entity ziel, double d, boolean bereit) {
+		if (ziel instanceof Creeper c) {
+			return c.getSwelling(1F) > 0.3F && d < 5;
+		}
+		if (ziel instanceof LivingEntity l && l.isUsingItem() && d > 4) {
+			return true; // spannt den Bogen
+		}
+		// Gegen Spieler: zwischen den eigenen Schlägen blocken, wenn er nah ist (nicht immer, sonst sieht es nach Bot aus)
+		return ziel instanceof Player && d < 3.5 && !bereit && p.getAttackStrengthScale(0.5F) < 0.6F && Mensch.chance(0.7);
+	}
+
+	/** Beste Nahkampfwaffe in die Hand: Axt gegen Schilde, Streitkolben im Fallen, sonst das stärkste Schwert. */
+	private static void waffeNehmen(LocalPlayer p, Entity ziel) {
+		Inventory inv = p.getInventory();
+		boolean blockt = ziel instanceof Player s && s.isBlocking();
+		int bester = -1;
+		int besteWertung = -1;
+		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
+			ItemStack s = inv.getItem(i);
+			int w = staerke(s);
+			if (s.is(ItemTags.AXES) && blockt) {
+				w += 100;
+			}
+			if (s.is(Items.MACE) && p.fallDistance > 1.5) {
+				w += 200;
+			}
+			if (w > besteWertung) {
+				besteWertung = w;
+				bester = i;
+			}
+		}
+		if (bester >= 0 && besteWertung > 0) {
+			HolBot.waehle(p, bester);
+		}
+	}
+
+	private static int staerke(ItemStack s) {
+		boolean schwert = s.is(ItemTags.SWORDS);
+		boolean axt = s.is(ItemTags.AXES);
+		if (!schwert && !axt && !s.is(Items.MACE)) {
+			return 0;
+		}
+		if (s.is(Items.MACE)) {
+			return 40;
+		}
+		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+		int stufe = id.startsWith("netherite") ? 6 : id.startsWith("diamond") ? 5 : id.startsWith("iron") ? 4
+				: id.startsWith("copper") || id.startsWith("stone") ? 3 : id.startsWith("golden") ? 2 : 1;
+		return stufe * 10 + (schwert ? 5 : 3); // Schwert schlägt schneller, darum vorn
+	}
+
+	/** Totem in die zweite Hand, wenn das Leben knapp wird (und dort kein Schild-Kampf läuft). */
+	private static void totem(Minecraft mc, LocalPlayer p) {
+		if (totemPause > 0) {
+			totemPause--;
+			return;
+		}
+		if (p.getHealth() > 10 || p.getOffhandItem().is(Items.TOTEM_OF_UNDYING) || !p.containerMenu.getCarried().isEmpty()
+				|| p.containerMenu != p.inventoryMenu || mc.gui.screen() != null) {
+			return;
+		}
+		Inventory inv = p.getInventory();
+		for (int i = 0; i < 36; i++) {
+			if (inv.getItem(i).is(Items.TOTEM_OF_UNDYING)) {
+				mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, i < 9 ? 36 + i : i, 40, ContainerInput.SWAP, p);
+				totemPause = Mensch.ticks(6, 12);
+				return;
+			}
+		}
+	}
+
+	private static boolean goldapfel(ItemStack s) {
+		return s.is(Items.GOLDEN_APPLE) || s.is(Items.ENCHANTED_GOLDEN_APPLE);
+	}
+
+	/** Bei wenig Leben einen Goldapfel essen, dabei rückwärts weg und seitlich ausweichen. */
+	private static boolean essen(Minecraft mc, LocalPlayer p, Entity ziel) {
+		boolean noetig = p.getHealth() <= 9 && !p.hasEffect(net.minecraft.world.effect.MobEffects.REGENERATION)
+				&& p.getAbsorptionAmount() <= 0;
+		if (!isst && (!noetig || !Werkbank.hat(p, BotKampf::goldapfel))) {
+			return false;
+		}
+		if (!isst) {
+			if (!HolBot.nimm(p, BotKampf::goldapfel)) {
+				return true; // erst in die Hand holen
+			}
+			isst = true;
+			aepfelVorher = p.getMainHandItem().getCount();
+		}
+		// Nur EINEN essen: sobald einer weg ist, loslassen (sonst isst man mit gedrückter Taste gleich den nächsten)
+		if (!goldapfel(p.getMainHandItem()) || p.getMainHandItem().getCount() < aepfelVorher) {
+			isst = false;
+			mc.options.keyUse.setDown(false);
+			return false;
+		}
+		mc.options.keyUse.setDown(true);
+		mc.options.keyUp.setDown(false);
+		mc.options.keySprint.setDown(false);
+		mc.options.keyDown.setDown(true);
+		mc.options.keyLeft.setDown(links);
+		mc.options.keyRight.setDown(!links);
+		if (--seiteWechsel <= 0) {
+			links = !links;
+			seiteWechsel = Mensch.ticks(6, 14);
+		}
+		Mensch.schauen(p, ziel.position().add(0, ziel.getBbHeight() * 0.6, 0), 10F);
+		return true;
+	}
+
+	/** Bogen für Ziele weiter weg: voll spannen, Fallen und Bewegung des Ziels einrechnen, loslassen. */
+	private static boolean bogen(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
+		boolean sinnvoll = d > 9 && d < 45 && p.hasLineOfSight(ziel) && Werkbank.hat(p, s -> s.is(Items.BOW))
+				&& (p.getAbilities().instabuild || Werkbank.hat(p, s -> s.is(ItemTags.ARROWS)));
+		if (!sinnvoll) {
+			return false;
+		}
+		if (spannt && !p.getMainHandItem().is(Items.BOW)) {
+			spannt = false; // Bogen ist nicht mehr in der Hand (z. B. nach dem Essen)
+			mc.options.keyUse.setDown(false);
+		}
+		if (!spannt) {
+			if (!HolBot.nimm(p, s -> s.is(Items.BOW))) {
+				return true;
+			}
+			spannt = true;
+		}
+		mc.options.keyUp.setDown(false);
+		mc.options.keySprint.setDown(false);
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
+		mc.options.keyDown.setDown(false);
+		// Wohin zielen: Flugzeit grob schätzen und dort hin, wo das Ziel dann ist
+		double flug = d / 2.6;
+		Vec3 hin = ziel.position().add(0, ziel.getBbHeight() * 0.55, 0).add(ziel.getDeltaMovement().multiply(flug, 0, flug));
+		Vec3 diff = hin.subtract(p.getEyePosition());
+		double x = diff.horizontalDistance();
+		double y = diff.y;
+		double v = 3.0 * Math.pow(0.99, flug / 2);
+		double g = 0.05;
+		double wurzel = v * v * v * v - g * (g * x * x + 2 * y * v * v);
+		if (wurzel < 0) {
+			return false; // zu weit: lieber hinlaufen
+		}
+		float pitch = (float) -Math.toDegrees(Math.atan((v * v - Math.sqrt(wurzel)) / (g * x)));
+		float yaw = (float) Math.toDegrees(Math.atan2(-diff.x, diff.z));
+		boolean drauf = Mensch.drehen(p, yaw + (float) Mensch.zufall(-0.6, 0.6), pitch, 12F);
+		mc.options.keyUse.setDown(true);
+		if (p.isUsingItem() && p.getTicksUsingItem() >= Mensch.ticks(21, 26) && drauf) {
+			mc.options.keyUse.setDown(false); // Pfeil los
+			spannt = false;
+		}
+		return true;
+	}
+}
