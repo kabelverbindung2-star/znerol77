@@ -318,7 +318,9 @@ final class HolBot {
 		if (w.matches(".*(starter|holztools|holzwerkzeug|holz werkzeug|holz-werkzeug).*")) {
 			herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1), new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1),
 					new CraftPlan.Wunsch(Items.WOODEN_AXE, 1), new CraftPlan.Wunsch(Items.WOODEN_SHOVEL, 1)), "Holzwerkzeug");
-			DANACH.add(HolBot::essenBesorgen);
+			if (!intern) {
+				DANACH.add(HolBot::essenBesorgen); // im Modus "Immer besser werden" kommt erst das Steinwerkzeug
+			}
 			return "Hol-Bot macht Holzspitzhacke, -schwert, -axt und -schaufel (an einer Werkbank) und besorgt danach Essen."
 					+ danach + " Stoppen: !hol stop";
 		}
@@ -596,13 +598,16 @@ final class HolBot {
 
 	// ------------------------------------------------------------------ Tastatur: du übernimmst
 
-	private static boolean physisch(Minecraft mc, KeyMapping k) {
+	static boolean physisch(Minecraft mc, KeyMapping k) {
 		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(k);
 		return key.getType() == InputConstants.Type.KEYSYM && key.getValue() > 0
 				&& InputConstants.isKeyDown(mc.getWindow(), key.getValue());
 	}
 
 	private static boolean duDrueckst(Minecraft mc) {
+		if (Freecam.aktiv()) {
+			return false; // mit Freecam steuerst du die Kamera, nicht die Figur
+		}
 		return physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft)
 				|| physisch(mc, mc.options.keyRight) || physisch(mc, mc.options.keyJump) || physisch(mc, mc.options.keyShift);
 	}
@@ -765,9 +770,11 @@ final class HolBot {
 			return;
 		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
-		int modus = monsterJagd || spielerJagd ? 3 : Einstellungen.BOT_MONSTER.wert();
+		int modus = monsterJagd || spielerJagd || fortschritt ? 3 : Einstellungen.BOT_MONSTER.wert();
 		boolean creeper = monster instanceof Creeper && nah < 7;
-		boolean schwach = p.getHealth() <= 10;
+		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
+		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
+		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10);
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -909,7 +916,8 @@ final class HolBot {
 		// 4. Wenig Essen dabei? Nebenbei ein sichtbares Tier jagen
 		if (!jagt() && art != Art.VERSTAUEN && phase == Phase.SUCHEN && --essenPruefen <= 0) {
 			essenPruefen = 100;
-			int vorrat = Einstellungen.BOT_ESSEN.wert();
+			// Im Modus "Immer besser werden" nur bei Hunger nebenbei jagen, nicht ständig
+			int vorrat = fortschritt ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
 			if (vorrat > 0 && zaehlen(p, HolBot::istEssen) < vorrat) {
 				Entity tier = level.getEntities(p, p.getBoundingBox().inflate(20), e -> jagbar(e) && p.hasLineOfSight(e)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
@@ -1088,12 +1096,8 @@ final class HolBot {
 		if (picke < 1) {
 			plan.add(new Object[] {"Holzwerkzeug", "starter"});
 		}
-		if (essen < 3) {
-			plan.add(new Object[] {"Essen", "jagen 3"});
-			if (roh > 0 && brennstoff) {
-				plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
-			}
-		}
+		// Essen erst, wenn wirklich fast nichts mehr da ist und der Hunger sinkt (Werkzeug ist wichtiger)
+		boolean essenNoetig = essen == 0 && p.getFoodData().getFoodLevel() <= 14 || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
 		List<CraftPlan.Wunsch> stein = new ArrayList<>();
 		if (picke < 2) {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));
@@ -1104,8 +1108,17 @@ final class HolBot {
 		if (stufe(p, "_axe") < 2) {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_AXE, 1));
 		}
+		if (essenNoetig && p.getFoodData().getFoodLevel() <= 6) {
+			plan.add(new Object[] {"Essen", "jagen 3"}); // großer Hunger geht vor
+		}
 		if (picke >= 1 && !stein.isEmpty()) {
 			plan.add(new Object[] {"Steinwerkzeug", (Runnable) () -> herstellen(stein, "Steinwerkzeug")});
+		}
+		if (essenNoetig) {
+			plan.add(new Object[] {"Essen", "jagen 3"});
+			if (roh > 0 && brennstoff) {
+				plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
+			}
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
 		if (picke >= 2) {
@@ -1144,8 +1157,10 @@ final class HolBot {
 		if (roh >= 4 && brennstoff) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
 		}
-		String[] vorrat = picke >= 3 ? new String[] {"jagen 4", "eisen 8", "holz 16", "diamanten 3", "farm 32"}
-				: new String[] {"jagen 4", "holz 16", "eisen 6", "farm 32"};
+		// Vorräte: Essen nur, wenn wenig da ist
+		String[] vorrat = picke >= 3 ? (essen < 8 ? new String[] {"eisen 8", "holz 16", "jagen 4", "diamanten 3"}
+				: new String[] {"eisen 8", "holz 16", "diamanten 3"})
+				: (essen < 8 ? new String[] {"holz 16", "eisen 6", "jagen 4"} : new String[] {"holz 16", "eisen 6"});
 		for (int i = 0; i < vorrat.length; i++) {
 			String v = vorrat[(runde + i) % vorrat.length];
 			plan.add(new Object[] {"Vorrat " + v, v});
@@ -1483,6 +1498,10 @@ final class HolBot {
 					BlockPos z = ziel.atY(p.getBlockY() + dy);
 					if (!begehbar(level, z)) {
 						continue;
+					}
+					// Holz und Tiere gibt es nicht in Höhlen: oben bleiben
+					if (art != Art.ERZ && !steinSuche && level.canSeeSky(p.blockPosition()) && !level.canSeeSky(z)) {
+						break;
 					}
 					List<BlockPos> w = wegFinden(level, stehPlatz(level, p), z);
 					if (w != null && w.size() > 4) {

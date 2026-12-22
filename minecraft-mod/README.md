@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.26.0 (ungetestet):** Freecam geht jetzt, während der Bot läuft: die Figur läuft weiter, du fliegst mit
+    der Kamera und schaust zu (deine Tasten steuern nur die Kamera). Im Modus „Immer besser werden“ kämpft er mit
+    Waffe gegen Monster bis 3 Herzen statt schon bei 5 wegzulaufen, holt erst Holz- und Steinwerkzeug und Essen nur
+    bei echtem Hunger, und sucht Holz und Tiere nicht mehr in Höhlen.
   - **Selbstschutz (1.24.0, ungetestet):** Fliegt ein Pfeil auf den Bot zu, macht er einen Schritt zur Seite.
     Spannt ein Skelett den Bogen, läuft er im Zickzack. Sind nachts zu viele Monster in Sicht (4 oder mehr, am Tag
     6), gräbt er sich 3 Blöcke tief ein, macht über sich zu und wartet bis zum Morgen. Dann baut er sich wieder hoch.

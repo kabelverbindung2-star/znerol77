@@ -15,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class KeyboardInputMixin extends ClientInput {
 	@Inject(method = "tick", at = @At("TAIL"))
 	private void survivalhelfer$figurAnhalten(CallbackInfo ci) {
-		if (Freecam.aktiv()) {
+		if (Freecam.figurAnhalten()) {
 			this.keyPresses = Input.EMPTY;
 			this.moveVector = Vec2.ZERO;
 		}

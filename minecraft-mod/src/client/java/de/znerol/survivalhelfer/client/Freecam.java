@@ -48,6 +48,16 @@ public final class Freecam {
 	}
 
 	/** Jeden Tick: Kamera mit W/A/S/D, Leertaste (hoch) und Shift (runter) bewegen. */
+	/** Läuft der Hol-Bot, steuert er die Figur: dann zählen für die Kamera nur deine echten Tasten. */
+	private static boolean taste(Minecraft mc, net.minecraft.client.KeyMapping k) {
+		return HolBot.aktiv() ? HolBot.physisch(mc, k) : k.isDown();
+	}
+
+	/** Figur anhalten? Nur ohne Hol-Bot (mit Bot läuft die Figur weiter, und du schaust mit der Kamera zu). */
+	public static boolean figurAnhalten() {
+		return aktiv() && !HolBot.aktiv();
+	}
+
 	public static void tick(Minecraft mc) {
 		if (kamera == null) {
 			return;
@@ -57,15 +67,15 @@ public final class Freecam {
 		double vor = 0;
 		double seite = 0;
 		double hoch = 0;
-		if (mc.options.keyUp.isDown()) vor += 1;
-		if (mc.options.keyDown.isDown()) vor -= 1;
-		if (mc.options.keyLeft.isDown()) seite += 1;
-		if (mc.options.keyRight.isDown()) seite -= 1;
-		if (mc.options.keyJump.isDown()) hoch += 1;
-		if (mc.options.keyShift.isDown()) hoch -= 1;
+		if (taste(mc, mc.options.keyUp)) vor += 1;
+		if (taste(mc, mc.options.keyDown)) vor -= 1;
+		if (taste(mc, mc.options.keyLeft)) seite += 1;
+		if (taste(mc, mc.options.keyRight)) seite -= 1;
+		if (taste(mc, mc.options.keyJump)) hoch += 1;
+		if (taste(mc, mc.options.keyShift)) hoch -= 1;
 
 		double grund = Einstellungen.FREECAM_TEMPO.wert() * 0.2;
-		double tempo = mc.options.keySprint.isDown() ? grund * 2.5 : grund;
+		double tempo = taste(mc, mc.options.keySprint) ? grund * 2.5 : grund;
 		double yaw = Math.toRadians(kamera.getYRot());
 		double sin = Math.sin(yaw);
 		double cos = Math.cos(yaw);

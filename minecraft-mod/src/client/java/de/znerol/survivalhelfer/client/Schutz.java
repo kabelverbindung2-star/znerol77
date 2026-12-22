@@ -189,7 +189,7 @@ final class Schutz {
 
 	private static Boolean runter(Minecraft mc, LocalPlayer p) {
 		if (p.getBlockY() <= startY - 3 && p.onGround()) {
-			mc.options.keyAttack.setDown(false);
+			Sicht.loslassen(mc);
 			stufe = Stufe.DECKEL;
 			ticks = 0;
 			pause = Mensch.ticks(4, 10);
@@ -208,8 +208,7 @@ final class Schutz {
 			HolBot.gehe(mc, p, mitte, false);
 			mc.options.keySprint.setDown(false);
 		}
-		boolean drauf = Mensch.drehen(p, p.getYRot(), 89F, 20F);
-		mc.options.keyAttack.setDown(drauf && p.getXRot() > 80F);
+		Sicht.durch(mc, p, unter, 20F, b -> b.equals(unter));
 		return null;
 	}
 
@@ -268,7 +267,7 @@ final class Schutz {
 	private static Boolean auf(Minecraft mc, LocalPlayer p) {
 		BlockPos deckel = BlockPos.containing(loch.getX(), startY - 1, loch.getZ());
 		if (p.level().getBlockState(deckel).canBeReplaced()) {
-			mc.options.keyAttack.setDown(false);
+			Sicht.loslassen(mc);
 			laeuft = false;
 			return true; // offen: jetzt hochbauen
 		}
@@ -277,9 +276,7 @@ final class Schutz {
 			laeuft = false;
 			return false;
 		}
-		HolBot.besteWerkzeug(p, p.level().getBlockState(deckel));
-		boolean drauf = Mensch.drehen(p, p.getYRot(), -89F, 20F);
-		mc.options.keyAttack.setDown(drauf && p.getXRot() < -80F);
+		Sicht.durch(mc, p, deckel, 20F, b -> b.equals(deckel));
 		return null;
 	}
 }
