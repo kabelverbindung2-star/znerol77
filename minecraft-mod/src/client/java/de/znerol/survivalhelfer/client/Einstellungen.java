@@ -212,6 +212,10 @@ public final class Einstellungen {
 	public static final Zahl MACE_MODUS = new Zahl("mace_modus", 0, 2, 0);
 	/** Mace-Helfer: über der Leiste zeigen, was er macht. */
 	public static final Zahl MACE_STATUS = new Zahl("mace_status", 0, 1, 1);
+	/** Mace-Helfer: im Gleitflug kurz vor dem Ziel Brustpanzer aus der Leiste anziehen (Elytra-Mace). */
+	public static final Zahl MACE_ELYTRA = new Zahl("mace_elytra", 0, 1, 1);
+	/** Mace-Helfer: nach dem Schlag die Elytra wieder anziehen. */
+	public static final Zahl MACE_ELYTRA_ZURUECK = new Zahl("mace_elytra_zurueck", 0, 1, 1);
 	public static final String[] MACE_MODUS_NAMEN = {"Zielen + Hauen", "Nur zielen", "Nur hauen"};
 	/** Aim-Assist: 1 ganz leicht … 5 stark. */
 	public static final Zahl AIM_STAERKE = new Zahl("aim_staerke", 1, 5, 3);

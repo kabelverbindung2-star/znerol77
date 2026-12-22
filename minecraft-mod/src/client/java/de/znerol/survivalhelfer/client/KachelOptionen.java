@@ -117,6 +117,10 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.MACE_STAERKE, "Stärke", "Wie sehr er hilft. 1: dreht ganz wenig und nur, wenn der Gegner "
 						+ "fast genau vor dir ist (sonst gar nichts) – sieht am wenigsten nach Hack aus. 5: dreht schneller, auch weiter zur Seite.",
 						s -> s == 1 ? "1 (ganz leicht)" : s == 5 ? "5 (stark)" : String.valueOf(s)));
+				l.add(schalter(Einstellungen.MACE_ELYTRA, "Elytra-Wechsel", "Im Gleitflug steil über dem Gegner zieht er kurz vorher "
+						+ "den Brustpanzer aus der Leiste an (nur ohne Gleitflug gibt es den Sturz-Schlag). Brustpanzer muss in der Leiste sein."));
+				l.add(schalter(Einstellungen.MACE_ELYTRA_ZURUECK, "Danach Elytra an", "Nach dem Schlag die Elytra aus der Leiste wieder "
+						+ "anziehen, damit du gleich weiterfliegen kannst."));
 				l.add(schalter(Einstellungen.MACE_STATUS, "Status anzeigen", "Zeigt über der Leiste, was der Helfer gerade macht "
 						+ "(oder warum nicht)."));
 				l.addAll(Ziele.schalter("mace_helfer"));

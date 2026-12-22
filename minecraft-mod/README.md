@@ -114,6 +114,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.38.0:** Mace-Helfer stärker und menschlicher: dreht wie eine echte Maus (beschleunigt, bremst ab,
+    leichtes Zittern, Zielpunkt wandert), rechnet voraus, wo der Gegner ist, wenn du unten ankommst (aus seiner Bewegung –
+    wichtig bei Spielern, deren Tempo dein Spiel sonst nicht kennt), sucht Gegner bis 40 Blöcke. Neu: **Elytra-Wechsel** –
+    im Gleitflug berechnet er, wo du landen würdest, wenn du jetzt die Elytra ausziehst; passt das auf den Gegner, zieht er
+    den Brustpanzer aus der Leiste an (nur ohne Gleitflug gibt es den Sturz-Schlag), nimmt den Streitkolben und haut. Danach
+    zieht er die Elytra wieder an (beides abschaltbar). *Getestet: Zielen + Hauen beim Fallen (Zombie getötet). Der
+    Elytra-Wechsel ist nicht getestet – im Test-Fenster startete der Gleitflug nicht zuverlässig.*
   - **Neu in 1.37.1:** Mace-Helfer repariert: Er lief nur, wenn du schon über 2,5 Blöcke gefallen warst und den
     Streitkolben in der Hand hattest – im Gleitflug (Elytra) nie, weil das Spiel dort die Fallhöhe zurücksetzt. Jetzt:
     ab 1,5 Blöcken Fall (wie der Sturz-Schlag selbst), Streitkolben darf auch nur in der Leiste sein (er wechselt zum
