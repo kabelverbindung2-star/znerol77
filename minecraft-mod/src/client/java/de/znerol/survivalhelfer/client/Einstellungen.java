@@ -195,16 +195,26 @@ public final class Einstellungen {
 	public static final Zahl AURA_WEITE = new Zahl("aura_weite", 25, 60, 36);
 	/** Kill-Aura: 1 = bei einem Ziel bleiben, bis es tot oder weg ist; 0 = immer das nächste. */
 	public static final Zahl AURA_EIN_ZIEL = new Zahl("aura_ein_ziel", 0, 1, 1);
-	/** Kill-Aura: 0 = Spieler und Monster, 1 = nur Spieler, 2 = nur Monster. */
-	public static final Zahl AURA_ZIELE = new Zahl("aura_ziele", 0, 2, 0);
 	/** Kill-Aura: wie menschlich (0 = aus/sofort, 1 = leicht, 2 = normal, 3 = stark). */
 	public static final Zahl AURA_MENSCH = new Zahl("aura_mensch", 0, 3, 2);
-	public static final String[] AURA_ZIELE_NAMEN = {"Spieler + Monster", "Nur Spieler", "Nur Monster"};
 	public static final String[] AURA_MENSCH_NAMEN = {"Aus (sofort)", "Leicht", "Normal", "Stark"};
 	/** Freecam: warnen, wenn du angegriffen wirst. */
 	public static final Zahl FREECAM_WARNUNG = new Zahl("freecam_warnung", 0, 1, 1);
 	/** Freecam: Farbe der Warnung (0 = blau, 1 = rot). */
 	public static final Zahl FREECAM_FARBE = new Zahl("freecam_farbe", 0, 1, 0);
+	/** Base-ESP: ab wie vielen Punkten ein Chunk als Base zählt. */
+	public static final Zahl BASE_PUNKTE = new Zahl("base_punkte", 5, 40, 12);
+	/** Base-ESP: neue Basen im Chat melden. */
+	public static final Zahl BASE_MELDEN = new Zahl("base_melden", 0, 1, 1);
+	/** Mace-Helfer: 1 ganz leicht … 5 stark. */
+	public static final Zahl MACE_STAERKE = new Zahl("mace_helfer_staerke", 1, 5, 2);
+	/** Mace-Helfer: 0 zielen + hauen, 1 nur zielen, 2 nur hauen (du zielst selbst). */
+	public static final Zahl MACE_MODUS = new Zahl("mace_modus", 0, 2, 0);
+	public static final String[] MACE_MODUS_NAMEN = {"Zielen + Hauen", "Nur zielen", "Nur hauen"};
+	/** Aim-Assist: 1 ganz leicht … 5 stark. */
+	public static final Zahl AIM_STAERKE = new Zahl("aim_staerke", 1, 5, 3);
+	/** Kill-Aura nur, solange die Angriffstaste (Linksklick) gehalten wird. */
+	public static final Zahl AURA_NUR_KLICK = new Zahl("aura_nur_klick", 0, 1, 0);
 	public static final Zahl TASTEN_ZEIGEN = new Zahl("tasten_zeigen", 0, 1, 0);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
 	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);

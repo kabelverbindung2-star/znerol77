@@ -82,6 +82,9 @@ public final class Kampf {
 		if (mc.gui.screen() != null || p.isUsingItem()) {
 			return;
 		}
+		if (HelferState.maceHelfer) {
+			MaceHelfer.tick(mc, p);
+		}
 		if (HelferState.aimAssist) {
 			zielen(mc, p);
 		}
@@ -89,17 +92,17 @@ public final class Kampf {
 		if (HelferState.schildBrecher && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof Player g && g.isBlocking()) {
 			axtNehmen(p); // dein eigener Klick trifft dann mit der Axt
 		}
-		if (HelferState.killAura) {
+		if (HelferState.killAura && auraDarf(mc)) {
 			auraZielen(mc, p); // auch während der Schlag lädt: zum Gegner drehen
 		}
 		if (!bereit) {
 			auraWarten = -1;
 			return;
 		}
-		if (HelferState.killAura && killAura(mc, p)) {
+		if (HelferState.killAura && auraDarf(mc) && killAura(mc, p)) {
 			return;
 		}
-		if (HelferState.triggerBot && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof LivingEntity e && gegner(p, e)) {
+		if (HelferState.triggerBot && mc.hitResult instanceof EntityHitResult t && t.getEntity() instanceof LivingEntity e && Ziele.passt("trigger_bot", p, e)) {
 			angreifen(mc, p, e);
 			return;
 		}
@@ -161,14 +164,22 @@ public final class Kampf {
 		return e instanceof Enemy;
 	}
 
+	/** Einstellung "Nur mit Linksklick": die Aura arbeitet nur, solange du die Angriffstaste hältst. */
+	private static boolean auraDarf(Minecraft mc) {
+		if (Einstellungen.AURA_NUR_KLICK.an() && !mc.options.keyAttack.isDown()) {
+			auraZiel = null;
+			return false;
+		}
+		return true;
+	}
+
 	private static double auraWeite() {
 		return Einstellungen.AURA_WEITE.wert() / 10.0;
 	}
 
 	/** Passt der Gegner zur Einstellung "Ziele" und ist er erreichbar? */
 	private static boolean auraPasst(LocalPlayer p, LivingEntity l) {
-		int z = Einstellungen.AURA_ZIELE.wert();
-		if (!gegner(p, l) || (z == 1 && !(l instanceof Player)) || (z == 2 && l instanceof Player) || !p.hasLineOfSight(l)) {
+		if (!Ziele.passt("kill_aura", p, l) || !p.hasLineOfSight(l)) {
 			return false;
 		}
 		// Abstand bis zur Hitbox (so misst auch der Server)
@@ -253,13 +264,17 @@ public final class Kampf {
 		return bestes;
 	}
 
-	/** Aim-Assist: Gegner bis 6 Blöcke, die schon fast im Fadenkreuz sind (unter 35 Grad), sanft anvisieren. */
+	/**
+	 * Aim-Assist: Gegner bis 6 Blöcke, die schon fast im Fadenkreuz sind, sanft anvisieren. Stärke 1–5: wie weit
+	 * neben dem Fadenkreuz er noch hilft (15–43 Grad) und wie schnell er dreht. Liegt der Gegner weiter daneben: nichts.
+	 */
 	private static void zielen(Minecraft mc, LocalPlayer p) {
+		int s = Einstellungen.AIM_STAERKE.wert();
 		Vec3 blick = p.getViewVector(1.0F);
 		LivingEntity bestes = null;
-		double besterWinkel = Math.cos(Math.toRadians(35));
+		double besterWinkel = Math.cos(Math.toRadians(8 + s * 7));
 		for (Entity e : mc.level.entitiesForRendering()) {
-			if (e instanceof LivingEntity l && gegner(p, l) && p.distanceToSqr(l) < 36 && p.hasLineOfSight(l)) {
+			if (e instanceof LivingEntity l && Ziele.passt("aim_assist", p, l) && p.distanceToSqr(l) < 36 && p.hasLineOfSight(l)) {
 				Vec3 zu = l.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
 				double c = zu.dot(blick);
 				if (c > besterWinkel) {
@@ -269,7 +284,7 @@ public final class Kampf {
 			}
 		}
 		if (bestes != null) {
-			Mensch.schauen(p, bestes.getBoundingBox().getCenter(), 3.5F);
+			Mensch.schauen(p, bestes.getBoundingBox().getCenter(), 0.5F + s);
 		}
 	}
 

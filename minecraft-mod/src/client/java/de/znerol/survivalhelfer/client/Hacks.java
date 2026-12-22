@@ -37,6 +37,9 @@ public final class Hacks {
 					() -> Items.TORCH, "Alles ist hell, auch nachts und in Höhlen."),
 			new Hack("truhen_esp", "Truhen-ESP", SEHEN, KEINE, () -> HelferState.truhenEsp, v -> HelferState.truhenEsp = v,
 					() -> Items.CHEST, "Truhen, Fässer und Shulkerkisten in der Nähe werden markiert."),
+			new Hack("base_esp", "Base-ESP", SEHEN, KEINE, () -> HelferState.baseEsp, v -> HelferState.baseEsp = v,
+					() -> Items.SHULKER_BOX, "Findet Basen in geladenen Chunks: Shulker, Endertruhen, Zaubertische, Ambosse, Schilder, viele Kisten, "
+							+ "Redstone, Rahmen, zahme Tiere … Liest nur, was dein Spiel schon hat, schickt nichts an den Server."),
 			new Hack("mob_esp", "Mob-ESP", SEHEN, KEINE, () -> HelferState.mobEsp, v -> HelferState.mobEsp = v,
 					() -> Items.ZOMBIE_HEAD, "Die ausgewählten Mobs leuchten durch Wände."),
 			new Hack("mob_radar", "Mob-Radar", SEHEN, KEINE, () -> HelferState.mobRadar, v -> HelferState.mobRadar = v,
@@ -122,6 +125,9 @@ public final class Hacks {
 					() -> Items.PLAYER_HEAD, "Andere Spieler leuchten durch Wände."),
 			new Hack("kristall_aura", "Crystal-Aura", KAMPF, KEINE, () -> HelferState.kristallAura, v -> HelferState.kristallAura = v,
 					() -> Items.END_CRYSTAL, "Setzt End-Kristalle (aus der Leiste) auf Obsidian/Bedrock neben Gegner und zerschlägt sie. Vorsicht: Explosionen treffen dich auch!"),
+			new Hack("mace_helfer", "Mace-Helfer", KAMPF, KEINE, () -> HelferState.maceHelfer, v -> HelferState.maceHelfer = v,
+					() -> Items.MACE, "Fällst du mit dem Streitkolben in der Hand, dreht er deinen Blick leicht und weich zum Gegner unter dir "
+							+ "und haut, sobald er im Fadenkreuz ist. Nur Gegner, die schon fast vor dir sind. Rechtsklick: Stärke, Auto-Schlag."),
 			new Hack("mace_swap", "Mace-Swap", KAMPF, KEINE, () -> HelferState.maceSwap, v -> HelferState.maceSwap = v,
 					() -> Items.MACE, "Schlägst du im Fallen zu, nimmt der Mod den Streitkolben aus der Leiste (mehr Schaden, je tiefer du fällst)."),
 			new Hack("w_tap", "W-Tap", KAMPF, KEINE, () -> HelferState.wTap, v -> HelferState.wTap = v,

@@ -94,6 +94,7 @@ public final class HelferHud {
 		}
 		Font font = mc.font;
 		Freecam.zeichnen(g, mc, font);
+		BaseEsp.zeichnen(g, mc, font);
 
 		if (HelferState.truhenEsp) {
 			for (Truhe t : truhen) {

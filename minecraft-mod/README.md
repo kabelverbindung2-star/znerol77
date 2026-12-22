@@ -114,6 +114,18 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.37.0:** **Base-ESP** (Bereich Sehen): sucht in den geladenen Chunks nach Zeichen einer Base (Shulker,
+    Endertruhen, Zaubertische, Ambosse, Schilder, Trichter, viele Kisten, Redstone, Beton, Rahmen, Rüstungsständer, zahme
+    Tiere …) und markiert sie mit Punkten, Entfernung und – nah dran – den einzelnen Blöcken; neue Basen auch im Chat.
+    Dörfer, Verliese, antike Städte zählen kaum. Liest nur, was dein Spiel schon geladen hat, und schickt nichts an den
+    Server – ein Anti-Cheat merkt davon nichts. Mit Anti-X-Ray findet er vergrabene Basen erst aus der Nähe.
+    *Getestet: eigene Test-Base (Shulker, Zaubertisch, Amboss, Kiste) in 30 m gefunden und markiert.*
+    **Mace-Helfer** (Bereich Kampf): fällst du mit dem Streitkolben, dreht er leicht und weich zum Gegner unter dir und
+    haut im richtigen Moment. Einstellbar: Was er macht (Zielen + Hauen / Nur zielen / Nur hauen), Stärke 1–5 (1: nur bei
+    Gegnern fast genau vor dir, sonst nichts). *Getestet: Zombie aus 25 Blöcken Fall getroffen und getötet.*
+    **Ziele für jede Kampf-Hilfe einzeln** (Kill-Aura, Trigger-Bot, Aim-Assist, Mace-Helfer): Spieler, feindliche Mobs,
+    friedliche Mobs; Standard Spieler + feindliche Mobs, eigene zahme Tiere nie. Aim-Assist: Stärke 1–5. Kill-Aura:
+    „Nur mit Linksklick“. *Diese Einstellungen sind nicht im Spiel getestet.*
   - **Neu in 1.36.0 (im Spiel getestet):** Freecam komplett neu: Die Kamera hängt nicht mehr an einer unsichtbaren
     Figur, sondern wird direkt gesetzt. Kein Wackeln, Umschauen und Fliegen gehen, Hotbar/Leben/Hunger bleiben sichtbar,
     deine Figur ist zu sehen. Wirst du in der Freecam getroffen, leuchtet der Bildschirmrand (blau oder rot) und oben

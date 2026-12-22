@@ -104,6 +104,27 @@ public final class KachelOptionen {
 			}
 			case "truhen_esp" -> l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite",
 					"Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
+			case "aim_assist" -> {
+				l.add(regler(Einstellungen.AIM_STAERKE, "Stärke", "Wie sehr er hilft. 1: dreht ganz wenig und nur bei Gegnern fast im "
+						+ "Fadenkreuz (sonst nichts). 5: dreht schneller, auch weiter zur Seite.",
+						s -> s == 1 ? "1 (ganz leicht)" : s == 5 ? "5 (stark)" : String.valueOf(s)));
+				l.addAll(Ziele.schalter("aim_assist"));
+			}
+			case "trigger_bot" -> l.addAll(Ziele.schalter("trigger_bot"));
+			case "mace_helfer" -> {
+				l.add(regler(Einstellungen.MACE_MODUS, "Was er macht", "Zielen + Hauen: dreht leicht hin und haut. Nur zielen: "
+						+ "dreht nur, hauen musst du. Nur hauen: du zielst, er haut im richtigen Moment.", m -> Einstellungen.MACE_MODUS_NAMEN[m]));
+				l.add(regler(Einstellungen.MACE_STAERKE, "Stärke", "Wie sehr er hilft. 1: dreht ganz wenig und nur, wenn der Gegner "
+						+ "fast genau vor dir ist (sonst gar nichts) – sieht am wenigsten nach Hack aus. 5: dreht schneller, auch weiter zur Seite.",
+						s -> s == 1 ? "1 (ganz leicht)" : s == 5 ? "5 (stark)" : String.valueOf(s)));
+				l.addAll(Ziele.schalter("mace_helfer"));
+			}
+			case "base_esp" -> {
+				l.add(regler(Einstellungen.BASE_PUNKTE, "Ab Punkten", "Wie sicher es eine Base sein muss. Wenig: findet mehr, "
+						+ "auch Fehlalarme (z. B. Dörfer). Viel: nur deutliche Basen. Beispiel: Shulker 8, Endertruhe 6, "
+						+ "Zaubertisch 6, Amboss 5, Schild 3, Kiste 1,5.", String::valueOf));
+				l.add(schalter(Einstellungen.BASE_MELDEN, "Im Chat melden", "Neue Basen mit Koordinaten und Inhalt im Chat."));
+			}
 			case "mob_esp", "mob_auswahl" -> l.add(mobs(mc));
 			case "item_esp" -> {
 				l.add(schalter(Einstellungen.ITEM_NAMEN, "Namen", "Name und Anzahl über jedem Item am Boden."));
@@ -170,7 +191,8 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.AURA_WEITE, "Reichweite", "Wie weit die Aura haut. Normal sind 3 Blöcke. "
 						+ "Mehr als etwa 3,5 merken Anti-Cheats leicht, über 6 lehnt jeder Server ab.",
 						w -> String.format(java.util.Locale.ROOT, "%.1f Blöcke", w / 10.0)));
-				l.add(regler(Einstellungen.AURA_ZIELE, "Ziele", "Wen die Aura haut.", z -> Einstellungen.AURA_ZIELE_NAMEN[z]));
+				l.add(schalter(Einstellungen.AURA_NUR_KLICK, "Nur mit Linksklick", "An: die Aura haut nur, solange du die linke Maustaste hältst."));
+				l.addAll(Ziele.schalter("kill_aura"));
 				l.add(regler(Einstellungen.AURA_MENSCH, "Menschlich", "Aus: haut sofort, ohne hinzuschauen. Leicht: dreht "
 						+ "sich zum Gegner. Normal: dazu Reaktionszeit, haut nur mit dem Gegner im Blick, ab und zu daneben. "
 						+ "Stark: langsamer, unregelmäßiger, öfter daneben.", m -> Einstellungen.AURA_MENSCH_NAMEN[m]));

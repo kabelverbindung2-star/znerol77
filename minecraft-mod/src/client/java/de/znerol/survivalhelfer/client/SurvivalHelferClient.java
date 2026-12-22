@@ -281,6 +281,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		if (player.tickCount % 10 == 0) {
 			HelferHud.truhenSuchen(mc);
+			BaseEsp.tick(mc);
 		}
 		MobRadar.tick(mc, player);
 
