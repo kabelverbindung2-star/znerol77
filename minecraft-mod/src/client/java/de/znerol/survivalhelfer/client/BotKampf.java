@@ -191,6 +191,9 @@ final class BotKampf {
 			p.swing(InteractionHand.MAIN_HAND); // auch ein guter Spieler verfehlt mal
 			return;
 		}
+		if (ziel instanceof Player) {
+			BasenSuche.kampf();
+		}
 		mc.gameMode.attack(p, ziel);
 		p.swing(InteractionHand.MAIN_HAND);
 		if (p.isSprinting() && spieler) {

@@ -58,13 +58,45 @@ final class HolBot {
 	private enum Phase { SUCHEN, LAUFEN, ABBAUEN, AUFSAMMELN, FLIEHEN, ESSEN, JAGEN, PFLANZEN, KISTE, GRABEN, TURM, ERHOLEN }
 
 	/** Was der Bot gerade erledigt. */
-	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN, DUENGEN, RUECKWEG }
+	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN, DUENGEN, RUECKWEG, BASEN }
+
+	/** Basen-Suche läuft ("!hol such base"), auch während er zwischendurch Essen jagt. */
+	private static boolean basenLauf;
+	private static int genervt;
+
+	static boolean basenModus() {
+		return aktiv && basenLauf;
+	}
+
+	static void flieheVor(Minecraft mc, LocalPlayer p, Entity e) {
+		fliehen(mc, p, e);
+	}
+
+	static void ruestungAnziehen(Minecraft mc, LocalPlayer p) {
+		anziehen(mc, p);
+	}
+
+	static void obenText(LocalPlayer p, String text, ChatFormatting farbe) {
+		oben(p, text, farbe);
+	}
+
+	private static void basenStarten(boolean neu) {
+		art = Art.BASEN;
+		basenLauf = true;
+		sammelBlock = null;
+		sammelName = "Base";
+		zielName = "Basen suchen";
+		beginnen();
+		if (neu) {
+			BasenSuche.beginnen(Minecraft.getInstance());
+		}
+	}
 
 	private static final int SUCH_RADIUS = 24;
 	private static final int MAX_KNOTEN = 6000;
 	/** Wie oft er weiterläuft, bevor er aufgibt (im Modus "Immer besser werden" viel weiter, ca. 900 Blöcke). */
 	private static int maxErkunden() {
-		return fortschritt ? 30 : 12;
+		return art == Art.BASEN ? 1_000_000 : fortschritt ? 30 : 12;
 	}
 
 	private static boolean aktiv;
@@ -192,6 +224,10 @@ final class HolBot {
 			return true;
 		}
 		String rest = n.substring(4).strip();
+		if (rest.equalsIgnoreCase("nein")) {
+			melden(BasenSuche.nein() ? "Okay, ich ziehe die Ersatz-Rüstung nicht an." : "Gerade gibt es nichts, wozu ich nein sagen könnte.", false);
+			return false;
+		}
 		if (rest.isEmpty()) {
 			melden("Was soll ich holen? z. B. !hol pickaxe, !hol steinpickaxe, !hol starter, !hol holz 10, !hol diamanten, "
 					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol pvp, !hol spieler <Name>, !hol besser, !hol verstauen. Stoppen: !hol stop", false);
@@ -210,6 +246,15 @@ final class HolBot {
 		if (!intern) {
 			fortschritt = false;
 			weiterIn = 0;
+		}
+		if (w.matches("((such|suche|find)e? ?(eine )?basen?|basen? ?(suchen|finden)|base|basen|bases?)")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Im Kreativ-/Zuschauermodus suche ich keine Basen.";
+			}
+			basenStarten(true);
+			return "Ich suche Basen: lange Strecken laufen, Base-ESP und Grab-Spuren sind an. Sichere Base: ich grabe mich ein "
+					+ "und warte. Spieler in der Nähe: verstecken, kommt er näher: ausloggen (nicht in den 20 s nach einem Kampf). "
+					+ "Stoppen: !hol stop";
 		}
 		if (w.matches("(besser|immer besser|fortschritt|durchspielen|spiel durchspielen|endlos|progress|auto)")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
@@ -570,6 +615,7 @@ final class HolBot {
 
 	static void stoppen(Minecraft mc, String grund) {
 		aktiv = false;
+		basenLauf = false;
 		Werkbank.abbrechen(mc);
 		Ofen.abbrechen(mc);
 		Schutz.abbrechen(mc);
@@ -758,6 +804,29 @@ final class HolBot {
 			return;
 		}
 		ticks++;
+		if (BasenSuche.ruestungTick(mc, p)) {
+			return;
+		}
+		if (basenLauf) {
+			if (BasenSuche.tick(mc, p)) {
+				return;
+			}
+			if (BasenSuche.wartetSchleichend() && naechstesMonster(p, 6) == null) {
+				tastenLos(mc);
+				mc.options.keyShift.setDown(true);
+				oben(p, "versteckt sich schleichend", ChatFormatting.AQUA);
+				return;
+			}
+			// Hunger und nichts dabei: kurz jagen, dann weitersuchen
+			if (art == Art.BASEN && ticks % 100 == 0 && p.getFoodData().getFoodLevel() <= 8 && !Werkbank.hat(p, HolBot::istEssen)
+					&& !Schutz.laeuft()) {
+				melden("Ich habe Hunger und nichts zu essen. Ich jage kurz, dann suche ich weiter.", false);
+				jagenStarten(3);
+				basenLauf = true;
+				DANACH.addFirst(() -> basenStarten(false));
+				return;
+			}
+		}
 		// Großer Hunger und nichts zu essen dabei: Arbeit unterbrechen und zuerst Essen holen (ohne Sprint ist es gefährlich)
 		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
 				&& p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
@@ -780,6 +849,9 @@ final class HolBot {
 			}
 			oben(p, "hat sich eingegraben und wartet", ChatFormatting.AQUA);
 			Boolean r = Schutz.tick(mc, p);
+			if (basenLauf) {
+				mc.options.keyShift.setDown(true); // schleichen: Name nicht durch Wände sichtbar
+			}
 			if (Boolean.TRUE.equals(r)) {
 				turmStarten(mc, p); // Deckel ist offen: wieder hochbauen
 			} else if (r != null) {
@@ -805,6 +877,15 @@ final class HolBot {
 		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
 		int modus = monsterJagd || spielerJagd || fortschritt ? 3 : Einstellungen.BOT_MONSTER.wert();
+		if (basenLauf) {
+			// Lieber weglaufen. Nervt eins richtig (verfolgt/trifft lange) und er schafft es, kämpft er.
+			genervt = monster != null && nah < 8 ? genervt + (p.hurtTime > 0 ? 6 : 1) : Math.max(0, genervt - 2);
+			int viele = level.getEntities(p, p.getBoundingBox().inflate(10), e -> e instanceof net.minecraft.world.entity.monster.Enemy
+					&& e.isAlive()).size();
+			boolean schaffbar = viele <= 2 && p.getHealth() > 12 && !(monster instanceof Creeper)
+					&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
+			modus = genervt > 160 && schaffbar ? 3 : 0;
+		}
 		boolean creeper = monster instanceof Creeper && nah < 7;
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
@@ -951,7 +1032,7 @@ final class HolBot {
 		if (!jagt() && art != Art.VERSTAUEN && phase == Phase.SUCHEN && --essenPruefen <= 0) {
 			essenPruefen = 100;
 			// Im Modus "Immer besser werden" nur bei Hunger nebenbei jagen, nicht ständig
-			int vorrat = fortschritt ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
+			int vorrat = basenLauf ? 16 : fortschritt ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
 			if (vorrat > 0 && zaehlen(p, HolBot::istEssen) < vorrat) {
 				Entity tier = level.getEntities(p, p.getBoundingBox().inflate(20), e -> jagbar(e) && p.hasLineOfSight(e)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
@@ -990,6 +1071,9 @@ final class HolBot {
 				} else if (art == Art.DUENGEN) {
 					tastenLos(mc);
 					Duenger.starten();
+				} else if (art == Art.BASEN) {
+					tastenLos(mc);
+					erkunden(mc, p, level);
 				} else {
 					suchen(mc, p, level);
 				}
@@ -1646,8 +1730,13 @@ final class HolBot {
 						wegStarten(p, w);
 						erkunden = true;
 						erkundWinkel = winkel; // in der neuen Richtung bleiben
-						oben(p, "sieht kein " + sammelName + ", schaut sich weiter um (" + erkundet + "/" + maxErkunden() + ")",
-								ChatFormatting.YELLOW);
+						if (art == Art.BASEN) {
+							BasenSuche.weitergekommen();
+							oben(p, "sucht Basen (Strecke " + erkundet + ")", ChatFormatting.YELLOW);
+						} else {
+							oben(p, "sieht kein " + sammelName + ", schaut sich weiter um (" + erkundet + "/" + maxErkunden() + ")",
+									ChatFormatting.YELLOW);
+						}
 						return;
 					}
 					break;
@@ -1656,6 +1745,9 @@ final class HolBot {
 		}
 		if (ausgrabenStarten(mc, p, level)) {
 			return; // unter der Erde und kein Weg: nach oben graben
+		}
+		if (art == Art.BASEN && BasenSuche.festgefahren()) {
+			erkundWinkel += 180; // hier geht es nicht weiter: umdrehen
 		}
 		ueberlegen(p, 15, 30); // hier kommt man nicht weg: wenigstens umschauen
 	}

@@ -114,6 +114,26 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.40.0: Basen-Suche für den Hol-Bot** (`!hol such base`). Nur in diesem Modus:
+    - Läuft lange gerade Strecken, Base-ESP und Grab-Spuren sind automatisch an. Unsichere Base: Meldung mit
+      Koordinaten, weitersuchen. Sichere Base (ab 25 Punkten bzw. doppelter Schwelle): Bildschirm leuchtet, Glocke,
+      er gräbt sich ein, schleicht und wartet, bis du übernimmst.
+    - Unter 16 Essen: nebenbei jagen; Hunger und nichts dabei: kurz jagen, dann weitersuchen.
+    - Monster: lieber weglaufen; nervt eins lange und er schafft es (höchstens 2, über 6 Herzen, Waffe): kämpfen.
+      Schild kommt automatisch in die zweite Hand.
+    - Anderer Spieler zu sehen: eingraben + schleichen (Name unsichtbar). Kommt er näher (unter 24 m, immer näher):
+      ausloggen. Kein Spieler mehr für 60 s: weiter.
+    - **Kampf-Sperre:** 20 s nach einem Schlag von/gegen einen Spieler (oder einer Meldung mit „combat“/„Kampf“/„PvP“)
+      loggt er nicht aus, sondern läuft erst weg und loggt danach aus. Greift ein Spieler an: wehren (über 5 Herzen)
+      oder weglaufen.
+    - Fast tot (2 Herzen) und wird weiter getroffen: ausloggen (auch erst nach der Kampf-Sperre).
+    - Kommt er nicht weiter (z. B. Spawn-Schutz): sagt Bescheid und dreht um. Eingraben erkennt, wenn kein Block
+      kaputtgeht, und bleibt dann schleichend stehen.
+    - **Ersatz-Rüstung** (immer, wenn der Bot läuft): geht ein Teil kaputt und Ersatz ist dabei, 10 s blaue Frage
+      „Ersatz-Rüstung anziehen?“ – `!hol nein` = nicht, sonst zieht er an.
+    *Getestet (Einzelspieler): Start, Schild in die zweite Hand, Base gefunden → gemeldet → eingegraben, Rüstungs-Frage
+    mit Anziehen und mit „!hol nein“. Nicht getestet (geht nur auf einem Server mit zweitem Spieler): Verstecken vor
+    Spielern, Ausloggen, Kampf-Sperre, Wehren gegen Spieler; auch nicht: Spawn-Schutz, Essen holen in diesem Modus.*
   - **Neu in 1.39.0:**
     - **Grab-Spuren** (neu, Bereich Sehen): zeigt unter der Erde, wo ein Spieler gegraben hat – gerade 1×2-Gänge
       (blau), 1×1-Schächte nach unten (rot), Treppen (orange). Fackeln/Schienen im Gang stören nicht. Weite und

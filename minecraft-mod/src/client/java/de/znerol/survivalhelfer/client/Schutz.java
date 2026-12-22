@@ -41,6 +41,14 @@ final class Schutz {
 	private static boolean zickLinks;
 	/** Hat er im letzten Tick ausgewichen (dann die Seitentasten wieder loslassen)? */
 	private static boolean wich;
+	/** Basen-Suche: so lange warten, bis aufmachen() kommt (nicht nur bis zum Morgen). */
+	private static boolean lang;
+	private static boolean aufmachen;
+
+	/** Basen-Suche: Deckel wieder aufmachen und weiter. */
+	static void aufmachen() {
+		aufmachen = true;
+	}
 
 	static boolean laeuft() {
 		return laeuft;
@@ -143,7 +151,7 @@ final class Schutz {
 	}
 
 	/** 3 Blöcke unter den Füßen: fest, nichts Fallendes, keine Lava, darunter Boden (keine Höhle). */
-	private static boolean lochMoeglich(LocalPlayer p) {
+	static boolean lochMoeglich(LocalPlayer p) {
 		Level level = p.level();
 		BlockPos fuss = p.blockPosition();
 		for (int dy = 1; dy <= 4; dy++) {
@@ -163,6 +171,12 @@ final class Schutz {
 	}
 
 	static void starten(LocalPlayer p) {
+		starten(p, false);
+	}
+
+	static void starten(LocalPlayer p, boolean langWarten) {
+		lang = langWarten;
+		aufmachen = false;
 		laeuft = true;
 		stufe = Stufe.RUNTER;
 		loch = p.blockPosition();
@@ -195,9 +209,13 @@ final class Schutz {
 			pause = Mensch.ticks(4, 10);
 			return null;
 		}
-		if (ticks > 20 * 40) {
+		// Nach 8 s noch kein Block tiefer: hier darf man wohl nichts abbauen (Spawn-Schutz)
+		if (ticks > 20 * 40 || ticks > 20 * 8 && p.getBlockY() >= startY) {
 			mc.options.keyAttack.setDown(false);
 			laeuft = false;
+			if (ticks <= 20 * 40) {
+				HolBot.melden("Hier geht kein Block kaputt (Spawn-Schutz?). Ich kann mich nicht eingraben.", false);
+			}
 			return false;
 		}
 		BlockPos unter = BlockPos.containing(loch.getX() + 0.5, p.getY() - 0.5, loch.getZ() + 0.5);
@@ -217,7 +235,7 @@ final class Schutz {
 		if (!p.level().getBlockState(deckel).canBeReplaced()) {
 			stufe = Stufe.WARTEN;
 			ticks = 0;
-			HolBot.melden("Draußen sind zu viele Monster. Ich habe mich eingegraben und warte bis zum Morgen.", false);
+			HolBot.melden(lang ? "Ich habe mich eingegraben und warte." : "Draußen sind zu viele Monster. Ich habe mich eingegraben und warte bis zum Morgen.", false);
 			return null;
 		}
 		if (ticks > 20 * 8 || !HolBot.nimm(p, Werkbank::bauBlock)) {
@@ -256,8 +274,8 @@ final class Schutz {
 		if (ticks % 80 == 0) {
 			Mensch.schauen(p, Mensch.umschauPunkt(p), 4F);
 		}
-		// Morgen (nach mind. 30 s) oder spätestens nach 10 Minuten wieder raus
-		if ((tag && ticks > 20 * 30) || ticks > 20 * 60 * 10) {
+		// Morgen (nach mind. 30 s) oder spätestens nach 10 Minuten wieder raus; Basen-Suche: erst wenn aufmachen() kommt
+		if (lang ? aufmachen : (tag && ticks > 20 * 30) || ticks > 20 * 60 * 10) {
 			stufe = Stufe.AUF;
 			ticks = 0;
 		}

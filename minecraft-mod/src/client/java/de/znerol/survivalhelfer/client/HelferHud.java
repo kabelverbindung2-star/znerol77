@@ -136,6 +136,7 @@ public final class HelferHud {
 			}
 			MobRadar.zeichnen(g, font, player);
 			HolBot.zeichnen(g, mc);
+			BasenSuche.zeichnen(g, mc, font);
 			List<String> liste = listeZeilen();
 			if (Einstellungen.hilfenListe() && !liste.isEmpty()) {
 				float[] pos = Einstellungen.listePos();

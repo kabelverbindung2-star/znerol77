@@ -104,6 +104,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Extras::tick);
 		Bild.anmelden();
 		HolBot.anmelden();
+		BasenSuche.anmelden();
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
 		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> !eigenerBefehl(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> {

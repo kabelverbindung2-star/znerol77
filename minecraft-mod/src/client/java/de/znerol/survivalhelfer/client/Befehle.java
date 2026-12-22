@@ -19,6 +19,8 @@ final class Befehle {
 			{"!hol pvp / !hol spieler <Name>", "gegen Spieler kämpfen (nur freigegebene Server)"},
 			{"!hol besser", "Modus \"Immer besser werden\" (plant selbst, bis du stoppst)"},
 			{"!hol verteidigen / weglaufen / anhalten / weiter", "was er bei Monstern macht"},
+			{"!hol such base", "Basen suchen (verstecken, melden, eingraben; Ausloggen bei Gefahr)"},
+			{"!hol nein", "Ersatz-Rüstung nicht anziehen (wenn er fragt)"},
 			{"!hol stop", "Hol-Bot stoppen"},
 			{"!farm / !jagen / !verstauen", "Kurzformen"},
 			{"!craft <Item> [Anzahl]", "craften wie ein Mensch"},

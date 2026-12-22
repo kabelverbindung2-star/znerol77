@@ -129,6 +129,9 @@ public final class Kampf {
 		if (p == null || !Erlaubt.hier(mc) || !(ziel instanceof LivingEntity)) {
 			return;
 		}
+		if (ziel instanceof net.minecraft.world.entity.player.Player) {
+			BasenSuche.kampf(); // eigener Schlag gegen einen Spieler: 20 s Kampf-Sperre fürs Ausloggen
+		}
 		if (HelferState.schildBrecher && ziel instanceof Player g && g.isBlocking()) {
 			axtNehmen(p);
 		} else if (HelferState.maceSwap && p.fallDistance > 1.5) {
