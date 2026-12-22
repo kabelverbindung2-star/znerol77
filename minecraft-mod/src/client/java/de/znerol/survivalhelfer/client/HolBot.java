@@ -58,11 +58,14 @@ final class HolBot {
 	private enum Phase { SUCHEN, LAUFEN, ABBAUEN, AUFSAMMELN, FLIEHEN, ESSEN, JAGEN, PFLANZEN, KISTE, GRABEN, TURM, ERHOLEN }
 
 	/** Was der Bot gerade erledigt. */
-	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN, DUENGEN }
+	private enum Art { SAMMELN, HERSTELLEN, ERZ, FARM, JAGEN, VERSTAUEN, SCHMELZEN, DUENGEN, RUECKWEG }
 
 	private static final int SUCH_RADIUS = 24;
 	private static final int MAX_KNOTEN = 6000;
-	private static final int MAX_ERKUNDEN = 8;
+	/** Wie oft er weiterläuft, bevor er aufgibt (im Modus "Immer besser werden" viel weiter, ca. 900 Blöcke). */
+	private static int maxErkunden() {
+		return fortschritt ? 30 : 12;
+	}
 
 	private static boolean aktiv;
 	private static String zielName = "";
@@ -121,6 +124,13 @@ final class HolBot {
 	private static int runde;
 	/** Gerade fehlgeschlagene Schritte: Name -> Spielzeit, ab der er es wieder versucht. */
 	private static final Map<String, Long> GESPERRT = new HashMap<>();
+	/** Wo er zuletzt war und wie wertvoll sein Zeug war (alle 20 Ticks gemerkt, für den Rückweg nach dem Tod). */
+	private static BlockPos letzterOrt;
+	private static int letzterWert;
+	private static BlockPos todOrt;
+	private static long todZeit;
+	private static boolean rueckwegOffen;
+
 	/** Läuft starten() gerade aus dem Fortschritt-Modus heraus (dann den Modus nicht beenden)? */
 	private static boolean intern;
 	private static final java.util.Set<Integer> VERSCHONT = new java.util.HashSet<>();
@@ -600,6 +610,9 @@ final class HolBot {
 
 	static boolean physisch(Minecraft mc, KeyMapping k) {
 		InputConstants.Key key = KeyMappingHelper.getBoundKeyOf(k);
+		if (key.getType() == InputConstants.Type.MOUSE) {
+			return org.lwjgl.glfw.GLFW.glfwGetMouseButton(mc.getWindow().handle(), key.getValue()) == org.lwjgl.glfw.GLFW.GLFW_PRESS;
+		}
 		return key.getType() == InputConstants.Type.KEYSYM && key.getValue() > 0
 				&& InputConstants.isKeyDown(mc.getWindow(), key.getValue());
 	}
@@ -609,7 +622,8 @@ final class HolBot {
 			return false; // mit Freecam steuerst du die Kamera, nicht die Figur
 		}
 		return physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft)
-				|| physisch(mc, mc.options.keyRight) || physisch(mc, mc.options.keyJump) || physisch(mc, mc.options.keyShift);
+				|| physisch(mc, mc.options.keyRight) || physisch(mc, mc.options.keyJump) || physisch(mc, mc.options.keyShift)
+				|| (mc.gui.screen() == null && physisch(mc, mc.options.keyUse)); // du isst oder benutzt selbst etwas
 	}
 
 	/** Alle Bewegungstasten so, wie du sie gerade wirklich drückst. */
@@ -618,7 +632,7 @@ final class HolBot {
 				mc.options.keyJump, mc.options.keyShift, mc.options.keySprint}) {
 			k.setDown(physisch(mc, k));
 		}
-		mc.options.keyUse.setDown(false);
+		mc.options.keyUse.setDown(physisch(mc, mc.options.keyUse));
 	}
 
 	// ------------------------------------------------------------------ Jeden Tick
@@ -639,6 +653,12 @@ final class HolBot {
 			return;
 		}
 		if (!p.isAlive()) {
+			if (fortschritt && letzterOrt != null && letzterWert >= 10) {
+				// Wertvolles Zeug (Diamant, Netherit, Totem, Verzaubertes): nach dem Wiederbeleben zurücklaufen
+				todOrt = letzterOrt;
+				todZeit = level.getGameTime();
+				rueckwegOffen = true;
+			}
 			stoppen(mc, "Gestoppt: Du bist gestorben.");
 			return;
 		}
@@ -736,6 +756,10 @@ final class HolBot {
 			return;
 		}
 		ticks++;
+		if (ticks % 20 == 0 && p.isAlive()) {
+			letzterOrt = p.blockPosition();
+			letzterWert = wert(p);
+		}
 
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
@@ -857,7 +881,7 @@ final class HolBot {
 		}
 		// 2. Essen
 		int essen = p.getFoodData().getFoodLevel();
-		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 6 || (phase == Phase.ERHOLEN && essen < 20);
+		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || (phase == Phase.ERHOLEN && essen < 20);
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
@@ -951,6 +975,8 @@ final class HolBot {
 				} else if (art == Art.SCHMELZEN) {
 					tastenLos(mc);
 					Ofen.starten();
+				} else if (art == Art.RUECKWEG) {
+					rueckwegSuchen(mc, p, level);
 				} else if (art == Art.DUENGEN) {
 					tastenLos(mc);
 					Duenger.starten();
@@ -970,6 +996,79 @@ final class HolBot {
 	}
 
 	// ------------------------------------------------------------------ Modus "Immer besser werden"
+
+	/** Wie wertvoll das Zeug ist: Diamant-/Netherit-Sachen, Diamanten, Totems, Verzaubertes. Eisen und Holz zählen nicht. */
+	private static int wert(LocalPlayer p) {
+		int w = 0;
+		java.util.List<ItemStack> alle = new ArrayList<>();
+		for (int i = 0; i < 36; i++) {
+			alle.add(p.getInventory().getItem(i));
+		}
+		for (net.minecraft.world.entity.EquipmentSlot e : net.minecraft.world.entity.EquipmentSlot.values()) {
+			alle.add(p.getItemBySlot(e));
+		}
+		for (ItemStack s : alle) {
+			if (s.isEmpty()) {
+				continue;
+			}
+			String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+			if (id.startsWith("netherite")) {
+				w += 20;
+			} else if (id.startsWith("diamond_")) {
+				w += 8;
+			} else if (s.is(Items.DIAMOND)) {
+				w += 2 * s.getCount();
+			} else if (s.is(Items.TOTEM_OF_UNDYING)) {
+				w += 6;
+			}
+			if (s.isEnchanted()) {
+				w += 4;
+			}
+		}
+		return w;
+	}
+
+	private static void rueckwegStarten() {
+		art = Art.RUECKWEG;
+		zielName = "Rückweg zu meinen Sachen";
+		sammelBlock = null;
+		sammelName = "meine Sachen";
+		beginnen();
+	}
+
+	/** Zum Todesort laufen (lange Strecke in Etappen), dort alles einsammeln. Sachen verschwinden nach 5 Minuten. */
+	private static void rueckwegSuchen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		tastenLos(mc);
+		if (todOrt == null || level.getGameTime() - todZeit > 20 * 60 * 5) {
+			rueckwegOffen = false;
+			fertig(mc, "Zu spät: Meine Sachen sind schon verschwunden (nach 5 Minuten). Ich fange neu an.");
+			return;
+		}
+		double d = Math.sqrt(p.blockPosition().distSqr(todOrt));
+		if (d < 5) {
+			if (rueckwegOffen) {
+				rueckwegOffen = false;
+				block = todOrt;
+				phase = Phase.AUFSAMMELN;
+				ticks = 0;
+				melden("Hier bin ich gestorben. Ich sammle meine Sachen ein.", false);
+			} else {
+				fertig(mc, "Fertig: Ich habe meine Sachen wieder eingesammelt.");
+			}
+			return;
+		}
+		oben(p, "läuft zu seinen Sachen zurück (" + (int) d + " m)", ChatFormatting.AQUA);
+		if (d < 40) {
+			List<BlockPos> w = wegFinden(level, stehPlatz(level, p), todOrt);
+			if (w != null) {
+				wegStarten(p, w);
+				erkunden = true;
+				return;
+			}
+		}
+		erkundet = 0; // beim Rückweg kein Aufgeben wegen "zu oft umgeschaut"
+		erkunden(mc, p, level);
+	}
 
 	private static void schmelzenStarten() {
 		art = Art.SCHMELZEN;
@@ -1088,6 +1187,10 @@ final class HolBot {
 		anziehen(mc, p);
 		runde++;
 		List<Object[]> plan = new ArrayList<>(); // {Name, Befehl (String) oder Runnable}
+		if (rueckwegOffen && todOrt != null && mc.level.getGameTime() - todZeit < 20 * 60 * 5
+				&& Math.sqrt(p.blockPosition().distSqr(todOrt)) < 1500) {
+			plan.add(new Object[] {"Rückweg zu meinen Sachen", (Runnable) HolBot::rueckwegStarten});
+		}
 		int picke = stufe(p, "_pickaxe");
 		int essen = zaehlen(p, HolBot::istEssen);
 		int roh = zaehlen(p, s -> s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
@@ -1119,6 +1222,10 @@ final class HolBot {
 			if (roh > 0 && brennstoff) {
 				plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
 			}
+		}
+		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
+		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 8 && !sichtbareKohle(p).isEmpty()) {
+			plan.add(new Object[] {"Kohle (fürs Schmelzen später)", "kohle 6"});
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
 		if (picke >= 2) {
@@ -1193,6 +1300,21 @@ final class HolBot {
 			return;
 		}
 		weiterIn = 20 * 30; // gerade geht nichts: in 30 Sekunden nochmal schauen
+	}
+
+	private static List<BlockPos> sichtbareKohle(LocalPlayer p) {
+		List<BlockPos> l = new ArrayList<>();
+		BlockPos fuss = p.blockPosition();
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-12, -6, -12), fuss.offset(12, 6, 12))) {
+			BlockState s = p.level().getBlockState(b);
+			if ((s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && Sicht.sichtbar(p.level(), p, b)) {
+				l.add(b.immutable());
+				if (l.size() >= 1) {
+					break;
+				}
+			}
+		}
+		return l;
 	}
 
 	/** Eisen- oder Diamant-Ausrüstung: bauen, was geht; sonst schmelzen oder Erz holen. */
@@ -1438,14 +1560,14 @@ final class HolBot {
 				stoppen(mc, "Gestoppt: Keine Kiste oder kein Fass in der Nähe, an das ich drankomme.");
 			} else if (art == Art.ERZ || steinSuche) {
 				grabenStarten(mc, p);
-			} else if (erkundet < MAX_ERKUNDEN) {
+			} else if (erkundet < maxErkunden()) {
 				erkunden(mc, p, level);
 			} else if (ausgrabenStarten(mc, p, level)) {
 				erkundet = 0; // erst nach oben, dort nochmal suchen
 			} else if (abgebaut > 0 && art == Art.SAMMELN) {
 				fertig(mc, "Nur " + abgebaut + "x " + sammelName + " gefunden. Ich habe mich überall umgeschaut, mehr ist hier nicht.");
 			} else {
-				stoppen(mc, "Gestoppt: Ich habe mich " + MAX_ERKUNDEN + "-mal umgeschaut und kein " + sammelName + " gefunden.");
+				stoppen(mc, "Gestoppt: Ich habe mich " + maxErkunden() + "-mal umgeschaut und kein " + sammelName + " gefunden.");
 			}
 			return;
 		}
@@ -1485,14 +1607,18 @@ final class HolBot {
 
 	/** Nichts zu sehen: in eine neue Richtung laufen und sich dort umschauen. */
 	private static void erkunden(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		if (erkundet == 0) {
+		if (art == Art.RUECKWEG && todOrt != null) {
+			// Zurück zu den Sachen: immer Richtung Todesort
+			erkundWinkel = (float) Math.toDegrees(Math.atan2(-(todOrt.getX() + 0.5 - p.getX()), todOrt.getZ() + 0.5 - p.getZ()));
+		} else if (erkundet == 0) {
 			erkundWinkel = (float) Mensch.zufall(0, 360);
 		}
 		erkundet++;
-		for (int versuch = 0; versuch < 4; versuch++) {
-			erkundWinkel += 137.5F; // jedes Mal eine ganz andere Richtung
-			Vec3 richtung = Vec3.directionFromRotation(0, erkundWinkel);
-			for (int weite : new int[] {24, 18, 12}) {
+		// Lange geradeaus in EINE Richtung (wie ein Mensch, der etwas sucht); nur abbiegen, wenn es nicht weitergeht
+		for (float abweichung : new float[] {0F, 20F, -20F, 45F, -45F, 90F, -90F, 160F}) {
+			float winkel = erkundWinkel + abweichung;
+			Vec3 richtung = Vec3.directionFromRotation(0, winkel);
+			for (int weite : new int[] {32, 24, 16}) {
 				BlockPos ziel = BlockPos.containing(p.position().add(richtung.scale(weite)));
 				for (int dy = 6; dy >= -8; dy--) {
 					BlockPos z = ziel.atY(p.getBlockY() + dy);
@@ -1507,7 +1633,8 @@ final class HolBot {
 					if (w != null && w.size() > 4) {
 						wegStarten(p, w);
 						erkunden = true;
-						oben(p, "sieht kein " + sammelName + ", schaut sich weiter um (" + erkundet + "/" + MAX_ERKUNDEN + ")",
+						erkundWinkel = winkel; // in der neuen Richtung bleiben
+						oben(p, "sieht kein " + sammelName + ", schaut sich weiter um (" + erkundet + "/" + maxErkunden() + ")",
 								ChatFormatting.YELLOW);
 						return;
 					}
@@ -2196,9 +2323,9 @@ final class HolBot {
 	}
 
 	private static void aufsammeln(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		ItemEntity item = level.getEntitiesOfClass(ItemEntity.class, new AABB(block).inflate(4), e -> e.isAlive())
+		ItemEntity item = level.getEntitiesOfClass(ItemEntity.class, new AABB(block).inflate(art == Art.RUECKWEG ? 8 : 4), e -> e.isAlive())
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
-		if (item == null || ticks > (jagt() ? 80 : 60)) {
+		if (item == null || ticks > (jagt() ? 80 : art == Art.RUECKWEG ? 400 : 60)) {
 			tastenLos(mc);
 			if (jagt() && item == null && ticks < 25) {
 				return; // Beim Jagen fallen die Sachen erst kurz nach dem Tod
@@ -2309,7 +2436,7 @@ final class HolBot {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen
 				return;
 			}
-			if (erkundet < MAX_ERKUNDEN) {
+			if (erkundet < maxErkunden()) {
 				erkunden(mc, p, level);
 			} else if (ausgrabenStarten(mc, p, level)) {
 				erkundet = 0;
@@ -2612,6 +2739,10 @@ final class HolBot {
 		if (w.matches("(holz|wood|log|logs|stamm|stämme|baumstamm|baumstämme)")) {
 			sammelName = "Holz";
 			return s -> s.is(BlockTags.LOGS);
+		}
+		if (w.matches("(kohle|coal|coal_ore|kohleerz)")) {
+			sammelName = "Kohle";
+			return s -> s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE);
 		}
 		if (w.matches("(stein|stone|bruchstein|cobblestone|cobble)")) {
 			sammelName = "Stein";

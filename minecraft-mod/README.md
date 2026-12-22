@@ -114,6 +114,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.27.0 (ungetestet):** Beim Suchen läuft er lange geradeaus in eine Richtung (vorher drehte er sich
+    jedes Mal weit weg und lief im Kreis), im Modus „Immer besser werden“ bis etwa 900 Blöcke weit. Er isst früher
+    (wenn die Hungerleiste unter 7 Keulen ist). Du kannst selbst essen, während er läuft (rechte Maustaste: er wartet).
+    Stirbt er mit wertvollen Sachen (Diamant, Netherit, Totem, Verzaubertes), läuft er nach dem Wiederbeleben zurück
+    und sammelt sie ein (nur in den ersten 5 Minuten, danach sind sie weg). Sieht er Kohle und hat wenig, baut er sie
+    gleich ab (für das Schmelzen später).
   - **Neu in 1.26.0 (ungetestet):** Freecam geht jetzt, während der Bot läuft: die Figur läuft weiter, du fliegst mit
     der Kamera und schaust zu (deine Tasten steuern nur die Kamera). Im Modus „Immer besser werden“ kämpft er mit
     Waffe gegen Monster bis 3 Herzen statt schon bei 5 wegzulaufen, holt erst Holz- und Steinwerkzeug und Essen nur
