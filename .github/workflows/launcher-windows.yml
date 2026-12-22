@@ -63,6 +63,20 @@ jobs:
         working-directory: minecraft-launcher
         run: npm test
 
+      - name: Auto-Klick-Skript prüfen (PowerShell, UI Automation)
+        working-directory: minecraft-launcher
+        shell: powershell
+        run: |
+          npx tsx -e "import('./src/main/kern/autoklick.ts').then(m => require('fs').writeFileSync('ak.ps1', m.SKRIPT))"
+          $fehler = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path ak.ps1), [ref]$null, [ref]$fehler)
+          if ($fehler) { $fehler; exit 1 }
+          Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+          $A = [System.Windows.Automation.AutomationElement]
+          $knopf = New-Object System.Windows.Automation.PropertyCondition($A::ControlTypeProperty, [System.Windows.Automation.ControlType]::Button)
+          $n = $A::RootElement.FindAll([System.Windows.Automation.TreeScope]::Children, [System.Windows.Automation.Condition]::TrueCondition).Count
+          "Skript ok, UI Automation geht ($n Fenster)"
+
       - name: Launcher bauen
         working-directory: minecraft-launcher
         run: npm run build

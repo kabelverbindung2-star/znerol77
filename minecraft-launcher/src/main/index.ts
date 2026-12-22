@@ -12,6 +12,7 @@ import { spielStarten } from './kern/starten'
 import { fabricProfil, neuesterLoader } from './kern/fabric'
 import { modsAuflisten, modsBereitstellen, modUmschalten } from './kern/mods'
 import { eintragen, launcherProgramm, minecraftOrdner } from './kern/offiziell'
+import { spielenDruecken } from './kern/autoklick'
 import {
   aufCodeWarten,
   erneuern,
@@ -36,11 +37,12 @@ interface Einstellungen {
   /** Weltordner, in den "Spielen" direkt springt (leer = Titelbildschirm) */
   direktWelt: string
   launcherSchliessen: boolean
+  autoKlick: boolean
   /** Gesamte Spielzeit in Minuten (nur über diesen Launcher gestartet) */
   spielzeitMin: number
 }
 
-const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, spielzeitMin: 0 }
+const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, autoKlick: true, spielzeitMin: 0 }
 let modVersion = ''
 let einstellungen: Einstellungen = { ...STANDARD }
 
@@ -204,6 +206,9 @@ ipcMain.handle('einstellungen:setzen', async (_e, teil: Partial<Einstellungen>) 
   if (typeof teil.direktWelt === 'string') {
     neu.direktWelt = teil.direktWelt
   }
+  if (typeof teil.autoKlick === 'boolean') {
+    neu.autoKlick = teil.autoKlick
+  }
   if (typeof teil.launcherSchliessen === 'boolean') {
     neu.launcherSchliessen = teil.launcherSchliessen
   }
@@ -341,6 +346,16 @@ ipcMain.handle('offiziell', async () => {
         spawn(programm, [], { detached: true, stdio: 'ignore' }).unref()
         gestartet = true
       }
+    }
+    if (gestartet && einstellungen.autoKlick && process.platform === 'win32') {
+      // Im Minecraft-Launcher selbst auf "Spielen" drücken (läuft im Hintergrund weiter)
+      void spielenDruecken().then((ok) =>
+        senden('status', {
+          schritt: ok ? 'Im Minecraft-Launcher auf „Spielen“ gedrückt' : 'Bitte im Minecraft-Launcher selbst auf „Spielen“ drücken',
+          fertig: 1,
+          gesamt: 1
+        })
+      )
     }
     return { ok: true, gestartet }
   } catch (fehler) {

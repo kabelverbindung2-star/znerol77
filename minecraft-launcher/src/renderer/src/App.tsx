@@ -6,6 +6,7 @@ interface Einstellungen {
   clientId: string
   direktWelt: string
   launcherSchliessen: boolean
+  autoKlick: boolean
   spielzeitMin: number
 }
 
@@ -258,7 +259,7 @@ export default function App(): JSX.Element {
     } else {
       setHinweis(
         a.gestartet
-          ? 'Der Minecraft-Launcher öffnet sich. Wähle dort unten links das Profil „Saskia Client“ und drück auf Spielen.'
+          ? 'Der Minecraft-Launcher öffnet sich, „Saskia Client“ ist ausgewählt. SO₄²⁻ drückt dort gleich selbst auf Spielen – klappt das nicht, drück einfach selbst.'
           : 'Profil eingetragen. Öffne jetzt den Minecraft-Launcher selbst und wähle unten links „Saskia Client“.'
       )
     }
@@ -794,7 +795,7 @@ function KontoSeite(p: {
             </li>
             <li>
               <span>
-                Dort auf <b>Spielen</b> drücken – fertig.
+                SO₄²⁻ drückt dort selbst auf <b>Spielen</b> – fertig.
               </span>
             </li>
           </ol>
@@ -892,6 +893,16 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
           <div className="klein">Kommt wieder, wenn Minecraft zu ist.</div>
         </div>
         <button className={`schalter ${e.launcherSchliessen ? 'an' : ''}`} onClick={() => void setzen({ launcherSchliessen: !e.launcherSchliessen })}>
+          <span />
+        </button>
+      </div>
+
+      <div className="einstellung">
+        <div>
+          <div className="karte-titel">Im Minecraft-Launcher automatisch „Spielen“ drücken</div>
+          <div className="klein">Nach SPIELEN drückt SO₄²⁻ im normalen Minecraft-Launcher selbst auf Spielen (nur Windows, Test).</div>
+        </div>
+        <button className={`schalter ${e.autoKlick ? 'an' : ''}`} onClick={() => void setzen({ autoKlick: !e.autoKlick })}>
           <span />
         </button>
       </div>
