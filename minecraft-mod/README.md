@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.36.0 (im Spiel getestet):** Freecam komplett neu: Die Kamera hängt nicht mehr an einer unsichtbaren
+    Figur, sondern wird direkt gesetzt. Kein Wackeln, Umschauen und Fliegen gehen, Hotbar/Leben/Hunger bleiben sichtbar,
+    deine Figur ist zu sehen. Wirst du in der Freecam getroffen, leuchtet der Bildschirmrand (blau oder rot) und oben
+    steht „Du wirst angegriffen: Zombie!“ mit deinen Herzen. Einstellbar (Rechtsklick auf Freecam): Tempo,
+    Angriffs-Warnung an/aus, Farbe.
   - **Neu in 1.35.0 (ungetestet):** Freelook: Taste halten (Standard linke Alt-Taste), dann dreht die Maus nur die
     Kamera um dich herum (3. Person). Deine Figur schaut und läuft weiter geradeaus. Loslassen: zurück wie vorher.
     Wie alle Hilfen nur in deiner Welt und auf freigegebenen Servern.

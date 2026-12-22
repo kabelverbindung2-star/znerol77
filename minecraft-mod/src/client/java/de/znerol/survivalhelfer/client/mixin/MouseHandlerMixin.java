@@ -19,7 +19,7 @@ public abstract class MouseHandlerMixin {
 			target = "Lnet/minecraft/client/player/LocalPlayer;turn(DD)V"))
 	private void survivalhelfer$kameraDrehen(LocalPlayer player, double dx, double dy, Operation<Void> original) {
 		if (Freecam.aktiv()) {
-			Freecam.kamera().turn(dx, dy);
+			Freecam.drehen(dx, dy); // nur die Kamera dreht sich
 		} else if (de.znerol.survivalhelfer.client.Freelook.aktiv()) {
 			de.znerol.survivalhelfer.client.Freelook.drehen(dx, dy); // Figur dreht sich nicht mit
 		} else {

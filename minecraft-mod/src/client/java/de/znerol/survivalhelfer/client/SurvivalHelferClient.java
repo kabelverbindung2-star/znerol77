@@ -260,7 +260,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
 		Freelook.tick(mc, tasteFreelook.isDown());
 		if (HelferState.freecam) {
-			if (!Freecam.aktiv() || mc.getCameraEntity() != Freecam.kamera()) {
+			if (!Freecam.aktiv() || mc.player == null) {
 				Freecam.beenden(mc);
 				HelferState.freecam = false;
 			} else {

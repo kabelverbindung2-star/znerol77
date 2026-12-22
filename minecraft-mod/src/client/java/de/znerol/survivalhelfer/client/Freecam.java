@@ -1,77 +1,104 @@
 package de.znerol.survivalhelfer.client;
 
+import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Freecam: Die Kamera löst sich von deiner Figur und fliegt frei herum, auch durch Wände.
- * Deine Figur bleibt stehen. Nur die Kamera bewegt sich, an der Welt ändert sich nichts.
+ * Freecam (neu seit 1.36.0): Nur die Kamera fliegt frei herum, auch durch Wände. Die Kamera hängt nicht mehr an einer
+ * eigenen unsichtbaren Figur, sondern wird direkt gesetzt: kein Wackeln, Hotbar und Leben bleiben sichtbar, deine Figur
+ * wird gezeichnet. Wirst du angegriffen, leuchtet der Rand und oben steht, wer dich haut.
  */
 public final class Freecam {
-	private static ArmorStand kamera;
-	private static net.minecraft.client.CameraType vorherPerspektive;
-	private static boolean smartCullVorher;
+	private static boolean aktiv;
+	private static Vec3 pos = Vec3.ZERO;
+	private static Vec3 posAlt = Vec3.ZERO;
+	private static float yaw;
+	private static float pitch;
 	private static Vec3 tempoJetzt = Vec3.ZERO;
+	private static CameraType vorherPerspektive;
+	private static boolean smartCullVorher;
+	private static int warnung;
+	private static String angreifer = "";
+	private static int letzteVerletzung;
 
 	private Freecam() {
 	}
 
-	public static ArmorStand kamera() {
-		return kamera;
+	public static boolean aktiv() {
+		return aktiv;
 	}
 
-	public static boolean aktiv() {
-		return kamera != null;
+	/** Kamera-Position für dieses Bild (weich zwischen zwei Ticks). */
+	public static Vec3 position(float teil) {
+		return posAlt.lerp(pos, teil);
+	}
+
+	public static float yaw() {
+		return yaw;
+	}
+
+	public static float pitch() {
+		return pitch;
+	}
+
+	/** Mausbewegung (wie beim Spieler). */
+	public static void drehen(double dx, double dy) {
+		yaw += (float) dx * 0.15F;
+		pitch = Mth.clamp(pitch + (float) dy * 0.15F, -90F, 90F);
 	}
 
 	public static void starten(Minecraft mc) {
-		LocalPlayer player = mc.player;
-		if (player == null || mc.level == null || kamera != null) {
+		LocalPlayer p = mc.player;
+		if (p == null || mc.level == null || aktiv) {
 			return;
 		}
-		Vec3 start = player.position();
-		kamera = new ArmorStand(mc.level, start.x, start.y, start.z);
-		kamera.setInvisible(true);
-		kamera.noPhysics = true;
-		kamera.snapTo(start.x, start.y, start.z, player.getYRot(), player.getXRot());
-		kamera.setOldPosAndRot();
+		aktiv = true;
+		pos = p.getEyePosition();
+		posAlt = pos;
+		yaw = p.getYRot();
+		pitch = p.getXRot();
 		tempoJetzt = Vec3.ZERO;
+		warnung = 0;
+		letzteVerletzung = p.hurtTime;
 		// Immer aus der Ich-Sicht (in F5 wären vorne/hinten und links/rechts vertauscht)
 		vorherPerspektive = mc.options.getCameraType();
-		mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON);
+		mc.options.setCameraType(CameraType.FIRST_PERSON);
 		// In Wänden nichts wegschneiden (sonst sieht man in Höhlen und durch Wände fast nichts)
 		smartCullVorher = mc.smartCull;
 		mc.smartCull = false;
-		mc.setCameraEntity(kamera);
+	}
+
+	public static void beenden(Minecraft mc) {
+		if (!aktiv) {
+			return;
+		}
+		aktiv = false;
+		if (vorherPerspektive != null) {
+			mc.options.setCameraType(vorherPerspektive);
+			vorherPerspektive = null;
+		}
+		mc.smartCull = smartCullVorher;
 	}
 
 	/** Mausrad in der Freecam: Tempo ändern. */
 	public static void scrollen(Minecraft mc, double y) {
 		Einstellungen.FREECAM_TEMPO.setzen(Einstellungen.FREECAM_TEMPO.wert() + (y > 0 ? 1 : -1));
 		if (mc.player != null) {
-			mc.player.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Freecam-Tempo: " + Einstellungen.FREECAM_TEMPO.wert()
+			mc.player.sendOverlayMessage(Component.literal("Freecam-Tempo: " + Einstellungen.FREECAM_TEMPO.wert()
 					+ " (Mausrad, Sprint-Taste = 3x)"));
 		}
 	}
 
-	public static void beenden(Minecraft mc) {
-		if (kamera == null) {
-			return;
-		}
-		kamera = null;
-		if (vorherPerspektive != null) {
-			mc.options.setCameraType(vorherPerspektive);
-			vorherPerspektive = null;
-		}
-		mc.smartCull = smartCullVorher;
-		if (mc.player != null) {
-			mc.setCameraEntity(mc.player);
-		}
-	}
-
-	/** Jeden Tick: Kamera mit W/A/S/D, Leertaste (hoch) und Shift (runter) bewegen. */
 	/** Läuft der Hol-Bot, steuert er die Figur: dann zählen für die Kamera nur deine echten Tasten. */
 	private static boolean taste(Minecraft mc, net.minecraft.client.KeyMapping k) {
 		return HolBot.aktiv() ? HolBot.physisch(mc, k) : k.isDown();
@@ -79,15 +106,26 @@ public final class Freecam {
 
 	/** Figur anhalten? Nur ohne Hol-Bot (mit Bot läuft die Figur weiter, und du schaust mit der Kamera zu). */
 	public static boolean figurAnhalten() {
-		return aktiv() && !HolBot.aktiv();
+		return aktiv && !HolBot.aktiv();
 	}
 
+	/** Jeden Tick: Kamera mit W/A/S/D, Leertaste (hoch) und Shift (runter) bewegen. */
 	public static void tick(Minecraft mc) {
-		if (kamera == null) {
+		if (!aktiv) {
 			return;
 		}
-		kamera.setOldPosAndRot();
-
+		posAlt = pos;
+		if (!mc.options.getCameraType().isFirstPerson()) {
+			mc.options.setCameraType(CameraType.FIRST_PERSON); // F5 in der Freecam: zurück
+		}
+		LocalPlayer p = mc.player;
+		if (p != null) {
+			angriffPruefen(mc, p);
+		}
+		if (mc.gui.screen() != null) {
+			tempoJetzt = Vec3.ZERO;
+			return;
+		}
 		double vor = 0;
 		double seite = 0;
 		double hoch = 0;
@@ -98,23 +136,57 @@ public final class Freecam {
 		if (taste(mc, mc.options.keyJump)) hoch += 1;
 		if (taste(mc, mc.options.keyShift)) hoch -= 1;
 
-		if (!mc.options.getCameraType().isFirstPerson()) {
-			mc.options.setCameraType(net.minecraft.client.CameraType.FIRST_PERSON); // F5 in der Freecam: zurück
-		}
 		double grund = Einstellungen.FREECAM_TEMPO.wert() * 0.25;
 		double tempo = taste(mc, mc.options.keySprint) ? grund * 3 : grund;
 		// Richtung so, wie du gerade schaust (wie im Zuschauermodus)
-		double yaw = Math.toRadians(kamera.getYRot());
-		double sin = Math.sin(yaw);
-		double cos = Math.cos(yaw);
+		double rad = Math.toRadians(yaw);
+		double sin = Math.sin(rad);
+		double cos = Math.cos(rad);
 		double laenge = Math.max(1, Math.sqrt(vor * vor + seite * seite));
 		Vec3 ziel = new Vec3((-sin * vor + cos * seite) / laenge * tempo, hoch * tempo, (cos * vor + sin * seite) / laenge * tempo);
-		// Weich anfahren und abbremsen
-		tempoJetzt = tempoJetzt.scale(0.45).add(ziel.scale(0.55));
+		tempoJetzt = tempoJetzt.scale(0.45).add(ziel.scale(0.55)); // weich anfahren und abbremsen
 		if (tempoJetzt.lengthSqr() < 1.0E-4) {
 			tempoJetzt = Vec3.ZERO;
 		}
-		Vec3 pos = kamera.position();
-		kamera.setPos(pos.x + tempoJetzt.x, pos.y + tempoJetzt.y, pos.z + tempoJetzt.z);
+		pos = pos.add(tempoJetzt);
+	}
+
+	/** Getroffen? Dann 3 Sekunden warnen, mit dem nächsten Gegner als Namen. */
+	private static void angriffPruefen(Minecraft mc, LocalPlayer p) {
+		if (p.hurtTime > letzteVerletzung) {
+			warnung = 60;
+			Entity wer = mc.level.getEntities(p, p.getBoundingBox().inflate(8),
+					e -> e instanceof LivingEntity l && l.isAlive() && (e instanceof Enemy || e instanceof Player))
+					.stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+			angreifer = wer != null ? wer.getName().getString() : "";
+		}
+		letzteVerletzung = p.hurtTime;
+		if (warnung > 0) {
+			warnung--;
+		}
+	}
+
+	/** Warnung beim Angriff: leuchtender Rand und Text oben. */
+	public static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+		if (!aktiv || warnung <= 0 || !Einstellungen.FREECAM_WARNUNG.an() || mc.player == null) {
+			return;
+		}
+		int w = g.guiWidth();
+		int h = g.guiHeight();
+		float blink = 0.55F + 0.45F * (float) Math.sin(warnung * 0.5);
+		int farbe = Einstellungen.FREECAM_FARBE.wert() == 0 ? 0x3399FF : 0xFF3333;
+		int a = (int) (blink * 170) << 24;
+		for (int i = 0; i < 6; i++) {
+			int c = (int) (blink * (170 - i * 26)) << 24 | farbe;
+			g.fill(i, i, w - i, i + 1, c);
+			g.fill(i, h - i - 1, w - i, h - i, c);
+			g.fill(i, i, i + 1, h - i, c);
+			g.fill(w - i - 1, i, w - i, h - i, c);
+		}
+		String text = angreifer.isEmpty() ? "Du wirst angegriffen!" : "Du wirst angegriffen: " + angreifer + "!";
+		text += "  (" + (int) Math.ceil(mc.player.getHealth()) / 2.0 + " ♥)";
+		int tw = font.width(text);
+		g.fill(w / 2 - tw / 2 - 4, 14, w / 2 + tw / 2 + 4, 28, a & 0x88000000);
+		g.text(font, Component.literal(text), w / 2 - tw / 2, 17, 0xFF000000 | farbe);
 	}
 }

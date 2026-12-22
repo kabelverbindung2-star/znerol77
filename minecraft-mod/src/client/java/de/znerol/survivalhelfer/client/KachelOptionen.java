@@ -123,8 +123,14 @@ public final class KachelOptionen {
 				l.add(warnAbstand());
 				l.add(schalter(Einstellungen.WARN_TON, "Ton", "Glocke, wenn ein Mob zu nah kommt."));
 			}
-			case "freecam" -> l.add(regler(Einstellungen.FREECAM_TEMPO, "Tempo",
-					"Wie schnell die Kamera fliegt. Sprint-Taste: 3x so schnell. In der Freecam ändert das Mausrad das Tempo.", t -> t == 4 ? "4 (normal)" : String.valueOf(t)));
+			case "freecam" -> {
+				l.add(regler(Einstellungen.FREECAM_TEMPO, "Tempo",
+						"Wie schnell die Kamera fliegt. Sprint-Taste: 3x so schnell. In der Freecam ändert das Mausrad das Tempo.",
+						t -> t == 4 ? "4 (normal)" : String.valueOf(t)));
+				l.add(schalter(Einstellungen.FREECAM_WARNUNG, "Angriffs-Warnung", "Wirst du in der Freecam getroffen, "
+						+ "leuchtet der Bildschirmrand und oben steht, wer dich haut."));
+				l.add(regler(Einstellungen.FREECAM_FARBE, "Farbe", "Farbe der Angriffs-Warnung.", f -> f == 0 ? "Blau" : "Rot"));
+			}
 			case "fliegen", "flug_hoehe" -> {
 				l.add(flugHoehe());
 				l.add(regler(Einstellungen.FLUG_TEMPO, "Tempo", "Wie schnell du fliegst. 1x ist wie im Kreativmodus.",

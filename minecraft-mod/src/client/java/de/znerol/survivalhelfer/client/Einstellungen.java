@@ -201,6 +201,10 @@ public final class Einstellungen {
 	public static final Zahl AURA_MENSCH = new Zahl("aura_mensch", 0, 3, 2);
 	public static final String[] AURA_ZIELE_NAMEN = {"Spieler + Monster", "Nur Spieler", "Nur Monster"};
 	public static final String[] AURA_MENSCH_NAMEN = {"Aus (sofort)", "Leicht", "Normal", "Stark"};
+	/** Freecam: warnen, wenn du angegriffen wirst. */
+	public static final Zahl FREECAM_WARNUNG = new Zahl("freecam_warnung", 0, 1, 1);
+	/** Freecam: Farbe der Warnung (0 = blau, 1 = rot). */
+	public static final Zahl FREECAM_FARBE = new Zahl("freecam_farbe", 0, 1, 0);
 	public static final Zahl TASTEN_ZEIGEN = new Zahl("tasten_zeigen", 0, 1, 0);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
 	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);

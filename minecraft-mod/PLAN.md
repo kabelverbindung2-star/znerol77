@@ -37,6 +37,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 2a | Kill-Aura: nur ein Ziel, Reichweite, Ziele, Menschlich (einstellbar) | 1.33.0 – **nicht im Spiel getestet**, nur gebaut |
 | 2b | Freecam: Ich-Sicht erzwingen, kein Culling, schneller, Mausrad-Tempo, weich | 1.34.0 – **nicht im Spiel getestet**, nur gebaut |
 | 2c | Freelook (Taste halten, linke Alt) | 1.35.0 – **nicht im Spiel getestet**, nur gebaut |
+| 2d | Freecam neu (Kamera direkt gesetzt, Hotbar sichtbar, Figur sichtbar, Angriffs-Warnung mit Rand und Text, einstellbar) | 1.36.0 – **im Spiel getestet**: Umschauen, W/S richtig, Hotbar, Figur sichtbar, Warnung nach /damage |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |
