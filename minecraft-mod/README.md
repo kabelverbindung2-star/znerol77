@@ -114,6 +114,8 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.30.0 (ungetestet):** Im Modus „Immer besser werden“: Hat er großen Hunger (3 Keulen oder weniger, dann
+    kann man nicht sprinten) und nichts zu essen dabei, unterbricht er die Arbeit und holt zuerst Essen.
   - **Neu in 1.29.0 (ungetestet):** Der Bot ist ruhiger: kein Sprint-Hüpfen mehr (springt nur bei Hindernissen oder im
     Wasser), schaut sich seltener und langsamer um.
   - **Neu in 1.28.0 (ungetestet):** `!c` (auch `!befehle`, `!hilfe`) listet alle Chat-Befehle auf. Die Tasten des

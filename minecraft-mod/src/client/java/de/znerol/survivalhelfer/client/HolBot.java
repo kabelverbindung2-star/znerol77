@@ -756,6 +756,14 @@ final class HolBot {
 			return;
 		}
 		ticks++;
+		// Großer Hunger und nichts zu essen dabei: Arbeit unterbrechen und zuerst Essen holen (ohne Sprint ist es gefährlich)
+		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
+				&& p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
+			melden("Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen.", false);
+			stoppen(mc, null);
+			weiterIn = 20;
+			return;
+		}
 		if (ticks % 20 == 0 && p.isAlive()) {
 			letzterOrt = p.blockPosition();
 			letzterWert = wert(p);
