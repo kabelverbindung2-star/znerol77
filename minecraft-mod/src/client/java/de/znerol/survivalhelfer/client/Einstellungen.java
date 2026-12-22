@@ -210,6 +210,8 @@ public final class Einstellungen {
 	public static final Zahl MACE_STAERKE = new Zahl("mace_helfer_staerke", 1, 5, 2);
 	/** Mace-Helfer: 0 zielen + hauen, 1 nur zielen, 2 nur hauen (du zielst selbst). */
 	public static final Zahl MACE_MODUS = new Zahl("mace_modus", 0, 2, 0);
+	/** Mace-Helfer: über der Leiste zeigen, was er macht. */
+	public static final Zahl MACE_STATUS = new Zahl("mace_status", 0, 1, 1);
 	public static final String[] MACE_MODUS_NAMEN = {"Zielen + Hauen", "Nur zielen", "Nur hauen"};
 	/** Aim-Assist: 1 ganz leicht … 5 stark. */
 	public static final Zahl AIM_STAERKE = new Zahl("aim_staerke", 1, 5, 3);

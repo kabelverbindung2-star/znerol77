@@ -117,6 +117,8 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.MACE_STAERKE, "Stärke", "Wie sehr er hilft. 1: dreht ganz wenig und nur, wenn der Gegner "
 						+ "fast genau vor dir ist (sonst gar nichts) – sieht am wenigsten nach Hack aus. 5: dreht schneller, auch weiter zur Seite.",
 						s -> s == 1 ? "1 (ganz leicht)" : s == 5 ? "5 (stark)" : String.valueOf(s)));
+				l.add(schalter(Einstellungen.MACE_STATUS, "Status anzeigen", "Zeigt über der Leiste, was der Helfer gerade macht "
+						+ "(oder warum nicht)."));
 				l.addAll(Ziele.schalter("mace_helfer"));
 			}
 			case "base_esp" -> {

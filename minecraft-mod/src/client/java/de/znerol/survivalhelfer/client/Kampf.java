@@ -55,6 +55,11 @@ public final class Kampf {
 	/** Am Anfang jedes Ticks. */
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
+		if (p != null && HelferState.maceHelfer && !Erlaubt.hier(mc) && Einstellungen.MACE_STATUS.an() && !p.onGround()
+				&& p.tickCount % 20 == 0 && p.getMainHandItem().is(net.minecraft.world.item.Items.MACE)) {
+			p.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Mace-Helfer: aus – dieser Server ist nicht freigegeben (Rechts-Shift)")
+					.withStyle(net.minecraft.ChatFormatting.GOLD));
+		}
 		if (p == null || mc.gameMode == null || !Erlaubt.hier(mc) || p.isSpectator() || !p.isAlive()) {
 			slotVorher = -1;
 			return;

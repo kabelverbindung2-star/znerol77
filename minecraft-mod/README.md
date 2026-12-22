@@ -114,6 +114,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.37.1:** Mace-Helfer repariert: Er lief nur, wenn du schon über 2,5 Blöcke gefallen warst und den
+    Streitkolben in der Hand hattest – im Gleitflug (Elytra) nie, weil das Spiel dort die Fallhöhe zurücksetzt. Jetzt:
+    ab 1,5 Blöcken Fall (wie der Sturz-Schlag selbst), Streitkolben darf auch nur in der Leiste sein (er wechselt zum
+    Schlag), im Gleitflug zielt er schon, haut aber erst ohne Elytra (Minecraft-Regel: im Gleitflug gibt es keinen
+    Sturz-Schlag). Neu: Status über der Leiste („zielt auf …“, „kein Gegner fast vor dir“, „Server nicht freigegeben“).
+    *Getestet: Zombie mit Schwert in der Hand, Streitkolben in der Leiste, aus 25 Blöcken – gewechselt, getroffen, tot.
+    Gegen Spieler und mit Elytra nicht getestet.*
   - **Neu in 1.37.0:** **Base-ESP** (Bereich Sehen): sucht in den geladenen Chunks nach Zeichen einer Base (Shulker,
     Endertruhen, Zaubertische, Ambosse, Schilder, Trichter, viele Kisten, Redstone, Beton, Rahmen, Rüstungsständer, zahme
     Tiere …) und markiert sie mit Punkten, Entfernung und – nah dran – den einzelnen Blöcken; neue Basen auch im Chat.

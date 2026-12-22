@@ -27,8 +27,15 @@ final class MaceHelfer {
 	}
 
 	static void tick(Minecraft mc, LocalPlayer p) {
-		boolean faellt = !p.onGround() && p.getDeltaMovement().y < -0.25 && p.fallDistance > 2.5 && !p.isInWater();
-		if (!faellt || !p.getMainHandItem().is(Items.MACE)) {
+		int maceSlot = maceSlot(p);
+		boolean gleitet = p.isFallFlying();
+		// Fallen (Schlag zählt) oder im Gleitflug nach unten stürzen (nur zielen: im Gleitflug gibt es keinen Sturz-Schlag)
+		boolean faellt = !p.onGround() && !p.isInWater() && !p.onClimbable()
+				&& (gleitet ? p.getDeltaMovement().y < -0.4 : p.getDeltaMovement().y < -0.2 && p.fallDistance > 1.5);
+		if (!faellt || maceSlot < 0) {
+			if (maceSlot >= 0 && !p.onGround() && !p.isInWater() && p.getDeltaMovement().y > -0.2) {
+				status(mc, p, "wartet, bis du fällst");
+			}
 			ziel = null;
 			warten = -1;
 			return;
@@ -40,9 +47,12 @@ final class MaceHelfer {
 			ziel = finden(mc, p, sichtWinkel);
 			warten = -1;
 			if (ziel == null) {
+				status(mc, p, "kein Gegner fast vor dir (unter dir, bis " + (int) sichtWinkel + "° neben dem Fadenkreuz)");
 				return;
 			}
 		}
+		status(mc, p, (modus == 2 ? "wartet auf " : "zielt auf ") + ziel.getName().getString() + " ("
+				+ (int) p.distanceTo(ziel) + " m)" + (gleitet ? " – Gleitflug: Sturz-Schlag erst ohne Elytra!" : ""));
 		// Zielpunkt wandert langsam (wie eine Hand, die nicht ganz ruhig ist)
 		wackelX = Mth.clamp(wackelX + Mensch.zufall(-0.04, 0.04), -0.25, 0.25);
 		wackelY = Mth.clamp(wackelY + Mensch.zufall(-0.04, 0.04), -0.2, 0.3);
@@ -60,18 +70,42 @@ final class MaceHelfer {
 			Mensch.drehen(p, yaw, pitch, d < 8 ? tempo * 1.8F : tempo);
 		}
 
-		if (modus != 1 && imBlick(p, ziel)) {
+		if (modus != 1 && !gleitet && imBlick(p, ziel)) {
 			if (warten < 0) {
 				// kurze Reaktionszeit; beim schnellen Fall bleibt nur ein Tick, dann sofort
 				warten = p.getDeltaMovement().y < -0.9 ? 0 : Mensch.ticks(0, 1);
 			}
 			if (warten-- <= 0) {
+				if (!p.getMainHandItem().is(Items.MACE)) {
+					p.getInventory().setSelectedSlot(maceSlot); // Streitkolben aus der Leiste nehmen
+				}
 				Kampf.vorAngriff(mc, ziel);
 				mc.gameMode.attack(p, ziel);
 				p.swing(InteractionHand.MAIN_HAND);
 				ziel = null;
 				warten = -1;
 			}
+		}
+	}
+
+	/** Streitkolben in der Hand oder in der Leiste (dann nimmt er ihn zum Schlag)? -1 = keiner. */
+	private static int maceSlot(LocalPlayer p) {
+		if (p.getMainHandItem().is(Items.MACE)) {
+			return p.getInventory().getSelectedSlot();
+		}
+		for (int i = 0; i < 9; i++) {
+			if (p.getInventory().getItem(i).is(Items.MACE)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	/** Zeigt über der Leiste, was der Helfer gerade macht (abschaltbar). */
+	private static void status(Minecraft mc, LocalPlayer p, String text) {
+		if (Einstellungen.MACE_STATUS.an() && p.tickCount % 5 == 0) {
+			p.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Mace-Helfer: " + text)
+					.withStyle(net.minecraft.ChatFormatting.GOLD));
 		}
 	}
 
