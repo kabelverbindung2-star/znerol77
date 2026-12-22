@@ -18,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.entity.TamableAnimal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.decoration.ArmorStand;
@@ -354,8 +355,8 @@ public final class BaseEsp {
 		long schluessel = chunk.getPos().pack();
 		String bauwerk = bauwerk(arten, was);
 		boolean sicher = bauwerk != null;
-		if (bauwerk == null) {
-			// Nachbar-Chunk ist ein Bauwerk → dieser Teil gehört wohl dazu (Bauwerke sind größer als ein Chunk)
+		if (bauwerk == null && was.getOrDefault("Kiste", 0) < 4) {
+			// Nachbar-Chunk ist ein Bauwerk (nicht bei einem Kistenlager: das ist von Spielern) → dieser Teil gehört wohl dazu (Bauwerke sind größer als ein Chunk)
 			for (int dx = -1; dx <= 1 && bauwerk == null; dx++) {
 				for (int dz = -1; dz <= 1 && bauwerk == null; dz++) {
 					Struktur s = STRUKTUREN.get(ChunkPos.pack(chunk.getPos().x() + dx, chunk.getPos().z() + dz));
@@ -411,10 +412,69 @@ public final class BaseEsp {
 				inhalt.append(inhalt.length() == laenge ? "" : ", ").append(c).append("x ").append(name);
 			}
 		});
-		return new Base(chunk.getPos(), new Vec3(sx / n, sy / n + 1, sz / n), (int) Math.round(punkte), inhalt.toString(), bloecke);
+		return new Base(chunk.getPos(), mitte(bloecke, new Vec3(sx / n, sy / n + 0.5, sz / n)), (int) Math.round(punkte), inhalt.toString(), bloecke);
 	}
 
 	/** Welches natürliche Bauwerk ist das? null = keins erkannt. */
+	/** Mobs, die zu einer Base gehören: Dorfbewohner, Eisengolem, gezähmte, benannte, angeleinte Tiere. */
+	private static void mobsZeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font, Base b) {
+		double r = Einstellungen.BASE_RADIUS.wert() + 16;
+		Set<String> beschriftet = new HashSet<>();
+		int n = 0;
+		for (Entity e : mc.level.getEntities((Entity) null, new AABB(b.mitte(), b.mitte()).inflate(r, 24, r), e -> !(e instanceof Player))) {
+			String name = baseMob(e);
+			if (name == null || n++ > 40) {
+				continue;
+			}
+			int farbe = e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager ? 0xFF55DD55
+					: e instanceof net.minecraft.world.entity.animal.golem.IronGolem ? 0xFFDDDDDD : 0xFF66CCFF;
+			HelferHud.kastenRahmen(g, mc, e.getBoundingBox(), farbe);
+			if (beschriftet.add(name)) {
+				double[] s = HelferHud.projizieren(g, mc, new Vec3(e.getX(), e.getBoundingBox().maxY + 0.3, e.getZ()));
+				if (s != null) {
+					HelferHud.kleinText(g, font, name, s[0], s[1], farbe);
+				}
+			}
+		}
+	}
+
+	private static String baseMob(Entity e) {
+		if (e instanceof net.minecraft.world.entity.npc.villager.AbstractVillager) {
+			return e instanceof net.minecraft.world.entity.npc.wanderingtrader.WanderingTrader ? null : "Dorfbewohner";
+		}
+		if (e instanceof net.minecraft.world.entity.animal.golem.IronGolem) {
+			return "Eisengolem";
+		}
+		if (e instanceof net.minecraft.world.entity.TamableAnimal t && t.isTame()) {
+			return "Gezähmt: " + e.getType().getDescription().getString();
+		}
+		if (e instanceof net.minecraft.world.entity.animal.equine.AbstractHorse h && h.isTamed()) {
+			return "Gezähmt: " + e.getType().getDescription().getString();
+		}
+		if (e instanceof net.minecraft.world.entity.Mob m && (m.isLeashed() || m.hasCustomName())) {
+			return m.hasCustomName() ? "„" + m.getCustomName().getString() + "“" : "Angeleint: " + e.getType().getDescription().getString();
+		}
+		if (e instanceof net.minecraft.world.entity.decoration.ArmorStand) {
+			return "Rüstungsständer";
+		}
+		return null;
+	}
+
+	/** Mitte der verdächtigen Blöcke selbst (auf ihrer Höhe), damit die Markierung nicht darüber schwebt. */
+	private static Vec3 mitte(List<BlockPos> bloecke, Vec3 sonst) {
+		if (bloecke.isEmpty()) {
+			return sonst;
+		}
+		double x = 0, y = 0, z = 0;
+		for (BlockPos p : bloecke) {
+			x += p.getX();
+			y += p.getY();
+			z += p.getZ();
+		}
+		int n = bloecke.size();
+		return new Vec3(x / n + 0.5, y / n + 0.5, z / n + 0.5);
+	}
+
 	private static String bauwerk(Map<String, Integer> a, Map<String, Integer> was) {
 		java.util.function.ToIntFunction<String> z = k -> a.getOrDefault(k, 0);
 		if (z.applyAsInt("trial_spawner") + z.applyAsInt("vault") > 0 || z.applyAsInt("kupfer") >= 25) {
@@ -431,8 +491,10 @@ public final class BaseEsp {
 				&& was.getOrDefault("Kiste", 0) <= 1) {
 			return "Ruined Portal";
 		}
-		if (z.applyAsInt("bell") > 0 || z.applyAsInt("iron_golem") > 0 || z.applyAsInt("villager") >= 2
-				|| z.applyAsInt("villager") > 0 && was.getOrDefault("Bett", 0) > 0 || z.applyAsInt("dirt_path") >= 15 && z.applyAsInt("hay_block") >= 2) {
+		// Golem/Dorfbewohner allein reichen nur bei wenigen Kisten (Eisenfarm, Handelshalle in einer Base sind keine Dörfer)
+		boolean wenigKisten = was.getOrDefault("Kiste", 0) <= 3;
+		if (z.applyAsInt("bell") > 0 || wenigKisten && (z.applyAsInt("iron_golem") > 0 || z.applyAsInt("villager") >= 2
+				|| z.applyAsInt("villager") > 0 && was.getOrDefault("Bett", 0) > 0) || z.applyAsInt("dirt_path") >= 15 && z.applyAsInt("hay_block") >= 2) {
 			return "Dorf";
 		}
 		if (z.applyAsInt("pillager") > 0) {
@@ -443,6 +505,11 @@ public final class BaseEsp {
 		}
 		if (z.applyAsInt("mob_spawner") > 0) {
 			return z.applyAsInt("cobweb") >= 2 ? "Mine" : "Verlies";
+		}
+		// Verlies-Form (bemooster Bruchstein + 1–2 Kisten), aber kein Spawner: jemand hat ihn abgebaut
+		int kisten = was.getOrDefault("Kiste", 0);
+		if (z.applyAsInt("mossy_cobblestone") >= 8 && kisten >= 1 && kisten <= 2 && z.applyAsInt("tripwire_hook") == 0) {
+			return "Verlies (Spawner abgebaut?)";
 		}
 		if (z.applyAsInt("nether_bricks") >= 40) {
 			return "Netherfestung";
@@ -515,18 +582,21 @@ public final class BaseEsp {
 				naechste = b;
 			}
 			if (b.mitte().distanceToSqr(ich) < 64 * 64) {
+				mobsZeichnen(g, mc, font, b);
 				// die verdächtigen Blöcke umranden (die nächsten 24), jede Sorte einmal mit Namen
 				List<BlockPos> nah = new ArrayList<>(b.bloecke());
 				nah.sort(java.util.Comparator.comparingDouble(pos -> pos.distToCenterSqr(ich)));
 				Set<String> beschriftet = new HashSet<>();
 				for (int i = 0; i < Math.min(24, nah.size()); i++) {
 					BlockPos pos = nah.get(i);
-					HelferHud.blockRahmen(g, mc, pos, farbe);
-					String name = mc.level.getBlockState(pos).getBlock().getName().getString();
+					net.minecraft.world.level.block.Block block = mc.level.getBlockState(pos).getBlock();
+					int bf = HelferHud.blockFarbe(block);
+					HelferHud.blockRahmen(g, mc, pos, bf);
+					String name = block.getName().getString();
 					if (beschriftet.add(name) && pos.distToCenterSqr(ich) < 40 * 40) {
-						double[] s = HelferHud.projizieren(g, mc, Vec3.atCenterOf(pos).add(0, 0.8, 0));
+						double[] s = HelferHud.projizieren(g, mc, Vec3.atCenterOf(pos).add(0, 0.7, 0));
 						if (s != null) {
-							g.centeredText(font, Component.literal(name), (int) s[0], (int) s[1] - 4, farbe);
+							HelferHud.kleinText(g, font, name, s[0], s[1], bf);
 						}
 					}
 				}
@@ -558,7 +628,11 @@ public final class BaseEsp {
 	private static void gesehenPruefen(Minecraft mc, List<Base> gruppen) {
 		Vec3 auge = mc.player.getEyePosition();
 		Vec3 blick = mc.player.getViewVector(1.0F);
+		double rand = mc.options.getEffectiveRenderDistance() * 16 - 24;
 		for (Base b : gruppen) {
+			if (!ZUSTAND.containsKey(b.chunk().pack()) && Math.hypot(b.mitte().x - auge.x, b.mitte().z - auge.z) > rand) {
+				continue; // weit weg (z. B. nach Teleport noch gemerkt): nicht als „verpasst“ zählen
+			}
 			Zustand z = ZUSTAND.computeIfAbsent(b.chunk().pack(), k -> new Zustand());
 			z.mitte = b.mitte();
 			z.punkte = b.punkte();
@@ -569,11 +643,19 @@ public final class BaseEsp {
 		}
 	}
 
+	private static Vec3 letztePos;
+
 	private static void verpasstPruefen(Minecraft mc) {
 		int stufe = Einstellungen.BASE_VERPASST.wert();
 		if (stufe == 0 || mc.player == null) {
 			return;
 		}
+		// Teleport (/tp, /home, Tod …): weit gesprungen = nichts „verpasst“, alte Basen einfach vergessen
+		Vec3 hier = mc.player.position();
+		if (letztePos != null && letztePos.distanceToSqr(hier) > 64 * 64) {
+			ZUSTAND.values().forEach(z -> z.gesehen = true);
+		}
+		letztePos = hier;
 		List<Base> gruppen = gruppen();
 		gesehenPruefen(mc, gruppen);
 		Set<Long> da = new HashSet<>();
@@ -648,7 +730,20 @@ public final class BaseEsp {
 	 * Fundstellen nah beieinander (im eingestellten Radius) zu einer Base zusammenfassen – sonst zeigt ein großes Lager
 	 * mit vielen Kisten 20 "Basen" an. Punkte werden zusammengezählt, die Mitte ist der stärkste Teil.
 	 */
+	private static List<Base> gruppenCache = List.of();
+	private static long gruppenZeit;
+
+	/** Zusammengefasste Basen (höchstens alle 0,5 s neu berechnet, sonst ruckelt es bei vielen Basen). */
 	static List<Base> gruppen() {
+		long jetzt = System.currentTimeMillis();
+		if (jetzt - gruppenZeit > 500) {
+			gruppenZeit = jetzt;
+			gruppenCache = gruppenRechnen();
+		}
+		return gruppenCache;
+	}
+
+	private static List<Base> gruppenRechnen() {
 		List<Base> alle = new ArrayList<>(GEFUNDEN.values());
 		alle.sort((a, b) -> Integer.compare(b.punkte(), a.punkte()));
 		double r = Einstellungen.BASE_RADIUS.wert();
@@ -670,7 +765,7 @@ public final class BaseEsp {
 					teile++;
 				}
 			}
-			ergebnis.add(teile == 1 ? kern : new Base(kern.chunk(), kern.mitte(), punkte, kern.inhalt() + " (+" + (teile - 1) + " Teile)", bloecke));
+			ergebnis.add(teile == 1 ? kern : new Base(kern.chunk(), mitte(bloecke, kern.mitte()), punkte, kern.inhalt() + " (+" + (teile - 1) + " Teile)", bloecke));
 		}
 		return ergebnis;
 	}

@@ -114,6 +114,24 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.42.0: kein Ruckeln mehr bei vielen Kisten, Farben je Block, mehr Base-Erkennung**
+    - **Ruckeln behoben:** Die Rahmen um Blöcke wurden Pixel für Pixel gezeichnet. Bei vielen Kisten (Spawn!) waren das
+      ~15 000–19 000 Zeichen-Befehle pro Bild, jetzt ~600–1000 (ein gedrehter Strich pro Kante). Zusammenfassen der Basen
+      nur noch alle 0,5 s.
+    - **Eigene Farbe je Block** (Truhen-, Base- und Block-ESP), Aussehen bleibt gleich (dünne, hohle Rahmen): Truhe braun,
+      Redstone-Truhe rot, Fass dunkelbraun, Endertruhe dunkellila, Shulker in ihrer Farbe, Kolben grün, Obsidian lila …
+    - **Namen kleiner**, jede Sorte nur einmal beschriftet. **Mehrere Pfeile**: einer pro Sorte (höchstens 4), in Ringen
+      nach außen, damit sich die Texte nicht überdecken.
+    - **Base-Markierung auf der richtigen Höhe** (Mitte der verdächtigen Blöcke statt darüber).
+    - **Base-ESP zeigt Mobs, die dazugehören:** Dorfbewohner (grün), Eisengolem (weiß), gezähmte Tiere, Tiere mit Namen
+      oder an der Leine (blau), Rüstungsständer – mit Rahmen und kleinem Namen.
+    - **Verlies ohne Spawner** (bemooster Bruchstein + 1–2 Kisten): „Verlies (Spawner abgebaut?)“.
+    - Fehler behoben: Ein Eisengolem/Dorfbewohner neben einem Kistenlager machte das Lager zum „Dorf“ (Eisenfarm,
+      Handelshalle). Jetzt zählen Golem/Dorfbewohner nur bei wenigen Kisten als Dorf.
+    - Fehler behoben: Nach einem Teleport kam die Warnung „Base verpasst?“ für eine weit entfernte Base.
+    *Getestet: Zählung der Zeichen-Befehle beim Kistenfeld, Farben, kleine Namen, mehrere Pfeile, Markierungshöhe,
+    Dorfbewohner/Golem/gezähmter Wolf, Verlies ohne Spawner (Pie-Chart), Golem neben Lager, Teleport ohne Warnung.
+    Nicht gemessen: die echten FPS (der Test-Rechner hat keine Grafikkarte und läuft immer mit 2–3 FPS).*
   - **Neu in 1.41.0: Pie-Chart** (Bereich Sehen): Tortendiagramm im HUD mit dem Auffälligen in der Nähe (Kisten,
     Shulker, Endertruhen, Kolben, Rahmen, Köpfe, Obsidian, Kupfer, Sculk …), Legende mit Anzahl. Darunter die
     Einschätzung: „BASE!“ (klare Spieler-Zeichen), „Base?“, „Kann sein“, ein Bauwerk („Wohl: Trial Chamber“, „Endstadt mit

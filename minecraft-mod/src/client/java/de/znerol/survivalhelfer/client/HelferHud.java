@@ -73,13 +73,13 @@ public final class HelferHud {
 			return new Truhe(be.getBlockPos(), 0xFFFF77DD, "Shulker");
 		}
 		if (be instanceof EnderChestBlockEntity) {
-			return new Truhe(be.getBlockPos(), 0xFFAA55FF, "Endertruhe");
+			return new Truhe(be.getBlockPos(), 0xFF7A2DC8, "Endertruhe");
 		}
 		if (be instanceof BarrelBlockEntity) {
 			return new Truhe(be.getBlockPos(), 0xFFCC8844, "Fass");
 		}
 		if (be instanceof ChestBlockEntity) {
-			return new Truhe(be.getBlockPos(), 0xFFFFAA00, "Truhe");
+			return new Truhe(be.getBlockPos(), 0xFFB5733A, "Truhe");
 		}
 		return null;
 	}
@@ -107,17 +107,23 @@ public final class HelferHud {
 			Vec3 ich = player.position();
 			java.util.Set<String> beschriftet = new java.util.HashSet<>();
 			for (Truhe t : truhen) {
-				blockRahmen(g, mc, t.pos(), t.farbe());
-				if (t.pos().distToCenterSqr(ich) < 48 * 48 && (t.pos().distToCenterSqr(ich) < 12 * 12 || beschriftet.add(t.name()))) {
-					double[] s = projizieren(g, mc, Vec3.atCenterOf(t.pos()).add(0, 0.8, 0));
+				blockRahmen(g, mc, t.pos(), blockFarbe(mc.level.getBlockState(t.pos()).getBlock()));
+				if (t.pos().distToCenterSqr(ich) < 48 * 48 && beschriftet.add(t.name())) { // jede Sorte nur einmal beschriften
+					double[] s = projizieren(g, mc, Vec3.atCenterOf(t.pos()).add(0, 0.7, 0));
 					if (s != null) {
-						g.centeredText(font, t.name(), (int) s[0], (int) s[1] - 4, t.farbe());
+						kleinText(g, font, t.name(), s[0], s[1], t.farbe());
 					}
 				}
 			}
 			if (!truhen.isEmpty() && Esp.pfeil("truhen_esp")) {
-				Truhe n = truhen.get(0); // schon nach Entfernung sortiert
-				pfeil(g, mc, font, Vec3.atCenterOf(n.pos()), n.farbe(), n.name() + " " + (int) Math.sqrt(n.pos().distToCenterSqr(ich)) + "m");
+				// je Sorte ein Pfeil zur nächsten (schon nach Entfernung sortiert), höchstens 4
+				java.util.Set<String> mitPfeil = new java.util.HashSet<>();
+				for (Truhe n : truhen) {
+					if (mitPfeil.size() < 4 && mitPfeil.add(n.name())) {
+						pfeil(g, mc, font, Vec3.atCenterOf(n.pos()), n.farbe(), n.name() + " " + (int) Math.sqrt(n.pos().distToCenterSqr(ich)) + "m",
+								mitPfeil.size() - 1);
+					}
+				}
 			}
 		}
 
@@ -294,6 +300,21 @@ public final class HelferHud {
 
 	/** Pfeil um das Fadenkreuz herum, der zu einem Punkt der Welt zeigt (auch nach hinten/oben/unten). */
 	static void pfeil(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ziel, int farbe, String text) {
+		pfeil(g, mc, font, ziel, farbe, text, 0);
+	}
+
+	/** Kleine Schrift (60 %) für Block-Namen und Pfeil-Texte. */
+	static void kleinText(GuiGraphicsExtractor g, Font font, String text, double x, double y, int farbe) {
+		var pose = g.pose();
+		pose.pushMatrix();
+		pose.translate((float) x, (float) y);
+		pose.scale(0.6F, 0.6F);
+		g.centeredText(font, net.minecraft.network.chat.Component.literal(text), 0, -4, farbe);
+		pose.popMatrix();
+	}
+
+	/** Mehrere Pfeile: nr 0, 1, 2 … liegen in Ringen weiter außen, damit sich die Texte nicht überdecken. */
+	static void pfeil(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ziel, int farbe, String text, int nr) {
 		double[] k = kameraRaum(mc, ziel);
 		double rechts = k[0], oben = k[1];
 		if (k[2] < 0 && Math.abs(rechts) < 0.01 && Math.abs(oben) < 0.01) {
@@ -304,7 +325,7 @@ public final class HelferHud {
 		}
 		double winkel = Math.atan2(-oben, rechts); // Bildschirm: y nach unten
 		double cx = g.guiWidth() / 2.0, cy = g.guiHeight() / 2.0;
-		double r = 16;
+		double r = 16 + nr * 9;
 		double sx = cx + Math.cos(winkel) * r, sy = cy + Math.sin(winkel) * r;
 		double tx = cx + Math.cos(winkel) * (r + 7), ty = cy + Math.sin(winkel) * (r + 7);
 		double qx = -Math.sin(winkel) * 3.5, qy = Math.cos(winkel) * 3.5;
@@ -313,36 +334,73 @@ public final class HelferHud {
 		strich(g, sx + qx, sy + qy, sx - qx, sy - qy, farbe);
 		strich(g, (sx + tx) / 2, (sy + ty) / 2, sx, sy, farbe);
 		if (text != null) {
-			double lx = cx + Math.cos(winkel) * (r + 16), ly = cy + Math.sin(winkel) * (r + 14);
-			g.centeredText(font, net.minecraft.network.chat.Component.literal(text), (int) lx, (int) ly - 4, farbe);
+			double lx = cx + Math.cos(winkel) * (r + 14), ly = cy + Math.sin(winkel) * (r + 11);
+			kleinText(g, font, text, lx, ly, farbe);
 		}
 	}
 
 	/** Durchgezogene Linie (1 Pixel). */
 	static void strich(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int farbe) {
-		int n = (int) Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
-		if (n > 3000) {
+		// Ein gedrehtes Rechteck statt Pixel für Pixel (früher bis zu tausende fill() pro Kante = starkes Ruckeln)
+		double dx = x1 - x0, dy = y1 - y0;
+		double laenge = Math.sqrt(dx * dx + dy * dy);
+		if (laenge > 4000 || laenge < 0.5) {
 			return;
 		}
-		for (int i = 0; i <= n; i++) {
-			int x = (int) Math.round(x0 + (x1 - x0) * i / Math.max(1, n));
-			int y = (int) Math.round(y0 + (y1 - y0) * i / Math.max(1, n));
-			g.fill(x, y, x + 1, y + 1, farbe);
-		}
+		var pose = g.pose();
+		pose.pushMatrix();
+		pose.translate((float) x0, (float) y0);
+		pose.rotate((float) Math.atan2(dy, dx));
+		g.fill(0, 0, (int) Math.ceil(laenge), 1, farbe);
+		pose.popMatrix();
 	}
 
-	/** Umrandet einen Block in der Welt (die 12 Kanten), sichtbar durch Wände. */
+	/** Eigene Farbe je Block für die Umrandungen (Endertruhe dunkellila, Truhe braun …). */
+	static int blockFarbe(net.minecraft.world.level.block.Block b) {
+		String id = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(b).getPath();
+		return switch (id) {
+			case "chest" -> 0xFFB5733A;
+			case "trapped_chest" -> 0xFFD9452B;
+			case "barrel" -> 0xFF8A5A2B;
+			case "ender_chest" -> 0xFF7A2DC8;
+			case "hopper" -> 0xFF8C8C9A;
+			case "piston", "sticky_piston", "piston_head" -> 0xFF9DBA55;
+			case "obsidian", "crying_obsidian" -> 0xFF5A2A8C;
+			case "beacon" -> 0xFF55FFFF;
+			case "enchanting_table" -> 0xFFCC3355;
+			case "anvil", "chipped_anvil", "damaged_anvil" -> 0xFF606060;
+			case "furnace", "blast_furnace", "smoker" -> 0xFFB0B0B0;
+			case "brewing_stand" -> 0xFFE0C040;
+			case "respawn_anchor" -> 0xFFB040FF;
+			case "spawner" -> 0xFF30A0A0;
+			default -> {
+				if (id.endsWith("shulker_box")) {
+					int c = b.defaultMapColor().col;
+					yield id.equals("shulker_box") ? 0xFFB070C0 : 0xFF000000 | (c == 0 ? 0xFF77DD : c);
+				}
+				int c = b.defaultMapColor().col;
+				yield c == 0 ? 0xFF55FF55 : 0xFF000000 | c;
+			}
+		};
+	}
+
+	/** Umrandet einen Block in der Welt (die 12 Kanten, innen hohl), sichtbar durch Wände. */
 	static void blockRahmen(GuiGraphicsExtractor g, Minecraft mc, net.minecraft.core.BlockPos pos, int farbe) {
+		kastenRahmen(g, mc, new net.minecraft.world.phys.AABB(pos), farbe);
+	}
+
+	/** Umrandet einen Kasten (z. B. einen Mob) in der Welt. */
+	static void kastenRahmen(GuiGraphicsExtractor g, Minecraft mc, net.minecraft.world.phys.AABB k, int farbe) {
 		double[][] p = new double[8][];
 		for (int i = 0; i < 8; i++) {
-			p[i] = projizieren(g, mc, new Vec3(pos.getX() + (i & 1), pos.getY() + (i >> 1 & 1), pos.getZ() + (i >> 2 & 1)));
+			p[i] = projizieren(g, mc, new Vec3((i & 1) == 0 ? k.minX : k.maxX, (i >> 1 & 1) == 0 ? k.minY : k.maxY, (i >> 2 & 1) == 0 ? k.minZ : k.maxZ));
 			if (p[i] == null) {
 				return;
 			}
 		}
 		int[][] kanten = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
-		for (int[] k : kanten) {
-			strich(g, p[k[0]][0], p[k[0]][1], p[k[1]][0], p[k[1]][1], farbe);
+		for (int[] ka : kanten) {
+			strich(g, p[ka[0]][0], p[ka[0]][1], p[ka[1]][0], p[ka[1]][1], farbe);
 		}
 	}
 
