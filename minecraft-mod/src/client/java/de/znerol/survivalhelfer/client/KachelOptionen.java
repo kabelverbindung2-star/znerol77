@@ -102,8 +102,18 @@ public final class KachelOptionen {
 				l.add(new Knopf("Zurücksetzen", "X-Ray zeigt wieder alle Erze, antiken Schrott und Spawner.",
 						() -> "Alle Erze", () -> Xray.auswahlSetzen(mc, null)));
 			}
-			case "truhen_esp" -> l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite",
-					"Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
+			case "truhen_esp" -> {
+				l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite", "Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
+				l.add(Esp.schalter("truhen_esp"));
+			}
+			case "esp_pfeile" -> l.addAll(Esp.liste());
+			case "block_esp" -> {
+				l.add(new Knopf("Blöcke wählen", "Welche Blöcke umrandet werden – mit Suche.",
+						() -> Einstellungen.blockEspBloecke().size() + " Blöcke  ›", () -> mc.setScreenAndShow(new BlockAuswahlScreen())));
+				l.add(regler(Einstellungen.BLOCK_ESP_WEITE, "Reichweite", "Wie viele Chunks um dich herum gesucht wird.", c -> c * 16 + " Blöcke"));
+				l.add(Esp.schalter("block_esp"));
+			}
+			case "spieler_esp" -> l.add(Esp.schalter("spieler_esp"));
 			case "aim_assist" -> {
 				l.add(regler(Einstellungen.AIM_STAERKE, "Stärke", "Wie sehr er hilft. 1: dreht ganz wenig und nur bei Gegnern fast im "
 						+ "Fadenkreuz (sonst nichts). 5: dreht schneller, auch weiter zur Seite.",
@@ -130,9 +140,36 @@ public final class KachelOptionen {
 						+ "auch Fehlalarme (z. B. Dörfer). Viel: nur deutliche Basen. Beispiel: Shulker 8, Endertruhe 6, "
 						+ "Zaubertisch 6, Amboss 5, Schild 3, Kiste 1,5.", String::valueOf));
 				l.add(schalter(Einstellungen.BASE_MELDEN, "Im Chat melden", "Neue Basen mit Koordinaten und Inhalt im Chat."));
+				l.add(Esp.schalter("base_esp"));
+				l.add(regler(Einstellungen.BASE_VERPASST, "Verpasst-Warnung", "Hast du eine Base noch nie angeschaut und sie kommt "
+						+ "an den Rand deiner Sichtweite: kurzes helles Leuchten in der Mitte mit Pfeil hin. Schaust du dann immer "
+						+ "noch nicht hin und es ist sicher eine Base (viele Punkte): ein leiser Glocken-Ton.",
+						v -> Einstellungen.BASE_VERPASST_NAMEN[v]));
+				l.add(regler(Einstellungen.BASE_RADIUS, "Zusammenfassen", "Fundstellen so nah beieinander zählen als EINE Base "
+						+ "(Punkte werden addiert). 0 = jeder Chunk einzeln.", v -> v == 0 ? "aus" : v + " Blöcke"));
+				l.add(schalter(Einstellungen.BASE_STRUKTUREN, "Bauwerke anzeigen", "Erkannte natürliche Bauwerke grau beschriften: Trial "
+						+ "Chamber (Kupfer), Dorf (Glocke, Dorfbewohner), Ruined Portal (Obsidian + Netherrack/Gold), Antike Stadt, Stronghold, "
+						+ "Mine, Verlies, Netherfestung, Bastion, Endstadt, Tempel … Sie zählen nicht als Base, außer es gibt klare "
+						+ "Spieler-Zeichen (Shulker, Endertruhe, Schilder, Rahmen …)."));
+				l.add(regler(Einstellungen.BASE_WEG_AB, "Weg zeigen ab", "Für die nächste Base ab so vielen Punkten eine grüne Linie: "
+						+ "der einfachste Weg hin, am liebsten durch Höhlen und schon gegrabene Gänge. Rot = müsstest du abbauen. 0 = aus.",
+						v -> v == 0 ? "aus" : v + " P"));
+				l.add(regler(Einstellungen.BASE_WEG_GRABEN, "Graben vermeiden", "1: kürzester Weg, gräbt viel. 10: lieber lange Umwege "
+						+ "durch Höhlen und Gänge, gräbt nur wenn nötig.", String::valueOf));
 			}
-			case "mob_esp", "mob_auswahl" -> l.add(mobs(mc));
+			case "grab_spuren" -> {
+				l.add(Esp.schalter("grab_spuren"));
+				l.add(regler(Einstellungen.SPUREN_WEITE, "Weite", "Wie viele Chunks um dich herum gesucht wird.", v -> v + " Chunks"));
+				l.add(regler(Einstellungen.SPUREN_MIN, "Ab Länge", "Wie lang ein Gang mindestens sein muss. Kürzer: findet mehr, "
+						+ "aber auch mal Zufälle der Natur.", v -> v + " Blöcke"));
+			}
+			case "mob_esp" -> {
+				l.add(mobs(mc));
+				l.add(Esp.schalter("mob_esp"));
+			}
+			case "mob_auswahl" -> l.add(mobs(mc));
 			case "item_esp" -> {
+				l.add(Esp.schalter("item_esp"));
 				l.add(schalter(Einstellungen.ITEM_NAMEN, "Namen", "Name und Anzahl über jedem Item am Boden."));
 				l.add(schalter(Einstellungen.ITEM_STRAHL, "Lichtstrahl", "Ein leuchtender Strahl geht vom Item nach oben."));
 				l.add(regler(Einstellungen.ITEM_WEITE, "Reichweite", "Bis wie weit weg Namen und Strahlen gezeigt werden.",

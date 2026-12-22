@@ -114,6 +114,36 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.39.0:**
+    - **Grab-Spuren** (neu, Bereich Sehen): zeigt unter der Erde, wo ein Spieler gegraben hat – gerade 1×2-Gänge
+      (blau), 1×1-Schächte nach unten (rot), Treppen (orange). Fackeln/Schienen im Gang stören nicht. Weite und
+      Mindestlänge einstellbar.
+    - **Base-ESP: Weg zur Base** (Rechtsklick → „Weg zeigen ab“, Standard aus): grüne Linie zur nächsten Base ab der
+      eingestellten Punktzahl, am liebsten durch Höhlen und schon gegrabene Gänge; rot = müsstest du abbauen.
+      „Graben vermeiden“ 1–10.
+    - **Base-ESP: Bauwerke erkennen**: Trial Chamber (Kupfer/Tuff, Spawner), Dorf (Glocke, Dorfbewohner), Ruined
+      Portal (Obsidian/Weinender Obsidian, Netherrack, Gold, höchstens 1 Kiste), Antike Stadt, Stronghold, Mine,
+      Verlies, Netherfestung, Bastion, Endstadt, Tempel, Ozeanmonument, Ruinen. Die zählen nicht mehr als Base (außer
+      bei klaren Spieler-Zeichen wie Shulker, Endertruhe, Schilder, Rahmen) und stehen grau als „… (keine Base)“ da.
+    - **Base-ESP: Zusammenfassen**: Fundstellen im Radius (Standard 25 Blöcke, 0–64) sind EINE Base, Punkte werden
+      addiert, nur eine Chat-Meldung.
+    - Hole-ESP-Text erklärt jetzt, wofür es ist (Kristall-PvP: sichere Obsidian-Löcher).
+    - Unsicher, ob Bauwerk? Dann steht „Struktur/Base? (…)“ da (gelblich).
+    - **Base-ESP: echte Block-Umrandungen** (die nächsten 24 verdächtigen Blöcke, jede Sorte einmal mit Namen) statt
+      vieler Quadrate. Truhen-ESP umrandet jetzt auch die Blöcke.
+    - **Pfeile am Fadenkreuz** zum nächsten Ziel, für Base-, Bauwerke-, Truhen-, Block-, Mob-, Spieler-, Item-ESP und
+      Grab-Spuren. Neue Kachel **„ESP-Pfeile“**: an/aus insgesamt, Rechtsklick = Haken-Liste je ESP (+ „Alle“).
+      Bauwerke standardmäßig ohne Pfeil.
+    - **Block-ESP** (neu): eigene Blöcke aussuchen (Rechtsklick → „Blöcke wählen“, mit Suchfeld), werden umrandet.
+    - **Verpasst-Warnung** (Base-ESP): Base nie angeschaut und sie kommt an den Rand der Sichtweite → kurzes helles
+      Leuchten in der Mitte mit Pfeil „Base verpasst?“. Immer noch nicht hingeschaut und sicher (ab 25 Punkten bzw.
+      doppelter Schwelle) → leiser Glocken-Ton. Einstellbar: aus / Leuchten / Leuchten + Ton.
+    - „Fliegen“ heißt jetzt **„Fly“**.
+    *Getestet: Pfeile (Base, Truhe, Block), Block-Umrandungen, Block-ESP mit Diamanterz (Auswahl über die
+    Einstellungsdatei – das Auswahl-Fenster selbst nicht geöffnet), Verpasst-Leuchten und zweite Stufe (Ton nicht
+    gehört, nur ausgelöst gesehen). Gang (26 lang) erkannt, keine Fehlalarme in frischer Landschaft (ein Blick), Weg-Linie zur Test-Base,
+    Kistenlager aus 286 Kisten = 1 Base mit 1 Meldung, Bauwerk-Schild erscheint. Nicht einzeln geprüft: jede
+    Bauwerk-Art, Treppen-/Schacht-Erkennung, Weg auf Servern mit Anti-X-Ray.*
   - **Neu in 1.38.1:** Mace-Helfer sagt jetzt beim nächsten Wesen, **warum** er es nicht nimmt (z. B. „Steve 12m: 70°
     daneben (erlaubt 58°)“, „nicht unter dir“, „keine Sicht“, „dein Team“, „Ziel Spieler ist aus“). Außerdem: Viele
     Server stecken alle Spieler in ein gemeinsames Team (für die Tab-Liste oder gegen Zusammenstoßen) – dann galten bisher

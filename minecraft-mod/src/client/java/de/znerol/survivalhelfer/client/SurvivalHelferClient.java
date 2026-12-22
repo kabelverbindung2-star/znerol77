@@ -283,6 +283,12 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			HelferHud.truhenSuchen(mc);
 			BaseEsp.tick(mc);
 		}
+		GrabSpuren.tick(mc);
+		BlockEsp.tick(mc);
+		if (player.tickCount % 2 == 0) {
+			BaseEsp.verpasstTick(mc);
+		}
+		BaseWeg.tick(mc);
 		MobRadar.tick(mc, player);
 
 		autoEssen(mc, player);

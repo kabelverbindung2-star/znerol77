@@ -57,6 +57,7 @@ public final class Einstellungen {
 		String kiModell = "";
 		/** Welche Blöcke X-Ray zeigt (null = alle Erze, antiker Schrott und Spawner). */
 		List<String> xrayBloecke;
+		List<String> blockEsp = new ArrayList<>();
 		/** Wie hoch Fliegen über dem Boden höchstens geht (0 = unbegrenzt). */
 		int flugHoehe;
 		/** Welche Verzauberung der Auto-Bibliothekar sucht (Minecraft-Name). */
@@ -205,6 +206,20 @@ public final class Einstellungen {
 	/** Base-ESP: ab wie vielen Punkten ein Chunk als Base zählt. */
 	public static final Zahl BASE_PUNKTE = new Zahl("base_punkte", 5, 40, 12);
 	/** Base-ESP: neue Basen im Chat melden. */
+	/** Weg zur Base zeigen ab so vielen Punkten (0 = aus). */
+	public static final Zahl BASE_WEG_AB = new Zahl("base_weg_ab", 0, 60, 0);
+	/** Wie sehr Graben vermieden wird (1 = egal, 10 = nur wenn es gar nicht anders geht). */
+	public static final Zahl BASE_WEG_GRABEN = new Zahl("base_weg_graben", 1, 10, 5);
+	/** Grab-Spuren: so weit suchen (Chunks) und ab welcher Länge. */
+	public static final Zahl SPUREN_WEITE = new Zahl("spuren_weite", 2, 12, 6);
+	public static final Zahl SPUREN_MIN = new Zahl("spuren_min", 6, 20, 8);
+	/** Base-ESP: erkannte Bauwerke (Trial Chamber, Dorf …) grau beschriften. */
+	public static final Zahl BASE_STRUKTUREN = new Zahl("base_strukturen", 0, 1, 1);
+	/** Base-ESP: Fundstellen in diesem Radius (Blöcke) zählen als eine Base. */
+	public static final Zahl BASE_RADIUS = new Zahl("base_radius", 0, 64, 25);
+	/** Base-ESP: Warnung, wenn du an einer Base vorbeiziehst, ohne hinzuschauen (0 aus, 1 Leuchten, 2 Leuchten + Ton). */
+	public static final Zahl BASE_VERPASST = new Zahl("base_verpasst", 0, 2, 2);
+	public static final String[] BASE_VERPASST_NAMEN = {"aus", "Leuchten", "Leuchten + Ton"};
 	public static final Zahl BASE_MELDEN = new Zahl("base_melden", 0, 1, 1);
 	/** Mace-Helfer: 1 ganz leicht … 5 stark. */
 	public static final Zahl MACE_STAERKE = new Zahl("mace_helfer_staerke", 1, 5, 2);
@@ -334,6 +349,21 @@ public final class Einstellungen {
 		}
 		flugHoehe(i < FLUG_HOEHEN.length ? FLUG_HOEHEN[i] : 0);
 	}
+
+	/** Block-ESP: die selbst gewählten Blöcke (ohne "minecraft:"). */
+	public static List<String> blockEspBloecke() {
+		return daten.blockEsp == null ? List.of() : daten.blockEsp;
+	}
+
+	public static void blockEspBloeckeSetzen(Collection<String> ids) {
+		List<String> liste = new ArrayList<>(new HashSet<>(ids));
+		liste.sort(null);
+		daten.blockEsp = liste;
+		speichern();
+	}
+
+	/** Block-ESP: so weit suchen (Chunks). */
+	public static final Zahl BLOCK_ESP_WEITE = new Zahl("block_esp_weite", 1, 12, 6);
 
 	/** Die eigene X-Ray-Auswahl (ohne "minecraft:") oder null für die Standard-Auswahl. */
 	public static List<String> xrayBloecke() {

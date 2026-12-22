@@ -95,10 +95,26 @@ public final class HelferHud {
 		Font font = mc.font;
 		Freecam.zeichnen(g, mc, font);
 		BaseEsp.zeichnen(g, mc, font);
+		BaseWeg.zeichnen(g, mc, font);
+		GrabSpuren.zeichnen(g, mc, font);
+		BlockEsp.zeichnen(g, mc, font);
+		Esp.zeichnen(g, mc, font, player);
 
 		if (HelferState.truhenEsp) {
+			Vec3 ich = player.position();
+			java.util.Set<String> beschriftet = new java.util.HashSet<>();
 			for (Truhe t : truhen) {
-				markierung(g, mc, font, Vec3.atCenterOf(t.pos()), t.farbe(), t.name(), 48);
+				blockRahmen(g, mc, t.pos(), t.farbe());
+				if (t.pos().distToCenterSqr(ich) < 48 * 48 && (t.pos().distToCenterSqr(ich) < 12 * 12 || beschriftet.add(t.name()))) {
+					double[] s = projizieren(g, mc, Vec3.atCenterOf(t.pos()).add(0, 0.8, 0));
+					if (s != null) {
+						g.centeredText(font, t.name(), (int) s[0], (int) s[1] - 4, t.farbe());
+					}
+				}
+			}
+			if (!truhen.isEmpty() && Esp.pfeil("truhen_esp")) {
+				Truhe n = truhen.get(0); // schon nach Entfernung sortiert
+				pfeil(g, mc, font, Vec3.atCenterOf(n.pos()), n.farbe(), n.name() + " " + (int) Math.sqrt(n.pos().distToCenterSqr(ich)) + "m");
 			}
 		}
 
@@ -187,7 +203,7 @@ public final class HelferHud {
 	public static List<String> listeZeilen() {
 		List<String> zeilen = new ArrayList<>();
 		for (Hacks.Hack hack : Hacks.ALLE) {
-			if (hack.istAn() && !hack.id().equals("info")) {
+			if (hack.istAn() && !hack.id().equals("info") && !hack.id().equals("esp_pfeile")) {
 				zeilen.add(hack.name());
 			}
 		}
@@ -257,6 +273,73 @@ public final class HelferHud {
 		if (abs > 150) return "hinter dir";
 		String s = rel > 0 ? "rechts" : "links";
 		return abs < 60 ? "leicht " + s : s;
+	}
+
+	/** Punkt im Blick der Kamera: {rechts, oben, vorne} (vorne < 0 = hinter dir). */
+	static double[] kameraRaum(Minecraft mc, Vec3 ziel) {
+		Camera kamera = mc.gameRenderer.mainCamera();
+		Vec3 cam = kamera.position();
+		double vx = ziel.x - cam.x, vy = ziel.y - cam.y, vz = ziel.z - cam.z;
+		double yaw = Math.toRadians(kamera.yRot());
+		double pitch = Math.toRadians(kamera.xRot());
+		double fx = -Math.sin(yaw) * Math.cos(pitch), fy = -Math.sin(pitch), fz = Math.cos(yaw) * Math.cos(pitch);
+		double rx = -Math.cos(yaw), rz = -Math.sin(yaw);
+		double ux = -rz * fy, uy = rz * fx - rx * fz, uz = rx * fy;
+		return new double[] {vx * rx + vz * rz, vx * ux + vy * uy + vz * uz, vx * fx + vy * fy + vz * fz};
+	}
+
+	/** Pfeil um das Fadenkreuz herum, der zu einem Punkt der Welt zeigt (auch nach hinten/oben/unten). */
+	static void pfeil(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ziel, int farbe, String text) {
+		double[] k = kameraRaum(mc, ziel);
+		double rechts = k[0], oben = k[1];
+		if (k[2] < 0 && Math.abs(rechts) < 0.01 && Math.abs(oben) < 0.01) {
+			rechts = 1; // genau hinter dir
+		}
+		if (k[2] > 0 && Math.hypot(rechts, oben) / k[2] < 0.06) {
+			return; // liegt schon (fast) im Fadenkreuz
+		}
+		double winkel = Math.atan2(-oben, rechts); // Bildschirm: y nach unten
+		double cx = g.guiWidth() / 2.0, cy = g.guiHeight() / 2.0;
+		double r = 16;
+		double sx = cx + Math.cos(winkel) * r, sy = cy + Math.sin(winkel) * r;
+		double tx = cx + Math.cos(winkel) * (r + 7), ty = cy + Math.sin(winkel) * (r + 7);
+		double qx = -Math.sin(winkel) * 3.5, qy = Math.cos(winkel) * 3.5;
+		strich(g, sx + qx, sy + qy, tx, ty, farbe);
+		strich(g, sx - qx, sy - qy, tx, ty, farbe);
+		strich(g, sx + qx, sy + qy, sx - qx, sy - qy, farbe);
+		strich(g, (sx + tx) / 2, (sy + ty) / 2, sx, sy, farbe);
+		if (text != null) {
+			double lx = cx + Math.cos(winkel) * (r + 16), ly = cy + Math.sin(winkel) * (r + 14);
+			g.centeredText(font, net.minecraft.network.chat.Component.literal(text), (int) lx, (int) ly - 4, farbe);
+		}
+	}
+
+	/** Durchgezogene Linie (1 Pixel). */
+	static void strich(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int farbe) {
+		int n = (int) Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+		if (n > 3000) {
+			return;
+		}
+		for (int i = 0; i <= n; i++) {
+			int x = (int) Math.round(x0 + (x1 - x0) * i / Math.max(1, n));
+			int y = (int) Math.round(y0 + (y1 - y0) * i / Math.max(1, n));
+			g.fill(x, y, x + 1, y + 1, farbe);
+		}
+	}
+
+	/** Umrandet einen Block in der Welt (die 12 Kanten), sichtbar durch Wände. */
+	static void blockRahmen(GuiGraphicsExtractor g, Minecraft mc, net.minecraft.core.BlockPos pos, int farbe) {
+		double[][] p = new double[8][];
+		for (int i = 0; i < 8; i++) {
+			p[i] = projizieren(g, mc, new Vec3(pos.getX() + (i & 1), pos.getY() + (i >> 1 & 1), pos.getZ() + (i >> 2 & 1)));
+			if (p[i] == null) {
+				return;
+			}
+		}
+		int[][] kanten = {{0, 1}, {2, 3}, {4, 5}, {6, 7}, {0, 2}, {1, 3}, {4, 6}, {5, 7}, {0, 4}, {1, 5}, {2, 6}, {3, 7}};
+		for (int[] k : kanten) {
+			strich(g, p[k[0]][0], p[k[0]][1], p[k[1]][0], p[k[1]][1], farbe);
+		}
 	}
 
 	/** Wo ein Punkt der Welt auf dem Bildschirm liegt: {x, y, tiefe, skala}, oder null (hinter dir / weit draußen). */

@@ -57,7 +57,16 @@ public final class Hacks {
 			new Hack("nametags", "Nametags", SEHEN, KEINE, () -> HelferState.nametags, v -> HelferState.nametags = v,
 					() -> Items.NAME_TAG, "Große Namen über Spielern, auch durch Wände: Leben (Herzen) und Entfernung."),
 			new Hack("loch_esp", "Hole-ESP", SEHEN, KEINE, () -> HelferState.lochEsp, v -> HelferState.lochEsp = v,
-					() -> Items.OBSIDIAN, "Markiert sichere Löcher aus Obsidian/Bedrock in der Nähe (grün = nur Bedrock)."),
+					() -> Items.OBSIDIAN, "Für Kristall-PvP: markiert 1-Block-Löcher, die rundum aus Obsidian/Bedrock sind. Darin bist du vor "
+							+ "Endkristall-Explosionen geschützt (grün = nur Bedrock). Zeigt NICHT, wo gegraben wurde – dafür: Grab-Spuren."),
+			new Hack("esp_pfeile", "ESP-Pfeile", SEHEN, KEINE, Esp.PFEILE::an, v -> Esp.PFEILE.setzen(v ? 1 : 0),
+					() -> Items.ARROW, "Kleine Pfeile am Fadenkreuz, die zum nächsten Ziel der ESPs zeigen. Aus = nirgends Pfeile. "
+							+ "Rechtsklick: Haken-Liste, bei welchen ESPs."),
+			new Hack("block_esp", "Block-ESP", SEHEN, KEINE, () -> HelferState.blockEsp, v -> HelferState.blockEsp = v,
+					() -> Items.SPYGLASS, "Umrandet Blöcke, die du selbst aussuchst (Rechtsklick → Blöcke wählen, mit Suche), durch Wände."),
+			new Hack("grab_spuren", "Grab-Spuren", SEHEN, KEINE, () -> HelferState.grabSpuren, v -> HelferState.grabSpuren = v,
+					() -> Items.IRON_PICKAXE, "Zeigt unter der Erde, wo ein Spieler gegraben hat: gerade 1×2-Gänge (blau), 1×1-Schächte nach "
+							+ "unten (rot), Treppen (orange). Die Natur macht so etwas nicht. Führt oft zu Basen."),
 			new Hack("flugbahn", "Flugbahnen", SEHEN, KEINE, () -> HelferState.flugbahn, v -> HelferState.flugbahn = v,
 					() -> Items.ENDER_PEARL, "Zeigt, wo Enderperle, Pfeil (beim Spannen), Dreizack, Schneeball, Trank oder Erfahrungsflasche landet."),
 			new Hack("ziel_esp", "Ziel-ESP", SEHEN, KEINE, () -> HelferState.zielEsp, v -> HelferState.zielEsp = v,
@@ -65,7 +74,7 @@ public final class Hacks {
 			new Hack("info", "Koordinaten", SEHEN, GLFW.GLFW_KEY_K, () -> HelferState.infoAnzeige, v -> HelferState.infoAnzeige = v,
 					() -> Items.COMPASS, "Zeigt X, Y, Z, Richtung und Waypoints."),
 
-			new Hack("fliegen", "Fliegen", BEWEGEN, GLFW.GLFW_KEY_V, () -> HelferState.fly, v -> HelferState.fly = v,
+			new Hack("fliegen", "Fly", BEWEGEN, GLFW.GLFW_KEY_V, () -> HelferState.fly, v -> HelferState.fly = v,
 					() -> Items.FEATHER, "2x Leertaste, dann fliegst du wie im Kreativmodus."),
 			new Hack("kein_fallschaden", "Kein Fallschaden", BEWEGEN, GLFW.GLFW_KEY_M, () -> HelferState.noFall, v -> HelferState.noFall = v,
 					() -> Items.SLIME_BLOCK, "Du kannst aus jeder Höhe fallen."),

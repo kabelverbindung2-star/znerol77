@@ -48,6 +48,19 @@ public final class BaseEsp {
 	record Base(ChunkPos chunk, Vec3 mitte, int punkte, String inhalt, List<BlockPos> bloecke) {
 	}
 
+	/** Ein erkanntes natürliches Bauwerk (Trial Chamber, Dorf, Ruined Portal …): zählt nicht als Base. */
+	record Struktur(String name, Vec3 mitte, int punkte, boolean sicher) {
+	}
+
+	/** Blöcke, an denen man Bauwerke erkennt (Art → wird gezählt). */
+	private static final Map<Block, String> ART = new HashMap<>();
+	private static final Map<Long, Struktur> STRUKTUREN = new HashMap<>();
+	/** Was sicher von Spielern kommt, mit Punkten – ist davon genug da, ist es trotz Bauwerk eine Base. */
+	private static final Map<String, Double> STARK = Map.ofEntries(Map.entry("Shulker", 8.0), Map.entry("Endertruhe", 6.0),
+			Map.entry("Leuchtfeuer", 15.0), Map.entry("Schild", 3.0), Map.entry("Trichter", 3.0), Map.entry("Rahmen", 2.0),
+			Map.entry("Rüstungsständer", 3.0), Map.entry("Endkristall", 4.0), Map.entry("zahmes Tier", 2.0),
+			Map.entry("Tier mit Namen", 2.0), Map.entry("Crafter", 4.0), Map.entry("Aquisitor", 6.0), Map.entry("Zaubertisch", 6.0));
+
 	private static final Map<Block, double[]> BLOECKE = new HashMap<>(); // {Punkte, Höchstzahl}
 	private static final Map<Long, Base> GEFUNDEN = new HashMap<>();
 	private static final Set<Long> GEMELDET = new HashSet<>();
@@ -63,6 +76,26 @@ public final class BaseEsp {
 				BLOECKE.put(b, new double[] {0.3, 30});
 			} else if (id.endsWith("_glazed_terracotta")) {
 				BLOECKE.put(b, new double[] {0.3, 20});
+			}
+		}
+		for (Block b : BuiltInRegistries.BLOCK) {
+			String id = BuiltInRegistries.BLOCK.getKey(b).getPath();
+			String art = id.contains("copper") && !id.contains("ore") && !id.startsWith("raw_") ? "kupfer"
+					: id.startsWith("tuff_brick") || id.equals("chiseled_tuff") || id.equals("chiseled_tuff_bricks") ? "kupfer"
+					: id.equals("sculk_shrieker") || id.equals("sculk_catalyst") || id.equals("reinforced_deepslate") ? "stadt"
+					: id.equals("end_portal_frame") || id.startsWith("infested_") ? "stronghold"
+					: id.equals("stone_bricks") || id.equals("mossy_stone_bricks") || id.equals("cracked_stone_bricks") ? "steinziegel"
+					: id.equals("prismarine") || id.equals("prismarine_bricks") || id.equals("dark_prismarine") ? "prismarin"
+					: id.equals("purpur_block") || id.equals("purpur_pillar") ? "purpur"
+					: id.equals("suspicious_gravel") || id.equals("suspicious_sand") ? "verdaechtig"
+					: switch (id) {
+						case "crying_obsidian", "obsidian", "netherrack", "magma_block", "gold_block", "nether_portal", "cobweb", "rail",
+								"nether_bricks", "gilded_blackstone", "polished_blackstone_bricks", "tnt", "mossy_cobblestone",
+								"tripwire_hook", "dirt_path", "hay_block", "iron_bars" -> id;
+						default -> null;
+					};
+			if (art != null) {
+				ART.put(b, art);
 			}
 		}
 		BLOECKE.put(Blocks.NETHER_PORTAL, new double[] {4, 1});
@@ -129,6 +162,8 @@ public final class BaseEsp {
 			if (level != letzteWelt) {
 				GEFUNDEN.clear();
 				GEMELDET.clear();
+				GEMELDET_ORTE.clear();
+				STRUKTUREN.clear();
 				warteschlange.clear();
 				letzteWelt = level;
 			}
@@ -137,6 +172,8 @@ public final class BaseEsp {
 		if (level != letzteWelt) {
 			GEFUNDEN.clear();
 			GEMELDET.clear();
+			GEMELDET_ORTE.clear();
+			STRUKTUREN.clear();
 			warteschlange.clear();
 			letzteWelt = level;
 		}
@@ -153,12 +190,14 @@ public final class BaseEsp {
 			warteschlange.sort(java.util.Comparator.comparingInt((Long k) -> -(Math.abs(ChunkPos.getX(k) - cx) + Math.abs(ChunkPos.getZ(k) - cz))));
 			// Weg damit, was nicht mehr geladen ist
 			GEFUNDEN.keySet().removeIf(k -> level.getChunkSource().getChunk(ChunkPos.getX(k), ChunkPos.getZ(k), ChunkStatus.FULL, false) == null);
+			STRUKTUREN.keySet().removeIf(k -> level.getChunkSource().getChunk(ChunkPos.getX(k), ChunkPos.getZ(k), ChunkStatus.FULL, false) == null);
 		}
-		for (int i = 0; i < 20 && !warteschlange.isEmpty(); i++) {
+		for (int i = 0; i < 12 && !warteschlange.isEmpty(); i++) {
 			long k = warteschlange.remove(warteschlange.size() - 1);
 			LevelChunk chunk = level.getChunkSource().getChunk(ChunkPos.getX(k), ChunkPos.getZ(k), ChunkStatus.FULL, false);
 			if (chunk == null) {
 				GEFUNDEN.remove(k);
+				STRUKTUREN.remove(k);
 				continue;
 			}
 			Base b = pruefen(level, chunk);
@@ -167,11 +206,18 @@ public final class BaseEsp {
 				continue;
 			}
 			GEFUNDEN.put(k, b);
-			if (Einstellungen.BASE_MELDEN.an() && GEMELDET.add(k)) {
+			if (Einstellungen.BASE_MELDEN.an() && GEMELDET.add(k) && !schonGemeldetNah(b)) {
+				GEMELDET_ORTE.add(b.mitte());
 				p.sendSystemMessage(Component.literal("[Base-ESP] Mögliche Base bei " + (int) b.mitte().x + " " + (int) b.mitte().y + " "
 						+ (int) b.mitte().z + " (" + (int) Math.sqrt(b.mitte().distanceToSqr(p.position())) + " m): " + b.inhalt())
 						.withStyle(ChatFormatting.LIGHT_PURPLE));
 			}
+		}
+	}
+
+	static void verpasstTick(Minecraft mc) {
+		if (HelferState.baseEsp && mc.level != null && Erlaubt.hier(mc)) {
+			verpasstPruefen(mc);
 		}
 	}
 
@@ -181,7 +227,16 @@ public final class BaseEsp {
 		double punkte = 0;
 		double sx = 0, sy = 0, sz = 0;
 		int n = 0;
+		Map<String, Integer> arten = new HashMap<>();
+		double ay = 0;
+		int an = 0;
 		for (BlockEntity be : chunk.getBlockEntities().values()) {
+			String beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath();
+			if (beId.equals("bell") || beId.equals("trial_spawner") || beId.equals("vault") || beId.equals("mob_spawner")) {
+				arten.merge(beId, 1, Integer::sum);
+				ay += be.getBlockPos().getY();
+				an++;
+			}
 			double pk = punkte(be, was);
 			if (pk == 0) {
 				continue;
@@ -201,7 +256,7 @@ public final class BaseEsp {
 		LevelChunkSection[] abschnitte = chunk.getSections();
 		for (int s = 0; s < abschnitte.length; s++) {
 			LevelChunkSection sec = abschnitte[s];
-			if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(st -> BLOECKE.containsKey(st.getBlock()))) {
+			if (sec == null || sec.hasOnlyAir() || !sec.maybeHas(st -> BLOECKE.containsKey(st.getBlock()) || ART.containsKey(st.getBlock()))) {
 				continue;
 			}
 			int y0 = chunk.getSectionYFromSectionIndex(s) << 4;
@@ -209,6 +264,12 @@ public final class BaseEsp {
 				for (int z = 0; z < 16; z++) {
 					for (int x = 0; x < 16; x++) {
 						BlockState st = sec.getBlockState(x, y, z);
+						String art = ART.get(st.getBlock());
+						if (art != null) {
+							arten.merge(art, 1, Integer::sum);
+							ay += y0 + y;
+							an++;
+						}
 						double[] w = BLOECKE.get(st.getBlock());
 						if (w == null) {
 							continue;
@@ -245,6 +306,10 @@ public final class BaseEsp {
 		int minZ = chunk.getPos().getMinBlockZ();
 		net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(minX, level.getMinY(), minZ, minX + 16, level.getMaxY(), minZ + 16);
 		for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player))) {
+			String typ = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
+			if (typ.equals("villager") || typ.equals("iron_golem") || typ.equals("pillager")) {
+				arten.merge(typ, 1, Integer::sum);
+			}
 			double pk = e instanceof ItemFrame ? zaehle(was, "Rahmen", 2)
 					: e instanceof ArmorStand ? zaehle(was, "Rüstungsständer", 3)
 					: e instanceof EndCrystal ? zaehle(was, "Endkristall", 4)
@@ -258,16 +323,100 @@ public final class BaseEsp {
 				n++;
 			}
 		}
+		// Natürliches Bauwerk? Dann zählt es nur als Base, wenn klare Spieler-Zeichen da sind.
+		long schluessel = chunk.getPos().pack();
+		String bauwerk = bauwerk(arten, was);
+		boolean sicher = bauwerk != null;
+		if (bauwerk == null) {
+			// Nachbar-Chunk ist ein Bauwerk → dieser Teil gehört wohl dazu (Bauwerke sind größer als ein Chunk)
+			for (int dx = -1; dx <= 1 && bauwerk == null; dx++) {
+				for (int dz = -1; dz <= 1 && bauwerk == null; dz++) {
+					Struktur s = STRUKTUREN.get(ChunkPos.pack(chunk.getPos().x() + dx, chunk.getPos().z() + dz));
+					if ((dx != 0 || dz != 0) && s != null && s.sicher()) {
+						bauwerk = s.name();
+					}
+				}
+			}
+		}
+		double stark = 0;
+		for (Map.Entry<String, Integer> e : was.entrySet()) {
+			stark += STARK.getOrDefault(e.getKey(), 0.0) * Math.min(e.getValue(), HOECHSTENS.getOrDefault(e.getKey(), 99));
+		}
+		if ("Endstadt".equals(bauwerk)) {
+			stark -= Math.min(was.getOrDefault("Endertruhe", 0), 1) * 6 + Math.min(was.getOrDefault("Rahmen", 0), 1) * 2; // Endschiff
+		}
+		if (bauwerk != null && stark < Einstellungen.BASE_PUNKTE.wert()) {
+			Vec3 mitte = new Vec3(chunk.getPos().getMiddleBlockX(), an > 0 ? ay / an : (n > 0 ? sy / n : 64), chunk.getPos().getMiddleBlockZ());
+			// unsicher: nur vom Nachbar-Chunk geschlossen, oder es sind auch ein paar Spieler-Zeichen da
+			STRUKTUREN.put(schluessel, new Struktur(bauwerk, mitte, (int) Math.round(punkte), sicher && stark < 3));
+			return null;
+		}
+		STRUKTUREN.remove(schluessel);
 		if (punkte < Einstellungen.BASE_PUNKTE.wert() || n == 0) {
 			return null;
 		}
-		StringBuilder inhalt = new StringBuilder();
+		StringBuilder inhalt = new StringBuilder(bauwerk != null ? "in " + bauwerk + ": " : "");
+		int laenge = inhalt.length();
 		was.forEach((name, c) -> {
 			if (!name.startsWith("Spawner") && !name.equals("Dorf")) {
-				inhalt.append(inhalt.isEmpty() ? "" : ", ").append(c).append("x ").append(name);
+				inhalt.append(inhalt.length() == laenge ? "" : ", ").append(c).append("x ").append(name);
 			}
 		});
 		return new Base(chunk.getPos(), new Vec3(sx / n, sy / n + 1, sz / n), (int) Math.round(punkte), inhalt.toString(), bloecke);
+	}
+
+	/** Welches natürliche Bauwerk ist das? null = keins erkannt. */
+	private static String bauwerk(Map<String, Integer> a, Map<String, Integer> was) {
+		java.util.function.ToIntFunction<String> z = k -> a.getOrDefault(k, 0);
+		if (z.applyAsInt("trial_spawner") + z.applyAsInt("vault") > 0 || z.applyAsInt("kupfer") >= 25) {
+			return "Trial Chamber";
+		}
+		if (z.applyAsInt("stadt") >= 2) {
+			return "Antike Stadt";
+		}
+		if (z.applyAsInt("stronghold") > 0 || z.applyAsInt("steinziegel") >= 40 && z.applyAsInt("iron_bars") >= 2) {
+			return "Stronghold";
+		}
+		if (z.applyAsInt("nether_portal") == 0 && (z.applyAsInt("crying_obsidian") > 0 || z.applyAsInt("obsidian") >= 3
+				&& (z.applyAsInt("netherrack") >= 4 || z.applyAsInt("magma_block") > 0 || z.applyAsInt("gold_block") > 0))
+				&& was.getOrDefault("Kiste", 0) <= 1) {
+			return "Ruined Portal";
+		}
+		if (z.applyAsInt("bell") > 0 || z.applyAsInt("iron_golem") > 0 || z.applyAsInt("villager") >= 2
+				|| z.applyAsInt("villager") > 0 && was.getOrDefault("Bett", 0) > 0 || z.applyAsInt("dirt_path") >= 15 && z.applyAsInt("hay_block") >= 2) {
+			return "Dorf";
+		}
+		if (z.applyAsInt("pillager") > 0) {
+			return "Plünderer-Außenposten";
+		}
+		if (z.applyAsInt("cobweb") >= 4 && z.applyAsInt("rail") >= 3) {
+			return "Mine";
+		}
+		if (z.applyAsInt("mob_spawner") > 0) {
+			return z.applyAsInt("cobweb") >= 2 ? "Mine" : "Verlies";
+		}
+		if (z.applyAsInt("nether_bricks") >= 40) {
+			return "Netherfestung";
+		}
+		if (z.applyAsInt("gilded_blackstone") > 0 || z.applyAsInt("polished_blackstone_bricks") >= 40) {
+			return "Bastion";
+		}
+		if (z.applyAsInt("purpur") >= 30) {
+			return "Endstadt";
+		}
+		if (z.applyAsInt("tnt") >= 5) {
+			return "Wüstentempel";
+		}
+		if (z.applyAsInt("tripwire_hook") >= 2 && z.applyAsInt("mossy_cobblestone") >= 10) {
+			return "Dschungeltempel";
+		}
+		if (z.applyAsInt("prismarin") >= 40) {
+			return "Ozeanmonument";
+		}
+		if (z.applyAsInt("verdaechtig") >= 2) {
+			return "Ruine";
+		}
+		return null;
 	}
 
 	/** Markierungen: ein großes Schild je Base, nah dran auch die einzelnen Blöcke. */
@@ -276,15 +425,209 @@ public final class BaseEsp {
 			return;
 		}
 		Vec3 ich = mc.player.position();
-		for (Base b : GEFUNDEN.values()) {
-			int farbe = b.punkte() >= 30 ? 0xFFFF55FF : b.punkte() >= 18 ? 0xFFFFAA00 : 0xFFFFFF55;
+		if (Einstellungen.BASE_STRUKTUREN.an()) {
+			// je Bauwerk nur ein Schild (das nächste Stück), grau
+			// Nur Bauwerke, die sonst als Base gezählt hätten (sonst ist alles voll mit Minen und Verliesen);
+			// gleiche Art im Umkreis von 64 Blöcken = ein Bauwerk, ein Schild
+			List<Struktur> schilder = new ArrayList<>();
+			for (Struktur s : STRUKTUREN.values()) {
+				if (s.punkte() < Einstellungen.BASE_PUNKTE.wert()) {
+					continue;
+				}
+				boolean doppelt = false;
+				for (Struktur t : schilder) {
+					if (t.name().equals(s.name()) && t.mitte().distanceToSqr(s.mitte()) < 64 * 64) {
+						doppelt = true;
+						break;
+					}
+				}
+				if (!doppelt) {
+					schilder.add(s);
+				}
+			}
+			Struktur nah = null;
+			for (Struktur s : schilder) {
+				HelferHud.markierung(g, mc, font, s.mitte(), s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88,
+						s.sicher() ? s.name() + " (keine Base)" : "Struktur/Base? (" + s.name() + ")", 100000);
+				if (nah == null || s.mitte().distanceToSqr(ich) < nah.mitte().distanceToSqr(ich)) {
+					nah = s;
+				}
+			}
+			if (nah != null && Esp.pfeil("bauwerke")) {
+				HelferHud.pfeil(g, mc, font, nah.mitte(), nah.sicher() ? 0xFFAAAAAA : 0xFFDDCC88,
+						nah.name() + " " + (int) Math.sqrt(nah.mitte().distanceToSqr(ich)) + "m");
+			}
+		}
+		Base naechste = null;
+		for (Base b : gruppen()) {
+			int farbe = farbe(b);
 			HelferHud.markierung(g, mc, font, b.mitte(), farbe, "Base? " + b.punkte() + " P", 100000);
-			if (b.mitte().distanceToSqr(ich) < 48 * 48) {
-				for (BlockPos pos : b.bloecke()) {
-					HelferHud.markierung(g, mc, font, Vec3.atCenterOf(pos), farbe & 0x99FFFFFF, "", -1);
+			if (naechste == null || b.mitte().distanceToSqr(ich) < naechste.mitte().distanceToSqr(ich)) {
+				naechste = b;
+			}
+			if (b.mitte().distanceToSqr(ich) < 64 * 64) {
+				// die verdächtigen Blöcke umranden (die nächsten 24), jede Sorte einmal mit Namen
+				List<BlockPos> nah = new ArrayList<>(b.bloecke());
+				nah.sort(java.util.Comparator.comparingDouble(pos -> pos.distToCenterSqr(ich)));
+				Set<String> beschriftet = new HashSet<>();
+				for (int i = 0; i < Math.min(24, nah.size()); i++) {
+					BlockPos pos = nah.get(i);
+					HelferHud.blockRahmen(g, mc, pos, farbe);
+					String name = mc.level.getBlockState(pos).getBlock().getName().getString();
+					if (beschriftet.add(name) && pos.distToCenterSqr(ich) < 40 * 40) {
+						double[] s = HelferHud.projizieren(g, mc, Vec3.atCenterOf(pos).add(0, 0.8, 0));
+						if (s != null) {
+							g.centeredText(font, Component.literal(name), (int) s[0], (int) s[1] - 4, farbe);
+						}
+					}
 				}
 			}
 		}
+		if (naechste != null && Esp.pfeil("base_esp")) {
+			HelferHud.pfeil(g, mc, font, naechste.mitte(), farbe(naechste),
+					(int) Math.sqrt(naechste.mitte().distanceToSqr(ich)) + " m");
+		}
+		verpasstZeichnen(g, mc, font);
+	}
+
+	// ---------------------------------------------------------------- Verpasst-Warnung
+
+	/** Was er über eine Base weiß: angeschaut? schon geleuchtet/getönt? */
+	private static final class Zustand {
+		Vec3 mitte;
+		int punkte;
+		boolean gesehen;
+		long geleuchtet;
+		boolean getont;
+	}
+
+	private static final Map<Long, Zustand> ZUSTAND = new HashMap<>();
+	private static long leuchtenBis;
+	private static Zustand leuchtenFuer;
+
+	/** Schaust du gerade (fast) auf die Base? Dann gilt sie als gesehen. */
+	private static void gesehenPruefen(Minecraft mc, List<Base> gruppen) {
+		Vec3 auge = mc.player.getEyePosition();
+		Vec3 blick = mc.player.getViewVector(1.0F);
+		for (Base b : gruppen) {
+			Zustand z = ZUSTAND.computeIfAbsent(b.chunk().pack(), k -> new Zustand());
+			z.mitte = b.mitte();
+			z.punkte = b.punkte();
+			Vec3 zu = b.mitte().subtract(auge);
+			if (zu.length() < 12 || zu.normalize().dot(blick) > Math.cos(Math.toRadians(12))) {
+				z.gesehen = true;
+			}
+		}
+	}
+
+	private static void verpasstPruefen(Minecraft mc) {
+		int stufe = Einstellungen.BASE_VERPASST.wert();
+		if (stufe == 0 || mc.player == null) {
+			return;
+		}
+		List<Base> gruppen = gruppen();
+		gesehenPruefen(mc, gruppen);
+		Set<Long> da = new HashSet<>();
+		for (Base b : gruppen) {
+			da.add(b.chunk().pack());
+		}
+		double rand = mc.options.getEffectiveRenderDistance() * 16 - 24;
+		long jetzt = System.currentTimeMillis();
+		int sicher = Math.max(Einstellungen.BASE_PUNKTE.wert() * 2, 25);
+		java.util.Iterator<Map.Entry<Long, Zustand>> it = ZUSTAND.entrySet().iterator();
+		while (it.hasNext()) {
+			Map.Entry<Long, Zustand> e = it.next();
+			Zustand z = e.getValue();
+			double weit = Math.hypot(z.mitte.x - mc.player.getX(), z.mitte.z - mc.player.getZ());
+			boolean amRand = !da.contains(e.getKey()) || weit > rand;
+			if (z.gesehen) {
+				if (weit > rand + 300) {
+					it.remove();
+				}
+				continue;
+			}
+			if (amRand && z.geleuchtet == 0) {
+				z.geleuchtet = jetzt;
+				leuchtenBis = jetzt + 900;
+				leuchtenFuer = z;
+			} else if (stufe == 2 && z.geleuchtet > 0 && !z.getont && jetzt - z.geleuchtet > 2500 && z.punkte >= sicher) {
+				z.getont = true;
+				mc.getSoundManager().play(net.minecraft.client.resources.sounds.SimpleSoundInstance.forUI(
+						net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(), 1.2F, 0.6F));
+				leuchtenBis = jetzt + 900;
+				leuchtenFuer = z;
+			}
+			if (weit > rand + 300) {
+				it.remove();
+			}
+		}
+	}
+
+	/** Kurzes helles Leuchten um das Fadenkreuz, mit Pfeil zur verpassten Base. */
+	private static void verpasstZeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+		long rest = leuchtenBis - System.currentTimeMillis();
+		if (rest <= 0 || leuchtenFuer == null) {
+			return;
+		}
+		float staerke = Math.min(1F, rest / 600F);
+		int cx = g.guiWidth() / 2, cy = g.guiHeight() / 2;
+		for (int r = 34; r >= 6; r -= 4) {
+			int alpha = (int) (staerke * (60 - r)) & 0xFF;
+			g.fill(cx - r, cy - r, cx + r, cy + r, alpha << 24 | 0xFFEE88);
+		}
+		HelferHud.pfeil(g, mc, font, leuchtenFuer.mitte, 0xFFFFFF55, "Base verpasst? "
+				+ (int) Math.hypot(leuchtenFuer.mitte.x - mc.player.getX(), leuchtenFuer.mitte.z - mc.player.getZ()) + " m");
+	}
+
+	static java.util.Collection<Base> basen() {
+		return gruppen();
+	}
+
+	private static final List<Vec3> GEMELDET_ORTE = new ArrayList<>();
+
+	private static boolean schonGemeldetNah(Base b) {
+		double r = Einstellungen.BASE_RADIUS.wert();
+		for (Vec3 v : GEMELDET_ORTE) {
+			if (v.distanceToSqr(b.mitte()) <= r * r) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Fundstellen nah beieinander (im eingestellten Radius) zu einer Base zusammenfassen – sonst zeigt ein großes Lager
+	 * mit vielen Kisten 20 "Basen" an. Punkte werden zusammengezählt, die Mitte ist der stärkste Teil.
+	 */
+	static List<Base> gruppen() {
+		List<Base> alle = new ArrayList<>(GEFUNDEN.values());
+		alle.sort((a, b) -> Integer.compare(b.punkte(), a.punkte()));
+		double r = Einstellungen.BASE_RADIUS.wert();
+		List<Base> ergebnis = new ArrayList<>();
+		boolean[] weg = new boolean[alle.size()];
+		for (int i = 0; i < alle.size(); i++) {
+			if (weg[i]) {
+				continue;
+			}
+			Base kern = alle.get(i);
+			int punkte = kern.punkte();
+			int teile = 1;
+			List<BlockPos> bloecke = new ArrayList<>(kern.bloecke());
+			for (int j = i + 1; j < alle.size(); j++) {
+				if (!weg[j] && alle.get(j).mitte().distanceToSqr(kern.mitte()) <= r * r) {
+					weg[j] = true;
+					punkte += alle.get(j).punkte();
+					bloecke.addAll(alle.get(j).bloecke());
+					teile++;
+				}
+			}
+			ergebnis.add(teile == 1 ? kern : new Base(kern.chunk(), kern.mitte(), punkte, kern.inhalt() + " (+" + (teile - 1) + " Teile)", bloecke));
+		}
+		return ergebnis;
+	}
+
+	private static int farbe(Base b) {
+		return b.punkte() >= 30 ? 0xFFFF55FF : b.punkte() >= 18 ? 0xFFFFAA00 : 0xFFFFFF55;
 	}
 
 	/** Für die Karte im Menü. */
