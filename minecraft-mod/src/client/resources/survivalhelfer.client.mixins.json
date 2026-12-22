@@ -5,6 +5,7 @@
 	"client": [
 		"BlockMixin",
 		"CameraMixin",
+		"CameraFreelookMixin",
 		"ClientClockManagerMixin",
 		"EntityMixin",
 		"GameRendererMixin",

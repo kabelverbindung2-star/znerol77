@@ -55,6 +55,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static final List<KeyMapping> HACK_TASTEN = new ArrayList<>();
 	private static KeyMapping tasteMenu;
 	private static KeyMapping tasteZoom;
+	private static KeyMapping tasteFreelook;
 	private static KeyMapping tasteSpeer;
 
 	private static boolean sprintGesetzt;
@@ -77,6 +78,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 		tasteMenu = taste("menu", GLFW.GLFW_KEY_RIGHT_SHIFT);
 		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
+		tasteFreelook = taste("freelook", GLFW.GLFW_KEY_LEFT_ALT);
 		tasteSpeer = taste("speer", GLFW.GLFW_KEY_X);
 
 		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
@@ -185,6 +187,10 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		return tasteSpeer;
 	}
 
+	public static KeyMapping freelookTaste() {
+		return tasteFreelook;
+	}
+
 	public static KeyMapping zoomTaste() {
 		return tasteZoom;
 	}
@@ -252,6 +258,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 
 		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
+		Freelook.tick(mc, tasteFreelook.isDown());
 		if (HelferState.freecam) {
 			if (!Freecam.aktiv() || mc.getCameraEntity() != Freecam.kamera()) {
 				Freecam.beenden(mc);

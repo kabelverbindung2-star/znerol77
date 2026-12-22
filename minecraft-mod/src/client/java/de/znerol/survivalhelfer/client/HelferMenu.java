@@ -311,6 +311,10 @@ public class HelferMenu extends Screen {
 		liste.add(new Kachel("zoom", "Zoom", Bereich.AUSSEHEN, () -> Items.SPYGLASS, null,
 				() -> "Taste halten", "Heranzoomen, solange die Taste gedrückt ist.",
 				SurvivalHelferClient.zoomTaste(), null));
+		liste.add(new Kachel("freelook", "Freelook", Bereich.AUSSEHEN, () -> Items.ENDER_EYE, null,
+				() -> "Taste halten", "Taste halten: Kamera dreht sich frei um dich herum, deine Figur schaut und läuft "
+						+ "weiter geradeaus. Standard: linke Alt-Taste (Rechtsklick zum Ändern).",
+				SurvivalHelferClient.freelookTaste(), null));
 		liste.add(new Kachel("speer", "Speer-Taste", Bereich.BEWEGEN, () -> Items.IRON_SPEAR, null,
 				() -> "Taste drücken", "Nimmt deinen Speer (am liebsten mit Ausfall) in die Hand. Zustechen machst du selbst, "
 						+ "danach wechselt er zurück. Zweimal drücken: sofort zurück.",
@@ -573,7 +577,7 @@ public class HelferMenu extends Screen {
 		int x = px + 8;
 		int b = SEITE_BREITE - 16;
 		g.text(this.font, Component.literal("Saskia Client").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.34.0 · 26.2", x + 2, py + 21, DUNKEL);
+		g.text(this.font, "Version 1.35.0 · 26.2", x + 2, py + 21, DUNKEL);
 
 		int y = py + 36;
 		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,

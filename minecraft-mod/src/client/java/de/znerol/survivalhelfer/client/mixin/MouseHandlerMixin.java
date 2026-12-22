@@ -20,6 +20,8 @@ public abstract class MouseHandlerMixin {
 	private void survivalhelfer$kameraDrehen(LocalPlayer player, double dx, double dy, Operation<Void> original) {
 		if (Freecam.aktiv()) {
 			Freecam.kamera().turn(dx, dy);
+		} else if (de.znerol.survivalhelfer.client.Freelook.aktiv()) {
+			de.znerol.survivalhelfer.client.Freelook.drehen(dx, dy); // Figur dreht sich nicht mit
 		} else {
 			double f = Extras.mausFaktor();
 			original.call(player, dx * f, dy * f);
