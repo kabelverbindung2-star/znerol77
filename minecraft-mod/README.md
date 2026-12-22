@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.31.0 (ungetestet):** Rechts-Shift auf einem nicht freigegebenen Server fragt zuerst: „Darfst du hier
+    Mods benutzen?“ – „Ja“ gibt den Server frei (dauerhaft), „Nein“ öffnet das Menü, die Hilfen bleiben dort aus
+    (bis zum Spielende fragt es dann nicht nochmal).
   - **Neu in 1.30.0 (ungetestet):** Im Modus „Immer besser werden“: Hat er großen Hunger (3 Keulen oder weniger, dann
     kann man nicht sprinten) und nichts zu essen dabei, unterbricht er die Arbeit und holt zuerst Essen.
   - **Neu in 1.29.0 (ungetestet):** Der Bot ist ruhiger: kein Sprint-Hüpfen mehr (springt nur bei Hindernissen oder im

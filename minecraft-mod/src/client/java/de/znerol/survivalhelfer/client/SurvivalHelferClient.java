@@ -144,6 +144,34 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		return i >= 0 && i < HACK_TASTEN.size() ? HACK_TASTEN.get(i) : null;
 	}
 
+	/** Server, für den du beim Öffnen des Menüs "Nein" gesagt hast (dann nicht nochmal fragen, bis zum Spielende). */
+	private static String neinFuer;
+
+	/**
+	 * Rechts-Shift: Menü öffnen. Auf einem noch nicht freigegebenen Server erst fragen, ob Mods dort erlaubt sind;
+	 * "Ja" gibt den Server frei (wie unter "Mod-Server"), "Nein" öffnet das Menü, die Hilfen bleiben dort aber aus.
+	 */
+	private static void menuOeffnen(Minecraft mc) {
+		net.minecraft.client.multiplayer.ServerData d = mc.getCurrentServer();
+		if (d != null && mc.getSingleplayerServer() == null && !Einstellungen.serverErlaubt(d.ip) && !d.ip.equals(neinFuer)) {
+			String ip = d.ip;
+			mc.setScreenAndShow(new net.minecraft.client.gui.screens.ConfirmScreen(ja -> {
+				if (ja) {
+					Einstellungen.serverErlauben(ip);
+				} else {
+					neinFuer = ip;
+				}
+				mc.setScreenAndShow(new HelferMenu());
+			}, Component.literal("Darfst du hier Mods benutzen?"),
+					Component.literal(Einstellungen.serverAdresse(ip) + " ist noch nicht freigegeben. Gib ihn nur frei, wenn Mods "
+							+ "und Hacks hier erlaubt sind (z. B. dein eigener Server). Sonst ist es gegen die Regeln und du kannst "
+							+ "gebannt werden. Ohne Freigabe bleiben alle Hilfen hier aus."),
+					Component.literal("Ja, hier erlaubt – freigeben"), Component.literal("Nein")));
+			return;
+		}
+		mc.setScreenAndShow(new HelferMenu());
+	}
+
 	/** Tasten des Saskia Clients unter Optionen → Steuerung verstecken? (Umschalten im Menü, Bereich Aussehen.) */
 	public static boolean inSteuerungVerstecken(KeyMapping k) {
 		return !Einstellungen.TASTEN_ZEIGEN.an() && k.getCategory() == KATEGORIE;
@@ -220,7 +248,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			}
 		}
 		while (tasteMenu.consumeClick()) {
-			mc.setScreenAndShow(new HelferMenu());
+			menuOeffnen(mc);
 		}
 
 		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
