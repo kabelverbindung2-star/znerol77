@@ -38,11 +38,12 @@ interface Einstellungen {
   direktWelt: string
   launcherSchliessen: boolean
   autoKlick: boolean
+  direktSpielen: boolean
   /** Gesamte Spielzeit in Minuten (nur über diesen Launcher gestartet) */
   spielzeitMin: number
 }
 
-const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, autoKlick: true, spielzeitMin: 0 }
+const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, autoKlick: true, direktSpielen: true, spielzeitMin: 0 }
 let modVersion = ''
 let einstellungen: Einstellungen = { ...STANDARD }
 
@@ -205,6 +206,9 @@ ipcMain.handle('einstellungen:setzen', async (_e, teil: Partial<Einstellungen>) 
   }
   if (typeof teil.direktWelt === 'string') {
     neu.direktWelt = teil.direktWelt
+  }
+  if (typeof teil.direktSpielen === 'boolean') {
+    neu.direktSpielen = teil.direktSpielen
   }
   if (typeof teil.autoKlick === 'boolean') {
     neu.autoKlick = teil.autoKlick

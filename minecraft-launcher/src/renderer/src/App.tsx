@@ -7,6 +7,7 @@ interface Einstellungen {
   direktWelt: string
   launcherSchliessen: boolean
   autoKlick: boolean
+  direktSpielen: boolean
   spielzeitMin: number
 }
 
@@ -278,6 +279,17 @@ export default function App(): JSX.Element {
       setFehler(a.fehler ?? 'Anmeldung fehlgeschlagen')
     }
   }
+
+  // Beim Öffnen direkt spielen (nur einmal pro Start, nur ohne eigene Anmeldung)
+  const direktGestartet = useRef(false)
+  useEffect(() => {
+    if (zustand && !direktGestartet.current) {
+      direktGestartet.current = true
+      if (zustand.einstellungen.direktSpielen && !zustand.konto) {
+        void offiziell()
+      }
+    }
+  }, [zustand])
 
   if (!zustand) {
     return <div className="laden">Lädt …</div>
@@ -893,6 +905,16 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
           <div className="klein">Kommt wieder, wenn Minecraft zu ist.</div>
         </div>
         <button className={`schalter ${e.launcherSchliessen ? 'an' : ''}`} onClick={() => void setzen({ launcherSchliessen: !e.launcherSchliessen })}>
+          <span />
+        </button>
+      </div>
+
+      <div className="einstellung">
+        <div>
+          <div className="karte-titel">Beim Öffnen direkt spielen</div>
+          <div className="klein">Öffnest du SO₄²⁻, startet Minecraft sofort mit dem Saskia Client.</div>
+        </div>
+        <button className={`schalter ${e.direktSpielen ? 'an' : ''}`} onClick={() => void setzen({ direktSpielen: !e.direktSpielen })}>
           <span />
         </button>
       </div>
