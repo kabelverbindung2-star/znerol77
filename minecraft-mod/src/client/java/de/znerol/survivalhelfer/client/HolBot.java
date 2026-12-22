@@ -915,7 +915,7 @@ final class HolBot {
 			pause--;
 			tastenLos(mc);
 			if (schauPunkt != null) {
-				Mensch.schauen(p, schauPunkt, 7F); // sich kurz umschauen
+				Mensch.schauen(p, schauPunkt, 3F); // sich ruhig kurz umschauen
 			}
 			return;
 		}
@@ -1404,7 +1404,7 @@ final class HolBot {
 			pause += Mensch.ticks(20, 45); // manchmal länger herumschauen
 		}
 		schauPunkt = null;
-		if (Mensch.chance(0.5)) {
+		if (Mensch.chance(0.25)) { // nicht jedes Mal herumschauen
 			Entity e = p.level().getEntities(p, p.getBoundingBox().inflate(12), x -> x.isAlive() && !(x instanceof ItemEntity))
 					.stream().findAny().orElse(null);
 			schauPunkt = e != null && Mensch.chance(0.6) ? e.getEyePosition() : Mensch.umschauPunkt(p);
@@ -1897,7 +1897,7 @@ final class HolBot {
 		// Nur hüpfen, wenn über dem Kopf Platz ist (im Gang stößt man sich sonst nur den Kopf)
 		boolean kopfFrei = frei((ClientLevel) p.level(), p.blockPosition().above(2));
 		mc.options.keyJump.setDown(p.isInWater()
-				|| (p.onGround() && (springen || (sprint && huepfen && !acker && kopfFrei))));
+				|| (p.onGround() && springen)); // nur bei Hindernissen springen, kein Sprint-Hüpfen (wirkt ruhiger)
 	}
 
 	/** Die nächsten Wegstücke sind flach und gerade: dann lohnt sich Sprint-Springen. */
@@ -2066,7 +2066,7 @@ final class HolBot {
 			schauPunkt = Mensch.umschauPunkt(p);
 		}
 		if (schauPunkt != null) {
-			Mensch.schauen(p, schauPunkt, 6F);
+			Mensch.schauen(p, schauPunkt, 3F);
 		}
 		oben(p, "erholt sich (" + (int) p.getHealth() / 2 + " Herzen)", ChatFormatting.GOLD);
 		if (p.getHealth() >= 16 || (ticks > 20 * 90 && (monster == null || monster.distanceTo(p) > 6))) {
