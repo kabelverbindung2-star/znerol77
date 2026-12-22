@@ -494,6 +494,7 @@ final class HolBot {
 		craftFehler = 0;
 		erkundet = 0;
 		grabenLaeuft = false;
+		ausgraben = false;
 		nebenJagd = false;
 		UNERREICHBAR.clear();
 		VERSCHONT.clear();
@@ -1424,6 +1425,8 @@ final class HolBot {
 				grabenStarten(mc, p);
 			} else if (erkundet < MAX_ERKUNDEN) {
 				erkunden(mc, p, level);
+			} else if (ausgrabenStarten(mc, p, level)) {
+				erkundet = 0; // erst nach oben, dort nochmal suchen
 			} else if (abgebaut > 0 && art == Art.SAMMELN) {
 				fertig(mc, "Nur " + abgebaut + "x " + sammelName + " gefunden. Ich habe mich überall umgeschaut, mehr ist hier nicht.");
 			} else {
@@ -1462,7 +1465,7 @@ final class HolBot {
 		ticks = 0;
 		stecken = 0;
 		letztePos = p.position();
-		wegVersatz = Mensch.versatz(0.15);
+		wegVersatz = Vec3.ZERO; // direkter Weg, kein Schlenker
 	}
 
 	/** Nichts zu sehen: in eine neue Richtung laufen und sich dort umschauen. */
@@ -1493,8 +1496,32 @@ final class HolBot {
 				}
 			}
 		}
+		if (ausgrabenStarten(mc, p, level)) {
+			return; // unter der Erde und kein Weg: nach oben graben
+		}
 		ueberlegen(p, 15, 30); // hier kommt man nicht weg: wenigstens umschauen
 	}
+
+	/** Unter der Erde (kein Himmel zu sehen): eine Treppe nach oben graben, oben weitersuchen. */
+	private static boolean ausgrabenStarten(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (level.canSeeSky(p.blockPosition()) || besteSpitzhacke(p) < 1 || ausgraben) {
+			return false;
+		}
+		int oben = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
+				p.getBlockX(), p.getBlockZ());
+		Sicht.loslassen(mc);
+		tastenLos(mc);
+		Graben.starten(p, Math.max(oben, p.getBlockY() + 2));
+		grabenLaeuft = true;
+		ausgraben = true;
+		phase = Phase.GRABEN;
+		ticks = 0;
+		melden("Hier unten sehe ich nichts und komme nicht weg. Ich grabe mich nach oben und suche dort weiter.", false);
+		return true;
+	}
+
+	/** Gräbt er sich gerade nach oben (Ausgraben)? */
+	private static boolean ausgraben;
 
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		if (besteSpitzhacke(p) < 1) {
@@ -1527,14 +1554,24 @@ final class HolBot {
 					melden(sammelName + " gesehen!", false);
 					return;
 				}
-			} else if (art == Art.HERSTELLEN && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {
+			} else if (art == Art.HERSTELLEN && !ausgraben && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
 				neuSuchen();
 				return;
 			}
 		}
-		String r = Graben.tick(mc, p, art == Art.ERZ);
+		String r = Graben.tick(mc, p, art == Art.ERZ && !ausgraben);
+		if (ausgraben && "OBEN".equals(r)) {
+			ausgraben = false;
+			grabenLaeuft = false;
+			erkundet = 0;
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			melden("Ich bin oben, ich suche weiter.", false);
+			neuSuchen();
+			return;
+		}
 		if (r != null) {
 			Sicht.loslassen(mc);
 			stoppen(mc, r.equals("TIEFE") ? "Gestoppt: Ich habe tief gegraben und nicht genug Stein gefunden." : "Gestoppt: " + r);
@@ -1699,7 +1736,7 @@ final class HolBot {
 			blickWechsel = Mensch.ticks(40, 110);
 		}
 		if (--sprintLaune <= 0) {
-			sprintLust = Mensch.chance(0.85); // nicht immer sprinten
+			sprintLust = true; // gleichmäßig sprinten, kein An und Aus
 			sprintLaune = Mensch.ticks(40, 120);
 		}
 		Mensch.drehenWeich(p, yaw, flucht ? 5F : gehBlick, flucht ? 28F : 14F);
@@ -1714,7 +1751,7 @@ final class HolBot {
 		// Nur hüpfen, wenn über dem Kopf Platz ist (im Gang stößt man sich sonst nur den Kopf)
 		boolean kopfFrei = frei((ClientLevel) p.level(), p.blockPosition().above(2));
 		mc.options.keyJump.setDown(p.isInWater()
-				|| (p.onGround() && (springen || (sprint && huepfen && !acker && kopfFrei && Mensch.chance(0.8)))));
+				|| (p.onGround() && (springen || (sprint && huepfen && !acker && kopfFrei))));
 	}
 
 	/** Die nächsten Wegstücke sind flach und gerade: dann lohnt sich Sprint-Springen. */
@@ -2255,6 +2292,8 @@ final class HolBot {
 			}
 			if (erkundet < MAX_ERKUNDEN) {
 				erkunden(mc, p, level);
+			} else if (ausgrabenStarten(mc, p, level)) {
+				erkundet = 0;
 			} else if (spielerJagd) {
 				fertig(mc, erlegt > 0 ? "Fertig: " + erlegt + "x gewonnen. Mehr Gegner sehe ich gerade nicht."
 						: spielerName != null ? "Ich sehe " + spielerName + " nicht (oder er ist Verbündeter/kreativ)."

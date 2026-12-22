@@ -111,6 +111,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
+    nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
+    direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
   - **Selbstschutz (1.24.0, ungetestet):** Fliegt ein Pfeil auf den Bot zu, macht er einen Schritt zur Seite.
     Spannt ein Skelett den Bogen, läuft er im Zickzack. Sind nachts zu viele Monster in Sicht (4 oder mehr, am Tag
     6), gräbt er sich 3 Blöcke tief ein, macht über sich zu und wartet bis zum Morgen. Dann baut er sich wieder hoch.

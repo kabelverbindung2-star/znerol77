@@ -44,7 +44,8 @@ final class Graben {
 	/** Startet das Graben. {@code zielY}: bis zu dieser Höhe als Treppe, danach gerade Gänge (wenn {@code stripDanach}). */
 	static void starten(LocalPlayer p, int hoehe) {
 		zielY = hoehe;
-		strip = p.getBlockY() <= zielY;
+		hoch = hoehe > p.getBlockY();
+		strip = !hoch && p.getBlockY() <= zielY;
 		richtung = p.getDirection();
 		naechster = null;
 		gang = 0;
@@ -56,6 +57,9 @@ final class Graben {
 		zubauOrt = null;
 		was = "";
 	}
+
+	/** Treppe nach oben (zum Ausgraben), statt nach unten. */
+	private static boolean hoch;
 
 	static boolean strip() {
 		return strip;
@@ -99,6 +103,16 @@ final class Graben {
 					: drehen("An das Loch komme ich nicht ran, ich grabe woanders weiter.");
 		}
 		BlockPos fuss = p.blockPosition();
+		if (naechster == null && hoch) {
+			if (fuss.getY() >= zielY || level.canSeeSky(fuss)) {
+				return "OBEN";
+			}
+			BlockPos vorne = fuss.relative(richtung);
+			naechster = vorne.above();
+			zellen = List.of(fuss.above(2), vorne.above(2), vorne.above()); // Kopf frei, dann die Stufe
+			ticks = 0;
+			zubauVersuche = 0;
+		}
 		if (naechster == null) {
 			if (!strip && fuss.getY() <= zielY) {
 				if (!stripErlaubt) {
@@ -145,7 +159,8 @@ final class Graben {
 			if (s.getDestroySpeed(level, z) < 0) {
 				return drehen("Hier ist Grundgestein.");
 			}
-			was = strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
+			was = hoch ? "gräbt sich nach oben (Höhe " + fuss.getY() + ")" : strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")"
+					: "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
 			HolBot.tastenLos(mc);
 			int r = Sicht.durch(mc, p, z, 18F, b -> b.distManhattan(z) <= 2
 					&& level.getBlockState(b).getDestroySpeed(level, b) >= 0);
@@ -189,8 +204,8 @@ final class Graben {
 		Mensch.drehenWeich(p, yaw, strip ? 12F : 32F, 14F);
 		mc.options.keyUp.setDown(rest > 0.12 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 35F);
 		mc.options.keySprint.setDown(false);
-		mc.options.keyJump.setDown(false);
-		was = strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "geht die Treppe runter (Höhe " + fuss.getY() + ")";
+		mc.options.keyJump.setDown(hoch && p.onGround() && rest > 0.2); // eine Stufe hoch: springen
+		was = hoch ? "geht die Treppe hoch (Höhe " + fuss.getY() + ")" : strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")" : "geht die Treppe runter (Höhe " + fuss.getY() + ")";
 		return null;
 	}
 

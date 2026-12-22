@@ -32,16 +32,17 @@ final class Mensch {
 	static boolean drehen(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
-		float anteil = (float) zufall(0.28, 0.5);
-		// Bei großen Drehungen manchmal etwas zu weit drehen, dann zurück (wie mit der Maus)
-		if (Math.abs(dy) > 25F && ZUFALL.nextInt(3) == 0) {
-			anteil = (float) zufall(1.04, 1.14);
+		// Schon fast drauf: ruhig halten, nicht nachzittern (ein Mensch korrigiert kleine Abweichungen nicht)
+		if (Math.abs(dy) < 1.5F && Math.abs(dp) < 1.5F) {
+			return true;
+		}
+		float anteil = 0.4F;
+		// Bei großen Drehungen selten etwas zu weit drehen, dann zurück (wie mit der Maus)
+		if (Math.abs(dy) > 45F && ZUFALL.nextInt(6) == 0) {
+			anteil = 1.06F;
 		}
 		float sy = Mth.clamp(dy * anteil, -maxProTick, maxProTick);
 		float sp = Mth.clamp(dp * anteil, -maxProTick, maxProTick);
-		// Hand zittert ein bisschen, auch wenn man schon draufschaut
-		sy += (float) zufall(-0.35, 0.35);
-		sp += (float) zufall(-0.25, 0.25);
 		p.setYRot(p.getYRot() + sy);
 		p.setXRot(Mth.clamp(p.getXRot() + sp, -90F, 90F));
 		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;

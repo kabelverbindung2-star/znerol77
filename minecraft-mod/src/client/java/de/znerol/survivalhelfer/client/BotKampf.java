@@ -125,7 +125,7 @@ final class BotKampf {
 			return;
 		}
 
-		Vec3 punkt = ziel.position().add(koerperPunkt).add(ziel.getDeltaMovement().scale(Mensch.zufall(1, 3)));
+		Vec3 punkt = ziel.position().add(koerperPunkt).add(ziel.getDeltaMovement().scale(2));
 		if (reaktion > 0) {
 			reaktion--;
 			Mensch.schauen(p, punkt, 6F);
@@ -196,14 +196,14 @@ final class BotKampf {
 		if (p.isSprinting() && spieler) {
 			wTap = Mensch.ticks(2, 4); // W-Tap: kurz loslassen, damit der nächste Schlag wieder Rückstoß hat
 		}
-		if (Mensch.chance(0.35)) {
-			links = !links; // nach dem Schlag oft die Seite wechseln
+		if (Mensch.chance(0.15)) {
+			links = !links; // ab und zu die Seite wechseln
 		}
 	}
 
 	private static void neuerKoerperPunkt(Entity ziel) {
 		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * Mensch.zufall(0.5, 0.88), Mensch.zufall(-0.15, 0.15));
-		punktWechsel = Mensch.ticks(15, 40);
+		punktWechsel = Mensch.ticks(60, 120);
 	}
 
 	/** Laufen: hin, um das Ziel kreisen, bei Spielern auf Abstand bleiben, vor Creepern zurück. */
@@ -211,7 +211,7 @@ final class BotKampf {
 		boolean creeperGefahr = ziel instanceof Creeper c && c.getSwelling(1F) > 0.1F;
 		if (--seiteWechsel <= 0) {
 			links = Mensch.chance(0.5);
-			seiteWechsel = Mensch.ticks(8, 28);
+			seiteWechsel = Mensch.ticks(25, 50);
 		}
 		boolean nah = d < 3.4;
 		boolean vor = !creeperGefahr && d > (spieler ? 2.7 : 2.2);
@@ -224,7 +224,7 @@ final class BotKampf {
 		mc.options.keyDown.setDown(zurueck);
 		// Kreisen nur in der Nähe; weiter weg im Zickzack, wenn das Ziel schießen kann
 		boolean schiesst = ziel instanceof LivingEntity l && l.isUsingItem();
-		boolean kreisen = (nah || (schiesst && d < 16)) && !p.isInWater();
+		boolean kreisen = ((nah && spieler) || (schiesst && d < 16)) && !p.isInWater(); // gegen Monster einfach gerade drauf
 		if (!Schutz.ausweichen(mc, p)) { // Pfeil kommt: ausweichen geht vor
 			mc.options.keyLeft.setDown(kreisen && links);
 			mc.options.keyRight.setDown(kreisen && !links);
