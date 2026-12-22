@@ -14,6 +14,7 @@ public final class HelferState {
 	public static volatile boolean baseEsp;
 	public static volatile boolean grabSpuren;
 	public static volatile boolean blockEsp;
+	public static volatile boolean kuchen;
 	public static volatile boolean mobEsp;
 	public static volatile boolean itemEsp;
 	public static volatile boolean mobRadar;
@@ -125,6 +126,7 @@ public final class HelferState {
 		baseEsp = false;
 		grabSpuren = false;
 		blockEsp = false;
+		kuchen = false;
 		wTap = false;
 		jumpReset = false;
 		autoClicker = false;
@@ -141,6 +143,6 @@ public final class HelferState {
 				|| spawnAnzeige || todespunkt || haltbarkeit
 				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp
 				|| autoLaufen || jesus || spider || speed || elytraFly || bootFly || aimAssist
-				|| tracers || nametags || lochEsp || flugbahn || zielEsp || kristallAura || maceSwap || maceHelfer || baseEsp || grabSpuren || blockEsp || wTap || jumpReset || autoClicker || trefferPartikel || fastUse || wetterMelder || autoSchleichen;
+				|| tracers || nametags || lochEsp || flugbahn || zielEsp || kristallAura || maceSwap || maceHelfer || baseEsp || grabSpuren || blockEsp || kuchen || wTap || jumpReset || autoClicker || trefferPartikel || fastUse || wetterMelder || autoSchleichen;
 	}
 }

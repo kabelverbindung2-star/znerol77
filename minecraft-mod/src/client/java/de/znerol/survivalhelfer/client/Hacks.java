@@ -59,6 +59,9 @@ public final class Hacks {
 			new Hack("loch_esp", "Hole-ESP", SEHEN, KEINE, () -> HelferState.lochEsp, v -> HelferState.lochEsp = v,
 					() -> Items.OBSIDIAN, "Für Kristall-PvP: markiert 1-Block-Löcher, die rundum aus Obsidian/Bedrock sind. Darin bist du vor "
 							+ "Endkristall-Explosionen geschützt (grün = nur Bedrock). Zeigt NICHT, wo gegraben wurde – dafür: Grab-Spuren."),
+			new Hack("kuchen", "Pie-Chart", SEHEN, KEINE, () -> HelferState.kuchen, v -> HelferState.kuchen = v,
+					() -> Items.PUMPKIN_PIE, "Tortendiagramm im HUD: was Auffälliges in der Nähe ist (Kisten, Shulker, Endertruhen, Kolben, "
+							+ "Rahmen, Obsidian …), darunter: BASE! / Base? / Kann sein / Bauwerk / nichts. Zählt alle paar Sekunden neu."),
 			new Hack("esp_pfeile", "ESP-Pfeile", SEHEN, KEINE, Esp.PFEILE::an, v -> Esp.PFEILE.setzen(v ? 1 : 0),
 					() -> Items.ARROW, "Kleine Pfeile am Fadenkreuz, die zum nächsten Ziel der ESPs zeigen. Aus = nirgends Pfeile. "
 							+ "Rechtsklick: Haken-Liste, bei welchen ESPs."),

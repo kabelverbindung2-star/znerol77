@@ -114,6 +114,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.41.0: Pie-Chart** (Bereich Sehen): Tortendiagramm im HUD mit dem Auffälligen in der Nähe (Kisten,
+    Shulker, Endertruhen, Kolben, Rahmen, Köpfe, Obsidian, Kupfer, Sculk …), Legende mit Anzahl. Darunter die
+    Einschätzung: „BASE!“ (klare Spieler-Zeichen), „Base?“, „Kann sein“, ein Bauwerk („Wohl: Trial Chamber“, „Endstadt mit
+    Schiff (Elytra?)“ bei Drachenkopf/Rahmen) oder „nichts Besonderes“ (im Nether/End mit Vorsilbe). Zählt alle 10 s neu
+    (2–30 s), Reichweite 1–6 Chunks, Ecke wählbar. Stücke nach Wurzel der Anzahl, damit 3 Endertruhen neben 2000
+    Netherrack sichtbar bleiben. *Getestet: Kistenlager (Base?), mit Endertruhe/Shulker/Kolben (BASE!), Test-Base
+    (BASE!). Nicht getestet: Nether, End, Bauwerk-Urteile im Diagramm.*
   - **Neu in 1.40.0: Basen-Suche für den Hol-Bot** (`!hol such base`). Nur in diesem Modus:
     - Läuft lange gerade Strecken, Base-ESP und Grab-Spuren sind automatisch an. Unsichere Base: Meldung mit
       Koordinaten, weitersuchen. Sichere Base (ab 25 Punkten bzw. doppelter Schwelle): Bildschirm leuchtet, Glocke,

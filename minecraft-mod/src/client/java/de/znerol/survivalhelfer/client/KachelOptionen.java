@@ -107,6 +107,12 @@ public final class KachelOptionen {
 				l.add(Esp.schalter("truhen_esp"));
 			}
 			case "esp_pfeile" -> l.addAll(Esp.liste());
+			case "kuchen" -> {
+				l.add(regler(Einstellungen.KUCHEN_SEKUNDEN, "Neu zählen alle", "Wie oft die Pie-Chart neu zählt.", v -> v + " s"));
+				l.add(regler(Einstellungen.KUCHEN_WEITE, "Reichweite", "Wie viele Chunks um dich herum gezählt werden.",
+						v -> (v * 2 + 1) * 16 + " Blöcke breit"));
+				l.add(regler(Einstellungen.KUCHEN_ECKE, "Wo im Bild", "In welcher Ecke die Pie-Chart steht.", v -> Einstellungen.KUCHEN_ECKEN[v]));
+			}
 			case "block_esp" -> {
 				l.add(new Knopf("Blöcke wählen", "Welche Blöcke umrandet werden – mit Suche.",
 						() -> Einstellungen.blockEspBloecke().size() + " Blöcke  ›", () -> mc.setScreenAndShow(new BlockAuswahlScreen())));

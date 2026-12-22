@@ -98,6 +98,9 @@ public final class HelferHud {
 		BaseWeg.zeichnen(g, mc, font);
 		GrabSpuren.zeichnen(g, mc, font);
 		BlockEsp.zeichnen(g, mc, font);
+		if (!(mc.gui.screen() instanceof HudEditor)) {
+			Kuchen.zeichnen(g, mc, font);
+		}
 		Esp.zeichnen(g, mc, font, player);
 
 		if (HelferState.truhenEsp) {

@@ -220,6 +220,11 @@ public final class Einstellungen {
 	/** Base-ESP: Warnung, wenn du an einer Base vorbeiziehst, ohne hinzuschauen (0 aus, 1 Leuchten, 2 Leuchten + Ton). */
 	public static final Zahl BASE_VERPASST = new Zahl("base_verpasst", 0, 2, 2);
 	public static final String[] BASE_VERPASST_NAMEN = {"aus", "Leuchten", "Leuchten + Ton"};
+	/** Pie-Chart: alle so viele Sekunden neu zählen, so viele Chunks um dich, wo im Bild. */
+	public static final Zahl KUCHEN_SEKUNDEN = new Zahl("kuchen_sekunden", 2, 30, 10);
+	public static final Zahl KUCHEN_WEITE = new Zahl("kuchen_weite", 1, 6, 2);
+	public static final Zahl KUCHEN_ECKE = new Zahl("kuchen_ecke", 0, 3, 1);
+	public static final String[] KUCHEN_ECKEN = {"rechts oben", "rechts unten", "links oben", "links unten"};
 	public static final Zahl BASE_MELDEN = new Zahl("base_melden", 0, 1, 1);
 	/** Mace-Helfer: 1 ganz leicht … 5 stark. */
 	public static final Zahl MACE_STAERKE = new Zahl("mace_helfer_staerke", 1, 5, 2);

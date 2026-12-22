@@ -52,6 +52,30 @@ public final class BaseEsp {
 	record Struktur(String name, Vec3 mitte, int punkte, boolean sicher) {
 	}
 
+	/** Was in einem Chunk gezählt wurde (für die Pie-Chart). */
+	record Stat(Map<String, Integer> dinge, double punkte, double stark, String bauwerk) {
+	}
+
+	private static Stat letzte;
+
+	/** Einen Chunk zählen (ohne ihn als Base zu merken). */
+	static Stat statistik(ClientLevel level, LevelChunk chunk) {
+		letzte = null;
+		pruefen(level, chunk);
+		return letzte;
+	}
+
+	private static final Map<String, String> ART_NAMEN = Map.ofEntries(Map.entry("kupfer", "Kupfer/Tuff"), Map.entry("stadt", "Sculk"),
+			Map.entry("stronghold", "Endportal/Silberfisch"), Map.entry("steinziegel", "Steinziegel"), Map.entry("prismarin", "Prismarin"),
+			Map.entry("purpur", "Purpur"), Map.entry("verdaechtig", "Seltsamer Kies/Sand"), Map.entry("netherrack", "Netherrack"),
+			Map.entry("magma_block", "Magma"), Map.entry("gold_block", "Goldblock"), Map.entry("cobweb", "Spinnweben"),
+			Map.entry("rail", "Schienen"), Map.entry("nether_bricks", "Netherziegel"), Map.entry("gilded_blackstone", "Vergoldeter Schwarzstein"),
+			Map.entry("polished_blackstone_bricks", "Schwarzsteinziegel"), Map.entry("tnt", "TNT"), Map.entry("mossy_cobblestone", "Bemooster Bruchstein"),
+			Map.entry("tripwire_hook", "Stolperdraht-Haken"), Map.entry("dirt_path", "Trampelpfad"), Map.entry("hay_block", "Heu"),
+			Map.entry("iron_bars", "Gitter"), Map.entry("bell", "Glocke"), Map.entry("trial_spawner", "Trial-Spawner"),
+			Map.entry("vault", "Tresor"), Map.entry("mob_spawner", "Spawner"), Map.entry("villager", "Dorfbewohner"),
+			Map.entry("iron_golem", "Eisengolem"), Map.entry("pillager", "Plünderer"), Map.entry("drachenkopf", "Drachenkopf"));
+
 	/** Blöcke, an denen man Bauwerke erkennt (Art → wird gezählt). */
 	private static final Map<Block, String> ART = new HashMap<>();
 	private static final Map<Long, Struktur> STRUKTUREN = new HashMap<>();
@@ -92,6 +116,7 @@ public final class BaseEsp {
 						case "crying_obsidian", "obsidian", "netherrack", "magma_block", "gold_block", "nether_portal", "cobweb", "rail",
 								"nether_bricks", "gilded_blackstone", "polished_blackstone_bricks", "tnt", "mossy_cobblestone",
 								"tripwire_hook", "dirt_path", "hay_block", "iron_bars" -> id;
+						case "dragon_head", "dragon_wall_head" -> "drachenkopf";
 						default -> null;
 					};
 			if (art != null) {
@@ -251,6 +276,7 @@ public final class BaseEsp {
 				n++;
 			}
 		}
+		Map<String, Integer> dingeBE = new HashMap<>(was);
 		// Gebaute Blöcke ohne Block-Entity (Amboss, Beton, Redstone …): nur Abschnitte prüfen, die so etwas enthalten können
 		Map<Block, Integer> anzahl = new HashMap<>();
 		LevelChunkSection[] abschnitte = chunk.getSections();
@@ -305,6 +331,7 @@ public final class BaseEsp {
 		int minX = chunk.getPos().getMinBlockX();
 		int minZ = chunk.getPos().getMinBlockZ();
 		net.minecraft.world.phys.AABB box = new net.minecraft.world.phys.AABB(minX, level.getMinY(), minZ, minX + 16, level.getMaxY(), minZ + 16);
+		Map<String, Integer> vorEntities = new HashMap<>(was);
 		for (Entity e : level.getEntities((Entity) null, box, e -> !(e instanceof Player))) {
 			String typ = BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath();
 			if (typ.equals("villager") || typ.equals("iron_golem") || typ.equals("pillager")) {
@@ -342,7 +369,29 @@ public final class BaseEsp {
 		for (Map.Entry<String, Integer> e : was.entrySet()) {
 			stark += STARK.getOrDefault(e.getKey(), 0.0) * Math.min(e.getValue(), HOECHSTENS.getOrDefault(e.getKey(), 99));
 		}
-		if ("Endstadt".equals(bauwerk)) {
+		{
+			// Für die Pie-Chart: alles Auffällige mit Namen zählen
+			Map<String, Integer> dinge = new HashMap<>(dingeBE);
+			anzahl.forEach((b, c) -> dinge.merge(b.getName().getString(), c, Integer::sum));
+			was.forEach((k, c) -> {
+				int neu = c - vorEntities.getOrDefault(k, 0);
+				if (neu > 0) {
+					dinge.merge(k, neu, Integer::sum);
+				}
+			});
+			arten.forEach((k, c) -> {
+				String name = ART_NAMEN.get(k);
+				if (name != null) {
+					dinge.merge(name, c, Integer::sum);
+				}
+			});
+			double st = stark;
+			if (bauwerk != null && bauwerk.startsWith("Endstadt")) {
+				st -= Math.min(was.getOrDefault("Endertruhe", 0), 1) * 6 + Math.min(was.getOrDefault("Rahmen", 0), 1) * 2;
+			}
+			letzte = new Stat(dinge, punkte, st, bauwerk);
+		}
+		if (bauwerk != null && bauwerk.startsWith("Endstadt")) {
 			stark -= Math.min(was.getOrDefault("Endertruhe", 0), 1) * 6 + Math.min(was.getOrDefault("Rahmen", 0), 1) * 2; // Endschiff
 		}
 		if (bauwerk != null && stark < Einstellungen.BASE_PUNKTE.wert()) {
@@ -401,8 +450,8 @@ public final class BaseEsp {
 		if (z.applyAsInt("gilded_blackstone") > 0 || z.applyAsInt("polished_blackstone_bricks") >= 40) {
 			return "Bastion";
 		}
-		if (z.applyAsInt("purpur") >= 30) {
-			return "Endstadt";
+		if (z.applyAsInt("purpur") >= 30 || z.applyAsInt("drachenkopf") > 0) {
+			return z.applyAsInt("drachenkopf") > 0 || was.getOrDefault("Rahmen", 0) > 0 ? "Endstadt mit Schiff (Elytra?)" : "Endstadt";
 		}
 		if (z.applyAsInt("tnt") >= 5) {
 			return "Wüstentempel";
