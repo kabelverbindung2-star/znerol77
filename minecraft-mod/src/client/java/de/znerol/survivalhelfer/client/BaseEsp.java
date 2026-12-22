@@ -232,11 +232,16 @@ public final class BaseEsp {
 				continue;
 			}
 			GEFUNDEN.put(k, b);
-			if (Einstellungen.BASE_MELDEN.an() && GEMELDET.add(k) && !schonGemeldetNah(b)) {
-				GEMELDET_ORTE.add(b.mitte());
-				p.sendSystemMessage(Component.literal("[Base-ESP] Mögliche Base bei " + (int) b.mitte().x + " " + (int) b.mitte().y + " "
-						+ (int) b.mitte().z + " (" + (int) Math.sqrt(b.mitte().distanceToSqr(p.position())) + " m): " + b.inhalt())
-						.withStyle(ChatFormatting.LIGHT_PURPLE));
+		}
+		// Im Chat melden: nur zusammengefasste Basen mit genug Punkten, jede Gegend einmal
+		if (Einstellungen.BASE_MELDEN.an() && p.tickCount % 20 == 0) {
+			for (Base b : gruppen()) {
+				if (GEMELDET.add(b.chunk().pack()) && !schonGemeldetNah(b)) {
+					GEMELDET_ORTE.add(b.mitte());
+					p.sendSystemMessage(Component.literal("[Base-ESP] Mögliche Base bei " + (int) b.mitte().x + " " + (int) b.mitte().y + " "
+							+ (int) b.mitte().z + " (" + (int) Math.sqrt(b.mitte().distanceToSqr(p.position())) + " m): " + b.inhalt())
+							.withStyle(ChatFormatting.LIGHT_PURPLE));
+				}
 			}
 		}
 	}
@@ -254,14 +259,20 @@ public final class BaseEsp {
 		double sx = 0, sy = 0, sz = 0;
 		int n = 0;
 		Map<String, Integer> arten = new HashMap<>();
-		double ay = 0;
+		double ay = 0, ax = 0, az = 0;
 		int an = 0;
 		for (BlockEntity be : chunk.getBlockEntities().values()) {
 			String beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath();
 			if (beId.equals("bell") || beId.equals("trial_spawner") || beId.equals("vault") || beId.equals("mob_spawner")) {
 				arten.merge(beId, 1, Integer::sum);
 				ay += be.getBlockPos().getY();
+				ax += be.getBlockPos().getX();
+				az += be.getBlockPos().getZ();
 				an++;
+			}
+			if (beId.equals("chest") && be.getBlockState().hasProperty(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)
+					&& be.getBlockState().getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED)) {
+				arten.merge("wasserkiste", 1, Integer::sum); // Kiste unter Wasser: Schiffswrack oder Ozean-Ruine
 			}
 			if (beId.equals("chest") && (be.getBlockPos().getX() & 15) == 9 && (be.getBlockPos().getZ() & 15) == 9 && imSand(level, be.getBlockPos())) {
 				arten.merge("schatz", 1, Integer::sum); // vergrabener Schatz liegt immer bei Chunk-Block 9/9, im Sand
@@ -298,6 +309,8 @@ public final class BaseEsp {
 						if (art != null) {
 							arten.merge(art, 1, Integer::sum);
 							ay += y0 + y;
+							ax += chunk.getPos().getMinBlockX() + x;
+							az += chunk.getPos().getMinBlockZ() + z;
 							an++;
 						}
 						double[] w = BLOECKE.get(st.getBlock());
@@ -361,6 +374,7 @@ public final class BaseEsp {
 			bauwerk = "Verlies"; // Spawner steht im Nachbar-Chunk (Verlies auf der Chunk-Grenze)
 		}
 		boolean sicher = bauwerk != null;
+		double bauY = an > 0 ? ay / an : Double.NaN;
 		if (bauwerk == null && was.getOrDefault("Kiste", 0) < 4) {
 			// Nachbar-Chunk ist ein Bauwerk (nicht bei einem Kistenlager: das ist von Spielern) → dieser Teil gehört wohl dazu (Bauwerke sind größer als ein Chunk)
 			for (int dx = -1; dx <= 1 && bauwerk == null; dx++) {
@@ -368,9 +382,15 @@ public final class BaseEsp {
 					Struktur s = STRUKTUREN.get(ChunkPos.pack(chunk.getPos().x() + dx, chunk.getPos().z() + dz));
 					if ((dx != 0 || dz != 0) && s != null && s.sicher() && !immerZeigen(s.name())) {
 						bauwerk = s.name();
+						bauY = s.mitte().y;
 					}
 				}
 			}
+		}
+		// Spieler-Sachen weit über/unter dem Bauwerk (z. B. Kisten an der Oberfläche über einer Stronghold): gehören nicht dazu
+		if (bauwerk != null && n > 0 && !Double.isNaN(bauY) && Math.abs(sy / n - bauY) > 12) {
+			bauwerk = null;
+			sicher = false;
 		}
 		double stark = 0;
 		for (Map.Entry<String, Integer> e : was.entrySet()) {
@@ -401,14 +421,20 @@ public final class BaseEsp {
 		if (bauwerk != null && bauwerk.startsWith("Endstadt")) {
 			stark -= Math.min(was.getOrDefault("Endertruhe", 0), 1) * 6 + Math.min(was.getOrDefault("Rahmen", 0), 1) * 2; // Endschiff
 		}
-		if (bauwerk != null && stark < Einstellungen.BASE_PUNKTE.wert()) {
-			Vec3 mitte = new Vec3(chunk.getPos().getMiddleBlockX(), an > 0 ? ay / an : (n > 0 ? sy / n : 64), chunk.getPos().getMiddleBlockZ());
+		// In einem Bauwerk braucht es deutliche Spieler-Zeichen (mind. 12 sichere Punkte), sonst ist es nur das Bauwerk
+		if (bauwerk != null && stark < Math.max(Einstellungen.BASE_PUNKTE.wert(), 12)) {
+			// Mitte der typischen Blöcke (Spawner, Kupfer …) – genau genug, um einen Weg hin zu suchen
+			Vec3 mitte = an > 0 ? new Vec3(ax / an + 0.5, ay / an + 0.5, az / an + 0.5)
+					: n > 0 ? new Vec3(sx / n + 0.5, sy / n + 0.5, sz / n + 0.5)
+					: new Vec3(chunk.getPos().getMiddleBlockX(), 64, chunk.getPos().getMiddleBlockZ());
 			// unsicher: nur vom Nachbar-Chunk geschlossen, oder es sind auch ein paar Spieler-Zeichen da
 			STRUKTUREN.put(schluessel, new Struktur(bauwerk, mitte, (int) Math.round(punkte), sicher && stark < 3));
 			return null;
 		}
 		STRUKTUREN.remove(schluessel);
-		if (punkte < Einstellungen.BASE_PUNKTE.wert() || n == 0) {
+		// Teil einer Base: schon wenig reicht (Kisten liegen oft über zwei Chunks verteilt); ob es zusammen genug ist,
+		// entscheidet gruppen()
+		if (punkte < Math.min(1.5, Einstellungen.BASE_PUNKTE.wert()) || n == 0) {
 			return null;
 		}
 		StringBuilder inhalt = new StringBuilder(bauwerk != null ? "in " + bauwerk + ": " : "");
@@ -496,6 +522,28 @@ public final class BaseEsp {
 		return false;
 	}
 
+	/** Bauwerke, die angezeigt werden: genug Punkte, immer angezeigt (Verlies, Schatz) oder ein Weg-Ziel; gleiche Art
+	 * im Umkreis von 64 Blöcken nur einmal. */
+	static List<Struktur> sichtbareStrukturen() {
+		List<Struktur> schilder = new ArrayList<>();
+		for (Struktur s : STRUKTUREN.values()) {
+			if (s.punkte() < Einstellungen.BASE_PUNKTE.wert() && !immerZeigen(s.name()) && !BaseWeg.zielAn(s.name())) {
+				continue;
+			}
+			boolean doppelt = false;
+			for (Struktur t : schilder) {
+				if (t.name().equals(s.name()) && t.mitte().distanceToSqr(s.mitte()) < 64 * 64) {
+				doppelt = true;
+				break;
+				}
+			}
+			if (!doppelt) {
+				schilder.add(s);
+			}
+		}
+		return schilder;
+	}
+
 	/** Mindestens 2 der 6 Nachbarn sind Sand, Sandstein oder Kies. */
 	private static boolean imSand(ClientLevel level, BlockPos pos) {
 		int sand = 0;
@@ -510,13 +558,16 @@ public final class BaseEsp {
 
 	/** Diese Bauwerke werden immer angezeigt (auch mit wenigen Punkten). */
 	private static boolean immerZeigen(String name) {
-		return name.startsWith("Vergrabener Schatz") || name.startsWith("Verlies (Spawner");
+		return name.startsWith("Vergrabener Schatz") || name.startsWith("Verlies");
 	}
 
 	private static String bauwerk(Map<String, Integer> a, Map<String, Integer> was) {
 		java.util.function.ToIntFunction<String> z = k -> a.getOrDefault(k, 0);
 		if (z.applyAsInt("schatz") > 0 && was.getOrDefault("Kiste", 0) == 1) {
 			return "Vergrabener Schatz";
+		}
+		if (z.applyAsInt("wasserkiste") > 0 && was.getOrDefault("Kiste", 0) <= 3) {
+			return "Schiffswrack/Ozean-Ruine";
 		}
 		if (z.applyAsInt("trial_spawner") + z.applyAsInt("vault") > 0 || z.applyAsInt("kupfer") >= 25) {
 			return "Trial Chamber";
@@ -586,26 +637,19 @@ public final class BaseEsp {
 			// je Bauwerk nur ein Schild (das nächste Stück), grau
 			// Nur Bauwerke, die sonst als Base gezählt hätten (sonst ist alles voll mit Minen und Verliesen);
 			// gleiche Art im Umkreis von 64 Blöcken = ein Bauwerk, ein Schild
-			List<Struktur> schilder = new ArrayList<>();
-			for (Struktur s : STRUKTUREN.values()) {
-				if (s.punkte() < Einstellungen.BASE_PUNKTE.wert() && !immerZeigen(s.name())) {
-					continue;
-				}
-				boolean doppelt = false;
-				for (Struktur t : schilder) {
-					if (t.name().equals(s.name()) && t.mitte().distanceToSqr(s.mitte()) < 64 * 64) {
-						doppelt = true;
-						break;
-					}
-				}
-				if (!doppelt) {
-					schilder.add(s);
-				}
-			}
+			List<Struktur> schilder = sichtbareStrukturen();
 			Struktur nah = null;
 			for (Struktur s : schilder) {
-				HelferHud.markierung(g, mc, font, s.mitte(), s.name().startsWith("Vergrabener") ? 0xFFFFD700 : s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88,
-						immerZeigen(s.name()) ? s.name() : s.sicher() ? s.name() + " (keine Base)" : "Struktur/Base? (" + s.name() + ")", 100000);
+				int sf = s.name().startsWith("Vergrabener") ? 0xFFFFD700 : s.name().startsWith("Verlies") ? 0xFF55CCCC
+						: s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88;
+				if (BaseWeg.istZiel(s.mitte())) {
+					// das Weg-Schild zeigt es schon
+				} else if (s.mitte().distanceToSqr(ich) > 100 * 100) {
+					HelferHud.schildKlein(g, mc, font, s.mitte(), sf, s.name()); // weit weg: nur klein, sonst wird es zu voll
+				} else {
+					HelferHud.schild(g, mc, font, s.mitte(), sf, immerZeigen(s.name()) || s.sicher() ? s.name() : "Struktur/Base? " + s.name(),
+							(int) Math.sqrt(s.mitte().distanceToSqr(ich)) + " m" + (s.sicher() && !immerZeigen(s.name()) ? " · keine Base" : ""));
+				}
 				if (nah == null || s.mitte().distanceToSqr(ich) < nah.mitte().distanceToSqr(ich)) {
 					nah = s;
 				}
@@ -618,7 +662,8 @@ public final class BaseEsp {
 		Base naechste = null;
 		for (Base b : gruppen()) {
 			int farbe = farbe(b);
-			HelferHud.markierung(g, mc, font, b.mitte(), farbe, "Base? " + b.punkte() + " P", 100000);
+			if (!BaseWeg.istZiel(b.mitte())) HelferHud.schild(g, mc, font, b.mitte(), farbe, b.punkte() >= Math.max(Einstellungen.BASE_PUNKTE.wert() * 2, 25) ? "BASE" : "Base?",
+					(int) Math.sqrt(b.mitte().distanceToSqr(ich)) + " m · " + b.punkte() + " Punkte");
 			if (naechste == null || b.mitte().distanceToSqr(ich) < naechste.mitte().distanceToSqr(ich)) {
 				naechste = b;
 			}
@@ -805,6 +850,9 @@ public final class BaseEsp {
 					bloecke.addAll(alle.get(j).bloecke());
 					teile++;
 				}
+			}
+			if (punkte < Einstellungen.BASE_PUNKTE.wert()) {
+				continue; // zusammen zu wenig
 			}
 			ergebnis.add(teile == 1 ? kern : new Base(kern.chunk(), mitte(bloecke, kern.mitte()), punkte, kern.inhalt() + " (+" + (teile - 1) + " Teile)", bloecke));
 		}

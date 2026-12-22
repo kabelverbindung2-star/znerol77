@@ -204,10 +204,10 @@ public final class Einstellungen {
 	/** Freecam: Farbe der Warnung (0 = blau, 1 = rot). */
 	public static final Zahl FREECAM_FARBE = new Zahl("freecam_farbe", 0, 1, 0);
 	/** Base-ESP: ab wie vielen Punkten ein Chunk als Base zählt. */
-	public static final Zahl BASE_PUNKTE = new Zahl("base_punkte", 5, 40, 12);
+	public static final Zahl BASE_PUNKTE = new Zahl("base_punkte", 3, 40, 4);
 	/** Base-ESP: neue Basen im Chat melden. */
 	/** Weg zur Base zeigen ab so vielen Punkten (0 = aus). */
-	public static final Zahl BASE_WEG_AB = new Zahl("base_weg_ab", 0, 60, 0);
+	public static final Zahl BASE_WEG_AB = new Zahl("base_weg_ab", 0, 60, 25);
 	/** Wie sehr Graben vermieden wird (1 = egal, 10 = nur wenn es gar nicht anders geht). */
 	public static final Zahl BASE_WEG_GRABEN = new Zahl("base_weg_graben", 1, 10, 5);
 	/** Grab-Spuren: so weit suchen (Chunks) und ab welcher Länge. */

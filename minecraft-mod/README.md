@@ -114,6 +114,28 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.44.0: schönere ESPs, Wege zu Bauwerken, Basen schon ab ein paar Kisten**
+    - **Base-ESP schöner:** Schilder mit Farbstreifen, Titel („BASE“ / „Base?“ / Bauwerk) und kleiner Zeile (Entfernung,
+      Punkte); weit entfernte Bauwerke (über 100 m) nur klein.
+    - **Weg zu Bauwerken:** In der Base-ESP-Kachel Haken „Weg zu: …“ für Basen, Verliese (mit oder ohne Spawner),
+      vergrabenen Schatz, Trial Chamber, Ruined Portal, Tempel, Dorf, Mine, Stronghold, Antike Stadt, Netherfestung,
+      Bastion, Endstadt … – die Linie führt zum nächsten angehakten Ziel. Standard: Basen, Verliese, Schatz.
+      „Weg zeigen ab“ ist jetzt standardmäßig an (25 Punkte). Linie mit Farbverlauf, Schatten, kleinen Pfeilen in
+      Laufrichtung; Blöcke zum Graben rot umrandet; am Ziel ein Schild mit Metern, Schritten und Graben.
+    - **Verliese werden immer angezeigt** (mit oder ohne Spawner), Bauwerke liegen jetzt genau an den typischen Blöcken
+      (z. B. am Spawner) statt in der Chunk-Mitte.
+    - **Base schon ab wenig:** Standard-Schwelle 4 Punkte (vorher 12) – 2 Kisten + 1 Fass reichen. Kisten, die über zwei
+      Chunks verteilt sind, werden zusammengezählt. In Bauwerken braucht es weiter deutliche Spieler-Zeichen (12 Punkte),
+      Sachen weit über/unter einem Bauwerk (Kisten an der Oberfläche über einer Stronghold) zählen trotzdem als Base.
+      Neu erkannt: Kisten unter Wasser = „Schiffswrack/Ozean-Ruine“.
+    - **Item-ESP schöner:** kleine Karte mit Item-Bild, Name, Anzahl (gleiche Items dicht beieinander zusammengezählt) und
+      Entfernung, Farbe nach Seltenheit.
+    - **Spieler-ESP schöner:** dünner Rahmen und Karte mit Name, Item in der Hand, Leben (Balken), Rüstung, Entfernung,
+      „schleicht“; grün = dein Team, sonst nach Leben.
+    *Getestet: Schilder, Weg zum Schatz, Verliese, 2 Kisten + Fass als Base, kein Fehlalarm in der Trial Chamber,
+    Item-Karten. Nicht getestet: Spieler-ESP (braucht einen zweiten Spieler), Schiffswrack-Erkennung, Wege zu den anderen
+    Bauwerk-Arten. Hinweis: Mit der niedrigen Schwelle meldet er auch mal Kleines wie einen einzelnen Braustand mit Kiste
+    (z. B. Dorf-Haus) – Regler „Ab Punkten“ höher stellen, wenn es zu viel wird.*
   - **Neu in 1.43.0: Basen-Suche läuft weiter, fährt Boot, kämpft mehr; Schatz und Verlies ohne Spawner**
     - **Feste Richtung:** `!hol such base west` (auch ost, nord, süd, nordwest …) – er läuft stur in diese Richtung,
       weicht nur kurz aus und kehrt dann auf Kurs zurück. Ohne Richtung behält er seine Richtung jetzt auch nach Pausen

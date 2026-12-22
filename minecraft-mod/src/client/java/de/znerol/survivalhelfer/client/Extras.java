@@ -231,6 +231,8 @@ public final class Extras {
 		if (items.size() > 60) {
 			items = items.subList(items.size() - 60, items.size());
 		}
+		// gleiche Items dicht beieinander (1,5 Blöcke) = eine Karte mit der Gesamtzahl
+		List<ItemEntity> schon = new ArrayList<>();
 		for (ItemEntity e : items) {
 			ItemStack s = e.getItem();
 			int farbe = 0xFF000000 | seltenheitsFarbe(s);
@@ -238,20 +240,31 @@ public final class Extras {
 			if (strahl) {
 				strahl(g, mc, pos, farbe);
 			}
-			if (namen) {
-				double[] b = HelferHud.projizieren(g, mc, pos.add(0, 0.6, 0));
-				if (b != null) {
-					String text = s.getHoverName().getString() + (s.getCount() > 1 ? " ×" + s.getCount() : "");
-					int abstand = (int) Math.round(e.distanceTo(p));
-					if (abstand >= 4) {
-						text += " · " + abstand + " m";
-					}
-					int x = (int) b[0];
-					int y = (int) b[1];
-					int w = font.width(text);
-					g.fill(x - w / 2 - 2, y - 10, x + w / 2 + 2, y + 1, 0x88000000);
-					g.centeredText(font, text, x, y - 9, farbe);
+			if (!namen) {
+				continue;
+			}
+			boolean doppelt = false;
+			for (ItemEntity a : schon) {
+				if (a.getItem().is(s.getItem()) && a.distanceToSqr(e) < 1.5 * 1.5) {
+					doppelt = true;
+					break;
 				}
+			}
+			if (doppelt) {
+				continue;
+			}
+			schon.add(e);
+			int anzahl = 0;
+			for (ItemEntity a : items) {
+				if (a.getItem().is(s.getItem()) && a.distanceToSqr(e) < 1.5 * 1.5) {
+					anzahl += a.getItem().getCount();
+				}
+			}
+			double[] b = HelferHud.projizieren(g, mc, pos.add(0, 0.5, 0));
+			if (b != null) {
+				int abstand = (int) Math.round(e.distanceTo(p));
+				HelferHud.karte(g, font, (int) b[0], (int) b[1], farbe, s.getHoverName().getString() + (anzahl > 1 ? " ×" + anzahl : ""),
+						abstand >= 3 ? abstand + " m" : null, s, -1, 0);
 			}
 		}
 	}

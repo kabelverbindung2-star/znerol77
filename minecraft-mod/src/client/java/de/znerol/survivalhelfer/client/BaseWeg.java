@@ -29,7 +29,57 @@ final class BaseWeg {
 
 	private static List<BlockPos> weg = List.of();
 	private static List<BlockPos> graben = List.of();
-	private static BaseEsp.Base ziel;
+	/** Wohin der Weg führt: eine Base oder ein Bauwerk. */
+	private record Ziel(String name, Vec3 mitte) {
+		boolean gleich(Ziel o) {
+			return o != null && o.name.equals(name) && o.mitte.distanceToSqr(mitte) < 16 * 16;
+		}
+	}
+
+	private static Ziel ziel;
+
+	/** Wege-Ziele: id (Anfang des Bauwerk-Namens) → Name in der Liste. */
+	static final String[][] ZIELE = {{"base", "Basen (ab den Punkten oben)"}, {"Verlies", "Verliese (mit oder ohne Spawner)"},
+			{"Vergrabener Schatz", "Vergrabener Schatz"}, {"Trial Chamber", "Trial Chamber"}, {"Ruined Portal", "Ruined Portal"},
+			{"Wüstentempel", "Wüstentempel"}, {"Dschungeltempel", "Dschungeltempel"}, {"Dorf", "Dorf"},
+			{"Plünderer-Außenposten", "Plünderer-Außenposten"}, {"Mine", "Mine"}, {"Stronghold", "Stronghold"},
+			{"Antike Stadt", "Antike Stadt"}, {"Ozeanmonument", "Ozeanmonument"}, {"Ruine", "Ozean-Ruine"},
+			{"Netherfestung", "Netherfestung"}, {"Bastion", "Bastion"}, {"Endstadt", "Endstadt"}};
+	private static final Map<String, Einstellungen.Zahl> ZIEL_ZAHL = new HashMap<>();
+
+	static Einstellungen.Zahl zielZahl(String id) {
+		return ZIEL_ZAHL.computeIfAbsent(id, i -> new Einstellungen.Zahl("weg_" + i.toLowerCase(java.util.Locale.ROOT)
+				.replaceAll("[^a-z0-9]+", "_"), 0, 1, i.equals("base") || i.equals("Verlies") || i.equals("Vergrabener Schatz") ? 1 : 0));
+	}
+
+	/** Soll für dieses Bauwerk ein Weg gesucht (und es deshalb auch angezeigt) werden? */
+	static boolean zielAn(String bauwerk) {
+		if (Einstellungen.BASE_WEG_AB.wert() == 0) {
+			return false;
+		}
+		for (String[] z : ZIELE) {
+			if (!z[0].equals("base") && bauwerk.startsWith(z[0]) && zielZahl(z[0]).an()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Führt der Weg gerade dorthin? */
+	static boolean istZiel(Vec3 ort) {
+		return ziel != null && !weg.isEmpty() && ziel.mitte().distanceToSqr(ort) < 1;
+	}
+
+	/** Haken-Liste „Weg zu …“ für die Base-ESP-Kachel. */
+	static List<KachelOptionen.Option> liste() {
+		List<KachelOptionen.Option> l = new ArrayList<>();
+		for (String[] z : ZIELE) {
+			l.add(new KachelOptionen.Schalter("Weg zu: " + z[1], "Grüne Linie zum nächsten Ziel dieser Art (das nächste von allen "
+					+ "angehakten Zielen gewinnt). Angehakte Bauwerke werden auch immer angezeigt.", zielZahl(z[0])::an,
+					an -> zielZahl(z[0]).setzen(an ? 1 : 0)));
+		}
+		return l;
+	}
 	private static BlockPos startVorher;
 	private static int pause;
 
@@ -59,10 +109,17 @@ final class BaseWeg {
 			return;
 		}
 		pause = 20;
-		BaseEsp.Base beste = null;
-		for (BaseEsp.Base b : BaseEsp.basen()) {
-			if (b.punkte() >= ab && (beste == null || b.mitte().distanceToSqr(p.position()) < beste.mitte().distanceToSqr(p.position()))) {
-				beste = b;
+		Ziel beste = null;
+		if (zielZahl("base").an()) {
+			for (BaseEsp.Base b : BaseEsp.basen()) {
+				if (b.punkte() >= ab && (beste == null || b.mitte().distanceToSqr(p.position()) < beste.mitte().distanceToSqr(p.position()))) {
+					beste = new Ziel("Base (" + b.punkte() + " Punkte)", b.mitte());
+				}
+			}
+		}
+		for (BaseEsp.Struktur st : BaseEsp.sichtbareStrukturen()) {
+			if (zielAn(st.name()) && (beste == null || st.mitte().distanceToSqr(p.position()) < beste.mitte().distanceToSqr(p.position()))) {
+				beste = new Ziel(st.name(), st.mitte());
 			}
 		}
 		if (beste == null) {
@@ -72,7 +129,7 @@ final class BaseWeg {
 			return;
 		}
 		BlockPos start = p.blockPosition();
-		boolean neu = beste != ziel && (ziel == null || !beste.chunk().equals(ziel.chunk()));
+		boolean neu = !beste.gleich(ziel);
 		if (!neu && startVorher != null && start.distManhattan(startVorher) < 6 && !weg.isEmpty()) {
 			return; // noch aktuell
 		}
@@ -195,25 +252,58 @@ final class BaseWeg {
 	}
 
 	static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
-		if (!HelferState.baseEsp || weg.isEmpty() || mc.player == null) {
+		if (!HelferState.baseEsp || weg.isEmpty() || mc.player == null || ziel == null) {
 			return;
 		}
+		Vec3 ich = mc.player.position();
+		// ab dem Wegpunkt, der dir am nächsten ist (den Teil hinter dir nicht mehr zeigen)
+		int start = 0;
+		double nah = Double.MAX_VALUE;
+		for (int i = 0; i < weg.size(); i++) {
+			double d = Vec3.atBottomCenterOf(weg.get(i)).distanceToSqr(ich);
+			if (d < nah) {
+				nah = d;
+				start = i;
+			}
+		}
 		double[] vorher = null;
-		for (BlockPos b : weg) {
-			double[] jetzt = HelferHud.projizieren(g, mc, Vec3.atBottomCenterOf(b).add(0, 0.2, 0));
+		int n = weg.size();
+		for (int i = start; i < n; i++) {
+			BlockPos b = weg.get(i);
+			double[] jetzt = HelferHud.projizieren(g, mc, Vec3.atBottomCenterOf(b).add(0, 0.15, 0));
 			if (vorher != null && jetzt != null) {
-				Anzeigen.linie(g, (int) vorher[0], (int) vorher[1], (int) jetzt[0], (int) jetzt[1], 0xFF55FF55);
+				// Farbverlauf grün → türkis zum Ziel hin, nah dicker
+				float t = (float) (i - start) / Math.max(1, n - start);
+				int farbe = 0xFF000000 | mischen(0x55FF55, 0x55DDFF, t);
+				int dicke = jetzt[2] < 12 ? 3 : jetzt[2] < 40 ? 2 : 1;
+				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], 0x66000000, dicke + 2);
+				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], farbe, dicke);
+				// alle 6 Schritte ein kleiner Pfeil in Laufrichtung
+				if ((i - start) % 6 == 3 && jetzt[2] < 60) {
+					double w = Math.atan2(jetzt[1] - vorher[1], jetzt[0] - vorher[0]);
+					double mx = (vorher[0] + jetzt[0]) / 2, my = (vorher[1] + jetzt[1]) / 2;
+					for (int s : new int[] {1, -1}) {
+						HelferHud.strich(g, mx + Math.cos(w) * 3, my + Math.sin(w) * 3, mx + Math.cos(w + s * 2.4) * 4, my + Math.sin(w + s * 2.4) * 4,
+								0xFFFFFFFF, 1);
+					}
+				}
 			}
 			vorher = jetzt;
 		}
-		Vec3 ich = mc.player.position();
 		for (BlockPos b : graben) {
 			if (Vec3.atCenterOf(b).distanceToSqr(ich) < 40 * 40) {
-				HelferHud.markierung(g, mc, font, Vec3.atCenterOf(b), 0xFFFF5555, "", -1);
+				HelferHud.blockRahmen(g, mc, b, 0xFFFF5555);
 			}
 		}
-		BlockPos ende = weg.get(weg.size() - 1);
-		HelferHud.markierung(g, mc, font, Vec3.atCenterOf(ende), 0xFF55FF55, "Weg: " + weg.size() + " Schritte, " + graben.size()
-				+ " Blöcke graben", 100000);
+		int meter = (int) Math.sqrt(ziel.mitte().distanceToSqr(ich));
+		HelferHud.schild(g, mc, font, ziel.mitte(), 0xFF55FF55, "Weg: " + ziel.name(),
+				meter + " m · " + (n - start) + " Schritte · " + graben.size() + " Blöcke graben");
+	}
+
+	private static int mischen(int a, int b, float t) {
+		int r = (int) ((a >> 16 & 255) * (1 - t) + (b >> 16 & 255) * t);
+		int gr = (int) ((a >> 8 & 255) * (1 - t) + (b >> 8 & 255) * t);
+		int bl = (int) ((a & 255) * (1 - t) + (b & 255) * t);
+		return r << 16 | gr << 8 | bl;
 	}
 }

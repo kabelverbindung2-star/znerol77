@@ -102,6 +102,7 @@ public final class HelferHud {
 			Kuchen.zeichnen(g, mc, font);
 		}
 		Esp.zeichnen(g, mc, font, player);
+		SpielerEsp.zeichnen(g, mc, font, player);
 
 		if (HelferState.truhenEsp) {
 			Vec3 ich = player.position();
@@ -303,6 +304,99 @@ public final class HelferHud {
 		pfeil(g, mc, font, ziel, farbe, text, 0);
 	}
 
+	/** Schönes Schild an einem Ort der Welt: Raute am Punkt, Stiel, Kasten mit Farbstreifen, Titel und kleiner Zeile. */
+	static void schild(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ort, int farbe, String titel, String zeile) {
+		double[] b = projizieren(g, mc, ort);
+		if (b == null) {
+			return;
+		}
+		int px = (int) Math.round(b[0]), py = (int) Math.round(b[1]);
+		// Raute
+		var pose = g.pose();
+		pose.pushMatrix();
+		pose.translate(px, py);
+		pose.rotate((float) Math.toRadians(45));
+		g.fill(-3, -3, 3, 3, 0xAA000000);
+		g.outline(-3, -3, 6, 6, farbe);
+		pose.popMatrix();
+		// Stiel
+		g.fill(px, py - 14, px + 1, py - 4, farbe & 0x00FFFFFF | 0xAA000000);
+		// Kasten
+		int bt = font.width(titel);
+		int bz = zeile == null ? 0 : (int) Math.ceil(font.width(zeile) * 0.6);
+		int breite = Math.max(bt, bz) + 8;
+		int hoehe = zeile == null ? 12 : 18;
+		int x0 = px - breite / 2, y0 = py - 14 - hoehe;
+		g.fill(x0, y0, x0 + breite, y0 + hoehe, 0xB0101014);
+		g.fill(x0, y0, x0 + breite, y0 + 1, farbe);
+		g.text(font, titel, x0 + 4, y0 + 3, farbe);
+		if (zeile != null) {
+			pose.pushMatrix();
+			pose.translate(x0 + 4, y0 + 12);
+			pose.scale(0.6F, 0.6F);
+			g.text(font, zeile, 0, 0, 0xFFBBBBBB);
+			pose.popMatrix();
+		}
+	}
+
+	/** Weit weg: nur Raute und kleiner Name (60 %). */
+	static void schildKlein(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ort, int farbe, String name) {
+		double[] b = projizieren(g, mc, ort);
+		if (b == null) {
+			return;
+		}
+		int px = (int) Math.round(b[0]), py = (int) Math.round(b[1]);
+		var pose = g.pose();
+		pose.pushMatrix();
+		pose.translate(px, py);
+		pose.rotate((float) Math.toRadians(45));
+		g.outline(-2, -2, 4, 4, farbe);
+		pose.popMatrix();
+		kleinText(g, font, name, px, py - 5, farbe & 0x00FFFFFF | 0xCC000000);
+	}
+
+	/**
+	 * Kleine Karte über einem Punkt am Bildschirm (x = Mitte, y = Unterkante): optional Item-Bild links, Titel, kleine
+	 * Zeile darunter, optional Balken (0–1) ganz unten, oben ein Farbstreifen.
+	 */
+	static void karte(GuiGraphicsExtractor g, Font font, int x, int y, int farbe, String titel, String zeile,
+			net.minecraft.world.item.ItemStack bild, float balken, int balkenFarbe) {
+		var pose = g.pose();
+		boolean mitBild = bild != null && !bild.isEmpty();
+		int tw = (int) Math.ceil(font.width(titel) * 0.8);
+		int zw = zeile == null ? 0 : (int) Math.ceil(font.width(zeile) * 0.6);
+		int links = mitBild ? 14 : 3;
+		int breite = links + Math.max(tw, zw) + 4;
+		int hoehe = (zeile == null ? 10 : 15) + (balken >= 0 ? 3 : 0);
+		hoehe = Math.max(hoehe, mitBild ? 14 : 0);
+		int x0 = x - breite / 2, y0 = y - hoehe;
+		g.fill(x0, y0, x0 + breite, y0 + hoehe, 0xB0101014);
+		g.fill(x0, y0, x0 + breite, y0 + 1, farbe);
+		if (mitBild) {
+			pose.pushMatrix();
+			pose.translate(x0 + 1, y0 + (hoehe - 12) / 2f);
+			pose.scale(0.75F, 0.75F);
+			g.item(bild, 0, 0);
+			pose.popMatrix();
+		}
+		pose.pushMatrix();
+		pose.translate(x0 + links, y0 + 3);
+		pose.scale(0.8F, 0.8F);
+		g.text(font, titel, 0, 0, farbe);
+		pose.popMatrix();
+		if (zeile != null) {
+			pose.pushMatrix();
+			pose.translate(x0 + links, y0 + 10);
+			pose.scale(0.6F, 0.6F);
+			g.text(font, zeile, 0, 0, 0xFFBBBBBB);
+			pose.popMatrix();
+		}
+		if (balken >= 0) {
+			g.fill(x0 + 1, y0 + hoehe - 2, x0 + breite - 1, y0 + hoehe - 1, 0xFF333333);
+			g.fill(x0 + 1, y0 + hoehe - 2, x0 + 1 + Math.round((breite - 2) * Math.min(1F, balken)), y0 + hoehe - 1, balkenFarbe);
+		}
+	}
+
 	/** Kleine Schrift (60 %) für Block-Namen und Pfeil-Texte. */
 	static void kleinText(GuiGraphicsExtractor g, Font font, String text, double x, double y, int farbe) {
 		var pose = g.pose();
@@ -341,6 +435,11 @@ public final class HelferHud {
 
 	/** Durchgezogene Linie (1 Pixel). */
 	static void strich(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int farbe) {
+		strich(g, x0, y0, x1, y1, farbe, 1);
+	}
+
+	/** Strich mit Dicke (in Pixeln, mittig auf der Linie). */
+	static void strich(GuiGraphicsExtractor g, double x0, double y0, double x1, double y1, int farbe, int dicke) {
 		// Ein gedrehtes Rechteck statt Pixel für Pixel (früher bis zu tausende fill() pro Kante = starkes Ruckeln)
 		double dx = x1 - x0, dy = y1 - y0;
 		double laenge = Math.sqrt(dx * dx + dy * dy);
@@ -351,7 +450,7 @@ public final class HelferHud {
 		pose.pushMatrix();
 		pose.translate((float) x0, (float) y0);
 		pose.rotate((float) Math.atan2(dy, dx));
-		g.fill(0, 0, (int) Math.ceil(laenge), 1, farbe);
+		g.fill(0, -dicke / 2, (int) Math.ceil(laenge), dicke - dicke / 2, farbe);
 		pose.popMatrix();
 	}
 

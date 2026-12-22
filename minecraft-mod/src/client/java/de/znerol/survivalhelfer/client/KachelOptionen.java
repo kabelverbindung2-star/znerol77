@@ -157,9 +157,10 @@ public final class KachelOptionen {
 						+ "Chamber (Kupfer), Dorf (Glocke, Dorfbewohner), Ruined Portal (Obsidian + Netherrack/Gold), Antike Stadt, Stronghold, "
 						+ "Mine, Verlies, Netherfestung, Bastion, Endstadt, Tempel … Sie zählen nicht als Base, außer es gibt klare "
 						+ "Spieler-Zeichen (Shulker, Endertruhe, Schilder, Rahmen …)."));
-				l.add(regler(Einstellungen.BASE_WEG_AB, "Weg zeigen ab", "Für die nächste Base ab so vielen Punkten eine grüne Linie: "
+				l.add(regler(Einstellungen.BASE_WEG_AB, "Weg zeigen ab", "Grüne Linie zum nächsten Ziel (Base ab so vielen Punkten oder ein angehaktes Bauwerk unten): "
 						+ "der einfachste Weg hin, am liebsten durch Höhlen und schon gegrabene Gänge. Rot = müsstest du abbauen. 0 = aus.",
 						v -> v == 0 ? "aus" : v + " P"));
+				l.addAll(BaseWeg.liste());
 				l.add(regler(Einstellungen.BASE_WEG_GRABEN, "Graben vermeiden", "1: kürzester Weg, gräbt viel. 10: lieber lange Umwege "
 						+ "durch Höhlen und Gänge, gräbt nur wenn nötig.", String::valueOf));
 			}

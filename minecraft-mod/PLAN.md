@@ -48,6 +48,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 2l | ESP-Ruckeln behoben, Farben je Block, kleine Namen, mehrere Pfeile, Base-Mobs, Verlies ohne Spawner | 1.42.0 – getestet (FPS nicht messbar) |
 | 2m | Hell/Fullbright auf Servern (Nachtsicht im Client statt vom Server-Teil) | 1.42.1 – auf Test-Server getestet |
 | 2n | Basen-Suche: feste Richtung, Boot fahren, mehr Angriff, Schild; Base-ESP: vergrabener Schatz, Verlies ohne Spawner | 1.43.0 – größtenteils getestet |
+| 2o | ESPs schöner (Base, Item, Spieler), Wege zu wählbaren Bauwerken, Base ab 4 Punkten, Verliese immer | 1.44.0 – Spieler-ESP ungetestet |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |
