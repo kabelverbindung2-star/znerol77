@@ -275,6 +275,7 @@ public class HelferMenu extends SaskiaScreen {
 				case Hacks.BEWEGEN -> Bereich.BEWEGEN;
 				case Hacks.UEBERLEBEN -> Bereich.UEBERLEBEN;
 				case Hacks.KAMPF -> Bereich.KAMPF;
+				case Hacks.AUSSEHEN -> Bereich.AUSSEHEN;
 				default -> Bereich.SEHEN;
 			};
 			liste.add(new Kachel(hack.id(), hack.name(), bereich, hack.symbol(), hack.an(), null, hack.text(),
@@ -330,7 +331,7 @@ public class HelferMenu extends SaskiaScreen {
 				"Farbe vom Menü und von den Anzeigen. Klick: nächste Farbe.", null, HelferMenu::naechsteMenueFarbe));
 		liste.add(new Kachel("uebersicht", "Übersicht", Bereich.AUSSEHEN, () -> Items.FILLED_MAP, null,
 				() -> Einstellungen.UEBERSICHT_NAMEN[Einstellungen.UEBERSICHT.wert()],
-				"Wie viele Schilder und Pfeile gleichzeitig da sind. Einfach: nur die 6 wichtigsten Schilder und 3 Pfeile.", null,
+				"Wie voll der Bildschirm ist. Einfach: Namen und kräftige Farben nur da, wo du hinschaust. Mehr/alles: überall.", null,
 				() -> Einstellungen.UEBERSICHT.setzen((Einstellungen.UEBERSICHT.wert() + 1) % 3)));
 		liste.add(new Kachel("sichtfeld", "Sichtfeld", Bereich.AUSSEHEN, () -> Items.GLASS_PANE, null,
 				Einstellungen::fovName, "Wie weit du zur Seite siehst.", null, Einstellungen::naechsterFov));
@@ -628,7 +629,7 @@ public class HelferMenu extends SaskiaScreen {
 		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
 		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
 		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
-		Stil.text(g, "Version 1.47.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
+		Stil.text(g, "Version 1.48.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
 		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);

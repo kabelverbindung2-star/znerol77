@@ -21,6 +21,14 @@ public abstract class GameRendererMixin {
 		}
 	}
 
+	/** Kein Wackeln: das Bild kippt nicht, wenn du getroffen wirst. */
+	@Inject(method = "bobHurt", at = @At("HEAD"), cancellable = true)
+	private void survivalhelfer$keinWackeln(CameraRenderState camera, com.mojang.blaze3d.vertex.PoseStack pose, CallbackInfo ci) {
+		if (de.znerol.survivalhelfer.client.PvpOptik.an(de.znerol.survivalhelfer.client.PvpOptik.KEIN_WACKELN)) {
+			ci.cancel();
+		}
+	}
+
 	/** Bot-Sicht: das kleine Bild kommt vor dem großen dran. */
 	@Inject(method = "extract", at = @At("HEAD"))
 	private void survivalhelfer$botSicht(DeltaTracker zeit, boolean welt, CallbackInfo ci) {

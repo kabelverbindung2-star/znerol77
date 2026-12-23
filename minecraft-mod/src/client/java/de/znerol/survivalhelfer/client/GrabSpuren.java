@@ -261,15 +261,22 @@ final class GrabSpuren {
 		if (!HelferState.grabSpuren || mc.player == null) {
 			return;
 		}
-		for (List<Spur> l : GEFUNDEN.values()) {
-			for (Spur s : l) {
-				int farbe = s.art().equals("Schacht") ? 0xFFFF5555 : s.art().equals("Treppe") ? 0xFFFFAA00 : 0xFF55FFFF;
-				Vec3 a = Vec3.atCenterOf(s.von());
-				Vec3 b = Vec3.atCenterOf(s.bis());
+		List<Spur> alle = new ArrayList<>();
+		GEFUNDEN.values().forEach(alle::addAll);
+		Vec3 ich = mc.player.position();
+		boolean einfach = HelferHud.einfach();
+		if (einfach) { // nur die 4 nächsten, dünn
+			alle.sort(java.util.Comparator.comparingDouble(s -> s.von().distToCenterSqr(ich)));
+		}
+		for (Spur s : einfach ? alle.subList(0, Math.min(4, alle.size())) : alle) {
+			int farbe = s.art().equals("Schacht") ? 0xFFFF5555 : s.art().equals("Treppe") ? 0xFFFFAA00 : 0xFF55FFFF;
+			Vec3 a = Vec3.atCenterOf(s.von());
+			Vec3 b = Vec3.atCenterOf(s.bis());
+			if (!einfach) {
 				Leinwand.linie3(a, b, 2.2, 0x70000000, 0x70000000);
-				Leinwand.linie3(a, b, 1.3, farbe, Stil.deck(farbe, 0.5F));
-				HelferHud.markierung(g, mc, font, a, farbe, s.art() + " " + s.laenge(), 64);
 			}
+			Leinwand.linie3(a, b, einfach ? 1 : 1.3, einfach ? Stil.deck(farbe, 0.6F) : farbe, Stil.deck(farbe, einfach ? 0.25F : 0.5F));
+			HelferHud.markierung(g, mc, font, a, farbe, s.art() + " " + s.laenge(), 64);
 		}
 		if (Esp.pfeil("grab_spuren")) {
 			pfeilZeichnen(g, mc, font);

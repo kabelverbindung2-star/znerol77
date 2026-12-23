@@ -970,11 +970,14 @@ public final class BaseEsp {
 						: s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88;
 				if (BaseWeg.istZiel(s.mitte())) {
 					// das Weg-Schild zeigt es schon
-				} else if (s.mitte().distanceToSqr(ich) > 100 * 100) {
+				} else if (s.mitte().distanceToSqr(ich) > 100 * 100 || HelferHud.einfach() && Besucht.weglassen(s.name(), s.mitte())) {
 					HelferHud.schildKlein(g, mc, font, s.mitte(), sf, s.name()); // weit weg: nur klein, sonst wird es zu voll
 				} else {
 					HelferHud.schild(g, mc, font, s.mitte(), sf, immerZeigen(s.name()) || s.sicher() ? s.name() : s.name() + " · Spieler-Spuren?",
-							(int) Math.sqrt(s.mitte().distanceToSqr(ich)) + " m" + (s.sicher() && !immerZeigen(s.name()) ? " · keine Base" : ""));
+							(int) Math.sqrt(s.mitte().distanceToSqr(ich)) + " m" + (Besucht.weglassen(s.name(), s.mitte()) ? " · besucht" : s.sicher() && !immerZeigen(s.name()) ? " · keine Base" : ""));
+				}
+				if (Besucht.weglassen(s.name(), s.mitte())) {
+					continue; // da warst du schon: kein Pfeil
 				}
 				if (nah == null || s.mitte().distanceToSqr(ich) < nah.mitte().distanceToSqr(ich)) {
 					nah = s;
@@ -989,9 +992,12 @@ public final class BaseEsp {
 		for (Base b : gruppen()) {
 			int farbe = farbe(b);
 			String zusatz = sorte(b).isEmpty() ? "" : " · " + sorte(b);
-			if (!BaseWeg.istZiel(b.mitte())) HelferHud.schild(g, mc, font, b.mitte(), farbe, b.punkte() >= Math.max(Einstellungen.BASE_PUNKTE.wert() * 2, 25) ? "BASE" + zusatz : "Base?" + zusatz,
-					(int) Math.sqrt(b.mitte().distanceToSqr(ich)) + " m · " + b.punkte() + " Punkte");
-			if (naechste == null || b.mitte().distanceToSqr(ich) < naechste.mitte().distanceToSqr(ich)) {
+			if (HelferHud.einfach() && Besucht.weglassen("Base", b.mitte())) {
+				HelferHud.schildKlein(g, mc, font, b.mitte(), farbe, "Base · besucht");
+			} else if (!BaseWeg.istZiel(b.mitte())) HelferHud.schild(g, mc, font, b.mitte(), farbe, b.punkte() >= Math.max(Einstellungen.BASE_PUNKTE.wert() * 2, 25) ? "BASE" + zusatz : "Base?" + zusatz,
+					(int) Math.sqrt(b.mitte().distanceToSqr(ich)) + " m · " + b.punkte() + " Punkte" + (Besucht.weglassen("Base", b.mitte()) ? " · besucht" : ""));
+			boolean war = Besucht.weglassen("Base", b.mitte());
+			if (!war && (naechste == null || b.mitte().distanceToSqr(ich) < naechste.mitte().distanceToSqr(ich))) {
 				naechste = b;
 			}
 			if (b.mitte().distanceToSqr(ich) < 64 * 64) {

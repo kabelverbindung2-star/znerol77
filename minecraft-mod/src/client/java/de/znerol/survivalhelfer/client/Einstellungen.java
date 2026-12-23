@@ -233,12 +233,14 @@ public final class Einstellungen {
 	public static final String[] KUCHEN_ECKEN = {"rechts oben", "rechts unten", "links oben", "links unten"};
 	/** Weg nur zeigen, wenn man dafür wenig abbauen muss. */
 	public static final Zahl WEG_LEICHT = new Zahl("weg_leicht", 0, 1, 0);
+	/** Kein Weg und kein Pfeil zu Basen und Bauwerken, in denen du schon warst. */
+	public static final Zahl WEG_BESUCHT = new Zahl("weg_besucht", 0, 1, 1);
 	public static final Zahl WEG_LEICHT_BLOECKE = new Zahl("weg_leicht_bloecke", 1, 20, 5);
 	/** Wie viel gleichzeitig auf dem Bildschirm steht, wenn mehrere Hilfen an sind. */
 	public static final Zahl UEBERSICHT = new Zahl("uebersicht", 0, 2, 0);
 	public static final String[] UEBERSICHT_NAMEN = {"einfach", "mehr", "alles"};
-	public static final int[] UEBERSICHT_SCHILDER = {6, 14, 1000};
-	public static final int[] UEBERSICHT_PFEILE = {3, 6, 1000};
+	public static final int[] UEBERSICHT_SCHILDER = {4, 12, 1000};
+	public static final int[] UEBERSICHT_PFEILE = {2, 5, 1000};
 	public static final Zahl BASE_MELDEN = new Zahl("base_melden", 0, 1, 1);
 	/** Mace-Helfer: 1 ganz leicht … 5 stark. */
 	public static final Zahl MACE_STAERKE = new Zahl("mace_helfer_staerke", 1, 5, 2);

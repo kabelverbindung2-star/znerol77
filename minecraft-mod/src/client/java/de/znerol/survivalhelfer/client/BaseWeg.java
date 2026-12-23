@@ -135,13 +135,13 @@ final class BaseWeg {
 		List<Ziel> moeglich = new ArrayList<>();
 		if (zielZahl("base").an()) {
 			for (BaseEsp.Base b : BaseEsp.basen()) {
-				if (b.punkte() >= ab) {
+				if (b.punkte() >= ab && !Besucht.weglassen("Base", b.mitte())) {
 					moeglich.add(new Ziel("Base (" + b.punkte() + " Punkte)", b.mitte()));
 				}
 			}
 		}
 		for (BaseEsp.Struktur st : BaseEsp.sichtbareStrukturen()) {
-			if (zielAn(st.name())) {
+			if (zielAn(st.name()) && !Besucht.weglassen(st.name(), st.mitte())) {
 				moeglich.add(new Ziel(st.name(), st.mitte()));
 			}
 		}

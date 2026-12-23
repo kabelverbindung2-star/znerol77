@@ -114,6 +114,14 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.48.0: Flugbahn mit Treffer-Anzeige, PvP-Optik, weniger voll, Besuchte Orte**
+    - **Flugbahnen** neu: Trifft dein Schuss jemanden, leuchtet er grün und es steht „Trifft: …“ dran (Freunde orange). Sonst wird
+      der Block markiert, auf dem er landet. Der Bogen fängt an der Hand an. Tränke und Erfahrungsflaschen stimmen jetzt auch.
+    - **PvP-Optik** (Seite Aussehen): Kleine Offhand, Low Fire, Keine Explosion, Kein Totem-Bild, Kein Wackeln. Nur Optik.
+    - **Übersicht „einfach“** ist viel leerer: Namen und kräftige Farben nur da, wo du hinschaust. Spieler, neue Basen und der Weg
+      bleiben immer beschriftet. Pfeile nur zu Dingen, die nicht schon im Bild sind. Die Liste rechts kommt nur kurz beim Umschalten.
+    - **Besuchte Orte:** Warst du schon in einer Base oder bei einem Spawner, zeigen Weg und Pfeil nicht mehr dorthin
+      (je Welt/Server gemerkt; Rechtsklick auf Base-ESP: ausschalten oder alles vergessen).
   - **Neu in 1.47.0: Bot-Fenster in der Freecam, dünner Weg-Strich, Zeltlager**
     - **Bot-Fenster:** Arbeitet der Hol-Bot, während du in der Freecam bist, zeigt ein kleines Fenster unten rechts live,
       was er sieht, was er macht und wie viele Herzen er hat. Größe, Bilder pro Sekunde und aus: Rechtsklick auf Freecam.

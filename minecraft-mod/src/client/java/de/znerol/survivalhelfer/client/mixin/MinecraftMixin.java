@@ -22,7 +22,7 @@ public abstract class MinecraftMixin {
 	@Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
 	private void survivalhelfer$leuchten(Entity entity, CallbackInfoReturnable<Boolean> cir) {
 		Minecraft mc = (Minecraft) (Object) this;
-		if (Kampf.spielerLeuchten(mc, entity)) {
+		if (Kampf.spielerLeuchten(mc, entity) || de.znerol.survivalhelfer.client.Flugbahn.leuchtet(entity) != 0) {
 			cir.setReturnValue(true);
 			return;
 		}

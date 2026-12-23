@@ -16,6 +16,7 @@ public final class Hacks {
 	public static final String BEWEGEN = "Bewegen";
 	public static final String UEBERLEBEN = "Überleben";
 	public static final String KAMPF = "Kampf";
+	public static final String AUSSEHEN = "Aussehen";
 
 	/**
 	 * Ein Hack. {@code symbol} ist das Item, das im Menü als Bild gezeigt wird,
@@ -71,7 +72,8 @@ public final class Hacks {
 					() -> Items.IRON_PICKAXE, "Zeigt unter der Erde, wo ein Spieler gegraben hat: gerade 1×2-Gänge (blau), 1×1-Schächte nach "
 							+ "unten (rot), Treppen (orange). Die Natur macht so etwas nicht. Führt oft zu Basen."),
 			new Hack("flugbahn", "Flugbahnen", SEHEN, KEINE, () -> HelferState.flugbahn, v -> HelferState.flugbahn = v,
-					() -> Items.ENDER_PEARL, "Zeigt, wo Enderperle, Pfeil (beim Spannen), Dreizack, Schneeball, Trank oder Erfahrungsflasche landet."),
+					() -> Items.ENDER_PEARL, "Zeigt, wo Pfeil (beim Spannen), Perle, Dreizack, Windkugel oder Trank landet: Der Block wird markiert. Triffst du "
+							+ "jemanden, leuchtet er grün."),
 			new Hack("ziel_esp", "Ziel-ESP", SEHEN, KEINE, () -> HelferState.zielEsp, v -> HelferState.zielEsp = v,
 					() -> Items.TARGET, "Markiert den Gegner, den du zuletzt gehauen hast, mit seinem Leben."),
 			new Hack("info", "Koordinaten", SEHEN, GLFW.GLFW_KEY_K, () -> HelferState.infoAnzeige, v -> HelferState.infoAnzeige = v,
@@ -151,7 +153,18 @@ public final class Hacks {
 			new Hack("treffer_partikel", "Treffer-Partikel", KAMPF, KEINE, () -> HelferState.trefferPartikel, v -> HelferState.trefferPartikel = v,
 					() -> Items.GLOWSTONE_DUST, "Bei jedem Treffer sprühen extra Funken."),
 			new Hack("aim_assist", "Aim-Assist", KAMPF, KEINE, () -> HelferState.aimAssist, v -> HelferState.aimAssist = v,
-					() -> Items.TARGET, "Zieht dein Fadenkreuz langsam auf den Gegner, der schon fast im Fadenkreuz ist.")
+					() -> Items.TARGET, "Zieht dein Fadenkreuz langsam auf den Gegner, der schon fast im Fadenkreuz ist."),
+
+			new Hack("kleine_offhand", "Kleine Offhand", AUSSEHEN, KEINE, PvpOptik.KLEINE_OFFHAND::an, v -> PvpOptik.KLEINE_OFFHAND.setzen(v ? 1 : 0),
+					() -> Items.SHIELD, "Schild, Totem oder was du sonst in der zweiten Hand hast, ist kleiner und tiefer. Größe: Rechtsklick."),
+			new Hack("low_fire", "Low Fire", AUSSEHEN, KEINE, PvpOptik.LOW_FIRE::an, v -> PvpOptik.LOW_FIRE.setzen(v ? 1 : 0),
+					() -> Items.CAMPFIRE, "Brennst du, sind die Flammen nur unten im Bild und du siehst noch was. Höhe: Rechtsklick."),
+			new Hack("keine_explosion", "Keine Explosion", AUSSEHEN, KEINE, PvpOptik.KEINE_EXPLOSION::an, v -> PvpOptik.KEINE_EXPLOSION.setzen(v ? 1 : 0),
+					() -> Items.END_CRYSTAL, "Kein Rauch und kein Blitz bei Kristallen, Ankern, TNT und Creepern. Ton, Schaden und Rückstoß bleiben."),
+			new Hack("kein_totem", "Kein Totem-Bild", AUSSEHEN, KEINE, PvpOptik.KEIN_TOTEM::an, v -> PvpOptik.KEIN_TOTEM.setzen(v ? 1 : 0),
+					() -> Items.TOTEM_OF_UNDYING, "Rettet dich ein Totem, fliegt es nicht mehr groß durchs Bild."),
+			new Hack("kein_wackeln", "Kein Wackeln", AUSSEHEN, KEINE, PvpOptik.KEIN_WACKELN::an, v -> PvpOptik.KEIN_WACKELN.setzen(v ? 1 : 0),
+					() -> Items.BELL, "Das Bild kippt nicht mehr, wenn du getroffen wirst.")
 	);
 
 	private Hacks() {

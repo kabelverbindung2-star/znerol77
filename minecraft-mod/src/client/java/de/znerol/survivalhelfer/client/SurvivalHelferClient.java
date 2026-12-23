@@ -293,6 +293,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		if (player.tickCount % 2 == 0) {
 			BaseEsp.verpasstTick(mc);
 		}
+		Besucht.tick(mc);
 		BaseWeg.tick(mc);
 		MobRadar.tick(mc, player);
 

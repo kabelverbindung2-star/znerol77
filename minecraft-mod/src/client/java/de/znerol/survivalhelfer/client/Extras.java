@@ -250,10 +250,10 @@ public final class Extras {
 				}
 			}
 			boolean besonders = farbe != NORMALES_ITEM;
-			if (strahl) {
+			if (strahl && (besonders || !HelferHud.einfach())) { // einfach: Strahl nur bei besonderen Items
 				Leinwand.strahl(pos.add(0, 0.05, 0), besonders ? 5 : 2.2, besonders ? 0.09 : 0.05, besonders ? farbe : 0xFFB8BCD0);
 			}
-			double[] b = namen ? HelferHud.projizieren(g, mc, pos.add(0, 0.65, 0)) : null;
+			double[] b = namen && (besonders || !HelferHud.einfach()) ? HelferHud.projizieren(g, mc, pos.add(0, 0.65, 0)) : null;
 			if (b != null) {
 				int abstand = (int) Math.round(e.distanceTo(p));
 				HelferHud.karte(g, font, b[0], b[1], farbe, s.getHoverName().getString() + (anzahl > 1 ? "  ×" + anzahl : ""),

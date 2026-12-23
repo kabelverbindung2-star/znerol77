@@ -20,6 +20,11 @@ public abstract class EntityMixin {
 	@Inject(method = "getTeamColor", at = @At("HEAD"), cancellable = true)
 	private void survivalhelfer$farbe(CallbackInfoReturnable<Integer> cir) {
 		Entity self = (Entity) (Object) this;
+		int treffer = self.level().isClientSide() ? de.znerol.survivalhelfer.client.Flugbahn.leuchtet(self) : 0;
+		if (treffer != 0) {
+			cir.setReturnValue(treffer & 0xFFFFFF);
+			return;
+		}
 		if (!self.level().isClientSide() || self.getTeam() != null) {
 			return;
 		}

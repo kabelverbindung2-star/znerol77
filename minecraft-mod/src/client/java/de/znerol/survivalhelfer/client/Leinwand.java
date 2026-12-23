@@ -272,8 +272,13 @@ final class Leinwand {
 		if (m[2] < -r) {
 			return; // ganz hinter dir
 		}
+		// Übersicht „einfach“: Blöcke sind blass, bis du hinschaust
+		float blick = ecken || !HelferHud.einfach() || m[2] <= 0 ? 1 : HelferHud.fokus(sx(m), sy(m));
+		if (blick < 1) {
+			farbe = Stil.deck(farbe, 0.3F + 0.7F * blick);
+		}
 		if (m[2] > 1 && r / m[2] * skala < 5) {
-			raute(sx(m), sy(m), 2, farbe);
+			raute(sx(m), sy(m), blick < 0.5F ? 1.4 : 2, farbe);
 			return;
 		}
 		double[][] p = new double[8][];
@@ -282,7 +287,7 @@ final class Leinwand {
 		}
 		boolean[] vorne = {cx < k.minX, cx > k.maxX, cy < k.minY, cy > k.maxY, cz < k.minZ, cz > k.maxZ};
 		float nah = (float) Math.min(1, Math.max(0, (weit - 0.8) / 3)); // steht man davor, soll es nicht die Sicht verdecken
-		float grund = ecken ? 0.10F : 0.20F;
+		float grund = ecken ? 0.10F : 0.20F * blick;
 		boolean[] sichtbar = new boolean[12];
 		for (int s = 0; s < 6; s++) {
 			if (!vorne[s]) {
@@ -304,7 +309,7 @@ final class Leinwand {
 		for (int e = 0; e < 12; e++) {
 			double[] a = p[KANTEN[e][0]], b = p[KANTEN[e][1]];
 			if (!sichtbar[e]) {
-				if (!ecken) {
+				if (!ecken && blick > 0.5F) {
 					kante(a, b, dicke * 0.7, Stil.deck(farbe, 0.25F), Stil.deck(farbe, 0.25F));
 				}
 				continue;
@@ -317,9 +322,48 @@ final class Leinwand {
 					kante(von, bis, dicke * 1.3, hell, hell);
 				}
 			} else {
-				kante(a, b, dicke + 0.9, 0x60000000, 0x60000000);
+				if (blick > 0.5F) {
+					kante(a, b, dicke + 0.9, 0x60000000, 0x60000000);
+				}
 				kante(a, b, dicke, hell, hell);
 			}
+		}
+	}
+
+	/** Zielscheibe flach auf einer Fläche: Ring, zarte Füllung und Punkt in der Mitte. */
+	static void ring(Vec3 mitte, net.minecraft.core.Direction seite, double r, int farbe) {
+		Vec3 n = Vec3.atLowerCornerOf(seite.getUnitVec3i());
+		Vec3 a = seite.getAxis() == net.minecraft.core.Direction.Axis.Y ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0), b = n.cross(a);
+		Vec3 m = mitte.add(n.scale(0.02));
+		int teile = 28;
+		double[] innen = new double[24], ganz = new double[teile * 2];
+		boolean vorne = true;
+		Vec3 vorher = null;
+		for (int i = 0; i <= teile; i++) {
+			double w = 2 * Math.PI * i / teile;
+			Vec3 o = m.add(a.scale(Math.cos(w) * r)).add(b.scale(Math.sin(w) * r));
+			if (vorher != null) {
+				linie3(vorher, o, 2.6, 0x70000000, 0x70000000);
+				linie3(vorher, o, 1.5, farbe, farbe);
+			}
+			vorher = o;
+			if (i < teile) {
+				double[] s = blick(o.x, o.y, o.z);
+				vorne &= s[2] > NAH;
+				ganz[i * 2] = sx(s);
+				ganz[i * 2 + 1] = sy(s);
+			}
+		}
+		for (int i = 0; i < 12; i++) {
+			double w = 2 * Math.PI * i / 12;
+			Vec3 o = m.add(a.scale(Math.cos(w) * r * 0.22)).add(b.scale(Math.sin(w) * r * 0.22));
+			double[] s = blick(o.x, o.y, o.z);
+			innen[i * 2] = sx(s);
+			innen[i * 2 + 1] = sy(s);
+		}
+		if (vorne) {
+			vieleck(ganz, teile, Stil.deck(farbe, 0.22F));
+			vieleck(innen, 12, farbe);
 		}
 	}
 

@@ -106,6 +106,8 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.TRUHEN_WEITE, "Reichweite", "Wie weit um dich herum Truhen gesucht werden.", c -> c * 16 + " Blöcke"));
 				l.add(Esp.schalter("truhen_esp"));
 			}
+			case "kleine_offhand" -> l.add(regler(PvpOptik.OFFHAND_GROESSE, "Größe", "Wie groß das Item in der zweiten Hand ist.", v -> v + " %"));
+			case "low_fire" -> l.add(regler(PvpOptik.FEUER_HOEHE, "Höhe", "Wie viel vom Feuer noch zu sehen ist.", v -> v + " %"));
 			case "esp_pfeile" -> l.addAll(Esp.liste());
 			case "kuchen" -> {
 				l.add(regler(Einstellungen.KUCHEN_SEKUNDEN, "Neu zählen alle", "Wie oft die Pie-Chart neu zählt.", v -> v + " s"));
@@ -160,6 +162,10 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.BASE_WEG_AB, "Weg zeigen ab", "Grüne Linie zum nächsten Ziel (Base ab so vielen Punkten oder ein angehaktes Bauwerk unten): "
 						+ "der einfachste Weg hin, am liebsten durch Höhlen und schon gegrabene Gänge. Rot = müsstest du abbauen. 0 = aus.",
 						v -> v == 0 ? "aus" : v + " P"));
+				l.add(schalter(Einstellungen.WEG_BESUCHT, "Besuchte weglassen", "Warst du schon in einer Base oder bei einem Spawner, zeigt "
+						+ "kein Weg und kein Pfeil mehr dorthin. Bleibt auch nach dem Neustart gemerkt."));
+				l.add(new Knopf("Besuchte vergessen", "Klick: Alle besuchten Orte in dieser Welt vergessen, die Wege dorthin kommen wieder.",
+						() -> Besucht.anzahl() + " Orte", Besucht::vergessen));
 				l.add(schalter(Einstellungen.WEG_LEICHT, "Nur leichte Wege", "Den Weg (z. B. zum Spawner) nur zeigen, wenn du fast nichts abbauen "
 						+ "musst. Ist das nächste Ziel zu fest eingebaut, probiert er die nächsten."));
 				l.add(regler(Einstellungen.WEG_LEICHT_BLOECKE, "Leicht heißt", "So viele Blöcke müssen es weniger sein, damit ein Weg als leicht gilt "

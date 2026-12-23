@@ -87,6 +87,8 @@ public final class HelferHud {
 	// ---------------------------------------------------------------- Zeichnen
 
 	private static boolean farbenDa;
+	private static List<String> letzteListe = List.of();
+	private static long listeSeit;
 
 	public static void zeichnen(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
@@ -162,7 +164,12 @@ public final class HelferHud {
 			HolBot.zeichnen(g, mc);
 			BasenSuche.zeichnen(g, mc, font);
 			List<String> liste = listeZeilen();
-			if (Einstellungen.hilfenListe() && !liste.isEmpty()) {
+			if (!liste.equals(letzteListe)) {
+				letzteListe = liste;
+				listeSeit = System.currentTimeMillis();
+			}
+			// einfach: die Liste kommt nur kurz, wenn du etwas an- oder ausschaltest
+			if (Einstellungen.hilfenListe() && !liste.isEmpty() && (!einfach() || System.currentTimeMillis() - listeSeit < 5000)) {
 				float[] pos = Einstellungen.listePos();
 				block(g, font, liste, pos[0], pos[1], 0);
 			}
@@ -228,7 +235,7 @@ public final class HelferHud {
 	public static List<String> listeZeilen() {
 		List<String> zeilen = new ArrayList<>();
 		for (Hacks.Hack hack : Hacks.ALLE) {
-			if (hack.istAn() && !hack.id().equals("info") && !hack.id().equals("esp_pfeile")) {
+			if (hack.istAn() && !hack.id().equals("info") && !hack.id().equals("esp_pfeile") && !hack.kategorie().equals(Hacks.AUSSEHEN)) {
 				zeilen.add(hack.name());
 			}
 		}
@@ -344,9 +351,34 @@ public final class HelferHud {
 	/** Wie weit der zuletzt mit {@link #projizieren} umgerechnete Ort weg ist (alle Schilder rechnen direkt vorher um). */
 	private static double letzteTiefe;
 
-	/** Schild anmelden. {@code gewicht}: so viel zählt die Entfernung (Spieler wenig, Blocknamen viel). */
+	private static double letzteX, letzteY;
+
+	/** Übersicht „einfach“: Namen und kräftige Farben nur da, wo man hinschaut. */
+	static boolean einfach() {
+		return Einstellungen.UEBERSICHT.wert() == 0;
+	}
+
+	/** Wie nah ein Ort im Bild am Fadenkreuz ist: 1 = man schaut hin, 0 = weit daneben, dazwischen weich. */
+	static float fokus(double x, double y) {
+		Minecraft mc = Minecraft.getInstance();
+		double b = mc.getWindow().getGuiScaledWidth() / 2.0, h = mc.getWindow().getGuiScaledHeight() / 2.0;
+		return (float) Math.max(0, Math.min(1, 1 - (Math.hypot(x - b, y - h) / h - 0.18) / 0.22));
+	}
+
+	/**
+	 * Schild anmelden. {@code gewicht}: so viel zählt die Entfernung (Spieler wenig, Blocknamen viel). In „einfach“ sind
+	 * nur Spieler, Basen und der Weg immer beschriftet, alles andere erst, wenn man hinschaut.
+	 */
 	private static void wunsch(double gewicht, String text, Runnable zeichnen) {
-		WUENSCHE.add(new Wunsch(Math.max(1, letzteTiefe) * gewicht, text, zeichnen));
+		double rang = Math.max(1, letzteTiefe) * gewicht;
+		if (einfach()) {
+			float f = fokus(letzteX, letzteY);
+			if (gewicht > 0.36 && f < 0.5F) {
+				return;
+			}
+			rang *= 1 - 0.8 * f;
+		}
+		WUENSCHE.add(new Wunsch(rang, text, zeichnen));
 	}
 
 	/** Damit es übersichtlich bleibt, wenn vieles an ist: nur die wichtigsten Schilder, von jedem Text nur das nächste. */
@@ -423,7 +455,7 @@ public final class HelferHud {
 		float x = (float) p[0], y = (float) p[1];
 		float b = Math.max(Stil.breite(titel, 8.8F, true), zeile == null ? 0 : Stil.breite(zeile, 6.8F, false)) + 14;
 		float h = zeile == null ? 15 : 23;
-		Leinwand.raute(x, y, 2.6, farbe);
+		Leinwand.raute(x, y, 2.6, einfach() ? Stil.deck(farbe, 0.5F + 0.5F * fokus(x, y)) : farbe);
 		wunsch(titel.startsWith("Weg") ? 0.05 : titel.startsWith("BASE") ? 0.2 : titel.startsWith("Base") ? 0.35 : 0.8, titel,
 				() -> schildJetzt(g, x, y, b, h, farbe, titel, zeile));
 	}
@@ -446,7 +478,7 @@ public final class HelferHud {
 	static void schildKlein(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ort, int farbe, String name) {
 		double[] p = projizieren(g, mc, ort);
 		if (p != null) {
-			Leinwand.raute(p[0], p[1], 1.8, farbe);
+			Leinwand.raute(p[0], p[1], einfach() ? 1.3 : 1.8, einfach() ? Stil.deck(farbe, 0.4F + 0.6F * fokus(p[0], p[1])) : farbe);
 			wunsch(2.5, name, () -> kleinJetzt(g, name, p[0], p[1] - 8, farbe));
 		}
 	}
@@ -504,6 +536,14 @@ public final class HelferHud {
 		}
 	}
 
+	/** Schild am Ziel der Flugbahn: immer da, egal wie voll es ist. */
+	static void zielKarte(GuiGraphicsExtractor g, Minecraft mc, Vec3 ort, int farbe, String titel, String zeile) {
+		double[] b = projizieren(g, mc, ort);
+		if (b != null) {
+			WUENSCHE.add(new Wunsch(-1, "ziel:" + titel, () -> karteJetzt(g, b[0], b[1], farbe, titel, zeile, null, -1, 0)));
+		}
+	}
+
 	/** Kleiner Name auf dunklem Grund (Blöcke, Mobs, weite Bauwerke), Mitte bei x/y. Fällt weg, wenn kein Platz ist. */
 	static void kleinText(GuiGraphicsExtractor g, Font font, String text, double x, double y, int farbe) {
 		wunsch(1.5, text, () -> kleinJetzt(g, text, x, y, farbe));
@@ -536,6 +576,12 @@ public final class HelferHud {
 		if (k[2] < 0 && Math.abs(rechts) < 0.01 && Math.abs(oben) < 0.01) {
 			rechts = 1; // genau hinter dir
 		}
+		if (einfach()) { // was man schon sieht, braucht keinen Pfeil
+			double[] da = projizieren(g, mc, ziel);
+			if (da != null && da[0] > 0 && da[1] > 0 && da[0] < g.guiWidth() && da[1] < g.guiHeight()) {
+				return;
+			}
+		}
 		// Schaust du hin, blendet er weich aus
 		double daneben = k[2] > 0 ? Math.hypot(rechts, oben) / k[2] : 9;
 		float deck = (float) Math.max(0, Math.min(1, (daneben - 0.06) / 0.08));
@@ -550,8 +596,13 @@ public final class HelferHud {
 		List<Pfeil> da = new ArrayList<>();
 		List<Integer> ringe = new ArrayList<>();
 		List<float[]> texte = new ArrayList<>(FEST);
+		texte.addAll(BELEGT); // nicht über Schilder schreiben
 		PFEILE.sort(Comparator.comparingInt(Pfeil::rang).thenComparingDouble(Pfeil::weit));
 		int hoechstens = Einstellungen.UEBERSICHT_PFEILE[Einstellungen.UEBERSICHT.wert()];
+		if (einfach() && !PFEILE.isEmpty()) { // Truhen, Items, Blöcke, Spuren: nur ein Pfeil und nur, wenn es nichts Wichtigeres gibt
+			int wichtig = (int) PFEILE.stream().filter(p -> p.rang() < 2).count();
+			hoechstens = wichtig == 0 ? 1 : Math.min(hoechstens, wichtig);
+		}
 		for (Pfeil p : PFEILE.subList(0, Math.min(hoechstens, PFEILE.size()))) {
 			int ring = 0;
 			boolean wieder = true;
@@ -652,6 +703,11 @@ public final class HelferHud {
 		Leinwand.kasten(form(mc, pos), farbe, false);
 	}
 
+	/** Block mit kräftigem Rahmen (Ziel der Flugbahn), auch in „einfach“ nie blass. */
+	static void blockRahmenStark(Minecraft mc, net.minecraft.core.BlockPos pos, int farbe) {
+		Leinwand.kasten(form(mc, pos).inflate(0.004), farbe, true);
+	}
+
 	private static net.minecraft.world.phys.AABB form(Minecraft mc, net.minecraft.core.BlockPos pos) {
 		var form = mc.level.getBlockState(pos).getShape(mc.level, pos);
 		return form.isEmpty() ? new net.minecraft.world.phys.AABB(pos) : form.bounds().move(pos);
@@ -682,6 +738,7 @@ public final class HelferHud {
 		double uz = rx * fy;
 		double tiefe = vx * fx + vy * fy + vz * fz;
 		letzteTiefe = tiefe;
+		letzteX = letzteY = -1000;
 		if (tiefe < 0.3) {
 			return null;
 		}
@@ -694,6 +751,8 @@ public final class HelferHud {
 		if (px < -50 || py < -50 || px > g.guiWidth() + 50 || py > g.guiHeight() + 50) {
 			return null;
 		}
+		letzteX = px;
+		letzteY = py;
 		return new double[] {px, py, tiefe, skala};
 	}
 
@@ -707,8 +766,11 @@ public final class HelferHud {
 		if (b == null) {
 			return;
 		}
-		Leinwand.fleck(b[0], b[1], 9, 9, 0.1, Stil.deck(farbe, 0.4F));
-		Leinwand.raute(b[0], b[1], 3, farbe);
+		float f = einfach() ? fokus(b[0], b[1]) : 1;
+		if (f > 0) {
+			Leinwand.fleck(b[0], b[1], 9, 9, 0.1, Stil.deck(farbe, 0.4F * f));
+		}
+		Leinwand.raute(b[0], b[1], 1.8 + 1.2 * f, Stil.deck(farbe, 0.45F + 0.55F * f));
 		int entfernung = (int) Math.round(ziel.distanceTo(mc.gameRenderer.mainCamera().position()));
 		if (entfernung <= maxEntfernungFuerText) {
 			karte(g, font, b[0], b[1] - 7, farbe, name, entfernung + " m", null, -1, 0);
