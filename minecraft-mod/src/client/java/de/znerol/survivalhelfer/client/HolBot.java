@@ -853,7 +853,7 @@ final class HolBot {
 		return zuletztOben.isEmpty() ? "Hol-Bot" : zuletztOben;
 	}
 
-	private static void oben(LocalPlayer p, String text, ChatFormatting farbe) {
+	static void oben(LocalPlayer p, String text, ChatFormatting farbe) {
 		zuletztOben = text;
 		p.sendOverlayMessage(Component.literal("Hol-Bot: " + text).withStyle(farbe));
 	}
@@ -897,7 +897,33 @@ final class HolBot {
 
 	// ------------------------------------------------------------------ Jeden Tick
 
+	private static boolean kante;
+
+	/** Nach jedem Tick: rutscht er gerade (ohne festen Weg) auf einen Abgrund oder Lava zu, schleicht er. */
+	private static void kante(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (kante) {
+			kante = false;
+			mc.options.keyShift.setDown(false);
+		}
+		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || Reise.unterwegs() || p.getAbilities().flying) {
+			return;
+		}
+		Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
+		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize())) {
+			kante = true;
+			mc.options.keyShift.setDown(true);
+			mc.options.keySprint.setDown(false);
+			mc.options.keyJump.setDown(false);
+		}
+	}
+
 	static void tick(Minecraft mc) {
+		tick0(mc);
+		kante(mc);
+	}
+
+	private static void tick0(Minecraft mc) {
 		if (!aktiv) {
 			fortschrittWarten(mc);
 			return;
@@ -919,6 +945,12 @@ final class HolBot {
 				todZeit = level.getGameTime();
 				todWelt = level.dimension();
 				rueckwegOffen = true;
+				BlockPos nest = Durchspielen.an ? Durchspielen.ort(Durchspielen.merk(mc).spawner) : null;
+				if (nest != null && todWelt == net.minecraft.world.level.Level.NETHER && nest.closerThan(todOrt, 26)) {
+					// Mitten im Lohen-Nest: ohne Rüstung zurück wäre gleich der nächste Tod
+					rueckwegOffen = false;
+					melden("Meine Sachen liegen direkt am Lohen-Spawner. Ohne Rüstung hole ich sie nicht, ich rüste mich neu aus.", false);
+				}
 			}
 			stoppen(mc, "Gestoppt: Du bist gestorben.");
 			return;
@@ -947,6 +979,9 @@ final class HolBot {
 		if (Reise.unterwegs() && !basenLauf) {
 			mc.options.keyShift.setDown(false); // Reise drückt sie gleich wieder, wenn er schleichen muss
 		}
+		if (Reise.springt(mc, p)) {
+			return; // mitten im Sprung über eine Lücke
+		}
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
 		// Fällt er tief: Fenster zu, damit er Wasser setzen kann (AutoMlg), Sortieren später nachholen
@@ -972,7 +1007,7 @@ final class HolBot {
 			return;
 		}
 		// In Lava: sofort heraus, alles andere ist egal
-		boolean imFeuer = imFeuer(p);
+		boolean imFeuer = imFeuer(p) && !Stellung.steht(p); // in der Deckung löscht er es
 		if (lavaRaus != null && !imFeuer && !p.isInLava() && (p.onGround() || --lavaZeit < 0)) {
 			lavaRaus = null;
 			tastenLos(mc);
@@ -989,7 +1024,23 @@ final class HolBot {
 				lavaRaus = Reise.rettung(level, p.blockPosition());
 			}
 			lavaZeit = p.isInLava() ? 30 : lavaZeit; // auch beim Sprung über den Rand weiter dorthin
+			inLava = p.isInLava() ? inLava + 1 : 0;
 			BlockPos raus = lavaRaus;
+			// Lavagrube ohne erreichbaren Rand: einen Block neben sich in die Lava setzen und daraufsteigen
+			if (p.isInLava() && (raus == null || inLava > 30) && Werkbank.hat(p, Werkbank::bauBlock)) {
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					BlockPos b = BlockPos.containing(p.getX(), p.getY() + 0.2, p.getZ()).relative(d);
+					if (level.getFluidState(b).is(net.minecraft.tags.FluidTags.LAVA) && frei(level, b.above()) && frei(level, b.above(2))
+							&& !level.getFluidState(b.above()).is(net.minecraft.tags.FluidTags.LAVA)) {
+						Griff.schnellNehmen(mc, p, Werkbank::bauBlock);
+						Griff.setzen(mc, p, b, Werkbank::bauBlock);
+						mc.options.keyJump.setDown(true);
+						oben(p, "setzt einen Block in die Lava", ChatFormatting.RED);
+						unterbrochen = true;
+						return;
+					}
+				}
+			}
 			oben(p, imFeuer && !p.isInLava() ? "geht aus dem Feuer" : "rettet sich aus der Lava", ChatFormatting.RED);
 			if (raus != null) {
 				gehe(mc, p, Vec3.atBottomCenterOf(raus), true);
@@ -1017,7 +1068,8 @@ final class HolBot {
 		}
 		if (Werkbank.laeuft()) {
 			// Kommt ein Monster nah, Fenster zu und erst darum kümmern
-			if (monster != null && nah < 5) {
+			boolean geschlagen = p.hurtTime > 0 && !p.level().getEntities(p, p.getBoundingBox().inflate(4), e -> e instanceof Enemy && e.isAlive()).isEmpty();
+			if ((monster != null && nah < 5 || geschlagen) && !Stellung.steht(p)) { // in der Deckung darf er kurz ins Inventar
 				Werkbank.abbrechen(mc);
 				sortiertNur = false;
 			} else {
@@ -1152,13 +1204,20 @@ final class HolBot {
 			Schutz.ausweichen(mc, p); // Pfeilen ausweichen
 		}
 
+		// Anfliegende Feuerbälle und Pfeile mit dem Schild abfangen
+		if (!basenLauf && Schutz.schild(mc, p)) {
+			oben(p, "hält den Schild hoch", ChatFormatting.AQUA);
+			return;
+		}
 		if (art == Art.SCHRITT && schritt != null && schritt.vorrang(mc, p)) {
 			turmPlatz = null;
 			if (phase == Phase.TURM || phase == Phase.ESSEN) {
 				phase = Phase.SUCHEN;
 			}
 			unterbrochen = true;
-			oben(p, schritt.was(), ChatFormatting.RED);
+			if (!Stellung.steht(p)) {
+				oben(p, schritt.was(), ChatFormatting.RED);
+			}
 			return;
 		}
 		if (phase == Phase.TURM) {
@@ -2858,7 +2917,15 @@ final class HolBot {
 	/** Monster, an die er nicht herankommt (und sie nicht an ihn): eine Weile nicht beachten. */
 	private static final Map<Integer, Long> IGNORIERT = new HashMap<>();
 	private static int ohneTreffer;
+	private static int inLava;
 	private static int letzteErholung = -9999;
+
+	/** Würde ein Rechtsklick mit der Haupthand etwas tun (Block setzen, essen)? Dann hebt er damit keinen Schild. */
+	static boolean handBenutzbar(LocalPlayer p) {
+		ItemStack s = p.getMainHandItem();
+		return s.getItem() instanceof net.minecraft.world.item.BlockItem || istEssen(s) || s.is(Items.BOW) || s.is(Items.WATER_BUCKET) || s.is(Items.BUCKET)
+				|| s.is(Items.FLINT_AND_STEEL) || s.is(Items.ENDER_PEARL) || s.is(Items.ENDER_EYE);
+	}
 
 	private static boolean ignoriert(Entity e) {
 		Long bis = IGNORIERT.get(e.getId());
@@ -3005,11 +3072,16 @@ final class HolBot {
 
 	/** Geht es in diese Richtung gleich tief hinunter oder in Lava? */
 	static boolean abgrund(LocalPlayer p, Vec3 d) {
+		return abgrund(p, d, 4);
+	}
+
+	/** Wie oben, aber schon ab so vielen Blöcken Tiefe (0 = jede Stufe hinunter zählt). */
+	static boolean abgrund(LocalPlayer p, Vec3 d, int tiefe) {
 		ClientLevel level = (ClientLevel) p.level();
 		for (double k : new double[] {0.7, 1.4}) {
 			BlockPos b = BlockPos.containing(p.getX() + d.x * k, p.getY() + 0.1, p.getZ() + d.z * k);
 			boolean boden = false;
-			for (int i = 0; i <= 4 && !boden; i++) {
+			for (int i = 0; i <= Math.max(1, tiefe) && !boden; i++) {
 				BlockState st = level.getBlockState(b.below(i));
 				if (st.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
 					return true;

@@ -117,6 +117,17 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.51.0: Der Hol-Bot kämpft und überlebt im Nether besser.**
+    - Schild-Reflex: Fliegt ein Feuerball oder Pfeil auf ihn zu, dreht er sich hin und hebt den Schild.
+    - Gegen Lohen hält er den richtigen Abstand, läuft aktiv zu ihnen hin und baut sich am Spawner ein kleines
+      Häuschen, in dem er isst und sich erholt.
+    - Lavagrube ohne Rand: Er setzt sich einen Block in die Lava und steigt darauf heraus.
+    - Vor tiefen Kanten und Lava bremst er ab, statt mit Schwung hineinzulaufen.
+    - Stirbt er direkt am Lohen-Spawner, läuft er nicht ohne Rüstung dorthin zurück.
+    - Wird er geschlagen, macht er das Inventar sofort zu und nimmt die Waffe in die Hand.
+    - Enderperlen im Wirrwald: im letzten Test drei Stück in sechs Minuten, ohne zu sterben (dreizehn sind das Ziel).
+    - Ehrlich: Der Kampf am Lohen-Spawner klappt noch nicht zuverlässig. Im Test hat er einmal alle sieben Ruten geholt,
+      in den meisten Versuchen aber nur wenige oder keine, und oft ist er dabei gestorben.
   - **Neu in 1.50.0: Der Hol-Bot kommt jetzt von null bis in die Netherfestung.** Im Test (Testwelt, ohne Hilfe): Holz,
     Stein, Essen, Eisen, volle Eisenrüstung, Diamanten. Danach (mit neuer Ausrüstung) Goldstiefel, Feuerstein, zehn
     Obsidian, Portal bauen und anzünden, in den Nether, Festung finden.

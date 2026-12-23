@@ -121,6 +121,78 @@ final class Schutz {
 		return false;
 	}
 
+	private static int schildHalten;
+	private static Vec3 schildBlick;
+	private static int gegenschlag;
+
+	/**
+	 * Ein Geschoss fliegt auf ihn zu (Feuerball, Pfeil …): hindrehen und den Schild heben. Große Feuerbälle vom Ghast
+	 * schlägt er zurück. true = er ist damit beschäftigt, alles andere wartet kurz.
+	 */
+	static boolean schild(Minecraft mc, LocalPlayer p) {
+		if (gegenschlag > 0) {
+			gegenschlag--;
+		}
+		boolean da = p.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD) && !p.getCooldowns().isOnCooldown(p.getOffhandItem());
+		Vec3 mitte = p.position().add(0, p.getBbHeight() * 0.6, 0);
+		Entity naechstes = null;
+		double beste = 99;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(18), x -> x instanceof net.minecraft.world.entity.projectile.Projectile)) {
+			Vec3 v = e.getDeltaMovement();
+			boolean kugel = e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.AbstractHurtingProjectile;
+			if (!kugel && !(e instanceof AbstractArrow) || v.lengthSqr() < 0.0025 || e.onGround()
+					|| e instanceof net.minecraft.world.entity.projectile.Projectile g && g.getOwner() == p) {
+				continue;
+			}
+			Vec3 zuMir = mitte.subtract(e.position());
+			double t = zuMir.dot(v) / v.lengthSqr();
+			if (t <= 0 || e.position().add(v.scale(t)).distanceTo(mitte) > 1.7 || zuMir.length() > 14) {
+				continue;
+			}
+			if (e instanceof net.minecraft.world.entity.projectile.hurtingprojectile.LargeFireball && gegenschlag == 0) {
+				Mensch.schauen(p, e.getBoundingBox().getCenter(), 40F);
+				if (e.getBoundingBox().distanceToSqr(p.getEyePosition()) < 9.5) {
+					mc.options.keyUse.setDown(false);
+					mc.gameMode.attack(p, e);
+					p.swing(InteractionHand.MAIN_HAND);
+					gegenschlag = 10;
+				}
+				return zuMir.length() < 8;
+			}
+			if (zuMir.length() < beste) {
+				beste = zuMir.length();
+				naechstes = e;
+			}
+		}
+		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 10 == 0 && (naechstes != null || schildHalten > 0)) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHILD {} v={} weit={} halten={} blockt={}", naechstes, naechstes == null ? null : naechstes.getDeltaMovement(), beste, schildHalten, p.isBlocking());
+		}
+		if (naechstes != null && da) {
+			schildHalten = 5;
+			schildBlick = naechstes.position();
+		}
+		if (schildHalten <= 0 || !da) {
+			if (schildHalten > 0) {
+				mc.options.keyUse.setDown(false);
+			}
+			schildHalten = 0;
+			return false;
+		}
+		schildHalten--;
+		HolBot.tastenLos(mc);
+		Sicht.loslassen(mc);
+		if (p.isUsingItem() && p.getUsedItemHand() == InteractionHand.MAIN_HAND) {
+			mc.options.keyUse.setDown(false); // erst das Essen aus der Hand nehmen
+			return true;
+		}
+		if (HolBot.handBenutzbar(p)) {
+			HolBot.nimm(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.PICKAXES));
+		}
+		Mensch.schauen(p, schildBlick, 34F);
+		mc.options.keyUse.setDown(schildHalten > 0);
+		return true;
+	}
+
 	/** Die Seitentaste drücken, die in Richtung {@code wohin} (waagerecht) führt. */
 	private static void seitwaerts(Minecraft mc, LocalPlayer p, Vec3 wohin) {
 		double yaw = Math.toRadians(p.getYRot());

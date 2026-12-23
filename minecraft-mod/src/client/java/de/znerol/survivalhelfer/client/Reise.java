@@ -916,6 +916,10 @@ final class Reise {
 			// Anlauf und am Rand abspringen
 			double rand = Vec3.atBottomCenterOf(von).subtract(p.position()).horizontalDistance();
 			springen = p.onGround() && rand > 0.35 && zu.horizontalDistance() < 1.75;
+			if (springen) {
+				sprungZiel = punkt;
+				sprungAb = p.tickCount;
+			}
 			weit = true;
 		} else if (hoehe > 0.6 && p.onGround()) {
 			springen = zu.horizontalDistance() < 1.35;
@@ -924,6 +928,15 @@ final class Reise {
 		}
 		was = schwimmt ? "schwimmt" : "läuft";
 		laufe(mc, p, punkt, weit, springen);
+		if (!luecke && !schwimmt && p.onGround() && !springen) {
+			// Mit Schwung auf eine tiefe Kante oder Lava zu (z. B. nach einem neuen Plan): bremsen, geduckt fällt man nicht
+			Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
+			if (v.lengthSqr() > 0.004 && HolBot.abgrund(p, v.normalize(), Math.max(4, -dy + 1))) {
+				mc.options.keySprint.setDown(false);
+				p.setSprinting(false);
+				mc.options.keyShift.setDown(true);
+			}
+		}
 		boolean watet = schwimmt && p.onGround() && nach.getY() <= p.getY() + 0.3 && art(level, p.blockPosition().above()).typ == FREI;
 		if (schwimmt && !watet) {
 			boolean runter = nach.getY() < p.getY() - 0.8 && (weite == 0 || zu.horizontalDistance() < 0.6);
@@ -1044,6 +1057,29 @@ final class Reise {
 			}
 		}
 		return null;
+	}
+
+	private static Vec3 sprungZiel;
+	private static int sprungAb;
+
+	/** Ist er gerade mitten im Sprung über eine Lücke? Dann zu Ende springen, egal was sonst los ist. */
+	static boolean springt(Minecraft mc, LocalPlayer p) {
+		if (sprungZiel == null) {
+			return false;
+		}
+		int seit = p.tickCount - sprungAb;
+		if (seit < 0 || seit > 25 || seit > 3 && (p.onGround() || p.isInWater() || p.isInLava())) {
+			sprungZiel = null;
+			return false;
+		}
+		if (p.onGround()) {
+			return false; // noch nicht abgesprungen
+		}
+		Sicht.loslassen(mc);
+		mc.options.keyUse.setDown(false);
+		mc.options.keyShift.setDown(false);
+		laufe(mc, p, sprungZiel, true, false);
+		return true;
 	}
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen) {

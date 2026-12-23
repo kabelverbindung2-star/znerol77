@@ -70,6 +70,20 @@ final class Griff {
 		return null;
 	}
 
+	/** Im Notfall: ein Item aus dem großen Inventar sofort in die Hand tauschen (wie die Zifferntaste im Inventar). */
+	static void schnellNehmen(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was) {
+		if (Werkbank.leisteMit(p, was) >= 0 || p.containerMenu != p.inventoryMenu || !p.containerMenu.getCarried().isEmpty()) {
+			return;
+		}
+		for (int i = 9; i < 36; i++) {
+			if (was.test(p.getInventory().getItem(i))) {
+				mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, i, p.getInventory().getSelectedSlot(),
+						net.minecraft.world.inventory.ContainerInput.SWAP, p);
+				return;
+			}
+		}
+	}
+
 	/** Setzt einen Block genau an diese Stelle. Ob er da ist, prüft der Aufrufer. */
 	static int setzen(Minecraft mc, LocalPlayer p, BlockPos b, Predicate<ItemStack> was) {
 		HolBot.tastenLos(mc);

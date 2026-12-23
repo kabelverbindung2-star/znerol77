@@ -93,11 +93,22 @@ final class BotKampf {
 		return angreifer;
 	}
 
+	private static int letzterSchlag;
+
+	/** Ticks seit dem letzten eigenen Schlag. */
+	static int ohneSchlag(LocalPlayer p) {
+		return p.tickCount < letzterSchlag ? 9999 : p.tickCount - letzterSchlag;
+	}
+
 	/** Ein Tick Kampf gegen {@code ziel}. */
 	static void tick(Minecraft mc, LocalPlayer p, Entity ziel) {
 		benutzt = true;
 		gesperrt = true;
 		double d = p.distanceTo(ziel);
+		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("KAMPF {} d={} dy={} schild={} blockt={} taste={} ladung={} brennt={} feuer={} hp={} neben={}", ziel.getType().toShortString(), String.format("%.1f", d),
+					String.format("%.1f", ziel.getY() - p.getEyeY()), p.isUsingItem(), p.isBlocking(), mc.options.keyUse.isDown(), String.format("%.2f", p.getAttackStrengthScale(0.5F)), ziel.isOnFire(), p.isOnFire(), p.getHealth(), p.getOffhandItem().getItem());
+		}
 		boolean spieler = ziel instanceof Player;
 
 		// Neues Ziel: kurz "reagieren", wie ein Mensch, der erst hinschauen muss
@@ -186,7 +197,7 @@ final class BotKampf {
 		}
 		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
 		boolean kopfFrei = p.level().getBlockState(p.blockPosition().above(2)).getCollisionShape(p.level(), p.blockPosition().above(2)).isEmpty();
-		boolean krit = kopfFrei && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		boolean krit = kopfFrei && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
@@ -205,6 +216,7 @@ final class BotKampf {
 			BasenSuche.kampf();
 		}
 		mc.gameMode.attack(p, ziel);
+		letzterSchlag = p.tickCount;
 		p.swing(InteractionHand.MAIN_HAND);
 		if (p.isSprinting() && spieler) {
 			wTap = Mensch.ticks(2, 4); // W-Tap: kurz loslassen, damit der nächste Schlag wieder Rückstoß hat
@@ -233,6 +245,7 @@ final class BotKampf {
 		}
 		klickWarten = -1;
 		mc.gameMode.attack(p, ziel);
+		letzterSchlag = p.tickCount;
 		p.swing(InteractionHand.MAIN_HAND);
 	}
 
@@ -255,13 +268,23 @@ final class BotKampf {
 			wTap--;
 			vor = false;
 		}
+		if (ziel instanceof net.minecraft.world.entity.monster.Blaze) {
+			// Lohen schlagen nur unter zwei Blöcken Abstand zu, er kommt drei weit: genau dazwischen bleiben
+			double engste = d;
+			for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(3), x -> x instanceof net.minecraft.world.entity.monster.Blaze && x.isAlive())) {
+				engste = Math.min(engste, e.distanceTo(p));
+			}
+			vor = d > 2.9 && engste > 2.4;
+			zurueck = engste < 2.4;
+		}
 		// Nicht über eine Kante oder in Lava laufen, nur weil dahinter ein Gegner ist
 		Vec3 hin = new Vec3(ziel.getX() - p.getX(), 0, ziel.getZ() - p.getZ());
 		hin = hin.lengthSqr() < 1.0E-4 ? Vec3.ZERO : hin.normalize();
-		if (vor && HolBot.abgrund(p, hin)) {
+		boolean lohe = ziel instanceof net.minecraft.world.entity.monster.Blaze; // höchstens so tief, dass es nicht wehtut
+		if (vor && HolBot.abgrund(p, hin, lohe ? 3 : 4)) {
 			vor = false;
 		}
-		if (zurueck && HolBot.abgrund(p, hin.scale(-1))) {
+		if (zurueck && HolBot.abgrund(p, hin.scale(-1), lohe ? 3 : 4)) {
 			zurueck = false;
 		}
 		mc.options.keyUp.setDown(vor);
@@ -301,6 +324,10 @@ final class BotKampf {
 	}
 
 	/** Beste Nahkampfwaffe in die Hand: Axt gegen Schilde, Streitkolben im Fallen, sonst das stärkste Schwert. */
+	static void waffe(LocalPlayer p, Entity ziel) {
+		waffeNehmen(p, ziel);
+	}
+
 	private static void waffeNehmen(LocalPlayer p, Entity ziel) {
 		Inventory inv = p.getInventory();
 		boolean blockt = ziel instanceof Player s && s.isBlocking();
@@ -322,6 +349,8 @@ final class BotKampf {
 		}
 		if (bester >= 0 && besteWertung > 0) {
 			HolBot.waehle(p, bester);
+		} else {
+			Griff.schnellNehmen(Minecraft.getInstance(), p, x -> staerke(x) > 0); // die Waffe steckt im großen Inventar
 		}
 	}
 

@@ -192,13 +192,16 @@ final class NetherSchritte {
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			ticks++;
 			Durchspielen.Merk m = Durchspielen.merk(mc);
+			if (Boolean.getBoolean("holbot.debug") && ticks % 200 == 0) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Ruten {} ticks {}", Durchspielen.hat(p, Items.BLAZE_ROD), ticks);
+			}
 			if (fehlen(p) <= 0) {
 				return "Genug Lohenruten.";
 			}
 			if (ticks > 20 * 60 * 60) {
 				return "!Die Suche nach Lohen dauert zu lange.";
 			}
-			if (!Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 14)) {
+			if (!(Stellung.steht(p) && !ruteDraussen(p)) && !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 14)) {
 				was = "holt eine Lohenrute";
 				return null;
 			}
@@ -213,13 +216,49 @@ final class NetherSchritte {
 					Durchspielen.speichern();
 					return null;
 				}
-				if (d > 6) {
+				if (d > (Stellung.istDraussen() && ohneLohe > 20 * 8 ? 18 : 8)) {
 					was = "geht zum Lohen-Spawner (" + (int) d + " m)";
 					if (!Reise.unterwegs()) {
 						Reise.zu(spawner, 5);
 					}
 					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++leer > 5) {
 						return "!Ich komme nicht zum Lohen-Spawner.";
+					}
+					return null;
+				}
+				BlockPos deckung = ticks > ohneDeckungBis && Griff.zaehlen(p, Werkbank::bauBlock) >= 6 ? Stellung.platz(level, spawner) : null;
+				if (deckung != null && Stellung.istDraussen()) {
+					// Ausfall: zur nächsten Lohe hin (kämpfen übernimmt der Bot, sobald er sie sieht)
+					Entity e = Stellung.naechste(p, ohneLohe > 20 * 8);
+					ohneLohe = e == null || e.distanceTo(p) > 8 ? ohneLohe + 1 : 0;
+					if (e == null && !Stellung.rein()) {
+						was = "hält Ausschau nach Lohen";
+						HolBot.tastenLos(mc);
+						return null;
+					}
+					if (e != null && !Stellung.rein()) {
+						was = "stürmt hinaus";
+						if (!Reise.unterwegs() || lohenOrt == null || !lohenOrt.closerThan(e.blockPosition(), 3)) {
+							lohenOrt = e.blockPosition();
+							Reise.zu(lohenOrt, 2);
+							Reise.hoechstens(ohneLohe > 20 * 8 ? 90 : 40);
+						}
+						if (Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
+							return null;
+						}
+					}
+				}
+				if (deckung != null && !Stellung.steht(p) && Stellung.rein()) {
+					was = "geht in Deckung";
+					if (Stellung.fastDa(mc, p)) {
+						return null;
+					}
+					if (!Reise.unterwegs()) {
+						Reise.zu(deckung, 0.4);
+						Reise.hoechstens(90);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+						ohneDeckungBis = ticks + 20 * 30;
 					}
 					return null;
 				}
@@ -276,6 +315,104 @@ final class NetherSchritte {
 		}
 
 		private Vec3 umschauen;
+		private int ohneDeckungBis;
+		private BlockPos lohenOrt;
+		private int ohneLohe;
+		private int hinZeit;
+		private Entity beute;
+		private int beuteZeit;
+		private final java.util.Map<Integer, Integer> zuSchwer = new java.util.HashMap<>();
+
+		/** Lohen kommen nicht von selbst näher: zu der hinlaufen, die am leichtesten zu erreichen ist. */
+		private boolean sturm(Minecraft mc, LocalPlayer p) {
+			if (beute != null && (!beute.isAlive() || beute.isRemoved() || Math.abs(beute.getY() - p.getY()) > 6)) {
+				beute = null;
+			}
+			if (beute != null && ++beuteZeit > 20 * 7) {
+				zuSchwer.put(beute.getId(), ticks + 20 * 10);
+				beute = null;
+			}
+			for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(3), x -> x instanceof Blaze && x.isAlive())) {
+				if (e.distanceTo(p) < 3.2F && p.hasLineOfSight(e)) {
+					Reise.stopp();
+					return false; // nah genug: zuschlagen
+				}
+			}
+			if (beute == null) {
+				beute = p.level().getEntities(p, p.getBoundingBox().inflate(16, 5, 16), x -> x instanceof Blaze && x.isAlive() && zuSchwer.getOrDefault(x.getId(), 0) < ticks)
+						.stream().min(Comparator.comparingDouble(x -> x.distanceTo(p) + 3 * Math.abs(x.getY() - p.getY()))).orElse(null);
+				beuteZeit = 0;
+				lohenOrt = null;
+				if (beute == null) {
+					return false;
+				}
+			}
+			BlockPos b = beute.blockPosition();
+			for (int i = 0; i < 4 && p.level().getBlockState(b.below()).getCollisionShape(p.level(), b.below()).isEmpty(); i++) {
+				b = b.below(); // der Boden unter ihr
+			}
+			if (!Reise.unterwegs() || lohenOrt == null || !lohenOrt.closerThan(b, 2.5)) {
+				lohenOrt = b;
+				Reise.zu(b, 1.6);
+				Reise.hoechstens(35);
+			}
+			was = "stürmt auf eine Lohe zu";
+			if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+				lohenOrt = null;
+				beuteZeit += 30;
+				return false;
+			}
+			return true;
+		}
+
+		private static boolean ruteNah(LocalPlayer p) {
+			return !p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(4, 1.5, 4),
+					e -> e.getItem().is(Items.BLAZE_ROD) && !e.isInLava()).isEmpty();
+		}
+
+		private static boolean ruteDraussen(LocalPlayer p) {
+			return !p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(14, 7, 14),
+					e -> e.getItem().is(Items.BLAZE_ROD) && !e.isInLava()).isEmpty();
+		}
+
+		@Override
+		public boolean vorrang(Minecraft mc, LocalPlayer p) {
+			if (spawner == null || fehlen(p) <= 0 || p.level().dimension() != net.minecraft.world.level.Level.NETHER) {
+				return false;
+			}
+			if (Stellung.steht(p)) {
+				hinZeit = 0;
+				return Stellung.tick(mc, p, ruteDraussen(p));
+			}
+			boolean zurueck = Stellung.hin(p);
+			// Bei einem Ausfall liegt eine Rute gleich nebenan: mitnehmen, bevor er weiterkämpft
+			if (!zurueck && p.getHealth() > 9 && ruteNah(p) && !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 5)) {
+				was = "holt eine Lohenrute";
+				return true;
+			}
+			if (zurueck && hinZeit < 20 * 12) {
+				hinZeit++;
+				if (Stellung.fastDa(mc, p)) {
+					return true;
+				}
+				BlockPos d = Stellung.platz((ClientLevel) p.level(), spawner);
+				if (!Reise.unterwegs()) {
+					Reise.zu(d, 0.4);
+					Reise.hoechstens(60);
+				}
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					hinZeit = 9999;
+				}
+				return true;
+			}
+			if (!zurueck && Stellung.istDraussen() && BotKampf.ohneSchlag(p) > 40 && sturm(mc, p)) {
+				return true;
+			}
+			if (hinZeit > 0) {
+				hinZeit = Math.max(0, hinZeit - (hinZeit > 300 ? 9000 : 1));
+			}
+			return false;
+		}
 
 		private static boolean ziegelNah(ClientLevel w, BlockPos b) {
 			for (BlockPos x : BlockPos.betweenClosed(b.offset(-3, -3, -3), b.offset(3, 1, 3))) {
@@ -351,7 +488,7 @@ final class NetherSchritte {
 				return null;
 			}
 			if (ziel == null || !ziel.isAlive() || ziel.distanceTo(p) > 60) {
-				ziel = p.getHealth() < 12 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof EnderMan && e.isAlive()
+				ziel = p.getHealth() < 16 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof EnderMan && e.isAlive()
 						&& !lassen.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 				zielSeit = ticks;
 				if (ziel != null) {
