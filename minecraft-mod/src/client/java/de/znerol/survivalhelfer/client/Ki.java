@@ -204,6 +204,20 @@ public final class Ki {
 			default -> {
 			}
 		}
+		// Bilder: farbig aus Pixeln, das geht sofort und ohne KI
+		boolean bild = Pixel.gewuenscht(frage);
+		if (bild || mc.player != null) {
+			Pixel.Motiv m = bild ? Pixel.fuer(mc, frage) : null;
+			if (m == null) {
+				m = Person.nochmal(mc, frage); // „mach die Haare rot“ nach dem Bild eines Menschen
+			}
+			if (m != null) {
+				zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+				zeigen(Component.literal("Hier ist: " + m.name()).withStyle(ChatFormatting.WHITE));
+				Pixel.zeigen(mc, m);
+				return false;
+			}
+		}
 		// Einfache Formen kommen aus festen Vorlagen, die malen kleine KI-Modelle oft falsch
 		Bild.Vorlage vorlage = Bild.vorlageFuer(frage);
 		if (vorlage != null) {
@@ -646,7 +660,7 @@ public final class Ki {
 	 * waren fast 8000 Tokens bei jeder Frage, damit brauchte ein PC ohne passende Grafikkarte über drei Minuten.
 	 */
 	private enum Thema {
-		BILD("\\b(?:mal|male|zeichn\\w*|bild\\w*)\\b"),
+		BILD("\\b(?:mal|male|malen|zeichn\\w*|bild\\w*)\\b"),
 		XRAY("x-?ray|\\berze?\\b"),
 		MOBS("\\bmob\\w*|esp\\b|radar|warnung"),
 		WERTE("einstell|\\bstell|\\bsetz|\\bzeit\\b|\\bnacht\\b|\\btag\\b|sichtfeld|\\bfov\\b|fadenkreuz|abstand|höhe|größe|größer|kleiner|höher|\\bwert\\b|\\bauf \\d"),
@@ -703,12 +717,10 @@ public final class Ki {
 				.append("(höchstens 4 Sätze, kein Markdown, keine Listen mit Sternchen), weil die Antwort im Spiel-Chat steht. ")
 				.append("Wenn du etwas nicht sicher weißt, sag das. Erfinde keine Rezepte oder Zahlen.\n");
 		if (themen.contains(Thema.BILD)) {
-			s.append("Will der Spieler ein Bild (\"mal mir ein Haus\", \"zeichne …\"), schreib einen kurzen Satz und dann das Bild ")
-				.append("als Zeichenbild zwischen ``` und ``` (nur dafür ist das erlaubt). Höchstens ").append(Bild.MAX_ZEILEN)
-				.append(" Zeilen und ").append(Bild.MAX_BREITE).append(" Zeichen pro Zeile. Benutze nur diese Zeichen, weil sie ")
-				.append("im Minecraft-Chat gleich breit sind: / \\ _ - = + # o O ^ ~ < > und Leerzeichen, dazu Buchstaben und Ziffern ")
-				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind). Mal genau das, was gewünscht ist, ")
-				.append("nicht etwas anderes. Mal es groß genug: etwa 20 bis 30 Zeichen breit und 8 bis 14 Zeilen hoch, nicht winzig.\n");
+			s.append("Will der Spieler ein Bild, benutze sofort das Werkzeug bild_malen. Es kann jedes Minecraft-Item, jeden Mob und ")
+					.append("baum, auto, haus, herz, sonne, mond, stern, smiley, regenbogen, rakete, schiff, blume, berg, flugzeug, mann, frau. Gibt es ")
+					.append("das Gewünschte dort nicht, nimm das Ähnlichste (z. B. Löwe: ocelot, Hai: dolphin, Traktor: auto) und sag in ")
+					.append("einem kurzen Satz ehrlich, dass es nur das Ähnlichste ist. Menschen beschreibst du auf Deutsch, z. B. „frau mit blonden haaren und blauem kleid“. Mal nie selbst mit Zeichen.\n");
 		}
 		boolean eigeneWelt = Erlaubt.hier(mc);
 		if (eigeneWelt) {
@@ -812,6 +824,10 @@ public final class Ki {
 		JsonArray liste = new JsonArray();
 		liste.add(werkzeug("hilfe_schalten", "Schaltet eine Hilfe des Saskia Clients an oder aus.",
 				eigenschaft("id", "string", "Die ID der Hilfe", ids), eigenschaft("an", "boolean", "true = an, false = aus", null)));
+		if (themen.contains(Thema.BILD)) {
+			liste.add(werkzeug("bild_malen", "Zeigt dem Spieler ein farbiges Pixelbild im Chat.",
+					eigenschaft("was", "string", "Englischer Minecraft-Name (z. B. fox, diamond_sword, cake) oder baum, auto, haus, rakete …", null)));
+		}
 		liste.add(werkzeug("waypoint_setzen", "Speichert die aktuelle Position des Spielers als Waypoint.",
 				eigenschaft("name", "string", "Name des Waypoints, z. B. Haus oder Mine", null)));
 		if (themen.contains(Thema.XRAY)) {
@@ -974,7 +990,7 @@ public final class Ki {
 
 	/** Läuft im Spiel-Thread. Gibt zurück, was passiert ist (für die KI). */
 	private static String ausfuehren(Minecraft mc, String name, JsonObject a) {
-		if (!Erlaubt.hier(mc)) {
+		if (!Erlaubt.hier(mc) && !name.equals("bild_malen")) { // ein Bild im eigenen Chat ist überall in Ordnung
 			return Erlaubt.warumNicht(mc);
 		}
 		if (!name.equals("skript_anleitung") && !name.equals("rueckgaengig")) {
@@ -1013,6 +1029,14 @@ public final class Ki {
 					}
 				}
 				return "Unbekannte Hilfe: " + id;
+			}
+			case "bild_malen" -> {
+				Pixel.Motiv m = Pixel.genau(mc, text(a, "was"));
+				if (m == null) {
+					return "Das Bild gibt es nicht. Nimm einen anderen, ähnlichen englischen Minecraft-Namen.";
+				}
+				Pixel.zeigen(mc, m);
+				return "Gezeigt wurde: " + m.name() + ".";
 			}
 			case "waypoint_setzen" -> {
 				String wpName = a.has("name") ? a.get("name").getAsString().strip() : "";

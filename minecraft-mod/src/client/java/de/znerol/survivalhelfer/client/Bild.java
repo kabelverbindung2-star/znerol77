@@ -9,6 +9,8 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
 import net.minecraft.ChatFormatting;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
@@ -40,6 +42,20 @@ final class Bild {
 							senden(IntegerArgumentType.getInteger(c, "nr"));
 							return 1;
 						}))));
+		// Lehnt der Server die Unterschrift einer Nachricht ab, nimmt er bis zum neuen Verbinden keine mehr an: Rest nicht hinterherschicken
+		ClientReceiveMessageEvents.GAME.register((nachricht, leiste) -> {
+			if (!SENDEN.isEmpty() && nachricht.getContents() instanceof TranslatableContents t
+					&& (t.getKey().equals("chat.disabled.invalid_signature") || t.getKey().equals("chat.disabled.chain_broken"))) {
+				SENDEN.clear();
+				Minecraft.getInstance().execute(() -> {
+					if (Minecraft.getInstance().player != null) {
+						Minecraft.getInstance().player.sendSystemMessage(Component.literal(
+								"Bild abgebrochen: Der Server nimmt gerade keine Nachrichten von dir an. Einmal neu verbinden, dann geht es wieder.")
+								.withStyle(ChatFormatting.YELLOW));
+					}
+				});
+			}
+		});
 	}
 
 	/** Holt das Bild aus der Antwort (zwischen ``` und ```). null = kein Bild drin. */
@@ -241,24 +257,29 @@ final class Bild {
 		if (mc.player == null) {
 			return;
 		}
-		int nr = BILDER.size();
-		BILDER.add(List.copyOf(zeilen));
 		// Eigene Schrift: wie die normale, nur ist das Leerzeichen so breit wie die anderen Zeichen
 		Style schrift = Style.EMPTY.withColor(ChatFormatting.WHITE)
 				.withFont(new FontDescription.Resource(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "bild")));
 		for (String z : zeilen) {
 			mc.player.sendSystemMessage(Component.literal(z.isEmpty() ? " " : z).withStyle(schrift));
 		}
+		anbieten(mc, zeilen);
+	}
+
+	/** Fragt unter dem Bild, ob es in den öffentlichen Chat soll. Verschickt wird erst beim Klick. */
+	static void anbieten(Minecraft mc, List<String> zeilen) {
+		int nr = BILDER.size();
+		BILDER.add(List.copyOf(zeilen));
 		String text = String.join("\n", zeilen);
-		mc.player.sendSystemMessage(Component.literal("[Kopieren]").withStyle(s -> s.withColor(ChatFormatting.GREEN)
-						.withClickEvent(new ClickEvent.CopyToClipboard(text))
-						.withHoverEvent(new HoverEvent.ShowText(Component.literal("Bild in die Zwischenablage (z. B. für Discord)"))))
-				.append(Component.literal("  "))
-				.append(Component.literal("[In Chat senden]").withStyle(s -> s.withColor(ChatFormatting.AQUA)
+		mc.player.sendSystemMessage(Component.literal("In den öffentlichen Chat schicken? ").withStyle(ChatFormatting.GRAY)
+				.append(Component.literal("[Ja]").withStyle(s -> s.withColor(ChatFormatting.AQUA)
 						.withClickEvent(new ClickEvent.RunCommand("/kibild " + nr))
 						.withHoverEvent(new HoverEvent.ShowText(Component.literal(
-								"Schickt das Bild Zeile für Zeile in den Chat. Andere sehen es mit normalen Leerzeichen, "
-										+ "darum kann es bei ihnen etwas schief aussehen."))))));
+								"Schickt " + zeilen.size() + " Zeilen nacheinander in den Chat. Die anderen sehen das Bild ohne Farben."))))
+				.append(Component.literal("  "))
+				.append(Component.literal("[Kopieren]").withStyle(s -> s.withColor(ChatFormatting.GREEN)
+						.withClickEvent(new ClickEvent.CopyToClipboard(text))
+						.withHoverEvent(new HoverEvent.ShowText(Component.literal("Bild in die Zwischenablage (z. B. für Discord)")))))));
 	}
 
 	private static void senden(int nr) {

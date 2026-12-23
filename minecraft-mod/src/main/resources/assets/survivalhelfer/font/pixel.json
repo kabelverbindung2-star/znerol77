@@ -1,0 +1,36 @@
+{
+    "providers": [
+        {
+            "type": "space",
+            "advances": {
+                "\ue010": -6,
+                "\ue011": -5,
+                "\ue012": -1,
+                "\ue013": 5,
+                "\ue014": 4,
+                "\ue015": -3,
+                "\ue016": -4,
+                "\ue017": 2,
+                "\ue018": 3
+            }
+        },
+        {
+            "type": "bitmap",
+            "file": "survivalhelfer:font/pixel.png",
+            "height": 9,
+            "ascent": 7,
+            "chars": [
+                "\ue000\ue001\ue002\ue003"
+            ]
+        },
+        {
+            "type": "bitmap",
+            "file": "survivalhelfer:font/pixel_fein.png",
+            "height": 9,
+            "ascent": 7,
+            "chars": [
+                "\ue020\ue021\ue022\ue023\ue024\ue025\ue026\ue027"
+            ]
+        }
+    ]
+}

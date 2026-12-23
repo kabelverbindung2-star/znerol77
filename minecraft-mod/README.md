@@ -117,6 +117,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.54.0: `!ki` malt farbige Bilder.** „!ki mach ein Bild“ zeigt etwas Zufälliges, sonst einfach sagen, was: jedes Item,
+    viele Blöcke, alle Mobs (mit „ganz“ oder „groß“ einige von Kopf bis Fuß), dazu Baum, Auto, Haus, Herz, Regenbogen und mehr. Das geht sofort
+    und ohne Ollama. Menschen kann man beschreiben („eine Frau mit blonden Haaren und blauem Kleid“) und danach ändern („mach die
+    Haare rot“, „gib ihr eine Brille“). Unter jedem Bild steht die Frage, ob es in den öffentlichen Chat soll; dort sehen es die
+    anderen ohne Farben, als Punktmuster.
   - **Neu in 1.53.0: `!ki` ist viel schneller und startet Ollama selbst.** Bei jeder Frage geht nur noch die Anleitung mit, die
     dazu passt. Vorher war sie so lang, dass `!ki` ohne passende Grafikkarte nach drei Minuten abbrach. Läuft Ollama nicht,
     startet die Mod es. Klare Sätze wie „!ki mach Fullbright an“ oder „!ki der Hol-Bot soll Mending holen und danach Netherit“
