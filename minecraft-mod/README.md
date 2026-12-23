@@ -114,6 +114,24 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.45.0: Mace-Helfer genauer und unauffälliger, Hacks bleiben an, Weg-Linie zuverlässiger, Bot dreht wie mit der Maus**
+    - **Mace-Helfer:** Nimmt nur noch Gegner, die du beim Fallen wirklich erreichst (nicht den, der weit daneben steht);
+      von denen den, bei dem du am wenigsten danebenlandest. Schlägt nur zu, wenn der Schlag jetzt sicher trifft
+      (Fadenkreuz drauf, echte Reichweite) – kein Hauen in die Luft mehr. Dreht ruhiger und erst kurz vor dem
+      Aufprall. **Wind Charge:** Hast du sie in der Hand und wirfst (Rechtsklick), zielt er nicht – du kannst nach unten
+      schauen; erst wenn du wieder fällst, hilft er weiter.
+    - **Hacks bleiben an:** Was an war (Fly, ESPs, Mace-Helfer …), ist nach Verlassen und Wiederbetreten (und nach einem
+      Neustart) wieder an – nur auf erlaubten Servern. Freecam nicht.
+    - **Weg-Linie:** Findet jetzt auch Wege durch viel Fels (sucht ein zweites Mal schneller). Findet er gar keinen, zeigt
+      er wenigstens eine gestrichelte Luftlinie (orange, „kein Weg gefunden“); während der Suche „Weg wird gesucht …“.
+      Vorher war dann einfach nichts zu sehen.
+    - **Verlies/Mine:** Spawner mit Höhlenspinnen oder Schienen daneben = Mine, nicht Verlies.
+    - **Bot menschlicher:** Drehen mit Schwung wie mit einer Maus (anfahren, abbremsen, manchmal leicht drüber), beim
+      Laufen Kurven statt Ecken, die Hand wandert leicht statt zu zittern. Gilt für Hol-Bot, Kampf, Basen-Suche, Boot.
+    *Getestet: Mace-Helfer (naher Gegner getötet, weiter in Ruhe gelassen), Hacks nach Neustart wieder an, Weg durch
+    Fels (51 m, 44 Blöcke graben), Mine/Verlies, Bot holt Holz und tötet einen Zombie mit der neuen Drehung.
+    Nicht getestet: Wind-Charge-Pause (geht hier nicht gut, das Spiel läuft im Test nur mit 2–3 FPS), Wiederbetreten
+    eines echten Servers (nur Neustart getestet), Elytra-Mace.*
   - **Neu in 1.44.0: schönere ESPs, Wege zu Bauwerken, Basen schon ab ein paar Kisten**
     - **Base-ESP schöner:** Schilder mit Farbstreifen, Titel („BASE“ / „Base?“ / Bauwerk) und kleiner Zeile (Entfernung,
       Punkte); weit entfernte Bauwerke (über 100 m) nur klein.

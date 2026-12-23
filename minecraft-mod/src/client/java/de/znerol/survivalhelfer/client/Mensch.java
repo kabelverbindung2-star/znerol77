@@ -25,40 +25,70 @@ final class Mensch {
 		return von + ZUFALL.nextInt(bis - von + 1);
 	}
 
+	/** Wie eine Hand an der Maus: die Drehung hat Schwung, wird schneller und bremst wieder ab. */
+	private static float tempoYaw;
+	private static float tempoPitch;
+	private static int letzterTick = -10;
+	/** Langsames Wandern des Ziels (die Hand ist nie ganz ruhig, aber zittert auch nicht). */
+	private static float wanderYaw;
+	private static float wanderPitch;
+
+	private static void schwung(LocalPlayer p, float dy, float dp, float max, float anfahren, float bremsen, float pitchAnteil) {
+		if (p.tickCount - letzterTick > 2) {
+			tempoYaw = 0; // neue Bewegung: aus der Ruhe anfangen
+			tempoPitch = 0;
+		}
+		letzterTick = p.tickCount;
+		// Wunsch-Tempo: weit weg schnell, nah langsam (bremst vor dem Ziel)
+		float sollY = Mth.clamp(dy * bremsen, -max, max);
+		float sollP = Mth.clamp(dp * bremsen, -max * pitchAnteil, max * pitchAnteil);
+		// Tempo ändert sich nur allmählich (Beschleunigen und Abbremsen brauchen Zeit)
+		float a = Math.max(0.6F, max * anfahren);
+		tempoYaw += Mth.clamp(sollY - tempoYaw, -a, a);
+		tempoPitch += Mth.clamp(sollP - tempoPitch, -a, a);
+		wanderYaw = Mth.clamp(wanderYaw + (float) zufall(-0.08, 0.08), -0.6F, 0.6F);
+		wanderPitch = Mth.clamp(wanderPitch + (float) zufall(-0.06, 0.06), -0.4F, 0.4F);
+		// beim schnellen Drehen etwas ungenauer
+		float unruhe = Math.min(0.25F, (Math.abs(tempoYaw) + Math.abs(tempoPitch)) * 0.02F);
+		p.setYRot(p.getYRot() + tempoYaw + wanderYaw * 0.1F + (float) zufall(-unruhe, unruhe));
+		p.setXRot(Mth.clamp(p.getXRot() + tempoPitch + wanderPitch * 0.1F + (float) zufall(-unruhe, unruhe) * 0.5F, -90F, 90F));
+	}
+
 	/**
-	 * Dreht ein Stück zum Ziel: am Anfang schnell, kurz vorm Ziel langsamer, mit leichtem Zittern.
-	 * Gibt true zurück, wenn der Blick ungefähr da ist.
+	 * Dreht ein Stück zum Ziel: anfahren, schnell, vor dem Ziel abbremsen; bei großen Drehungen manchmal
+	 * leicht drüber und zurück. Gibt true zurück, wenn der Blick ungefähr da ist.
 	 */
 	static boolean drehen(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
 		// Schon fast drauf: ruhig halten, nicht nachzittern (ein Mensch korrigiert kleine Abweichungen nicht)
 		if (Math.abs(dy) < 1.5F && Math.abs(dp) < 1.5F) {
+			tempoYaw *= 0.4F;
+			tempoPitch *= 0.4F;
 			return true;
 		}
-		float anteil = 0.4F;
-		// Bei großen Drehungen selten etwas zu weit drehen, dann zurück (wie mit der Maus)
+		float bremsen = 0.35F;
 		if (Math.abs(dy) > 45F && ZUFALL.nextInt(6) == 0) {
-			anteil = 1.06F;
+			bremsen = 0.5F; // etwas zu schwungvoll: dreht kurz drüber und kommt zurück
 		}
-		float sy = Mth.clamp(dy * anteil, -maxProTick, maxProTick);
-		float sp = Mth.clamp(dp * anteil, -maxProTick, maxProTick);
-		p.setYRot(p.getYRot() + sy);
-		p.setXRot(Mth.clamp(p.getXRot() + sp, -90F, 90F));
+		schwung(p, dy, dp, maxProTick, 0.35F, bremsen, 1F);
 		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;
 	}
 
 	/**
-	 * Weich drehen beim Laufen: gleichmäßig, ohne Überdrehen und fast ohne Zittern, kleine Abweichungen
+	 * Weich drehen beim Laufen: Kurven statt Ecken, kaum Zittern, kleine Abweichungen
 	 * werden nicht korrigiert (sonst wackelt der Blick).
 	 */
 	static boolean drehenWeich(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
-		float sy = Math.abs(dy) < 1.5F ? 0F : Mth.clamp(dy * 0.3F, -maxProTick, maxProTick);
-		float sp = Math.abs(dp) < 2F ? 0F : Mth.clamp(dp * 0.2F, -maxProTick * 0.5F, maxProTick * 0.5F);
-		p.setYRot(p.getYRot() + sy);
-		p.setXRot(Mth.clamp(p.getXRot() + sp, -90F, 90F));
+		if (Math.abs(dy) < 2F) {
+			dy = 0;
+		}
+		if (Math.abs(dp) < 3F) {
+			dp = 0;
+		}
+		schwung(p, dy, dp, maxProTick, 0.2F, 0.22F, 0.4F);
 		return Math.abs(dy) < 6F;
 	}
 

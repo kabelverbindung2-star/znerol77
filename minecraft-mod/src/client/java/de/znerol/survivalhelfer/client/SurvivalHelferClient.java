@@ -239,8 +239,10 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		if (!eigeneWelt) {
 			allesAusschalten(mc, player);
+			warErlaubt = false;
 			return;
 		}
+		hacksMerken(mc, player);
 
 		HelferState.host = Erlaubt.eigeneWelt(mc) ? player.getUUID() : null;
 		// Werte aus den Einstellungen (eingebauter Server oder MehrspielerHilfen)
@@ -323,6 +325,36 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		} else if (player.getY() > boden + grenze) {
 			player.setPos(player.getX(), boden + grenze, player.getZ());
 			player.setDeltaMovement(tempo.x, Math.min(tempo.y, 0), tempo.z);
+		}
+	}
+
+	private static boolean warErlaubt;
+
+	/** Hacks bleiben wie sie waren: beim Betreten wieder anschalten, solange man drin ist jede Sekunde merken. */
+	private static void hacksMerken(Minecraft mc, LocalPlayer player) {
+		if (!warErlaubt) {
+			warErlaubt = true;
+			java.util.List<String> an = Einstellungen.aktiveHacks();
+			boolean xray = false;
+			for (Hacks.Hack h : Hacks.ALLE) {
+				if (an.contains(h.id()) && !h.istAn() && !h.id().equals("freecam")) {
+					h.setzen().accept(true);
+					xray |= h.id().equals("xray");
+				}
+			}
+			if (xray) {
+				xrayGeaendert(mc);
+			}
+			return;
+		}
+		if (player.tickCount % 20 == 0) {
+			java.util.List<String> an = new java.util.ArrayList<>();
+			for (Hacks.Hack h : Hacks.ALLE) {
+				if (h.istAn() && !h.id().equals("freecam")) {
+					an.add(h.id());
+				}
+			}
+			Einstellungen.aktiveHacksSetzen(an);
 		}
 	}
 

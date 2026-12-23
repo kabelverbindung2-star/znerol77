@@ -265,6 +265,14 @@ public final class BaseEsp {
 			String beId = BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath();
 			if (beId.equals("bell") || beId.equals("trial_spawner") || beId.equals("vault") || beId.equals("mob_spawner")) {
 				arten.merge(beId, 1, Integer::sum);
+				if (be instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity sp) {
+					// Höhlenspinnen-Spawner gibt es nur in Minen; Verliese haben Zombie, Skelett oder Spinne
+					Entity mob = sp.getSpawner().getOrCreateDisplayEntity(level, be.getBlockPos());
+					if (mob != null) {
+						String typ = BuiltInRegistries.ENTITY_TYPE.getKey(mob.getType()).getPath();
+						arten.merge("spawner_" + typ, 1, Integer::sum);
+					}
+				}
 				ay += be.getBlockPos().getY();
 				ax += be.getBlockPos().getX();
 				az += be.getBlockPos().getZ();
@@ -596,7 +604,7 @@ public final class BaseEsp {
 			return "Mine";
 		}
 		if (z.applyAsInt("mob_spawner") > 0) {
-			return z.applyAsInt("cobweb") >= 2 ? "Mine" : "Verlies";
+			return z.applyAsInt("cobweb") >= 2 || z.applyAsInt("spawner_cave_spider") > 0 || z.applyAsInt("rail") >= 2 ? "Mine" : "Verlies";
 		}
 		// Verlies-Form (bemooster Bruchstein + 1–2 Kisten), aber kein Spawner: jemand hat ihn abgebaut
 		int kisten = was.getOrDefault("Kiste", 0);

@@ -42,6 +42,8 @@ final class MaceHelfer {
 	private static int wechsel;
 	private static int wechselWarten;
 	private static int maceSlotVorher = -1;
+	/** Nach einem Wind-Charge-Wurf kurz nicht zielen (sonst kann man nicht nach unten schauen und werfen). */
+	private static int windPause;
 
 	private MaceHelfer() {
 	}
@@ -51,6 +53,14 @@ final class MaceHelfer {
 			return;
 		}
 		int maceSlot = slot(p, s -> s.is(Items.MACE));
+		// Wind Charge in der Hand und Rechtsklick (oder gerade geworfen): nicht zielen, du schaust selbst
+		boolean wind = p.getMainHandItem().is(Items.WIND_CHARGE) || p.getOffhandItem().is(Items.WIND_CHARGE);
+		if (wind && mc.options.keyUse.isDown()) {
+			windPause = 15;
+		}
+		if (windPause > 0) {
+			windPause--;
+		}
 		boolean gleitet = p.isFallFlying();
 		boolean faellt = !p.onGround() && !p.isInWater() && !p.onClimbable()
 				&& (gleitet ? p.getDeltaMovement().y < -0.4 : p.getDeltaMovement().y < -0.2 && p.fallDistance > 1.5);
@@ -66,7 +76,7 @@ final class MaceHelfer {
 		int staerke = Einstellungen.MACE_STAERKE.wert(); // 1 ganz leicht … 5 stark
 		int modus = Einstellungen.MACE_MODUS.wert(); // 0 zielen + hauen, 1 nur zielen, 2 nur hauen
 		double sichtWinkel = 8 + staerke * 10; // nur Gegner, die schon fast vor dir sind (18–58 Grad); sonst nichts
-		if (ziel == null || !passt(p, ziel, sichtWinkel + 20)) {
+		if (ziel == null || !passt(p, ziel, sichtWinkel + 20) || daneben(p, ziel) > erlaubt(p, ziel) + 2) {
 			LivingEntity neu = finden(mc, p, sichtWinkel);
 			if (neu != ziel) {
 				zielVergessen();
@@ -131,17 +141,23 @@ final class MaceHelfer {
 			}
 		}
 
-		if (modus != 2) {
+		// Wind Charge: du schaust selbst (zum Werfen nach unten); erst wenn du wieder fällst und nicht wirfst, zielt er
+		boolean selbstSchauen = windPause > 0 || wind && p.getDeltaMovement().y > -0.5;
+		if (selbstSchauen) {
+			status(mc, p, "Wind Charge – du schaust selbst");
+		}
+		// Erst kurz vor dem Aufprall zielen (früh und schnell drehen sieht nach Hack aus)
+		if (modus != 2 && !selbstSchauen && ticksBisUnten < 14) {
 			// Vorausdenken: aus der Augenhöhe, die du in 2 Ticks hast (beim Fallen ändert sich der Winkel schnell)
 			Vec3 auge = p.getEyePosition().add(p.getDeltaMovement().scale(d < 8 ? 2 : 1));
 			Vec3 r = punkt.subtract(auge);
 			float yaw = (float) Math.toDegrees(Math.atan2(-r.x, r.z));
 			float pitch = (float) -Math.toDegrees(Math.atan2(r.y, r.horizontalDistance()));
-			float max = (float) ((0.6 + staerke * 1.6) * Mth.clamp(12 / Math.max(d, 3), 0.7, 1.9));
+			float max = (float) ((0.5 + staerke * 1.1) * Mth.clamp(12 / Math.max(d, 3), 0.7, 1.6));
 			mausDrehen(p, yaw, pitch, max);
 		}
 
-		if (modus != 1 && !gleitet && imBlick(p, ziel)) {
+		if (modus != 1 && !gleitet && trifft(mc, p, ziel)) {
 			if (warten < 0) {
 				warten = p.getDeltaMovement().y < -0.9 ? 0 : Mensch.ticks(0, 1); // kurz zögern, beim schnellen Fall nicht
 			}
@@ -209,9 +225,9 @@ final class MaceHelfer {
 			sollP = 0;
 		}
 		// Tempo ändert sich nicht sprunghaft (Hand braucht Zeit zum Beschleunigen und Abbremsen)
-		drehYaw += Mth.clamp(sollY - drehYaw, -max * 0.6F, max * 0.6F);
-		drehPitch += Mth.clamp(sollP - drehPitch, -max * 0.6F, max * 0.6F);
-		float zittern = (float) Math.min(0.35, (Math.abs(drehYaw) + Math.abs(drehPitch)) * 0.04);
+		drehYaw += Mth.clamp(sollY - drehYaw, -max * 0.35F, max * 0.35F);
+		drehPitch += Mth.clamp(sollP - drehPitch, -max * 0.35F, max * 0.35F);
+		float zittern = (float) Math.min(0.2, (Math.abs(drehYaw) + Math.abs(drehPitch)) * 0.025);
 		p.setYRot(p.getYRot() + drehYaw + (float) Mensch.zufall(-zittern, zittern));
 		p.setXRot(Mth.clamp(p.getXRot() + drehPitch + (float) Mensch.zufall(-zittern, zittern) * 0.6F, -90F, 90F));
 	}
@@ -248,14 +264,44 @@ final class MaceHelfer {
 	}
 
 	/** Ist der Gegner wirklich vor dem Fadenkreuz und in Reichweite? */
-	private static boolean imBlick(LocalPlayer p, LivingEntity e) {
-		double reichweite = p.entityInteractionRange() + 0.2;
+	/**
+	 * Trifft ein Schlag JETZT wirklich? Genau wie das Spiel: Strahl aus dem Auge in Blickrichtung, echte Reichweite,
+	 * Hitbox ohne Zugabe, nichts dazwischen. Sonst lieber warten als in die Luft hauen.
+	 */
+	private static boolean trifft(Minecraft mc, LocalPlayer p, LivingEntity e) {
+		if (mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult t && t.getEntity() == e) {
+			return true; // das Fadenkreuz liegt schon drauf (wie ein normaler Linksklick)
+		}
+		double reichweite = p.entityInteractionRange();
 		Vec3 auge = p.getEyePosition();
-		AABB box = e.getBoundingBox().inflate(0.2);
+		AABB box = e.getBoundingBox();
 		if (box.contains(auge)) {
 			return true;
 		}
-		return box.clip(auge, auge.add(p.getViewVector(1.0F).scale(reichweite))).isPresent() && p.hasLineOfSight(e);
+		var treffer = box.clip(auge, auge.add(p.getViewVector(1.0F).scale(reichweite)));
+		return treffer.isPresent() && treffer.get().distanceTo(auge) <= reichweite - 0.05 && p.hasLineOfSight(e);
+	}
+
+	/** Wo landest du (Höhe des Gegners), wenn du einfach weiterfällst? Abstand zu dem Ort, wo er dann ist. */
+	private static double daneben(LocalPlayer p, LivingEntity e) {
+		Vec3 pos = p.getEyePosition();
+		Vec3 v = p.getDeltaMovement();
+		double zielY = e.getY() + e.getBbHeight();
+		int t = 0;
+		while (pos.y > zielY + 1 && t < 40) {
+			v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+			pos = pos.add(v);
+			t++;
+		}
+		Vec3 tempo = e.position().subtract(e.xo, e.yo, e.zo);
+		Vec3 dann = e.position().add(tempo.x * t, 0, tempo.z * t);
+		return pos.subtract(dann).horizontalDistance();
+	}
+
+	/** So viel darf man danebenliegen: Reichweite plus, was du in der Luft noch lenken kannst. */
+	private static double erlaubt(LocalPlayer p, LivingEntity e) {
+		double hoehe = Math.max(0, p.getY() - e.getY());
+		return p.entityInteractionRange() + Math.min(4, hoehe * 0.15);
 	}
 
 	private static boolean passt(LocalPlayer p, LivingEntity e, double winkel) {
@@ -295,6 +341,9 @@ final class MaceHelfer {
 		if (!p.hasLineOfSight(naechster)) {
 			return name + "keine Sicht";
 		}
+		if (daneben(p, naechster) > erlaubt(p, naechster)) {
+			return name + "nicht erreichbar (du landest " + (int) daneben(p, naechster) + " m daneben)";
+		}
 		return name + (int) winkelZu(p, naechster) + "° daneben (erlaubt " + (int) winkel + "°)";
 	}
 
@@ -304,14 +353,14 @@ final class MaceHelfer {
 	}
 
 	private static LivingEntity finden(Minecraft mc, LocalPlayer p, double winkel) {
+		// Nur, wen du beim Fallen auch erreichst; davon den, bei dem du am wenigsten danebenliegst
 		LivingEntity bestes = null;
-		double besterWinkel = -2;
-		Vec3 blick = p.getViewVector(1.0F);
+		double bester = Double.MAX_VALUE;
 		for (Entity e : mc.level.entitiesForRendering()) {
 			if (e instanceof LivingEntity l && passt(p, l, winkel)) {
-				double c = l.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize().dot(blick);
-				if (c > besterWinkel) {
-					besterWinkel = c;
+				double dn = daneben(p, l);
+				if (dn <= erlaubt(p, l) && dn < bester) {
+					bester = dn;
 					bestes = l;
 				}
 			}

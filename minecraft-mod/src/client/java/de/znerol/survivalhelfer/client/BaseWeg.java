@@ -26,6 +26,11 @@ import net.minecraft.world.phys.Vec3;
 final class BaseWeg {
 	private static final int PRO_TICK = 4000;
 	private static final int MAX_KNOTEN = 250_000;
+	/** Suche ohne Ergebnis (zu weit, zugebaut): dann wenigstens die Luftlinie zeigen. */
+	private static boolean keinWeg;
+	/** Wie stark die Suche aufs Ziel drängt; wird bei einem Fehlschlag erhöht (schneller, Weg etwas schlechter). */
+	private static long gier = 13;
+	private static BlockPos sucheStart;
 
 	private static List<BlockPos> weg = List.of();
 	private static List<BlockPos> graben = List.of();
@@ -133,9 +138,20 @@ final class BaseWeg {
 		if (!neu && startVorher != null && start.distManhattan(startVorher) < 6 && !weg.isEmpty()) {
 			return; // noch aktuell
 		}
+		if (neu) {
+			weg = List.of(); // nicht mehr den Weg zum alten Ziel zeigen
+			graben = List.of();
+			keinWeg = false;
+		}
 		ziel = beste;
 		startVorher = start;
 		sucheZiel = BlockPos.containing(beste.mitte());
+		gier = 13;
+		sucheAnfangen(start);
+	}
+
+	private static void sucheAnfangen(BlockPos start) {
+		sucheStart = start;
 		offen = new PriorityQueue<>((a, b) -> Long.compare(a[1], b[1]));
 		herkunft = new HashMap<>();
 		kosten = new HashMap<>();
@@ -154,14 +170,20 @@ final class BaseWeg {
 
 	private static long schaetzung(BlockPos a, BlockPos b) {
 		// leicht übergewichtet: schneller, Weg fast so gut
-		return (long) ((Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) + Math.abs(a.getZ() - b.getZ())) * 13L);
+		return (long) ((Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) + Math.abs(a.getZ() - b.getZ())) * gier);
 	}
 
 	private static void weiterSuchen(ClientLevel level) {
 		int graben = Einstellungen.BASE_WEG_GRABEN.wert();
 		for (int i = 0; i < PRO_TICK; i++) {
 			if (offen.isEmpty() || knoten++ > MAX_KNOTEN) {
-				offen = null; // kein Weg gefunden – alten behalten
+				if (gier < 100 && sucheStart != null) {
+					gier *= 3; // noch einmal, diesmal gieriger (durch Fels sonst zu viele Möglichkeiten)
+					sucheAnfangen(sucheStart);
+					return;
+				}
+				offen = null; // kein Weg gefunden – alten behalten, sonst Luftlinie
+				keinWeg = weg.isEmpty();
 				return;
 			}
 			long jetzt = offen.poll()[0];
@@ -249,13 +271,18 @@ final class BaseWeg {
 		weg = w;
 		graben = g;
 		offen = null;
+		keinWeg = false;
 	}
 
 	static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
-		if (!HelferState.baseEsp || weg.isEmpty() || mc.player == null || ziel == null) {
+		if (!HelferState.baseEsp || mc.player == null || ziel == null) {
 			return;
 		}
 		Vec3 ich = mc.player.position();
+		if (weg.isEmpty()) {
+			luftlinie(g, mc, font, ich);
+			return;
+		}
 		// ab dem Wegpunkt, der dir am nächsten ist (den Teil hinter dir nicht mehr zeigen)
 		int start = 0;
 		double nah = Double.MAX_VALUE;
@@ -298,6 +325,29 @@ final class BaseWeg {
 		int meter = (int) Math.sqrt(ziel.mitte().distanceToSqr(ich));
 		HelferHud.schild(g, mc, font, ziel.mitte(), 0xFF55FF55, "Weg: " + ziel.name(),
 				meter + " m · " + (n - start) + " Schritte · " + graben.size() + " Blöcke graben");
+	}
+
+	/** Noch kein Weg (wird gesucht oder keiner gefunden): gestrichelte Linie direkt zum Ziel. */
+	private static void luftlinie(GuiGraphicsExtractor g, Minecraft mc, Font font, Vec3 ich) {
+		Vec3 ziel3 = ziel.mitte();
+		Vec3 r = ziel3.subtract(ich);
+		double laenge = r.length();
+		int farbe = keinWeg ? 0xFFFFAA33 : 0xFF55FF55;
+		double[] vorher = null;
+		for (int i = 0; i <= 40; i++) {
+			double t = Math.min(1, (2 + i * 1.5) / Math.max(laenge, 1)); // erst 2 m vor dir, dann alle 1,5 m
+			double[] jetzt = HelferHud.projizieren(g, mc, ich.add(r.scale(t)).add(0, 0.15, 0));
+			if (vorher != null && jetzt != null && i % 2 == 1) {
+				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], 0x66000000, 4);
+				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], farbe, 2);
+			}
+			vorher = jetzt;
+			if (t >= 1) {
+				break;
+			}
+		}
+		HelferHud.schild(g, mc, font, ziel3, farbe, "Weg: " + ziel.name(),
+				(int) laenge + " m · " + (keinWeg ? "kein Weg gefunden – Luftlinie" : "Weg wird gesucht …"));
 	}
 
 	private static int mischen(int a, int b, float t) {

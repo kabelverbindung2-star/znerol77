@@ -40,6 +40,8 @@ public final class Einstellungen {
 		boolean hilfenListe = true;
 		/** Angepinnte Hilfen (Favoriten im Menü). */
 		List<String> angepinnt = new ArrayList<>();
+		/** Welche Hacks an waren (kommen nach Verlassen/Neustart wieder an, auf erlaubten Servern). */
+		List<String> aktiveHacks = new ArrayList<>();
 		/** Wo die Anzeigen stehen: 0 = links/oben, 1 = rechts/unten. */
 		float infoX = 0F;
 		float infoY = 0F;
@@ -562,6 +564,21 @@ public final class Einstellungen {
 			SurvivalHelfer.LOGGER.warn("Konnte Einstellungen nicht laden", e);
 		}
 		return false;
+	}
+
+	public static List<String> aktiveHacks() {
+		if (daten.aktiveHacks == null) {
+			daten.aktiveHacks = new ArrayList<>();
+		}
+		return daten.aktiveHacks;
+	}
+
+	/** Merkt sich die aktiven Hacks (speichert nur, wenn sich etwas geändert hat). */
+	public static void aktiveHacksSetzen(List<String> ids) {
+		if (!ids.equals(aktiveHacks())) {
+			daten.aktiveHacks = new ArrayList<>(ids);
+			speichern();
+		}
 	}
 
 	public static void speichern() {
