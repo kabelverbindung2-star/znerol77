@@ -59,6 +59,20 @@ final class Stellung {
 			return ort;
 		}
 		nest = spawner.immutable();
+		falle = false;
+		BlockPos lauer = fallenPlatz(level, spawner);
+		if (lauer != null) {
+			ort = lauer;
+			vorn = Direction.NORTH;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (begehbar(level, ort.relative(d))) {
+					vorn = d;
+				}
+			}
+			neu();
+			falle = true;
+			return ort;
+		}
 		BlockPos fern = fernPlatz(level, spawner);
 		if (fern != null) {
 			ort = fern;
@@ -105,13 +119,136 @@ final class Stellung {
 		return ort;
 	}
 
+	/** Wo er hinläuft, um hineinzukommen: ist das Loch schon gegraben, bis auf dessen Boden. */
+	static BlockPos zugang(ClientLevel level) {
+		return falle && leer(level, ort.below()) ? ort.below() : ort;
+	}
+
 	private static BlockPos nest;
+	/** Lohen-Falle: in Kopfhöhe ist alles zu, unten bleiben Schlitze offen (siehe {@link #fallenPlatz}). */
+	private static boolean falle;
+	/** Diese Schlitze bleiben bis zu diesem Tick zu, weil dort etwas hereingeschossen hat. */
+	private static final Map<Direction, Integer> SCHLITZ_ZU = new HashMap<>();
+	private static int ausfall;
+
+	/**
+	 * Der Platz für die Lohen-Falle: direkt am Spawner. Er baut sich ringsum zu, gräbt sich einen Block tief ein und
+	 * macht dann unten Schlitze auf. Seine Augen sind so knapp über dem Boden: Lohen, die zwei bis drei Blöcke vor dem
+	 * Schlitz stehen, kann er treffen, sie sehen ihn aber nicht (der Block über dem Schlitz ist im Weg).
+	 */
+	private static BlockPos fallenPlatz(ClientLevel level, BlockPos spawner) {
+		BlockPos beste = null;
+		double note = -90;
+		for (BlockPos f : BlockPos.betweenClosed(spawner.offset(-4, -3, -4), spawner.offset(4, 1, 4))) {
+			// Ein Loch von früher (z. B. vor einem Tod) nur, wenn es sonst nichts gibt
+			boolean loch = leer(level, f) && leer(level, f.above()) && leer(level, f.below());
+			if (!loch && !(begehbar(level, f) && voll(level, f.below())) || f.distManhattan(spawner) < 2 || !voll(level, f.below(2))) {
+				continue;
+			}
+			boolean dicht = true;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				dicht &= voll(level, f.below().relative(d));
+			}
+			if (!dicht) {
+				continue; // unten kämen sie sonst seitlich heran
+			}
+			int schlitze = 0;
+			double n = -Math.sqrt(f.distSqr(spawner)) * 0.7 - (loch ? 40 : 0); // im alten Loch zu bauen dauert zu lange
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos b = f.relative(d);
+				if (begehbar(level, b) && begehbar(level, b.relative(d))) {
+					schlitze++;
+					n += 3;
+					for (int seite = -1; seite <= 1; seite++) {
+						// Wo eine Lohe stehen muss, damit er sie trifft
+						n += begehbar(level, b.relative(d).relative(d.getClockWise(), seite)) ? 0.5 : 0;
+						n += begehbar(level, b.relative(d, 2).relative(d.getClockWise(), seite)) ? 0.3 : 0;
+					}
+				}
+				for (BlockPos x : new BlockPos[] {b, b.above()}) {
+					if (!leer(level, x) && !level.getBlockState(x).isCollisionShapeFullBlock(level, x)) {
+						n -= 5; // Zaun oder Stufe: da sieht man hindurch
+					}
+				}
+			}
+			if (schlitze >= 2 && n > note) {
+				note = n;
+				beste = f.immutable();
+			}
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: {} Note {} Spawner {}", beste, note, spawner);
+		}
+		return beste;
+	}
+
+	private static boolean voll(ClientLevel level, BlockPos b) {
+		return level.getBlockState(b).isCollisionShapeFullBlock(level, b) && !level.getBlockState(b).is(Blocks.SPAWNER);
+	}
+
+	/** Darf an dieser Seite unten ein Schlitz offen sein? */
+	private static boolean schlitz(ClientLevel level, Direction d) {
+		BlockPos b = ort.relative(d);
+		return falle && gebaut && leer(level, ort.below()) && !leer(level, ort.relative(d).above()) && SCHLITZ_ZU.getOrDefault(d, 0) <= zeit && begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
+	}
+
+	/** Abbauen, aber mit der Spitzhacke in der Hand (mit einem Stein in der Hand dauert es ewig). */
+	private static void graben(Minecraft mc, LocalPlayer p, BlockPos b, float tempo) {
+		if (HolBot.nimm(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES)) || !Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES))) {
+			Sicht.abbauen(mc, p, b, tempo);
+		}
+	}
+
+	/** Von drinnen auf Füße schlagen, Schlitze auf- und zumachen. true = dieser Tick ist verbraucht. */
+	private static boolean lauern(Minecraft mc, LocalPlayer p, ClientLevel level, List<Entity> gesehen) {
+		// Etwas sieht ihn durch einen Schlitz: diese Seite eine Weile zumachen
+		for (Entity e : gesehen) {
+			if (e.distanceTo(p) > 3 && p.hurtTime > 0) {
+				Vec3 r = e.position().subtract(p.position());
+				SCHLITZ_ZU.put(Direction.getApproximateNearest(r.x, 0, r.z), zeit + 20 * 40);
+			}
+		}
+		Entity ziel = null;
+		Vec3 punkt = null;
+		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(3), x -> x instanceof Enemy && x.isAlive()
+				&& !(x instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin))) {
+			Vec3 t = treffPunkt(p, level, e);
+			if (t != null && (ziel == null || ((net.minecraft.world.entity.LivingEntity) e).getHealth() < ((net.minecraft.world.entity.LivingEntity) ziel).getHealth())) {
+				ziel = e;
+				punkt = t;
+			}
+		}
+		if (ziel != null) {
+			kaempfen(mc, p, ziel, punkt);
+			return true;
+		}
+		if (p.getHealth() < 8) {
+			return false; // erst erholen
+		}
+		if (voll(level, ort.below()) && voll(level, ort.below(2))) {
+			mc.options.keyUse.setDown(false);
+			HolBot.oben(p, "gräbt sich ein", net.minecraft.ChatFormatting.AQUA);
+			graben(mc, p, ort.below(), 26F);
+			return true;
+		}
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos b = ort.relative(d);
+			if (schlitz(level, d) && !leer(level, b) && !leer(level, b.above()) && Werkbank.bauBlock(new net.minecraft.world.item.ItemStack(level.getBlockState(b).getBlock()))) {
+				mc.options.keyUse.setDown(false);
+				HolBot.oben(p, "macht einen Schlitz auf", net.minecraft.ChatFormatting.AQUA);
+				graben(mc, p, b, 26F);
+				return true;
+			}
+		}
+		return false;
+	}
 
 	private static void neu() {
 		draussen = false;
 		ruhig = 0;
 		tuerAuf = false;
 		GEHT_NICHT.clear();
+		SCHLITZ_ZU.clear();
 		gebaut = false;
 	}
 
@@ -181,12 +318,19 @@ final class Stellung {
 	}
 
 	static boolean steht(LocalPlayer p) {
-		return ort != null && p.blockPosition().equals(ort);
+		return ort != null && (p.blockPosition().equals(ort) || falle && p.blockPosition().equals(ort.below()));
 	}
 
 	/** Der letzte halbe Schritt: genau in die Mitte des Platzes. */
 	static boolean fastDa(Minecraft mc, LocalPlayer p) {
 		Vec3 m = Vec3.atBottomCenterOf(ort);
+		if (falle && ausgang != null && rausTick > 0 && zeitSeit(p) < 20 * 12 && m.subtract(p.position()).horizontalDistance() < 4.5 && Math.abs(m.y - p.getY()) < 1.3) {
+			// Nach dem Ruten-Holen auf direktem Weg durch dieselbe Tür zurück
+			BlockPos vorTuer = ort.relative(ausgang);
+			Reise.stopp();
+			HolBot.gehe(mc, p, p.blockPosition().equals(vorTuer) ? m : Vec3.atBottomCenterOf(vorTuer), p.horizontalCollision);
+			return true;
+		}
 		if (m.subtract(p.position()).horizontalDistance() > 1.1 || Math.abs(m.y - p.getY()) > 0.6) {
 			return false;
 		}
@@ -204,14 +348,14 @@ final class Stellung {
 		int n = schuetzen(p).size();
 		// Lange nichts getroffen: Sie sind so nicht zu erreichen. Hineingehen, essen, dann neu ansetzen
 		boolean patt = BotKampf.ohneSchlag(p) > 20 * 15 && zeitSeit(p) > 20 * 15;
-		if (draussen && n > 0 && (schwach(p, n) || patt)) {
+		if (draussen && (n > 0 && (schwach(p, n) || patt) || falle && (zeitSeit(p) > 20 * 4 || beute(p) == null))) {
 			draussen = false; // genug, zurück ins Häuschen
 		}
 		if (draussen && n == 0 && p.getHealth() <= 12) {
 			draussen = false; // keiner sieht ihn: gute Gelegenheit zum Erholen
 		}
 		// Steht das Häuschen noch nicht, bringt es mitten im Kampf nichts: bei gutem Leben erst kämpfen
-		return !draussen && n > 0 && (gebaut || p.getHealth() < 15);
+		return !draussen && n > 0 && (falle || gebaut || p.getHealth() < 15);
 	}
 
 	/** Auf den letzten Metern des Rückzugs: nicht mehr für jeden Feuerball stehen bleiben. */
@@ -237,7 +381,10 @@ final class Stellung {
 		return false;
 	}
 
+	private static int ohneTreffer;
 	private static int rausTick;
+	/** Die Tür, durch die er zuletzt hinaus ist. */
+	private static Direction ausgang;
 
 	private static int zeitSeit(LocalPlayer p) {
 		return p.tickCount < rausTick ? 9999 : p.tickCount - rausTick;
@@ -287,13 +434,30 @@ final class Stellung {
 	}
 
 	private static BlockPos naechsterBlock(ClientLevel level) {
+		if (falle && !gebaut) {
+			// Unter Beschuss: Seite für Seite ganz zu, zuerst da, wo die meisten schießen
+			LocalPlayer p = Minecraft.getInstance().player;
+			List<Entity> s = schuetzen(p);
+			List<Direction> seiten = new ArrayList<>(List.of(vorn, vorn.getClockWise(), vorn.getCounterClockWise(), vorn.getOpposite()));
+			seiten.sort(java.util.Comparator.comparingInt(d -> (int) -s.stream().filter(e -> (e.getX() - p.getX()) * d.getStepX() + (e.getZ() - p.getZ()) * d.getStepZ() > 0.6 * e.distanceTo(p)).count()));
+			for (Direction d : seiten) {
+				for (int h = 0; h <= 1; h++) {
+					if (fehlt(level, ort.above(h).relative(d)) && !leer(level, ort.above(h).relative(d).below())) {
+						return ort.above(h).relative(d);
+					}
+				}
+			}
+		}
 		// Zuerst zu den Füßen und in Kopfhöhe rundherum, dann das Dach
 		for (int h = 0; h <= 1; h++) {
 			for (Direction d : new Direction[] {vorn, vorn.getClockWise(), vorn.getCounterClockWise(), vorn.getOpposite()}) {
 				BlockPos b = ort.above(h).relative(d);
-				if (fehlt(level, b)) {
+				if (fehlt(level, b) && !(h == 0 && schlitz(level, d))) {
 					if (h == 0 && leer(level, b.below()) && fehlt(level, b.below())) {
 						return b.below(); // hier geht es hinunter: erst den Boden
+					}
+					if (h == 1 && leer(level, b.below()) && leer(level, ort.below()) && GEHT_NICHT.getOrDefault(b.below(), -9999) < zeit) {
+						return b.below(); // aus dem Loch heraus geht der obere nur auf dem unteren (der kommt danach wieder weg)
 					}
 					return b;
 				}
@@ -305,16 +469,44 @@ final class Stellung {
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				halt |= !leer(level, dach.relative(d));
 			}
-			BlockPos rand = dach.relative(vorn.getOpposite());
-			if (halt || fehlt(level, rand)) {
-				return halt ? dach : rand;
+			if (halt) {
+				return dach;
+			}
+			// Ein Hilfsblock oben auf einer Wand, daran hält das Dach. Klappt eine Seite nicht, die nächste
+			for (Direction d : new Direction[] {vorn.getOpposite(), vorn.getClockWise(), vorn.getCounterClockWise(), vorn}) {
+				if (fehlt(level, dach.relative(d)) && !leer(level, dach.relative(d).below())) {
+					return dach.relative(d);
+				}
 			}
 		}
 		return null;
 	}
 
 	/** Hier geht er hinaus: eine Seite mit Boden, am liebsten vorn. */
-	private static Direction tuer(ClientLevel level) {
+	/** Eine Lohenrute gleich vor der Falle, die er schnell holen kann. */
+	private static net.minecraft.world.entity.item.ItemEntity beute(LocalPlayer p) {
+		return p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(ort).inflate(7, 1.6, 7),
+				e -> e.getItem().is(Items.BLAZE_ROD) && !e.isInLava()).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+	}
+
+	private static Direction tuer(LocalPlayer p, ClientLevel level) {
+		Entity rute = falle ? beute(p) : null;
+		if (rute != null) {
+			// Die Seite, die der Rute am nächsten ist
+			Direction beste = null;
+			double weit = Double.MAX_VALUE;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				double w = rute.position().distanceTo(Vec3.atBottomCenterOf(ort.relative(d, 2)));
+				if (w < weit && begehbar(level, ort.relative(d, 2)) && level.getBlockState(ort.relative(d).below()).isFaceSturdy(level, ort.relative(d).below(), Direction.UP)
+						&& !level.getBlockState(ort.relative(d)).is(Blocks.SPAWNER) && !level.getBlockState(ort.relative(d).above()).is(Blocks.SPAWNER)) {
+					weit = w;
+					beste = d;
+				}
+			}
+			if (beste != null) {
+				return beste;
+			}
+		}
 		for (Direction d : new Direction[] {vorn, vorn.getClockWise(), vorn.getCounterClockWise(), vorn.getOpposite()}) {
 			BlockPos b = ort.relative(d);
 			if (level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP) && !level.getBlockState(b).is(Blocks.SPAWNER)
@@ -333,11 +525,15 @@ final class Stellung {
 				&& !(e instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin) && p.hasLineOfSight(e));
 		ruhig = feinde.isEmpty() ? ruhig + 1 : 0;
 		float hp = p.getHealth();
+		ohneTreffer = p.hurtTime > 0 ? 0 : ohneTreffer + 1;
+		if (falle && zeit % 100 == 0 && Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: ruhig {} ohneTreffer {} sehen {} dran {} rute {} dach {}", ruhig, ohneTreffer, feinde.size(), um(p, p, 2.2), beute(p) != null, !leer(level, ort.above(2)));
+		}
 		if (draussen) {
 			if (zeit - draussenSeit < 80 && !schwach(p, schuetzen(p).size())) {
 				HolBot.tastenLos(mc);
 				HolBot.oben(p, "stürmt hinaus", net.minecraft.ChatFormatting.RED);
-				HolBot.gehe(mc, p, Vec3.atBottomCenterOf(ort.relative(tuer(level), 2)), p.horizontalCollision);
+				HolBot.gehe(mc, p, Vec3.atBottomCenterOf(ort.relative(tuer(p, level), 2)), p.horizontalCollision);
 				return true; // erst ganz vor die Tür, dann kämpfen
 			}
 			draussen = false;
@@ -346,15 +542,17 @@ final class Stellung {
 		// Erholt und eine Weile unsichtbar gewesen: die Lohen haben ihn vergessen. Jetzt hinaus und schnell zuschlagen.
 		voll = hp >= 19F ? voll + 1 : 0; // je länger er drin sitzt, desto mehr Lohen kommen dazu
 		boolean satt = p.getFoodData().getFoodLevel() >= 18 || !Werkbank.hat(p, HolBot::istEssen);
-		if (satt && (voll > 20 * 7 || voll > 10 && ruhig > 30 && anDerTuer(p, tuer(level)) <= 2 || zeit - zuSeit > 20 * 40 && hp > 14) || tuerAuf) {
+		boolean raus = !falle || // Lohen, die ihn neu sehen, laden erst 3 Sekunden auf: hat ihn lange keine gesehen, kann er kurz hinausflitzen
+				beute(p) != null && (ruhig > 65 || ohneTreffer > 100 && feinde.size() <= 4) && hp >= 18 && um(p, p, 2.2) == 0 && zeit - ausfall > 20 * 5 || BotKampf.ohneSchlag(p) > 20 * 240 && voll > 20 * 240;
+		if (raus && (satt || falle) && (falle || voll > 20 * 7 || voll > 10 && ruhig > 30 && anDerTuer(p, tuer(p, level)) <= 2 || zeit - zuSeit > 20 * 40 && hp > 14) || tuerAuf) {
 			tuerAuf = hp > 10;
-			Direction t = tuer(level);
+			Direction t = tuer(p, level);
 			for (BlockPos x : new BlockPos[] {ort.above().relative(t), ort.relative(t)}) {
 				if (!leer(level, x) && tuerAuf) {
 					HolBot.tastenLos(mc);
 					mc.options.keyUse.setDown(false);
 					HolBot.oben(p, "macht die Tür auf", net.minecraft.ChatFormatting.AQUA);
-					Sicht.abbauen(mc, p, x, 30F);
+					graben(mc, p, x, 30F);
 					return true;
 				}
 			}
@@ -362,18 +560,20 @@ final class Stellung {
 				tuerAuf = false;
 				voll = 0;
 				draussen = true;
+				ausfall = zeit;
 				draussenSeit = zeit;
 				rausTick = p.tickCount;
+				ausgang = t;
 				Sicht.loslassen(mc);
 				return false;
 			}
 		}
-		for (BlockPos x : new BlockPos[] {ort, ort.above()}) {
+		for (BlockPos x : new BlockPos[] {ort, ort.above(), ort.below()}) {
 			if (level.getBlockState(x).is(net.minecraft.tags.BlockTags.FIRE)) {
 				HolBot.tastenLos(mc);
 				mc.options.keyUse.setDown(false);
 				HolBot.oben(p, "macht das Feuer aus", net.minecraft.ChatFormatting.RED);
-				Sicht.abbauen(mc, p, x, 35F);
+				graben(mc, p, x, 35F);
 				return true;
 			}
 		}
@@ -405,8 +605,10 @@ final class Stellung {
 		if (b != null) {
 			mc.options.keyUse.setDown(false);
 			HolBot.oben(p, "baut sich eine Deckung", net.minecraft.ChatFormatting.AQUA);
+			Griff.eilig = !feinde.isEmpty() || p.hurtTime > 0;
 			int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
-			if (b.getY() == ort.getY() + 2 && !b.equals(ort.above(2))) {
+			Griff.eilig = false;
+			if (b.getY() == ort.getY() + 2 && !b.equals(ort.above(2)) || b.getY() == ort.getY() + 1 && p.getY() < ort.getY() + 0.5) {
 				mc.options.keyJump.setDown(true); // oben auf die Wand: das sieht er nur im Sprung
 			}
 			amBlock = b.equals(letzterBlock) ? amBlock + 1 : 0;
@@ -421,6 +623,9 @@ final class Stellung {
 			return true;
 		}
 		gebaut = true;
+		if (falle && lauern(mc, p, level, feinde)) {
+			return true;
+		}
 		// Etwas ist mit hereingekommen oder ein Block fehlt noch: zuschlagen
 		for (Entity e : feinde) {
 			Vec3 punkt = treffPunkt(p, level, e);
@@ -429,7 +634,7 @@ final class Stellung {
 				return true;
 			}
 		}
-		HolBot.oben(p, hp < 18 ? "erholt sich in der Deckung (" + (int) hp / 2 + " Herzen)" : "wartet in der Deckung", net.minecraft.ChatFormatting.GOLD);
+		HolBot.oben(p, falle && hp >= 18 ? "lauert in der Lohen-Falle" : hp < 18 ? "erholt sich in der Deckung (" + (int) hp / 2 + " Herzen)" : "wartet in der Deckung", net.minecraft.ChatFormatting.GOLD);
 		if (p.getFoodData().needsFood() && HolBot.nimm(p, HolBot::istEssen)) {
 			Sicht.essen(mc, p);
 		} else {
@@ -452,6 +657,10 @@ final class Stellung {
 		for (double h : new double[] {0.8, 0.5, 0.15}) {
 			punkte.add(new Vec3((k.minX + k.maxX) / 2, Mth.lerp(h, k.minY, k.maxY), (k.minZ + k.maxZ) / 2));
 		}
+		for (double h : new double[] {0.02, 0.1, 0.2, 0.3, 0.4}) { // durch einen Schlitz sieht er nur die Füße
+			punkte.add(new Vec3(Mth.clamp(auge.x, k.minX, k.maxX), Mth.lerp(h, k.minY, k.maxY), Mth.clamp(auge.z, k.minZ, k.maxZ)));
+			punkte.add(new Vec3((k.minX + k.maxX) / 2, Mth.lerp(h, k.minY, k.maxY), (k.minZ + k.maxZ) / 2));
+		}
 		for (Vec3 z : punkte) {
 			if (auge.distanceTo(z) <= p.entityInteractionRange() - 0.05
 					&& level.clip(new ClipContext(auge, z, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS) {
@@ -468,8 +677,10 @@ final class Stellung {
 		boolean drauf = Mensch.schauen(p, punkt, 30F);
 		float bereit = p.getAttackStrengthScale(0.5F);
 		if (bereit < 0.75F) {
-			mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD));
-			schildFrei = 2;
+			if (p.hasLineOfSight(ziel)) {
+				mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD));
+				schildFrei = 2;
+			}
 			return;
 		}
 		mc.options.keyUse.setDown(false);

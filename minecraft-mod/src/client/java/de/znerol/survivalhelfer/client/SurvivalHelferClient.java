@@ -57,6 +57,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static KeyMapping tasteZoom;
 	private static KeyMapping tasteFreelook;
 	private static KeyMapping tasteSpeer;
+	private static KeyMapping tasteDrohne;
 
 	private static boolean sprintGesetzt;
 
@@ -79,6 +80,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		tasteMenu = taste("menu", GLFW.GLFW_KEY_RIGHT_SHIFT);
 		tasteZoom = taste("zoom", GLFW.GLFW_KEY_C);
 		tasteFreelook = taste("freelook", GLFW.GLFW_KEY_LEFT_ALT);
+		tasteDrohne = taste("drohne", GLFW.GLFW_KEY_B);
 		tasteSpeer = taste("speer", GLFW.GLFW_KEY_X);
 
 		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Auto-MLG", AutoMlg::tick));
@@ -101,6 +103,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bibliothekar", Bibliothekar::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bilder", Bild::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Hol-Bot", () -> HolBot.tick(mc), () -> HolBot.nachFehler(mc)));
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Aufträge", Auftraege::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Extras", Extras::tick));
 		Bild.anmelden();
 		HolBot.anmelden();
@@ -262,12 +265,16 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 
 		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
+		hacksPause(mc);
 		Freelook.tick(mc, tasteFreelook.isDown());
 		if (HelferState.freecam) {
 			if (!Freecam.aktiv() || mc.player == null) {
 				Freecam.beenden(mc);
 				HelferState.freecam = false;
 			} else {
+				while (tasteDrohne.consumeClick()) {
+					Freecam.umschalten(mc);
+				}
 				Freecam.tick(mc);
 			}
 		}
@@ -332,6 +339,35 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	private static boolean warErlaubt;
 
+	/** Diese Hilfen greifen in Tasten, Maus oder Bewegung ein. Solange der Hol-Bot steuert, stören sie ihn (z. B. liefe er mit „Jesus“ auf dem Wasser). */
+	private static final java.util.Set<String> STOERT_DEN_BOT = java.util.Set.of("fliegen", "auto_sprint", "sprung_ohne_pause", "auto_laufen", "speed", "jesus",
+			"spider", "elytra_fly", "boot_fly", "auto_schleichen", "auto_tool", "abbau_3x3", "auto_essen", "fast_use", "schild_brecher", "kill_aura",
+			"trigger_bot", "kristall_aura", "mace_helfer", "mace_swap", "w_tap", "jump_reset", "auto_clicker", "aim_assist");
+	private static final java.util.List<Hacks.Hack> HACKS_PAUSE = new java.util.ArrayList<>();
+
+	/** Beim Hol-Bot pausieren die störenden Hilfen, danach gehen sie wieder an. */
+	private static void hacksPause(Minecraft mc) {
+		if (HolBot.aktiv()) {
+			for (Hacks.Hack h : Hacks.ALLE) {
+				if (STOERT_DEN_BOT.contains(h.id()) && h.istAn()) {
+					if (h.id().equals("auto_essen") && isst) {
+						mc.options.keyUse.setDown(false);
+						isst = false;
+						slotVorher = -1;
+					}
+					h.setzen().accept(false);
+					if (!HACKS_PAUSE.contains(h)) {
+						HACKS_PAUSE.add(h);
+					}
+				}
+			}
+			stoppeSprint(mc);
+		} else if (!HACKS_PAUSE.isEmpty()) {
+			HACKS_PAUSE.forEach(h -> h.setzen().accept(true));
+			HACKS_PAUSE.clear();
+		}
+	}
+
 	/** Hacks bleiben wie sie waren: beim Betreten wieder anschalten, solange man drin ist jede Sekunde merken. */
 	private static void hacksMerken(Minecraft mc, LocalPlayer player) {
 		if (!warErlaubt) {
@@ -352,7 +388,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		if (player.tickCount % 20 == 0) {
 			java.util.List<String> an = new java.util.ArrayList<>();
 			for (Hacks.Hack h : Hacks.ALLE) {
-				if (h.istAn() && !h.id().equals("freecam")) {
+				if ((h.istAn() || HACKS_PAUSE.contains(h)) && !h.id().equals("freecam")) {
 					an.add(h.id());
 				}
 			}
@@ -372,6 +408,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		}
 		isst = false;
 		HelferState.host = null;
+		HACKS_PAUSE.clear();
 		boolean gedrueckt = false;
 		for (KeyMapping k : HACK_TASTEN) {
 			while (k.consumeClick()) {

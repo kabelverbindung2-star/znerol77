@@ -110,17 +110,22 @@ public final class HelferHud {
 		WUENSCHE.clear();
 		Freecam.zeichnen(g, mc, font);
 		BotSicht.fenster(g, mc);
+		boolean ruhe = HolBot.ruhe();
 		BaseEsp.zeichnen(g, mc, font);
-		BaseWeg.zeichnen(g, mc, font);
-		GrabSpuren.zeichnen(g, mc, font);
-		BlockEsp.zeichnen(g, mc, font);
+		if (!ruhe) {
+			BaseWeg.zeichnen(g, mc, font);
+			GrabSpuren.zeichnen(g, mc, font);
+			BlockEsp.zeichnen(g, mc, font);
+		}
 		if (!(mc.gui.screen() instanceof HudEditor)) {
 			Kuchen.zeichnen(g, mc, font);
 		}
-		Esp.zeichnen(g, mc, font, player);
-		SpielerEsp.zeichnen(g, mc, font, player);
+		if (!ruhe) {
+			Esp.zeichnen(g, mc, font, player);
+			SpielerEsp.zeichnen(g, mc, font, player);
+		}
 
-		if (HelferState.truhenEsp) {
+		if (HelferState.truhenEsp && !ruhe) {
 			Vec3 ich = player.position();
 			java.util.Set<String> beschriftet = new java.util.HashSet<>();
 			for (Truhe t : truhen) {
@@ -142,11 +147,13 @@ public final class HelferHud {
 		}
 
 		Extras.zeichnen(g, mc, font, player);
-		Anzeigen.zeichnen(g, mc, font, player);
+		if (!ruhe) {
+			Anzeigen.zeichnen(g, mc, font, player);
+		}
 
 		String dimension = mc.level.dimension().identifier().toString();
 		for (Waypoints.Punkt p : Waypoints.alle()) {
-			if (p.aktiv && dimension.equals(p.dimension)) {
+			if (!ruhe && p.aktiv && dimension.equals(p.dimension)) {
 				markierung(g, mc, font, new Vec3(p.x + 0.5, p.y + 1.0, p.z + 0.5), 0xFF55FFFF, p.name, Integer.MAX_VALUE);
 			}
 		}
@@ -160,7 +167,9 @@ public final class HelferHud {
 				float[] pos = Einstellungen.infoPos();
 				block(g, font, infoZeilen(player, dimension), pos[0], pos[1], 0xFFF4F4F5);
 			}
-			MobRadar.zeichnen(g, font, player);
+			if (!ruhe) {
+				MobRadar.zeichnen(g, font, player);
+			}
 			HolBot.zeichnen(g, mc);
 			BasenSuche.zeichnen(g, mc, font);
 			List<String> liste = listeZeilen();
@@ -169,7 +178,7 @@ public final class HelferHud {
 				listeSeit = System.currentTimeMillis();
 			}
 			// einfach: die Liste kommt nur kurz, wenn du etwas an- oder ausschaltest
-			if (Einstellungen.hilfenListe() && !liste.isEmpty() && (!einfach() || System.currentTimeMillis() - listeSeit < 5000)) {
+			if (!ruhe && Einstellungen.hilfenListe() && !liste.isEmpty() && (!einfach() || System.currentTimeMillis() - listeSeit < 5000)) {
 				float[] pos = Einstellungen.listePos();
 				block(g, font, liste, pos[0], pos[1], 0);
 			}
@@ -365,11 +374,18 @@ public final class HelferHud {
 		return (float) Math.max(0, Math.min(1, 1 - (Math.hypot(x - b, y - h) / h - 0.18) / 0.22));
 	}
 
+	/** Beim Schleichen: diese Schilder immer zeigen, egal wohin man schaut. */
+	static boolean alleSchilder;
+
 	/**
 	 * Schild anmelden. {@code gewicht}: so viel zählt die Entfernung (Spieler wenig, Blocknamen viel). In „einfach“ sind
 	 * nur Spieler, Basen und der Weg immer beschriftet, alles andere erst, wenn man hinschaut.
 	 */
 	private static void wunsch(double gewicht, String text, Runnable zeichnen) {
+		if (alleSchilder) {
+			WUENSCHE.add(new Wunsch(-0.5, text, zeichnen));
+			return;
+		}
 		double rang = Math.max(1, letzteTiefe) * gewicht;
 		if (einfach()) {
 			float f = fokus(letzteX, letzteY);
@@ -388,10 +404,10 @@ public final class HelferHud {
 		java.util.Set<String> da = new java.util.HashSet<>();
 		int n = 0;
 		for (Wunsch w : WUENSCHE) {
-			if (n >= hoechstens) {
+			if (n >= hoechstens && w.rang() >= 0) {
 				break;
 			}
-			if (Einstellungen.UEBERSICHT.wert() < 2 && !da.add(w.text())) {
+			if (w.rang() >= 0 && Einstellungen.UEBERSICHT.wert() < 2 && !da.add(w.text())) {
 				continue;
 			}
 			w.zeichnen().run();

@@ -8,6 +8,7 @@ interface Einstellungen {
   launcherSchliessen: boolean
   autoKlick: boolean
   direktSpielen: boolean
+  kiMitstarten: boolean
   spielzeitMin: number
 }
 
@@ -76,7 +77,7 @@ function farbeSetzen(id: string): void {
 
 document.documentElement.dataset.farbe = farbeLesen()
 
-type Seite = 'spielen' | 'welten' | 'mods' | 'konto' | 'einstellungen'
+type Seite = 'spielen' | 'welten' | 'mods' | 'ki' | 'konto' | 'einstellungen'
 
 const l = window.launcher
 
@@ -117,6 +118,7 @@ function Symbol({ name }: { name: Seite | 'ordner' | 'pfeil' | 'uhr' | 'code' | 
       </>
     ),
     mods: <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />,
+    ki: <path d="M4 5h16v11H11l-4 4v-4H4zM8 9.4h2v2.2H8zM14 9.4h2v2.2h-2z" fillRule="evenodd" />,
     konto: (
       <>
         <circle cx="12" cy="8" r="4" />
@@ -321,6 +323,7 @@ export default function App(): JSX.Element {
     ['spielen', 'Spielen'],
     ['welten', 'Welten'],
     ['mods', 'Mods'],
+    ['ki', 'KI'],
     ['konto', 'Konto'],
     ['einstellungen', 'Einstellungen']
   ]
@@ -396,6 +399,7 @@ export default function App(): JSX.Element {
         )}
         {seite === 'welten' && <Welten zustand={zustand} neuLaden={neuLaden} fehler={setFehler} />}
         {seite === 'mods' && <Mods fehler={setFehler} />}
+        {seite === 'ki' && <KiSeite zustand={zustand} setZustand={setZustand} fehler={setFehler} />}
         {seite === 'konto' && (
           <KontoSeite
             zustand={zustand}
@@ -729,7 +733,7 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
       <div className="seitenkopf">
         <div>
           <h2>Mods</h2>
-          <p className="klein">Fabric API und Saskia Client hält der Launcher selbst aktuell. Weitere Mods findest du unten.</p>
+          <p className="klein">Fabric API, Simple Voice Chat und Saskia Client hält der Launcher selbst aktuell. Weitere Mods findest du unten.</p>
         </div>
         <div className="knopf-reihe">
           <button className="knopf" onClick={() => void l.ordner('mods')}>
@@ -889,6 +893,137 @@ function KontoSeite(p: {
           Hinweis: Auf diesem System kann die Anmeldung nicht verschlüsselt gespeichert werden. Du musst dich bei jedem Start
           neu anmelden.
         </p>
+      )}
+    </div>
+  )
+}
+
+// ------------------------------------------------------------------ KI
+
+interface KiDaten {
+  laeuft: boolean
+  installiert: boolean
+  modelle: string[]
+  laedt: boolean
+  auswahl: { name: string; titel: string; text: string; gb: number }[]
+}
+
+function KiSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => void; fehler: (t: string | null) => void }): JSX.Element {
+  const [ki, setKi] = useState<KiDaten | null>(null)
+  const [arbeitet, setArbeitet] = useState('')
+  const [stand, setStand] = useState<{ fertig: number; gesamt: number } | null>(null)
+  const an = p.zustand.einstellungen.kiMitstarten
+  const pruefen = useCallback(async () => setKi((await l.ki()) as KiDaten), [])
+
+  useEffect(() => {
+    void pruefen()
+    const uhr = setInterval(() => void pruefen(), 5000)
+    const weg = l.beiKi((s) => setStand(s as { fertig: number; gesamt: number }))
+    return () => {
+      clearInterval(uhr)
+      weg()
+    }
+  }, [pruefen])
+
+  const tun = async (was: string, arbeit: () => Promise<unknown>): Promise<void> => {
+    p.fehler(null)
+    setArbeitet(was)
+    const a = (await arbeit()) as Antwort
+    setArbeitet('')
+    setStand(null)
+    if (!a.ok) {
+      p.fehler(a.fehler ?? 'Unbekannter Fehler')
+    }
+    await pruefen()
+  }
+
+  const prozent = stand && stand.gesamt > 0 ? Math.floor((stand.fertig / stand.gesamt) * 100) : 0
+  const laedt = arbeitet.startsWith('laden') || !!ki?.laedt
+  const bereit = !!ki?.laeuft && ki.modelle.length > 0
+  return (
+    <div className="einstellungen">
+      <div className="seitenkopf">
+        <div>
+          <h2>KI</h2>
+          <p className="klein">
+            Für „!ki“ im Spiel. Sie läuft mit Ollama auf deinem PC, nichts geht ins Internet. Einmal geladen bleibt sie da,
+            auch nach Updates.
+          </p>
+        </div>
+      </div>
+
+      <div className="gruppe">
+        <div className="einstellung">
+          <div>
+            <div className="karte-titel">
+              {!ki ? 'Prüfe …' : bereit ? 'Bereit' : !ki.installiert ? '1. Ollama installieren' : !ki.laeuft ? 'Ollama ist aus' : '2. Modell laden'}
+            </div>
+            <div className="klein">
+              {!ki
+                ? ''
+                : bereit
+                  ? `Schreib im Spiel z. B. „!ki der Hol-Bot soll Eisen holen“. Geladen: ${ki.modelle.join(', ')}`
+                  : !ki.installiert
+                    ? 'Das kostenlose Programm lädst du auf der Seite von Ollama. Danach geht es hier von selbst weiter.'
+                    : !ki.laeuft
+                      ? 'Es ist installiert und muss nur gestartet werden.'
+                      : 'Such dir unten eins aus. Das passiert nur einmal.'}
+            </div>
+          </div>
+          {ki && !ki.installiert && (
+            <button className="knopf" onClick={() => void l.link('https://ollama.com/download')}>
+              Seite öffnen
+            </button>
+          )}
+          {ki && ki.installiert && !ki.laeuft && (
+            <button className="knopf" disabled={arbeitet !== ''} onClick={() => void tun('starten', () => l.kiStarten())}>
+              {arbeitet === 'starten' ? 'Startet …' : 'Starten'}
+            </button>
+          )}
+        </div>
+        <div className="einstellung">
+          <div>
+            <div className="karte-titel">Mit dem Spiel starten</div>
+            <div className="klein">Startet Ollama vor dem Spielen im Hintergrund. Das Modell belegt erst Speicher, wenn du etwas fragst.</div>
+          </div>
+          <button className={`schalter ${an ? 'an' : ''}`} onClick={async () => p.setZustand((await l.einstellungenSetzen({ kiMitstarten: !an })) as Zustand)}>
+            <span />
+          </button>
+        </div>
+      </div>
+
+      {ki?.laeuft && (
+        <>
+          <div className="gruppen-titel">Modelle</div>
+          <div className="gruppe">
+            {ki.auswahl.map((m) => (
+              <div className="einstellung" key={m.name}>
+                <div>
+                  <div className="karte-titel">{m.titel}</div>
+                  <div className="klein">
+                    {m.name}, etwa {String(m.gb).replace('.', ',')} GB, {m.text}
+                  </div>
+                </div>
+                {ki.modelle.includes(m.name) ? (
+                  <span className="klein">Geladen</span>
+                ) : arbeitet === `laden ${m.name}` ? (
+                  <button className="knopf" onClick={() => void l.kiAbbrechen()}>
+                    {prozent} % · Abbrechen
+                  </button>
+                ) : (
+                  <button className="knopf" disabled={laedt} onClick={() => void tun(`laden ${m.name}`, () => l.kiLaden(m.name))}>
+                    Laden
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+          {stand && (
+            <div className="balken">
+              <div style={{ width: `${prozent}%` }} />
+            </div>
+          )}
+        </>
       )}
     </div>
   )

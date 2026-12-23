@@ -214,9 +214,11 @@ public final class Extras {
 	}
 
 	private static void itemsZeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font, LocalPlayer p) {
-		boolean namen = Einstellungen.ITEM_NAMEN.an();
+		// Schleichen (wirklich gedrückt, nicht der Hol-Bot) = alle Namen und Anzahlen zeigen
+		boolean alle = HolBot.physisch(mc, mc.options.keyShift) && mc.gui.screen() == null;
+		boolean namen = Einstellungen.ITEM_NAMEN.an() || alle;
 		boolean strahl = Einstellungen.ITEM_STRAHL.an();
-		if (!namen && !strahl) {
+		if (HolBot.ruhe() && !alle || !namen && !strahl) {
 			return;
 		}
 		int weite = Einstellungen.ITEM_WEITE.wert();
@@ -253,11 +255,13 @@ public final class Extras {
 			if (strahl && (besonders || !HelferHud.einfach())) { // einfach: Strahl nur bei besonderen Items
 				Leinwand.strahl(pos.add(0, 0.05, 0), besonders ? 5 : 2.2, besonders ? 0.09 : 0.05, besonders ? farbe : 0xFFB8BCD0);
 			}
-			double[] b = namen && (besonders || !HelferHud.einfach()) ? HelferHud.projizieren(g, mc, pos.add(0, 0.65, 0)) : null;
+			double[] b = namen && (alle || besonders || !HelferHud.einfach()) ? HelferHud.projizieren(g, mc, pos.add(0, 0.65, 0)) : null;
 			if (b != null) {
 				int abstand = (int) Math.round(e.distanceTo(p));
+				HelferHud.alleSchilder = alle;
 				HelferHud.karte(g, font, b[0], b[1], farbe, s.getHoverName().getString() + (anzahl > 1 ? "  ×" + anzahl : ""),
 						abstand >= 3 ? abstand + " m" : null, s, -1, 0);
+				HelferHud.alleSchilder = false;
 			}
 		}
 	}

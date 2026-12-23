@@ -68,6 +68,7 @@ public final class Freecam {
 		yaw = p.getYRot();
 		pitch = p.getXRot();
 		tempoJetzt = Vec3.ZERO;
+		figur = false;
 		warnung = 0;
 		letzteVerletzung = p.hurtTime;
 		// Immer aus der Ich-Sicht (in F5 wären vorne/hinten und links/rechts vertauscht)
@@ -83,6 +84,7 @@ public final class Freecam {
 			return;
 		}
 		aktiv = false;
+		figur = false;
 		if (vorherPerspektive != null) {
 			mc.options.setCameraType(vorherPerspektive);
 			vorherPerspektive = null;
@@ -90,12 +92,73 @@ public final class Freecam {
 		mc.smartCull = smartCullVorher;
 	}
 
-	/** Mausrad in der Freecam: Tempo ändern. */
-	public static void scrollen(Minecraft mc, double y) {
-		Einstellungen.FREECAM_TEMPO.setzen(Einstellungen.FREECAM_TEMPO.wert() + (y > 0 ? 1 : -1));
+	/** Steuerst du gerade deine Figur, während die Kamera wie eine Drohne mitfliegt? */
+	private static boolean figur;
+	private static Vec3 figurAlt = Vec3.ZERO;
+
+	public static boolean steuertFigur() {
+		return aktiv && figur;
+	}
+
+	/** Taste: zwischen Kamera fliegen und Figur steuern wechseln. */
+	public static void umschalten(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (!aktiv || p == null) {
+			return;
+		}
+		figur = !figur;
+		figurAlt = p.position();
+		tempoJetzt = Vec3.ZERO;
+		if (figur) {
+			p.setYRot(yaw); // W läuft dahin, wohin du schaust
+			p.setXRot(pitch);
+		} else {
+			figurLos(mc);
+		}
+		p.sendOverlayMessage(Component.literal(figur ? "Du steuerst deine Figur, die Kamera fliegt mit" : "Du steuerst die Kamera"));
+	}
+
+	private static void figurLos(Minecraft mc) {
+		mc.options.keyAttack.setDown(false);
+		mc.options.keyUse.setDown(false);
+	}
+
+	private static boolean vorAlt;
+	private static boolean rueckAlt;
+	private static long vorZeit;
+	private static long rueckZeit;
+
+	/** Doppelt W tippen = schneller, doppelt S = langsamer. Halten ändert nichts. */
+	private static void tempoTippen(Minecraft mc) {
+		boolean vor = HolBot.physisch(mc, mc.options.keyUp);
+		boolean rueck = HolBot.physisch(mc, mc.options.keyDown);
+		long jetzt = System.currentTimeMillis();
+		if (vor && !vorAlt) {
+			if (jetzt - vorZeit < 300) {
+				tempoAendern(mc, 1);
+				vorZeit = 0;
+			} else {
+				vorZeit = jetzt;
+			}
+		}
+		if (rueck && !rueckAlt) {
+			if (jetzt - rueckZeit < 300) {
+				tempoAendern(mc, -1);
+				rueckZeit = 0;
+			} else {
+				rueckZeit = jetzt;
+			}
+		}
+		vorAlt = vor;
+		rueckAlt = rueck;
+	}
+
+	private static void tempoAendern(Minecraft mc, int richtung) {
+		int t = Einstellungen.FREECAM_TEMPO.wert();
+		int schritt = Math.max(1, t / 3);
+		Einstellungen.FREECAM_TEMPO.setzen(t + richtung * schritt);
 		if (mc.player != null) {
-			mc.player.sendOverlayMessage(Component.literal("Freecam-Tempo: " + Einstellungen.FREECAM_TEMPO.wert()
-					+ " (Mausrad, Sprint-Taste = 3x)"));
+			mc.player.sendOverlayMessage(Component.literal("Kamera-Tempo " + Einstellungen.FREECAM_TEMPO.wert()));
 		}
 	}
 
@@ -106,7 +169,7 @@ public final class Freecam {
 
 	/** Figur anhalten? Nur ohne Hol-Bot (mit Bot läuft die Figur weiter, und du schaust mit der Kamera zu). */
 	public static boolean figurAnhalten() {
-		return aktiv && !HolBot.aktiv();
+		return aktiv && !figur && !HolBot.aktiv();
 	}
 
 	/** Jeden Tick: Kamera mit W/A/S/D, Leertaste (hoch) und Shift (runter) bewegen. */
@@ -126,6 +189,13 @@ public final class Freecam {
 			tempoJetzt = Vec3.ZERO;
 			return;
 		}
+		if (figur && p != null) {
+			// Drohne: die Kamera behält ihren Abstand zur Figur
+			pos = pos.add(p.position().subtract(figurAlt));
+			figurAlt = p.position();
+			return;
+		}
+		tempoTippen(mc);
 		double vor = 0;
 		double seite = 0;
 		double hoch = 0;

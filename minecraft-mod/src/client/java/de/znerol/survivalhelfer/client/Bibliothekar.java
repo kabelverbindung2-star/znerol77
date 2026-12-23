@@ -46,6 +46,17 @@ public final class Bibliothekar {
 		return text;
 	}
 
+	/** An genau diesem Lesepult suchen (für die Auftragsliste). */
+	static void startenBei(Minecraft mc, BlockPos pult, String wunsch) {
+		IntegratedServer server = mc.getSingleplayerServer();
+		if (server == null || mc.player == null) {
+			zeigen("Geht nur in deiner eigenen Welt.");
+			return;
+		}
+		UUID id = mc.player.getUUID();
+		server.submit(() -> ausfuehren(server, id, pult, wunsch, 0, Einstellungen.BIB_ECHT.an())).thenAccept(text -> mc.execute(() -> zeigen(text)));
+	}
+
 	/** Ohne zu warten; das Ergebnis kommt im Chat. Auf dem Spiel-Thread aufrufen. */
 	static void starten(Minecraft mc, String wunsch, int stufe) {
 		IntegratedServer server = mc.getSingleplayerServer();

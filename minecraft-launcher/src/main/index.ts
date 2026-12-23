@@ -22,6 +22,8 @@ import {
   type Konto
 } from './kern/konto'
 import { AbbruchFehler } from './kern/netz'
+import { kiStand, kiStarten, modellLaden, MODELLE } from './kern/ki'
+import { besterModOrdner, modAktualisieren } from './kern/modupdate'
 import { updatesStarten } from './update'
 
 /** Die Minecraft-Version, für die die Mod gebaut ist. */
@@ -31,6 +33,9 @@ const basis = join(app.getPath('appData'), '.survival-helfer')
 const pfade = pfadeVon(basis)
 const eigeneMods = app.isPackaged ? join(process.resourcesPath, 'mods') : join(app.getAppPath(), 'resources', 'mods')
 
+/** Hier liegt die Mod, wenn der Launcher eine neuere als die eingebaute geladen hat. */
+const geladeneMods = join(basis, 'mod-update')
+
 interface Einstellungen {
   ramMb: number
   clientId: string
@@ -39,11 +44,13 @@ interface Einstellungen {
   launcherSchliessen: boolean
   autoKlick: boolean
   direktSpielen: boolean
+  /** Vor dem Spielen Ollama mitstarten (für „!ki“ im Spiel), wenn es installiert ist */
+  kiMitstarten: boolean
   /** Gesamte Spielzeit in Minuten (nur über diesen Launcher gestartet) */
   spielzeitMin: number
 }
 
-const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, autoKlick: true, direktSpielen: true, spielzeitMin: 0 }
+const STANDARD: Einstellungen = { ramMb: 4096, clientId: '', direktWelt: '', launcherSchliessen: false, autoKlick: true, direktSpielen: true, kiMitstarten: true, spielzeitMin: 0 }
 let modVersion = ''
 let einstellungen: Einstellungen = { ...STANDARD }
 
@@ -184,10 +191,20 @@ function zustand(): unknown {
   }
 }
 
-/** Version der eingebauten Survival-Helfer-Mod, aus dem Dateinamen. */
+/** Vor dem Spielen: neueste Mod holen (nur etwa 1 MB) und auf Wunsch Ollama für „!ki“ mitstarten. */
+async function spielVorbereiten(): Promise<string> {
+  if (einstellungen.kiMitstarten) {
+    void kiStarten()
+  }
+  const ordner = await modAktualisieren(eigeneMods, geladeneMods, MC_VERSION)
+  await modVersionLesen()
+  return ordner
+}
+
+/** Version der Mod, die beim Spielen benutzt wird, aus dem Dateinamen. */
 async function modVersionLesen(): Promise<void> {
   try {
-    const jar = (await readdir(eigeneMods)).find((d) => /^survival-helfer-[\d.]+\.jar$/.test(d))
+    const jar = (await readdir(await besterModOrdner(eigeneMods, geladeneMods))).find((d) => /^survival-helfer-[\d.]+\.jar$/.test(d))
     modVersion = jar ? jar.replace(/^survival-helfer-|\.jar$/g, '') : ''
   } catch {
     modVersion = ''
@@ -209,6 +226,9 @@ ipcMain.handle('einstellungen:setzen', async (_e, teil: Partial<Einstellungen>) 
   }
   if (typeof teil.direktSpielen === 'boolean') {
     neu.direktSpielen = teil.direktSpielen
+  }
+  if (typeof teil.kiMitstarten === 'boolean') {
+    neu.kiMitstarten = teil.kiMitstarten
   }
   if (typeof teil.autoKlick === 'boolean') {
     neu.autoKlick = teil.autoKlick
@@ -265,7 +285,7 @@ ipcMain.handle('spielen', async () => {
     const bereit = await vorbereiten({
       pfade,
       mc: MC_VERSION,
-      eigeneMods,
+      eigeneMods: await spielVorbereiten(),
       melden: (s: Status) => senden('status', s),
       signal: arbeit.signal
     })
@@ -331,7 +351,7 @@ ipcMain.handle('offiziell', async () => {
     senden('status', { schritt: 'Fabric und Mods vorbereiten', fertig: 0, gesamt: 1 })
     const loader = await neuesterLoader(MC_VERSION, arbeit.signal)
     const fabric = await fabricProfil(pfade, MC_VERSION, loader, arbeit.signal)
-    await modsBereitstellen(pfade, MC_VERSION, eigeneMods, arbeit.signal)
+    await modsBereitstellen(pfade, MC_VERSION, await spielVorbereiten(), arbeit.signal)
     await eintragen(pfade, fabric, einstellungen.ramMb)
     senden('status', { schritt: 'Profil „Saskia Client“ eingetragen', fertig: 1, gesamt: 1 })
     const programm = await launcherProgramm()
@@ -487,6 +507,42 @@ const ORDNER: Record<string, string[]> = {
   screenshots: ['screenshots']
 }
 
+// ------------------------------------------------------------------ KI (Ollama)
+
+let modellArbeit: AbortController | null = null
+
+ipcMain.handle('ki', async () => ({ ...(await kiStand()), auswahl: MODELLE, laedt: modellArbeit !== null }))
+
+ipcMain.handle('ki:starten', async () => {
+  const stand = await kiStarten()
+  return { ok: stand.laeuft, fehler: stand.laeuft ? undefined : 'Ollama startet nicht. Öffne es bitte einmal selbst.' }
+})
+
+ipcMain.handle('ki:laden', async (_e, name: unknown) => {
+  if (modellArbeit) {
+    return { ok: false, fehler: 'Es wird schon ein Modell geladen.' }
+  }
+  modellArbeit = new AbortController()
+  let zuletzt = 0
+  try {
+    await modellLaden(String(name), (fertig, gesamt) => {
+      if (Date.now() - zuletzt > 250) {
+        zuletzt = Date.now()
+        senden('ki:fortschritt', { fertig, gesamt })
+      }
+    }, modellArbeit.signal)
+    return { ok: true }
+  } catch (fehler) {
+    return { ok: false, fehler: modellArbeit.signal.aborted ? 'Abgebrochen. Beim nächsten Mal geht es da weiter.' : fehlerText(fehler) }
+  } finally {
+    modellArbeit = null
+  }
+})
+
+ipcMain.handle('ki:abbrechen', () => {
+  modellArbeit?.abort()
+})
+
 ipcMain.handle('ordner', async (_e, welcher: string) => {
   const teile = ORDNER[welcher]
   if (!teile && welcher !== 'sicherungen') {
@@ -499,6 +555,10 @@ ipcMain.handle('ordner', async (_e, welcher: string) => {
 
 ipcMain.handle('link', (_e, url: string) => {
   // Nur feste Microsoft-Seiten, keine beliebigen Links
+  if (url === 'https://ollama.com/download') {
+    void shell.openExternal(url)
+    return
+  }
   if (/^https:\/\/modrinth\.com\/mod\/[\w-]+$/.test(url) || /^https:\/\/(www\.)?microsoft\.com\/link|^https:\/\/login\.microsoft\.com\/device|^https:\/\/portal\.azure\.com\//.test(url)) {
     void shell.openExternal(url)
   }
@@ -512,6 +572,8 @@ app.whenReady().then(async () => {
   await modVersionLesen()
   fensterOeffnen()
   updatesStarten(() => fenster, () => spiel !== null)
+  // Neue Mod gleich im Hintergrund holen, dann geht SPIELEN sofort los
+  void modAktualisieren(eigeneMods, geladeneMods, MC_VERSION).then(modVersionLesen)
 })
 
 app.on('window-all-closed', () => {

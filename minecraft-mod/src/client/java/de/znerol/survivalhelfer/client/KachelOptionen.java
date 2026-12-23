@@ -187,7 +187,7 @@ public final class KachelOptionen {
 			case "mob_auswahl" -> l.add(mobs(mc));
 			case "item_esp" -> {
 				l.add(Esp.schalter("item_esp"));
-				l.add(schalter(Einstellungen.ITEM_NAMEN, "Namen", "Name und Anzahl über jedem Item am Boden."));
+				l.add(schalter(Einstellungen.ITEM_NAMEN, "Namen", "Name und Anzahl über wertvollen Items. Beim Schleichen siehst du sie über allen."));
 				l.add(schalter(Einstellungen.ITEM_STRAHL, "Lichtstrahl", "Ein leuchtender Strahl geht vom Item nach oben."));
 				l.add(regler(Einstellungen.ITEM_WEITE, "Reichweite", "Bis wie weit weg Namen und Strahlen gezeigt werden.",
 						w -> w + " Blöcke"));
@@ -206,7 +206,7 @@ public final class KachelOptionen {
 			}
 			case "freecam" -> {
 				l.add(regler(Einstellungen.FREECAM_TEMPO, "Tempo",
-						"Wie schnell die Kamera fliegt. Sprint-Taste: 3x so schnell. In der Freecam ändert das Mausrad das Tempo.",
+						"Wie schnell die Kamera fliegt. Sprint-Taste: 3x so schnell. Doppelt W tippen: schneller, doppelt S: langsamer.",
 						t -> t == 4 ? "4 (normal)" : String.valueOf(t)));
 				l.add(schalter(Einstellungen.FREECAM_WARNUNG, "Angriffs-Warnung", "Wirst du in der Freecam getroffen, "
 						+ "leuchtet der Bildschirmrand und oben steht, wer dich haut."));
@@ -264,10 +264,12 @@ public final class KachelOptionen {
 			}
 			case "auto_mlg" -> {
 				l.add(regler(Einstellungen.MLG_AB, "Ab Fallhöhe", "Ab wie vielen Blöcken Fall der Mod Wasser setzt. "
-						+ "Du brauchst einen Wassereimer in Leiste oder Inventar.", b -> b + " Blöcke"));
+						+ "Es reicht irgendetwas davon in Leiste oder Inventar: Wassereimer, Pulverschnee, Süßbeeren, Leiter, Netz, Schleimblock, Heu.", b -> b + " Blöcke"));
 				l.add(schalter(Einstellungen.MLG_AUFHEBEN, "Wasser aufheben", "Nach der Landung das Wasser wieder in den Eimer."));
 			}
 			case "holbot" -> {
+				l.add(schalter(Einstellungen.BOT_RUHE, "Ruhige Anzeige", "Solange der Hol-Bot arbeitet, siehst du nur Basen: keine Wege, "
+						+ "Pfeile, Bauwerke, Items und Mobs."));
 				l.add(schalter(Einstellungen.BOT_ZEIGEN, "Plan zeigen", "Zeigt den Weg (orange = hier sprintet er), "
 						+ "das Ziel, Monster und oben, was er gleich macht."));
 				l.add(regler(Einstellungen.BOT_MONSTER, "Bei Monstern", "Was der Hol-Bot macht, wenn ein Monster "

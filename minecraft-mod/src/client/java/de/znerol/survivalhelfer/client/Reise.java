@@ -141,7 +141,7 @@ final class Reise {
 			if (a.typ == TUER) {
 				return 1;
 			}
-			if (a.typ != FEST || !graben || a.graben < 0) {
+			if (a.typ != FEST || !graben || a.graben < 0 || Gemerkt.schutz(new BlockPos(x, y, z))) {
 				return -1;
 			}
 			double k = a.graben;
@@ -293,8 +293,9 @@ final class Reise {
 
 		private void nachbarn(long von, double g, int x, int y, int z) {
 			boolean schwimmt = art(x, y, z).typ == WASSER;
-			boolean kannBauen = bloecke > 3 && !schwimmt;
+			boolean kannBauen = bloecke > 3 && !schwimmt && !Gemerkt.schutz(new BlockPos(x, y, z));
 			boolean[] flach = new boolean[4];
+			boolean[] nass = new boolean[4];
 			for (int d = 0; d < 4; d++) {
 				int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
 				Art nf = art(nx, y, nz), nk = art(nx, y + 1, nz), nb = art(nx, y - 1, nz);
@@ -305,7 +306,9 @@ final class Reise {
 				// Ins Wasser oder im Wasser weiter
 				if (nf.typ == WASSER) {
 					if (kopf >= 0) {
-						dazu(von, g, nx, y, nz, 2.2 + kopf);
+						// Nur ins Wasser, wenn der Weg außen herum viel länger wäre (man ist dort langsam und wehrlos)
+						dazu(von, g, nx, y, nz, (schwimmt ? 2.4 : 9) + kopf);
+						nass[d] = schwimmt && kopf == 0;
 					}
 					continue;
 				}
@@ -333,7 +336,7 @@ final class Reise {
 					for (int t = 1; t <= 3; t++) {
 						Art ziel = art(nx, y - t, nz);
 						if (ziel.typ == WASSER) {
-							dazu(von, g, nx, y - t, nz, 1 + 0.6 * t + k);
+							dazu(von, g, nx, y - t, nz, 8 + 0.6 * t + k);
 							break;
 						}
 						double r = t == 1 ? raeumen(nx, y - 1, nz) : ziel.typ == FREI ? 0 : -1;
@@ -367,6 +370,11 @@ final class Reise {
 						int nx = x + (i == 0 ? 1 : -1), nz = z + (j == 2 ? 1 : -1);
 						if (art(nx, y, nz).typ == FREI && art(nx, y + 1, nz).typ == FREI && art(nx, y - 1, nz).boden) {
 							dazu(von, g, nx, y, nz, 1.41);
+						}
+					} else if (nass[i] && nass[j]) {
+						int nx = x + (i == 0 ? 1 : -1), nz = z + (j == 2 ? 1 : -1);
+						if (art(nx, y, nz).typ == WASSER && art(nx, y + 1, nz).typ == FREI) {
+							dazu(von, g, nx, y, nz, 3.4);
 						}
 					}
 				}
@@ -767,10 +775,10 @@ final class Reise {
 			}
 		}
 		// Abkürzung genommen: Wegpunkte überspringen, an denen er schon vorbei ist
-		for (int k = Math.min(weg.size() - 1, i + 9); i == vorher && k > i; k--) {
+		for (int k = Math.min(weg.size() - 1, i + 16); i == vorher && k > i; k--) {
 			if (Vec3.atBottomCenterOf(weg.get(k)).subtract(p.position()).horizontalDistance()
 					<= Vec3.atBottomCenterOf(weg.get(i)).subtract(p.position()).horizontalDistance()
-					&& strecke(level, i, k) && geradeFrei(level, p.position(), weg.get(k))) {
+					&& (nurGehen(level, i, k) && gerader(level, p.position(), weg.get(k)) || p.isInWater() && schwimmstrecke(level, i, k))) {
 				i = k;
 			}
 		}
@@ -901,11 +909,13 @@ final class Reise {
 		mc.options.keyShift.setDown(false);
 		int zielIndex = i;
 		if (!luecke && !gefahr) {
-			for (int k = i + 1; k <= Math.min(weg.size() - 1, i + 7); k++) {
-				if (!strecke(level, i, k) || lavaNah(level, weg.get(k)) || !geradeFrei(level, p.position(), weg.get(k))) {
+			for (int k = i; k <= Math.min(weg.size() - 1, i + 14); k++) {
+				if (!nurGehen(level, i, k)) {
 					break;
 				}
-				zielIndex = k;
+				if (gerader(level, p.position(), weg.get(k))) {
+					zielIndex = k; // weiter schauen: hinter einer Ecke kann es wieder gerade gehen
+				}
 			}
 		}
 		Vec3 punkt = Vec3.atBottomCenterOf(weg.get(zielIndex));
@@ -921,10 +931,21 @@ final class Reise {
 				sprungAb = p.tickCount;
 			}
 			weit = true;
+		} else if (zielIndex > i && p.onGround()) {
+			// Auf der geraden Linie: kommt gleich eine Stufe hoch?
+			Vec3 r = new Vec3(punkt.x - p.getX(), 0, punkt.z - p.getZ()).normalize();
+			for (double t = 0.5; t <= 1.0 && !springen; t += 0.25) {
+				BlockPos b = BlockPos.containing(p.getX() + r.x * t, p.getY() + 0.3, p.getZ() + r.z * t);
+				springen = art(level, b).typ == FEST && bodenHoehe(level, b.above()) - p.getY() > 0.6;
+			}
+			springen |= p.horizontalCollision;
 		} else if (hoehe > 0.6 && p.onGround()) {
 			springen = zu.horizontalDistance() < 1.35;
 		} else if (p.horizontalCollision && p.onGround() && stecken > 0) {
 			springen = true;
+		}
+		if (schwimmt && kraulen(mc, p, level, nach)) {
+			return Stand.LAEUFT;
 		}
 		was = schwimmt ? "schwimmt" : "läuft";
 		laufe(mc, p, punkt, weit, springen);
@@ -968,25 +989,143 @@ final class Reise {
 		return true;
 	}
 
-	private static boolean geradeFrei(ClientLevel level, Vec3 von, BlockPos bis) {
-		if (Math.abs(von.y - bis.getY()) > 0.3) {
-			return false;
-		}
-		Vec3 d = Vec3.atBottomCenterOf(bis).subtract(von);
-		double laenge = d.horizontalDistance();
+	/** Steht man in dieser Zelle frei und auf festem Boden? */
+	private static boolean stehbar(ClientLevel level, BlockPos b) {
+		return art(level, b).typ == FREI && art(level, b.above()).typ == FREI && art(level, b.below()).typ == FEST && art(level, b.below()).boden;
+	}
+
+	/**
+	 * Kommt man von hier auf gerader Linie dorthin, auch quer und über einzelne Stufen (hoch springen, runter laufen)?
+	 * So läuft er schräg über Hügel statt von Block zu Block.
+	 */
+	static boolean gerader(ClientLevel level, Vec3 von, BlockPos bis) {
+		Vec3 ende = Vec3.atBottomCenterOf(bis);
+		Vec3 d = new Vec3(ende.x - von.x, 0, ende.z - von.z);
+		double laenge = d.length();
 		if (laenge < 0.01) {
-			return true;
+			return Math.abs(von.y - bis.getY()) < 0.6;
 		}
 		Vec3 quer = new Vec3(-d.z / laenge * 0.32, 0, d.x / laenge * 0.32);
-		for (double t = 0; t <= laenge; t += 0.3) {
+		int y = (int) Math.floor(von.y + 0.3);
+		int hoch = 0;
+		for (double t = 0; t <= laenge; t += 0.25) {
 			Vec3 m = von.add(d.scale(t / laenge));
+			BlockPos c = BlockPos.containing(m.x, y, m.z);
+			if (!stehbar(level, c)) {
+				if (stehbar(level, c.above()) && art(level, c.above(2)).typ == FREI) {
+					BlockPos vor = BlockPos.containing(m.x - d.x / laenge * 0.8, y + 2, m.z - d.z / laenge * 0.8);
+					if (art(level, vor).typ != FREI || ++hoch > 3) {
+						return false; // kein Platz zum Springen
+					}
+					y++;
+				} else if (stehbar(level, c.below()) && art(level, c.above()).typ == FREI && art(level, c).typ == FREI) {
+					y--;
+				} else {
+					return false;
+				}
+			}
 			for (int s = -1; s <= 1; s += 2) {
-				BlockPos b = BlockPos.containing(m.x + quer.x * s, bis.getY() + 0.1, m.z + quer.z * s);
-				if (art(level, b).typ != FREI || art(level, b.above()).typ != FREI || art(level, b.below()).typ != FEST) {
+				BlockPos b = BlockPos.containing(m.x + quer.x * s, y, m.z + quer.z * s);
+				if (art(level, b.above()).typ != FREI || art(level, b).typ != FREI && !stehbar(level, b.above())
+						|| art(level, b.below()).typ != FEST && art(level, b.below(2)).typ != FEST || SPERREN.containsKey(b.asLong())) {
+					return false;
+				}
+			}
+			if (lavaNah(level, new BlockPos(c.getX(), y, c.getZ()))) {
+				return false;
+			}
+		}
+		return y == bis.getY();
+	}
+
+	/** Sind die Schritte von a bis k einfach nur Laufen (auch Stufen), ohne Graben, Bauen und Lücken? */
+	private static boolean nurGehen(ClientLevel level, int a, int k) {
+		for (int x = Math.max(1, a); x <= k; x++) {
+			BlockPos n = weg.get(x), v = weg.get(x - 1);
+			if (!stehbar(level, n) || Math.abs(n.getY() - v.getY()) > 1 || Math.max(Math.abs(n.getX() - v.getX()), Math.abs(n.getZ() - v.getZ())) != 1) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean schwimmstrecke(ClientLevel level, int a, int k) {
+		for (int x = a; x <= k; x++) {
+			if (art(level, weg.get(x)).typ != WASSER || weg.get(x).getY() != weg.get(a).getY()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Gerade Linie nur durch Wasser (an der Oberfläche, darunter mindestens noch ein Block Wasser)? */
+	private static boolean wasserGerade(ClientLevel level, Vec3 von, BlockPos bis) {
+		Vec3 d = Vec3.atBottomCenterOf(bis).subtract(von);
+		double laenge = d.horizontalDistance();
+		Vec3 quer = new Vec3(-d.z / Math.max(laenge, 0.01) * 0.35, 0, d.x / Math.max(laenge, 0.01) * 0.35);
+		for (double t = 0; t <= laenge; t += 0.4) {
+			for (int s = -1; s <= 1; s += 2) {
+				BlockPos b = BlockPos.containing(von.x + d.x * t / laenge + quer.x * s, bis.getY() + 0.1, von.z + d.z * t / laenge + quer.z * s);
+				if (art(level, b).typ != WASSER || art(level, b.above()).typ == FEST) {
 					return false;
 				}
 			}
 		}
+		return true;
+	}
+
+	private static int kraulPause, kraulZeit;
+	private static Vec3 kraulOrt = Vec3.ZERO;
+
+	/** Richtig schwimmen (Kraulen): kurz abtauchen, Sprint halten, knapp unter der Oberfläche bleiben. */
+	private static boolean kraulen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos nach) {
+		if (p.getFoodData().getFoodLevel() <= 6 || luftHolen && p.getAirSupply() < 250 || !p.isInWater() || p.onGround() && !p.isSwimming()) {
+			return false; // im Flachen (steht am Grund) einfach waten
+		}
+		// Kommt er so nicht voran, eine Weile normal weiterschwimmen
+		if (p.tickCount < kraulPause) {
+			return false;
+		}
+		if (p.tickCount - kraulZeit > 30) {
+			if (p.tickCount - kraulZeit < 40 && p.position().distanceTo(kraulOrt) < 1) {
+				kraulPause = p.tickCount + 100;
+				kraulZeit = 0;
+				return false;
+			}
+			kraulZeit = p.tickCount;
+			kraulOrt = p.position();
+		}
+		if (p.getAirSupply() < 80) {
+			luftHolen = true; // kurz oben weiterschwimmen
+			return false;
+		}
+		luftHolen = false;
+		int bis = i;
+		for (int k = i + 1; k <= Math.min(weg.size() - 1, i + 24) && schwimmstrecke(level, i, k) && wasserGerade(level, p.position(), weg.get(k)); k++) {
+			bis = k;
+		}
+		if (!schwimmstrecke(level, i, i) || art(level, nach.below()).typ != WASSER) {
+			return false;
+		}
+		Vec3 punkt = Vec3.atBottomCenterOf(weg.get(bis));
+		double weit = punkt.subtract(p.position()).horizontalDistance();
+		if (!p.isSwimming() && weit < 5 || weit < 1.5) {
+			return false;
+		}
+		was = "schwimmt";
+		float yaw = (float) Math.toDegrees(Math.atan2(-(punkt.x - p.getX()), punkt.z - p.getZ()));
+		boolean runter = !p.isUnderWater();
+		double soll = nach.getY() + 0.05;
+		float pitch = runter ? 35F : (float) Mth.clamp((p.getY() - soll) * 45, -30, 30);
+		Mensch.drehenWeich(p, yaw, pitch, 16F);
+		boolean hin = Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) < 50F;
+		mc.options.keyUp.setDown(hin);
+		mc.options.keySprint.setDown(hin);
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
+		mc.options.keyDown.setDown(false);
+		mc.options.keyJump.setDown(false);
+		mc.options.keyShift.setDown(runter && !p.isSwimming());
 		return true;
 	}
 
@@ -1092,15 +1231,19 @@ final class Reise {
 		float yaw = rest < 0.05 ? p.getYRot() : (float) Math.toDegrees(Math.atan2(-d.x, d.z));
 		Mensch.drehenWeich(p, yaw, gehBlick, rest < 1 ? 20F : 16F);
 		float ab = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
-		mc.options.keyUp.setDown(ab < 50F && rest > 0.08);
-		mc.options.keyDown.setDown(false);
-		mc.options.keyLeft.setDown(false);
-		mc.options.keyRight.setDown(false);
-		mc.options.keySprint.setDown(sprint && ab < 25F && p.getFoodData().getFoodLevel() > 6);
+		if (rest > 0.6) {
+			Mensch.laufTasten(mc, p, yaw);
+		} else { // die letzten Zentimeter genau
+			mc.options.keyUp.setDown(ab < 50F && rest > 0.08);
+			mc.options.keyDown.setDown(false);
+			mc.options.keyLeft.setDown(false);
+			mc.options.keyRight.setDown(false);
+		}
+		mc.options.keySprint.setDown(sprint && ab < 60F && p.getFoodData().getFoodLevel() > 6);
 		if (!sprint && p.isSprinting()) {
 			p.setSprinting(false);
 		}
-		mc.options.keyJump.setDown(springen && ab < 40F);
+		mc.options.keyJump.setDown(springen && ab < 40F || sprint && !springen && HolBot.sprintSprung(p, punkt, ab));
 	}
 
 	private static void tuer(Minecraft mc, LocalPlayer p, BlockPos b) {

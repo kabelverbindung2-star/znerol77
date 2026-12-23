@@ -10,6 +10,7 @@
 	"key.survivalhelfer.mob_esp": "Toggle Mob ESP",
 	"key.survivalhelfer.item_esp": "Toggle Item ESP",
 	"key.survivalhelfer.freecam": "Toggle Freecam",
+	"key.survivalhelfer.drohne": "Freecam: control player (drone) on/off",
 	"key.survivalhelfer.info": "Toggle Coordinates",
 	"key.survivalhelfer.fliegen": "Toggle Flight",
 	"key.survivalhelfer.kein_fallschaden": "Toggle No Fall Damage",

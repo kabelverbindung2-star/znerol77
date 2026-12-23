@@ -30,6 +30,20 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 50
+
+      - name: Hat sich der Launcher geändert? (sonst reicht die Mod einzeln, niemand muss 80 MB neu laden)
+        id: geaendert
+        shell: bash
+        run: |
+          VOR="${{ github.event.before }}"
+          if [ -n "$VOR" ] && git cat-file -e "$VOR^{commit}" 2>/dev/null \
+            && git diff --quiet "$VOR" "${{ github.sha }}" -- minecraft-launcher .github/workflows/launcher-windows.yml; then
+            echo "launcher=nein" >> "$GITHUB_OUTPUT"
+          else
+            echo "launcher=ja" >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: actions/setup-java@v4
         with:
@@ -90,17 +104,19 @@ jobs:
         run: node test/start-test.mjs "${{ runner.temp }}\lt"
 
       - name: Installer bauen
+        if: steps.geaendert.outputs.launcher == 'ja'
         working-directory: minecraft-launcher
         run: npx electron-builder --win --x64 --publish never
 
       - uses: actions/upload-artifact@v4
+        if: steps.geaendert.outputs.launcher == 'ja'
         with:
           name: survival-helfer-launcher-windows
           path: minecraft-launcher/release/*.exe
           retention-days: 14
 
       - name: Als Release veröffentlichen (für die automatischen Updates)
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.geaendert.outputs.launcher == 'ja'
         working-directory: minecraft-launcher/release
         shell: bash
         env:
@@ -133,10 +149,14 @@ jobs:
           JAR=$(ls minecraft-mod/build/libs/survival-helfer-*.jar | grep -v sources | sort -V | tail -1)
           PACK=$(ls minecraft-mod/build/distributions/survival-helfer-*.mrpack | sort -V | tail -1)
           ls -la "$JAR" "$PACK"
+          # Damit holt sich der Launcher eine neue Mod einzeln (etwa 1 MB statt des ganzen Installers)
+          MC=$(grep "^minecraft_version=" minecraft-mod/gradle.properties | cut -d= -f2 | tr -d '\r')
+          printf '{"datei":"%s","mc":"%s","sha256":"%s"}\n' "$(basename "$JAR")" "$MC" "$(sha256sum "$JAR" | cut -d' ' -f1 | tr -d '\\')" > mod.json
+          cat mod.json
           for i in 1 2 3 4; do
             gh release delete saskia-client --repo "$R" --yes --cleanup-tag || true
             sleep $((i * 10))
-            if gh release create saskia-client "$JAR" "$PACK" \
+            if gh release create saskia-client "$JAR" "$PACK" mod.json \
               --repo "$R" --target "${{ github.sha }}" --latest=false \
               --title "Saskia Client (Mod einzeln)" \
               --notes "Die Mod ohne Launcher. Braucht Minecraft 26.2, Fabric Loader und Fabric API. Anleitung: minecraft-mod/README.md"; then

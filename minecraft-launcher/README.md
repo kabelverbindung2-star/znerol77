@@ -5,7 +5,7 @@ Ein Klick auf **Spielen**, und er holt alles, was fehlt:
 
 - Minecraft 26.2 direkt von Mojang (mit Prüfsummen)
 - Java 25, genau die Version, die auch der offizielle Launcher nimmt
-- Fabric-Loader (neueste stabile Version) und Fabric API (von Modrinth)
+- Fabric-Loader (neueste stabile Version), Fabric API und Simple Voice Chat (von Modrinth)
 - die Survival-Helfer-Mod (ist im Launcher eingebaut)
 
 Alles liegt in einem **eigenen Ordner** (`%APPDATA%\.survival-helfer`). Dein normales `.minecraft` bleibt unberührt.
@@ -16,7 +16,7 @@ Alles liegt in einem **eigenen Ordner** (`%APPDATA%\.survival-helfer`). Dein nor
 |---|---|
 | Spielen | Großer Spielen-Knopf, Fortschritt beim Laden, Version der Mod, deine Spielzeit, Protokoll vom Spiel. Stürzt Minecraft ab, steht dort in einfachen Worten der wahrscheinliche Grund (zu wenig RAM, Mod fehlt oder passt nicht, Grafiktreiber …). |
 | Welten | Welten mit Bild, „zuletzt gespielt“ und Größe. ★ = Spielen startet direkt in dieser Welt. **Sichern** legt eine Kopie in `sicherungen` an. Welten aus dem normalen Minecraft kopieren (Original bleibt). |
-| Mods | Mods von Modrinth suchen und mit einem Klick installieren (nur passende für Fabric und 26.2, ohne Suche die beliebtesten). Was ein Mod unbedingt braucht, wird mitinstalliert. Update, Löschen, an/aus. Fabric API und Survival-Helfer hält der Launcher selbst aktuell. |
+| Mods | Mods von Modrinth suchen und mit einem Klick installieren (nur passende für Fabric und 26.2, ohne Suche die beliebtesten). Was ein Mod unbedingt braucht, wird mitinstalliert. Update, Löschen, an/aus. Fabric API, Simple Voice Chat und Saskia Client hält der Launcher selbst aktuell (Voice Chat geht nur auf Servern, die es auch installiert haben). |
 | Konto | Anmelden mit Microsoft (Code auf microsoft.com/link eingeben, Passwort nur auf der Microsoft-Seite) |
 | Einstellungen | RAM mit Empfehlung passend zu deinem PC, Launcher beim Spielen verstecken, Azure-App-ID, Spielordner |
 
@@ -72,11 +72,19 @@ deshalb dort die ZIP-Version.
 
 ## Updates
 
-Der installierte Launcher (Name: **SO₄²⁻**) aktualisiert sich selbst (electron-updater). Jeder Push baut auf GitHub einen neuen
+Der installierte Launcher (Name: **SO₄²⁻**) aktualisiert sich selbst (electron-updater). Ändert sich der Launcher, baut GitHub einen neuen
 Installer (Version 0.4.<Laufnummer>) und legt ihn in die feste Release **launcher-update**. Der Launcher schaut beim
 Start und alle 2 Stunden dort nach, lädt neue Versionen im Hintergrund und fragt dann "Jetzt neu starten?".
-Bei "Später" (oder wenn Minecraft gerade läuft) wird beim Schließen installiert. Die Mod steckt im Installer und
-wird so mit aktualisiert.
+Bei "Später" (oder wenn Minecraft gerade läuft) wird beim Schließen installiert. Die Mod steckt im Installer.
+
+**Nur die Mod ist neu?** Dann lädt der Launcher auch nur die Mod (etwa 1 MB statt 80 MB): beim Öffnen und vor dem Spielen
+schaut er in die Release **saskia-client** (`mod.json`: Dateiname, Minecraft-Version, Prüfsumme). Eine Mod mit falscher Prüfsumme
+oder für eine andere Minecraft-Version nimmt er nicht. Minecraft, Java, Mods und KI-Modelle bleiben bei jedem Update liegen.
+
+## KI
+
+Die Seite **KI** kümmert sich um Ollama für `!ki` im Spiel: zeigt, was fehlt, lädt ein Modell mit Fortschritt und startet Ollama
+vor dem Spielen im Hintergrund (abschaltbar). Ollama selbst installiert man einmal von ollama.com.
 
 Die Release wird absichtlich nicht als "neueste" markiert: Die neueste Release des Repos gehört ZnerolMonitor,
 das sich darüber aktualisiert. Ein privates Repo würde dessen Updates kaputt machen, deshalb sind die
@@ -92,6 +100,8 @@ Launcher-Updates öffentlich.
 | `src/main/kern/java.ts` | Java von Mojang |
 | `src/main/kern/fabric.ts` | Fabric-Loader und -Profil |
 | `src/main/kern/mods.ts` | Fabric API, eigene Mod, Mods an/aus |
+| `src/main/kern/modupdate.ts` | Nur die Mod aktualisieren, ohne neuen Launcher |
+| `src/main/kern/ki.ts` | Ollama finden, starten, Modell laden |
 | `src/main/kern/starten.ts` | Startbefehl bauen und Minecraft starten (Token wird im Protokoll versteckt) |
 | `src/main/kern/konto.ts` | Microsoft → Xbox → Minecraft-Anmeldung |
 | `src/main/kern/offiziell.ts` | Profil im offiziellen Launcher eintragen |

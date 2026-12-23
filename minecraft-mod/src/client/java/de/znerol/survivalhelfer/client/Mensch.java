@@ -94,6 +94,19 @@ final class Mensch {
 		return Math.abs(dy) < 6F;
 	}
 
+	/**
+	 * Lauftasten für eine Richtung, auch wenn der Blick noch nicht ganz dort ist: schräg mit W+A / W+D, notfalls seitwärts.
+	 * So läuft er in Kurven einfach weiter, statt stehen zu bleiben, bis der Kopf herum ist.
+	 */
+	static void laufTasten(net.minecraft.client.Minecraft mc, LocalPlayer p, float zielYaw) {
+		float d = Mth.wrapDegrees(zielYaw - p.getYRot());
+		float ab = Math.abs(d);
+		mc.options.keyUp.setDown(ab < 68F);
+		mc.options.keyRight.setDown(d > 24F && ab < 135F);
+		mc.options.keyLeft.setDown(d < -24F && ab < 135F);
+		mc.options.keyDown.setDown(false);
+	}
+
 	private static boolean starrt;
 
 	/** Einem Enderman mit Absicht in die Augen schauen (macht ihn wütend). */

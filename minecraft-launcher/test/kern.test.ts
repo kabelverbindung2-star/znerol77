@@ -146,8 +146,9 @@ function modrinthNachbauen(version: string): void {
   globalThis.fetch = (async (eingabe: string | URL | Request) => {
     const url = String(eingabe)
     if (url.includes('api.modrinth.com')) {
+      const name = url.includes('simple-voice-chat') ? 'voicechat-fabric' : 'fabric-api'
       return Response.json([
-        { version_number: version, version_type: 'release', files: [{ filename: `fabric-api-${version}.jar`, primary: true, size: jar.length, url: 'https://cdn/x.jar', hashes: { sha1: sha1(jar) } }] }
+        { version_number: version, version_type: 'release', files: [{ filename: `${name}-${version}.jar`, primary: true, size: jar.length, url: 'https://cdn/x.jar', hashes: { sha1: sha1(jar) } }] }
       ])
     }
     return new Response(jar)
@@ -164,8 +165,9 @@ test('Mods: Fabric API + eigene Mod, Update räumt alte auf, eigene Mods des Spi
 
   modrinthNachbauen('0.1+26.2')
   let info = await modsBereitstellen(p, '26.2', eigene)
-  assert.deepEqual(info.map((m) => m.version), ['0.1+26.2', '1.4.0'])
-  assert.equal(info[1].name, 'Saskia Client')
+  assert.deepEqual(info.map((m) => m.version), ['0.1+26.2', '0.1+26.2', '1.4.0'])
+  assert.equal(info[1].name, 'Simple Voice Chat')
+  assert.equal(info[2].name, 'Saskia Client')
 
   // Der Spieler legt einen eigenen Mod dazu
   await writeFile(join(p.instanz, 'mods', 'sodium.jar'), 'fremd')
@@ -176,7 +178,7 @@ test('Mods: Fabric API + eigene Mod, Update räumt alte auf, eigene Mods des Spi
   modrinthNachbauen('0.2+26.2')
   info = await modsBereitstellen(p, '26.2', eigene)
   const dateien = (await readdir(join(p.instanz, 'mods'))).filter((d) => d.endsWith('.jar')).sort()
-  assert.deepEqual(dateien, ['fabric-api-0.2+26.2.jar', 'sodium.jar', 'survival-helfer-1.5.0.jar'])
+  assert.deepEqual(dateien, ['fabric-api-0.2+26.2.jar', 'sodium.jar', 'survival-helfer-1.5.0.jar', 'voicechat-fabric-0.2+26.2.jar'])
 
   const liste = await modsAuflisten(p)
   assert.equal(liste.find((m) => m.datei === 'sodium.jar')?.vomLauncher, false)
@@ -207,7 +209,20 @@ test('Mods ohne Internet: vorhandene Fabric API wird weiter benutzt', async () =
   }) as typeof fetch
   const info = await modsBereitstellen(p, '26.2', join(basis, 'x'))
   assert.equal(info[0].datei, 'fabric-api-0.1+26.2.jar')
+  assert.equal(info[1].datei, 'voicechat-fabric-0.1+26.2.jar')
   assert.ok((await readdir(join(p.instanz, 'mods'))).includes('fabric-api-0.1+26.2.jar'), 'Datei noch da')
+})
+
+test('Mods: selbst installierter Voice Chat bleibt und kommt nicht doppelt', async () => {
+  const basis = await ordner()
+  const p = pfadeVon(basis)
+  await mkdir(join(p.instanz, 'mods'), { recursive: true })
+  await writeFile(join(p.instanz, 'mods', 'voicechat-fabric-2.6.1+26.2.jar'), 'selbst')
+  modrinthNachbauen('0.1+26.2')
+  const info = await modsBereitstellen(p, '26.2', join(basis, 'x'))
+  assert.deepEqual(info.map((m) => m.name), ['Fabric API'])
+  const da = (await readdir(join(p.instanz, 'mods'))).filter((d) => d.startsWith('voicechat'))
+  assert.deepEqual(da, ['voicechat-fabric-2.6.1+26.2.jar'])
 })
 
 test('Mods: zweimal Spielen mit gleichen Versionen löscht nichts', async () => {
@@ -220,7 +235,7 @@ test('Mods: zweimal Spielen mit gleichen Versionen löscht nichts', async () => 
   await modsBereitstellen(p, '26.2', eigene)
   await modsBereitstellen(p, '26.2', eigene)
   const dateien = (await readdir(join(p.instanz, 'mods'))).filter((d) => d.endsWith('.jar')).sort()
-  assert.deepEqual(dateien, ['fabric-api-0.2+26.2.jar', 'survival-helfer-1.5.0.jar'])
+  assert.deepEqual(dateien, ['fabric-api-0.2+26.2.jar', 'survival-helfer-1.5.0.jar', 'voicechat-fabric-0.2+26.2.jar'])
 })
 
 // ------------------------------------------------------------------ Offizieller Launcher

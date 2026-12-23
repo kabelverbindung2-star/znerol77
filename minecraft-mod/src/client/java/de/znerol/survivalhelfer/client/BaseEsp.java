@@ -959,7 +959,7 @@ public final class BaseEsp {
 			return;
 		}
 		Vec3 ich = mc.player.position();
-		if (Einstellungen.BASE_STRUKTUREN.an()) {
+		if (Einstellungen.BASE_STRUKTUREN.an() && !HolBot.ruhe()) {
 			// je Bauwerk nur ein Schild (das nächste Stück), grau
 			// Nur Bauwerke, die sonst als Base gezählt hätten (sonst ist alles voll mit Minen und Verliesen);
 			// gleiche Art im Umkreis von 64 Blöcken = ein Bauwerk, ein Schild

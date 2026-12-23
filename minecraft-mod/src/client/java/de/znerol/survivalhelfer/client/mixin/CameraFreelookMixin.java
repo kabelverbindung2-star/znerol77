@@ -5,7 +5,9 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import de.znerol.survivalhelfer.client.BotSicht;
 import de.znerol.survivalhelfer.client.Freecam;
 import de.znerol.survivalhelfer.client.Freelook;
+import de.znerol.survivalhelfer.client.WeicheKamera;
 import net.minecraft.client.Camera;
+import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -37,6 +39,8 @@ public abstract class CameraFreelookMixin {
 		if (Freecam.aktiv() && !BotSicht.laeuft()) {
 			setRotation(Freecam.yaw(), Freecam.pitch());
 			setPosition(Freecam.position(teil));
+		} else if (!BotSicht.laeuft() && !Freelook.aktiv() && Minecraft.getInstance().options.getCameraType().isFirstPerson() && WeicheKamera.bild(teil)) {
+			setRotation(WeicheKamera.yaw(), WeicheKamera.pitch());
 		}
 	}
 }

@@ -20,6 +20,9 @@ public abstract class MouseHandlerMixin {
 	private void survivalhelfer$kameraDrehen(LocalPlayer player, double dx, double dy, Operation<Void> original) {
 		if (Freecam.aktiv()) {
 			Freecam.drehen(dx, dy); // nur die Kamera dreht sich
+			if (Freecam.steuertFigur()) {
+				original.call(player, dx, dy); // Drohne: die Figur schaut mit
+			}
 		} else if (de.znerol.survivalhelfer.client.Freelook.aktiv()) {
 			de.znerol.survivalhelfer.client.Freelook.drehen(dx, dy); // Figur dreht sich nicht mit
 		} else {
@@ -33,9 +36,6 @@ public abstract class MouseHandlerMixin {
 		if (SurvivalHelferClient.zoomt() && y != 0) {
 			Extras.zoomScrollen(y);
 			ci.cancel(); // sonst wechselt das Mausrad den Slot
-		} else if (Freecam.aktiv() && y != 0 && net.minecraft.client.Minecraft.getInstance().gui.screen() == null) {
-			Freecam.scrollen(net.minecraft.client.Minecraft.getInstance(), y);
-			ci.cancel();
 		}
 	}
 }

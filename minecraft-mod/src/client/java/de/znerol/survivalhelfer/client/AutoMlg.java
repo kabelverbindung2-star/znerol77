@@ -15,6 +15,8 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /**
  * Auto-MLG: Fällst du tief, schaut der Mod kurz vor dem Boden nach unten und setzt Wasser aus dem
  * Eimer. Nach der Landung hebt er das Wasser wieder auf und stellt Blick und Slot zurück.
+ * Ohne Eimer nimmt er, was da ist, und zwar das, was am wenigsten kostet: Süßbeeren, Leiter, Ranken, Spinnennetz, Heu …,
+ * bei gefährlichen Stürzen eine Windkugel und nur, wenn der Sturz tödlich wäre, eine Enderperle.
  * Läuft am Anfang jedes Ticks, damit das Wasser vor der Landung da ist. Nur in der eigenen Welt.
  */
 final class AutoMlg {
@@ -42,6 +44,7 @@ final class AutoMlg {
 			wasserGesetzt = false;
 			dreht = false;
 			zurueck = 0;
+			ducken(mc, false);
 			return;
 		}
 		if (zurueck > 0) {
@@ -80,37 +83,33 @@ final class AutoMlg {
 		if (p.fallDistance + abstand < Einstellungen.MLG_AB.wert()) {
 			return;
 		}
-		// Ein paar Ticks vorher den Eimer nehmen und anfangen, nach unten zu schauen
+		// Ein paar Ticks vorher das Mittel in die Hand nehmen und anfangen, nach unten zu schauen
 		if (!dreht) {
-			if (abstand / Math.max(0.1, -tempo.y) > 10) {
+			double ticks = abstand / Math.max(0.1, -tempo.y);
+			if (ticks > 14) {
 				return;
 			}
 			int slot = p.getInventory().getSelectedSlot();
-			ersatz = null;
-			if (!Hand.nimm(stack -> stack.is(Items.WATER_BUCKET))) {
-				// Ohne Wassereimer (nur beim Hol-Bot): Süßbeeren-Strauch oder Leiter, beides fängt den Fall ab
-				ersatz = HolBot.aktiv() ? ersatzKlick(p) : null;
-				if (ersatz == null) {
-					return;
-				}
+			Mittel m = waehlen(p, p.fallDistance + abstand, ticks);
+			if (m == null) {
+				return;
 			}
+			mittel = m;
 			alterSlot = slot;
 			alterBlick = p.getXRot();
 			zielPitch = (float) Mensch.zufall(80, 89);
 			dreht = true;
 		}
-		if (ersatz != null) {
-			// Strauch oder Leiter hat keine Hitbox: schon etwas früher setzen
-			Mensch.schauen(p, ersatz.getLocation(), 40F);
-			if (abstand + p.getEyeHeight() < p.blockInteractionRange() - 0.3 && p.getXRot() > 45F) {
-				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
-				p.swing(InteractionHand.MAIN_HAND);
-				dreht = false;
-				ersatz = null;
-				fertig(p);
-			}
+		if (mittel == Mittel.WIND || mittel == Mittel.PERLE) {
+			werfen(mc, p, abstand);
 			return;
 		}
+		if (mittel != Mittel.WASSER) {
+			hinstellen(mc, p, abstand);
+			return;
+		}
+		// Laub, Treppen, Stufen …: geduckt kommt das Wasser obendrauf statt in den Block hinein
+		ducken(mc, nimmtWasserAuf(p.level().getBlockState(bodenPos)));
 		// Genau auf die Landestelle schauen (nicht nur ungefähr nach unten, sonst landet das Wasser daneben)
 		// Pflanzen (Gras, Laubstreu) nicht treffen: sonst landet das Wasser einen Block zu hoch
 		Vec3 frei = freieStelle(p, boden);
@@ -125,7 +124,7 @@ final class AutoMlg {
 		// (beim Fallen mit Schwung wechselt der Block unter den Füßen von Tick zu Tick).
 		// Nur Laub (o. Ä.) unter dir: erst einen Block draufsetzen, dann Wasser darauf (sonst saugt das Laub das Wasser auf)
 		int blockSlot = -1;
-		if (h != null && !landetDarauf(p, h, boden) && laubZiel(p, h, boden)) {
+		if (h != null && !p.isShiftKeyDown() && !landetDarauf(p, h, boden) && laubZiel(p, h, boden)) {
 			blockSlot = Werkbank.leisteMit(p, Werkbank::bauBlock);
 		}
 		if (blockSlot >= 0) {
@@ -216,6 +215,7 @@ final class AutoMlg {
 	}
 
 	private static void fertig(LocalPlayer p) {
+		ducken(Minecraft.getInstance(), false);
 		if (alterSlot >= 0) {
 			p.getInventory().setSelectedSlot(alterSlot);
 			zurueck = 20; // Blick weich zurück
@@ -240,7 +240,7 @@ final class AutoMlg {
 				BlockPos pos = new BlockPos(x, y, z);
 				BlockState st = p.level().getBlockState(pos);
 				VoxelShape form = st.getCollisionShape(p.level(), pos);
-				if (form.isEmpty() || nimmtWasserAuf(st) || Math.abs(y + form.max(Direction.Axis.Y) - boden) > 0.01) {
+				if (form.isEmpty() || nimmtWasserAuf(st) && !p.isShiftKeyDown() || Math.abs(y + form.max(Direction.Axis.Y) - boden) > 0.01) {
 					continue;
 				}
 				for (double a = 0.12; a < 0.9; a += 0.19) {
@@ -292,7 +292,7 @@ final class AutoMlg {
 			return false;
 		}
 		BlockState untenState = p.level().getBlockState(unten);
-		if (nimmtWasserAuf(untenState)) {
+		if (nimmtWasserAuf(untenState) && !p.isShiftKeyDown()) {
 			return false; // Laub, Treppen, Stufen …: das Wasser ginge in den Block statt darauf
 		}
 		VoxelShape form = untenState.getCollisionShape(p.level(), unten);
@@ -311,35 +311,218 @@ final class AutoMlg {
 				&& !s.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED);
 	}
 
-	private static net.minecraft.world.phys.BlockHitResult ersatz;
+	private enum Mittel {
+		WASSER, PULVERSCHNEE, BEEREN, LEITER, RANKEN, NETZ, SCHLEIM, HEU, WIND, PERLE
+	}
+
+	private static Mittel mittel = Mittel.WASSER;
+	private static BlockHitResult ersatz;
+	/** Erst Erde hinlegen (für Süßbeeren auf Stein oder Laub). */
+	private static boolean erstErde;
+	private static boolean geduckt;
 	private static BlockPos bodenPos;
 
-	/** Süßbeeren auf Erde/Gras, sonst eine Leiter an eine Wand neben der Landestelle. Nimmt das Item in die Hand. */
-	private static net.minecraft.world.phys.BlockHitResult ersatzKlick(LocalPlayer p) {
+	private static void ducken(Minecraft mc, boolean an) {
+		if (an == geduckt) {
+			if (an && !mc.options.keyShift.isDown()) {
+				mc.options.keyShift.setDown(true);
+			}
+			return;
+		}
+		geduckt = an;
+		if (mc.options.toggleCrouch().get()) {
+			if (mc.options.keyShift.isDown() != an) {
+				mc.options.keyShift.setDown(true); // Umschalt-Modus: jeder Druck wechselt
+			}
+		} else {
+			mc.options.keyShift.setDown(an || HolBot.physisch(mc, mc.options.keyShift));
+		}
+	}
+
+	/** So viel Schaden (halbe Herzen) macht ein Sturz aus dieser Höhe ungefähr, mit Federfall, Schutz und Resistenz. */
+	static double schaden(LocalPlayer p, double hoehe) {
+		double s = Math.floor(hoehe - p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.SAFE_FALL_DISTANCE))
+				* p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FALL_DAMAGE_MULTIPLIER);
+		var res = p.getEffect(net.minecraft.world.effect.MobEffects.RESISTANCE);
+		if (res != null) {
+			s *= Math.max(0, 1 - 0.2 * (res.getAmplifier() + 1));
+		}
+		int schutz = 0;
+		for (var platz : net.minecraft.world.entity.EquipmentSlot.values()) {
+			if (platz.getType() != net.minecraft.world.entity.EquipmentSlot.Type.HUMANOID_ARMOR) {
+				continue;
+			}
+			for (var e : p.getItemBySlot(platz).getEnchantments().entrySet()) {
+				if (e.getKey().is(net.minecraft.world.item.enchantment.Enchantments.FEATHER_FALLING)) {
+					schutz += 3 * e.getIntValue();
+				} else if (e.getKey().is(net.minecraft.world.item.enchantment.Enchantments.PROTECTION)) {
+					schutz += e.getIntValue();
+				}
+			}
+		}
+		return Math.max(0, s * (1 - Math.min(20, schutz) * 0.04));
+	}
+
+	/** Das billigste Mittel, das hier hilft (und das er schon in die Hand nimmt), oder null. */
+	private static Mittel waehlen(LocalPlayer p, double hoehe, double ticks) {
+		ersatz = null;
+		erstErde = false;
 		if (bodenPos == null) {
 			return null;
 		}
-		BlockPos lande = bodenPos.above();
-		if (!p.level().getBlockState(lande).canBeReplaced()) {
+		double schaden = schaden(p, hoehe);
+		double leben = p.getHealth() + p.getAbsorptionAmount();
+		boolean toedlich = schaden >= leben - 0.5;
+		if (ticks <= 10 && p.level().dimension() != net.minecraft.world.level.Level.NETHER && Hand.nimm(s -> s.is(Items.WATER_BUCKET))) {
+			return Mittel.WASSER; // kostet nichts, er hebt es wieder auf
+		}
+		// Kleiner Sturz, der kaum weh tut: nichts verschwenden
+		if (schaden < 5 && !toedlich) {
 			return null;
 		}
+		BlockPos lande = bodenPos.above();
 		BlockState boden = p.level().getBlockState(bodenPos);
-		if ((boden.is(net.minecraft.tags.BlockTags.DIRT) || boden.is(net.minecraft.world.level.block.Blocks.FARMLAND))
-				&& Hand.nimm(s -> s.is(Items.SWEET_BERRIES))) {
-			return new net.minecraft.world.phys.BlockHitResult(new net.minecraft.world.phys.Vec3(bodenPos.getX() + 0.5,
-					bodenPos.getY() + 1, bodenPos.getZ() + 0.5), Direction.UP, bodenPos, false);
-		}
-		for (Direction d : Direction.Plane.HORIZONTAL) {
-			BlockPos wand = lande.relative(d);
-			if (p.level().getBlockState(wand).isFaceSturdy(p.level(), wand, d.getOpposite())) {
-				if (!Hand.nimm(s -> s.is(Items.LADDER))) {
-					return null;
-				}
-				return new net.minecraft.world.phys.BlockHitResult(net.minecraft.world.phys.Vec3.atCenterOf(lande)
-						.add(d.getStepX() * 0.5, -0.2, d.getStepZ() * 0.5), d.getOpposite(), wand, false);
+		if (ticks <= 10 && p.level().getBlockState(lande).canBeReplaced()) {
+			BlockHitResult oben = new BlockHitResult(Vec3.atBottomCenterOf(lande), Direction.UP, bodenPos, false);
+			boolean erde = boden.is(net.minecraft.tags.BlockTags.DIRT) || boden.is(net.minecraft.world.level.block.Blocks.GRASS_BLOCK) || boden.is(net.minecraft.world.level.block.Blocks.FARMLAND);
+			boolean voll = boden.isFaceSturdy(p.level(), bodenPos, Direction.UP);
+			if (erde && Hand.nimm(s -> s.is(Items.SWEET_BERRIES))) {
+				ersatz = oben;
+				return Mittel.BEEREN;
 			}
+			// Leiter an eine Wand gleich neben der Landestelle
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos wand = lande.relative(d);
+				if (p.level().getBlockState(wand).isFaceSturdy(p.level(), wand, d.getOpposite())) {
+					if (Hand.nimm(s -> s.is(Items.LADDER))) {
+						ersatz = new BlockHitResult(Vec3.atCenterOf(lande).add(d.getStepX() * 0.5, -0.2, d.getStepZ() * 0.5), d.getOpposite(), wand, false);
+						return Mittel.LEITER;
+					}
+					break;
+				}
+			}
+			ersatz = oben;
+			if (voll && Hand.nimm(s -> s.is(Items.TWISTING_VINES) || s.is(Items.SCAFFOLDING))) {
+				return Mittel.RANKEN;
+			}
+			if (Hand.nimm(s -> s.is(Items.COBWEB))) {
+				return Mittel.NETZ;
+			}
+			if (Hand.nimm(s -> s.is(Items.SLIME_BLOCK))) {
+				return Mittel.SCHLEIM;
+			}
+			if (Hand.nimm(s -> s.is(Items.POWDER_SNOW_BUCKET))) {
+				return Mittel.PULVERSCHNEE;
+			}
+			if (schaden * 0.2 < leben - 0.5 && Hand.nimm(s -> s.is(Items.HAY_BLOCK))) {
+				return Mittel.HEU;
+			}
+			// Beeren, aber kein Erdboden: erst Erde hinlegen, dann die Beeren darauf
+			if (!erde && Werkbank.leisteMit(p, AutoMlg::istErde) >= 0 && Hand.nimm(s -> s.is(Items.SWEET_BERRIES)) && Werkbank.leisteMit(p, AutoMlg::istErde) >= 0) {
+				erstErde = true;
+				return Mittel.BEEREN;
+			}
+			ersatz = null;
+		}
+		if (ticks <= 10 && (toedlich || schaden >= leben * 0.5) && Hand.nimm(s -> s.is(Items.WIND_CHARGE))) {
+			return Mittel.WIND;
+		}
+		// Die Perle selbst kostet 2,5 Herzen
+		if (toedlich && leben > 5.5 && ticks > 2 && Werkbank.hat(p, s -> s.is(Items.ENDER_PEARL)) && !Werkbank.hat(p, s -> s.is(Items.WIND_CHARGE))
+				&& !p.getCooldowns().isOnCooldown(new net.minecraft.world.item.ItemStack(Items.ENDER_PEARL)) && Hand.nimm(s -> s.is(Items.ENDER_PEARL))) {
+			return Mittel.PERLE;
 		}
 		return null;
+	}
+
+	private static boolean istErde(net.minecraft.world.item.ItemStack s) {
+		return s.is(Items.DIRT) || s.is(Items.COARSE_DIRT) || s.is(Items.ROOTED_DIRT) || s.is(Items.GRASS_BLOCK) || s.is(Items.PODZOL) || s.is(Items.MOSS_BLOCK);
+	}
+
+	/** Etwas in die Landestelle setzen, das den Fall abfängt. Die Reichweite zählt vom Auge aus. */
+	private static void hinstellen(Minecraft mc, LocalPlayer p, double abstand) {
+		if (ersatz == null) {
+			dreht = false;
+			fertig(p);
+			return;
+		}
+		// Beim Fallen mit Schwung wechselt der Block unter den Füßen: Klick mitnehmen
+		if (ersatz.getDirection() == Direction.UP && !ersatz.getBlockPos().equals(bodenPos)) {
+			ersatz = new BlockHitResult(Vec3.atBottomCenterOf(bodenPos.above()), Direction.UP, bodenPos, false);
+		}
+		Mensch.schauen(p, ersatz.getLocation(), 60F);
+		double naechsterFall = -(p.getDeltaMovement().y - 0.08) * 0.98;
+		double weit = abstand + p.getEyeHeight();
+		boolean letzte = abstand - naechsterFall < 1.1; // nächsten Tick wäre es zu spät
+		if (p.getXRot() < 45F || weit > p.blockInteractionRange() - 0.2 && !(letzte && weit < p.blockInteractionRange() + 0.8)) {
+			return;
+		}
+		if (erstErde) {
+			if (abstand < 1.02) {
+				dreht = false;
+				fertig(p);
+				return;
+			}
+			int beeren = p.getInventory().getSelectedSlot();
+			p.getInventory().setSelectedSlot(Werkbank.leisteMit(p, AutoMlg::istErde));
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
+			p.getInventory().setSelectedSlot(beeren);
+			ersatz = new BlockHitResult(Vec3.atBottomCenterOf(bodenPos.above(2)), Direction.UP, bodenPos.above(), false);
+		}
+		var r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
+		if (!r.consumesAction() && mittel == Mittel.PULVERSCHNEE) {
+			r = mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		}
+		p.swing(InteractionHand.MAIN_HAND);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG {} {} abstand={} vy={}", mittel, r, abstand, p.getDeltaMovement().y);
+		}
+		dreht = false;
+		ersatz = null;
+		fertig(p);
+	}
+
+	/** Windkugel (muss kurz vor der Landung unter den Füßen platzen) oder Enderperle (so früh wie möglich) nach unten werfen. */
+	private static void werfen(Minecraft mc, LocalPlayer p, double abstand) {
+		Mensch.drehen(p, p.getYRot(), 90F, 60F);
+		if (p.getXRot() < 80F) {
+			return;
+		}
+		if (mittel == Mittel.WIND && !windJetzt(p, abstand)) {
+			return;
+		}
+		p.setXRot(90F);
+		mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+		p.swing(InteractionHand.MAIN_HAND);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MLG {} geworfen abstand={} vy={}", mittel, abstand, p.getDeltaMovement().y);
+		}
+		dreht = false;
+		fertig(p);
+	}
+
+	/**
+	 * Rechnet Tick für Tick voraus: platzt die Kugel, wenn er noch in der Luft, aber höchstens gut 2 Blöcke darüber ist?
+	 * Dann zählt der Sturz erst ab dort. Kommt keine bessere Gelegenheit mehr, wirft er sie auf jeden Fall.
+	 */
+	private static boolean windJetzt(LocalPlayer p, double abstand) {
+		return windPasst(p.getDeltaMovement().y, abstand, p.getEyeHeight()) || abstand + p.getDeltaMovement().y * 2 < 0.1;
+	}
+
+	private static boolean windPasst(double vy, double hoehe, double auge) {
+		double kugel = hoehe + auge - 0.1, tempo = 1.5 - vy, v = vy;
+		for (int k = 1; k < 12; k++) {
+			v = (v - 0.08) * 0.98;
+			hoehe += v;
+			kugel -= tempo;
+			if (hoehe < 0.05) {
+				return false; // schon unten, bevor sie platzt
+			}
+			if (kugel <= 0) {
+				return hoehe < 2.0;
+			}
+		}
+		return false;
 	}
 
 	/** Oberkante des ersten festen Blocks unter den Füßen, oder NaN. */

@@ -221,6 +221,16 @@ final class HolBot {
 		return aktiv;
 	}
 
+	/** Läuft er oder plant er gerade den nächsten Schritt? */
+	static boolean beschaeftigt() {
+		return aktiv || fortschritt && weiterIn > 0;
+	}
+
+	static void geheZu(BlockPos ziel, double nah, String name) {
+		Reise.zu(ziel, nah);
+		reiseStarten(name);
+	}
+
 	// ------------------------------------------------------------------ Start / Stopp
 
 	/** "!hol …". Gibt false zurück, wenn die Nachricht übernommen wurde. */
@@ -242,11 +252,10 @@ final class HolBot {
 			return false;
 		}
 		if (rest.isEmpty()) {
-			melden("Was soll ich holen? z. B. !hol pickaxe, !hol steinpickaxe, !hol starter, !hol holz 10, !hol diamanten, "
-					+ "!hol eisen, !hol farm, !hol jagen, !hol monster, !hol pvp, !hol spieler <Name>, !hol besser, !hol verstauen. Stoppen: !hol stop", false);
+			melden("Sag dazu, was ich holen soll, z. B. !hol durchspielen. Alle Befehle stehen in !c", false);
 			return false;
 		}
-		melden(starten(Minecraft.getInstance(), rest), false);
+		melden(Auftraege.ausText(Minecraft.getInstance(), rest), false);
 		return false;
 	}
 
@@ -259,6 +268,7 @@ final class HolBot {
 		if (!intern) {
 			fortschritt = false;
 			Durchspielen.an = false;
+			Durchspielen.netherit = 0;
 			weiterIn = 0;
 		}
 		Float richtungWort = null;
@@ -313,6 +323,20 @@ final class HolBot {
 			return "Modus \"Immer besser werden\": Ich plane selbst – Holzwerkzeug, Essen, Steinwerkzeug, Eisen holen und "
 					+ "schmelzen, Eisenrüstung und -werkzeug, Diamanten, Diamantausrüstung, danach immer weiter Vorräte. "
 					+ "Klappt ein Schritt nicht, mache ich erst etwas anderes. Sterbe ich, fange ich neu an. Stoppen: !hol stop";
+		}
+		if (w.matches("netherit(e)?( \\d+)?")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			int n = w.matches(".* \\d+") ? Integer.parseInt(w.replaceAll("\\D+", "")) : 1;
+			fortschritt = true;
+			Durchspielen.an = true;
+			Durchspielen.netherit = Math.max(1, Math.min(9, n));
+			GESPERRT.clear();
+			runde = 0;
+			weiterIn = 1;
+			return "Ich hole Netherit (" + Durchspielen.netherit + " Barren = " + Durchspielen.netherit * 4 + " antiker Schrott): Ausrüstung bis zur "
+					+ "Diamantspitzhacke, Netherportal, im Nether auf Höhe 15 graben, zurück, schmelzen, craften. Das dauert lange. Stoppen: !hol stop";
 		}
 		String hin = reiseBefehl(mc, w);
 		if (hin != null) {
@@ -380,11 +404,13 @@ final class HolBot {
 			return "Ich mache bei Monstern weiter und laufe nur weg, wenn eins ganz nah ist.";
 		}
 		if (w.equals("stop") || w.equals("stopp") || w.equals("aus")) {
+			boolean liste = !Auftraege.leer();
+			Auftraege.leeren();
 			if (!aktiv && weiterIn > 0) {
 				return "Modus \"Immer besser werden\" gestoppt.";
 			}
 			if (!aktiv) {
-				return "Der Hol-Bot läuft gerade nicht.";
+				return liste ? "Aufträge gestoppt." : "Der Hol-Bot läuft gerade nicht.";
 			}
 			stoppen(mc, null);
 			return "Hol-Bot gestoppt.";
@@ -692,6 +718,17 @@ final class HolBot {
 		beginnen();
 	}
 
+	/** Antiker Schrott: im Nether am häufigsten bei Höhe 15. */
+	static void schrottStarten(int anzahl) {
+		art = Art.ERZ;
+		sammelBlock = s -> s.is(Blocks.ANCIENT_DEBRIS);
+		sammelName = "Antiker Schrott";
+		sammelZiel = Math.max(1, anzahl);
+		grabHoehe = 15;
+		zielName = sammelZiel + "x " + sammelName;
+		beginnen();
+	}
+
 	static void jagenStarten(int anzahl) {
 		art = Art.JAGEN;
 		jagdZiel = Math.max(1, Math.min(32, anzahl));
@@ -807,7 +844,8 @@ final class HolBot {
 		stoppen(mc, null);
 		melden(text, !fortschritt);
 		if (fortschritt) {
-			weiterIn = Mensch.ticks(30, 70); // kurz durchatmen, dann der nächste Schritt
+			Gemerkt.geschafft(fortSchritt);
+			weiterIn = eilig() ? Mensch.ticks(3, 8) : Mensch.ticks(30, 70); // kurz durchatmen, dann der nächste Schritt
 		}
 	}
 
@@ -826,7 +864,7 @@ final class HolBot {
 		mc.options.keyShift.setDown(false);
 		if (fortschritt && grund != null && mc.level != null) {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
-			GESPERRT.put(fortSchritt, mc.level.getGameTime() + 20 * (Durchspielen.an ? 45 : 180));
+			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (Durchspielen.an ? 45 : 180)));
 			weiterIn = 60;
 		}
 		sortiertNur = false;
@@ -879,7 +917,7 @@ final class HolBot {
 	}
 
 	private static boolean duDrueckst(Minecraft mc) {
-		if (Freecam.aktiv()) {
+		if (Freecam.aktiv() && !Freecam.steuertFigur()) {
 			return false; // mit Freecam steuerst du die Kamera, nicht die Figur
 		}
 		return physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft)
@@ -1165,6 +1203,9 @@ final class HolBot {
 			weiterIn = 20;
 			return;
 		}
+		if (Gemerkt.tick(mc, p) && (art == Art.SAMMELN || art == Art.ERZ) && abgebaut > 0) {
+			abgebaut--; // kam wieder zurück, zählt nicht
+		}
 		if (ticks % 20 == 0 && p.isAlive()) {
 			letzterOrt = p.blockPosition();
 			letzterWert = wert(p);
@@ -1237,6 +1278,20 @@ final class HolBot {
 					&& e.getBbHeight() > 2 && kaempfbar(e)).isEmpty() ? 2 : 3, null);
 			return;
 		}
+		// Ein Creeper im Getümmel ist das Gefährlichste: zuerst um ihn kümmern, egal wer sonst noch zuschlägt
+		if (!basenLauf && (monsterJagd || fortschritt || Einstellungen.BOT_MONSTER.wert() == 3) && creeperZuerst(mc, p)) {
+			unterbrochen = true;
+			return;
+		}
+		// Ohne Waffe oder schwach: richtig weg von dem Monster und woanders weitermachen (nicht 10 Blöcke und zurück)
+		if (fluchtTick(mc, p, level, monster, nah)) {
+			unterbrochen = true;
+			return;
+		}
+		// Im Spawn-Schutz geht nichts kaputt: erst hinaus
+		if (!basenLauf && art != Art.RUECKWEG && phase != Phase.TURM && (monster == null || nah > 8) && schutzVerlassen(mc, p, level)) {
+			return;
+		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
 		int modus = monsterJagd || spielerJagd || fortschritt ? 3 : Einstellungen.BOT_MONSTER.wert();
 		if (basenLauf) {
@@ -1250,8 +1305,9 @@ final class HolBot {
 			modus = genervt > 40 && schaffbar ? 3 : 0;
 		}
 		// Mit Schild und gutem Schwert ist ein einzelner Creeper kein Problem: schlagen, zurück, blocken
-		boolean creeperKampf = monster instanceof Creeper && modus == 3 && p.getHealth() > 10 && p.getOffhandItem().is(Items.SHIELD)
-				&& !p.getCooldowns().isOnCooldown(p.getOffhandItem()) && stufe(p, "_sword") >= 2 && nurEinCreeper(p) && p.hasLineOfSight(monster);
+		// (auch ohne Schild: aus vollem Abstand schlagen, zurück, bis er sich beruhigt, wieder schlagen)
+		boolean creeperKampf = monster instanceof Creeper && modus == 3 && p.getHealth() > 9
+				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES)) && nurEinCreeper(p) && p.hasLineOfSight(monster);
 		boolean creeper = monster instanceof Creeper && nah < 7 && !creeperKampf;
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
@@ -1323,7 +1379,7 @@ final class HolBot {
 			unterbrochen = false;
 		}
 		// Verteidigen: nur Monster, nie Spieler. Fliehende Monster sprintend verfolgen.
-		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < 12 && (kampfTicks < 20 * 30 || art == Art.SCHRITT) && p.hasLineOfSight(monster)
+		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT) && p.hasLineOfSight(monster)
 				&& !(monster instanceof net.minecraft.world.entity.monster.Blaze && art == Art.SCHRITT && nah > 5 && !(schritt instanceof NetherSchritte.Lohen))) {
 			if (kampfTicks == 0) {
 				Sicht.loslassen(mc);
@@ -1695,6 +1751,11 @@ final class HolBot {
 		}
 	}
 
+	private static boolean tierZuSehen(LocalPlayer p) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(24, 10, 24), e -> e instanceof net.minecraft.world.entity.animal.Animal
+				&& jagbar(e) && p.hasLineOfSight(e)).isEmpty();
+	}
+
 	private static boolean gesperrt(Minecraft mc, String name) {
 		Long bis = GESPERRT.get(name);
 		return bis != null && mc.level.getGameTime() < bis;
@@ -1781,8 +1842,9 @@ final class HolBot {
 		if (picke >= 2 && (picke < 4 || stufe(p, "_chestplate") < 3)
 				&& p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() < 16
 				&& p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
-			if (essen < 6) {
-				plan.add(new Object[] {"Essen für unterwegs", "jagen 4"});
+			// Nicht planlos Tiere suchen: nur, wenn welche zu sehen sind; tagsüber ohne jedes Essen auch mal suchen
+			if (essen < 6 && (tierZuSehen(p) || essen < 2 && p.level().isBrightOutside())) {
+				plan.add(new Object[] {"Essen für unterwegs", essen < 2 ? "jagen 4" : "jagen 2"});
 			}
 			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < 24) {
 				plan.add(new Object[] {"Holz für unterwegs", "holz 8"});
@@ -1862,7 +1924,7 @@ final class HolBot {
 					String antwort = starten(mc, (String) schritt[1]);
 					if (!aktiv) {
 						// ging gar nicht erst los (z. B. "Für Diamanten brauche ich …"): sperren, gleich das Nächste
-						GESPERRT.put(name, mc.level.getGameTime() + 20 * 180);
+						GESPERRT.put(name, mc.level.getGameTime() + Gemerkt.gingNicht(name, 20 * 180));
 						melden(antwort, false);
 						continue;
 					}
@@ -1872,7 +1934,48 @@ final class HolBot {
 			}
 			return;
 		}
+		if (!plan.isEmpty()) {
+			// Alles hier schon vergeblich probiert: nicht dasselbe nochmal, sondern in eine andere Gegend gehen
+			for (Object[] schritt : plan) {
+				GESPERRT.remove((String) schritt[0]);
+			}
+			fortSchritt = "Umziehen";
+			melden("Hier klappt gerade nichts. Ich gehe in eine andere Gegend und versuche es dort.", false);
+			schrittStarten("Umziehen", new Umziehen());
+			return;
+		}
 		weiterIn = 20 * 10; // gerade geht nichts: gleich nochmal schauen
+	}
+
+	/** Ein gutes Stück weiter weg gehen, dahin, wo er noch nicht war. */
+	private static final class Umziehen implements Schritt {
+		private int ticks, versuche;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (++ticks > 20 * 90) {
+				return "Hier versuche ich es nochmal.";
+			}
+			if (!Reise.unterwegs()) {
+				float w = Gemerkt.richtung(level, p, true, null);
+				if (Float.isNaN(w)) {
+					w = (float) Mensch.zufall(0, 360);
+				}
+				Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(110));
+				Reise.zuXZ((int) z.x, (int) z.z, 10);
+			}
+			Reise.Stand s = Reise.tick(mc, p);
+			if (s == Reise.Stand.DA || s == Reise.Stand.KEIN_WEG && ++versuche >= 4) {
+				Reise.stopp();
+				return "Hier versuche ich es nochmal.";
+			}
+			return null;
+		}
+
+		@Override
+		public String was() {
+			return "geht in eine andere Gegend";
+		}
 	}
 
 	private static List<BlockPos> sichtbareKohle(LocalPlayer p) {
@@ -1982,6 +2085,11 @@ final class HolBot {
 
 	/** Kurz überlegen und sich dabei manchmal umschauen. */
 	private static void ueberlegen(LocalPlayer p, int von, int bis) {
+		if (eilig()) { // beim Durchspielen steht er nicht herum
+			pause = Mensch.ticks(0, 2);
+			schauPunkt = null;
+			return;
+		}
 		pause = Mensch.ticks(von, bis);
 		if (Mensch.chance(0.08)) {
 			pause += Mensch.ticks(20, 45); // manchmal länger herumschauen
@@ -2124,11 +2232,22 @@ final class HolBot {
 		return false;
 	}
 
+	/** Direkt daneben oder darüber ist Lava: abgebaut würde sie herauslaufen. */
+	private static boolean anLava(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			if (d != Direction.DOWN && level.getFluidState(b.relative(d)).is(net.minecraft.tags.FluidTags.LAVA)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static List<BlockPos> sichtbareZiele(ClientLevel level, LocalPlayer p, int radius, int max) {
 		BlockPos mitte = p.blockPosition();
 		List<BlockPos> kandidaten = new ArrayList<>();
 		for (BlockPos pos : BlockPos.betweenClosed(mitte.offset(-radius, -8, -radius), mitte.offset(radius, 8, radius))) {
-			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos) && freiLiegend(level, pos)) {
+			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos) && !Gemerkt.schutz(pos) && !(art != Art.VERSTAUEN && Gemerkt.gemieden(pos)) && freiLiegend(level, pos)
+					&& (art == Art.VERSTAUEN || !anLava(level, pos))) {
 				kandidaten.add(pos.immutable());
 			}
 		}
@@ -2238,7 +2357,21 @@ final class HolBot {
 				return;
 			}
 		} else if (erkundet == 0) {
-			erkundWinkel = (float) Mensch.zufall(0, 360);
+			float w = Gemerkt.richtung(level, p, sammelName.equals("Holz"), null);
+			erkundWinkel = Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w;
+			insel = Float.isNaN(w);
+			if (insel && Boot.hatBoot(p) && Boot.wasserVorne(level, p, erkundWinkel)) {
+				melden("Hier ist rundum Wasser. Ich fahre mit dem Boot weiter.", false);
+				Boot.starten(erkundWinkel);
+				return;
+			}
+		} else if (!Reise.unterwegs()) {
+			// Nicht aufs Meer hinaus: führt die Richtung ins Wasser, eine bessere nehmen
+			Vec3 r = Vec3.directionFromRotation(0, erkundWinkel);
+			float w = Gemerkt.richtung(level, p, sammelName.equals("Holz"), r);
+			if (!Float.isNaN(w)) {
+				erkundWinkel = w;
+			}
 		}
 		erkundet++;
 		if (art != Art.BASEN && !Reise.unterwegs() && erkundenWeit(p)) {
@@ -2293,6 +2426,8 @@ final class HolBot {
 	}
 
 	private static int reiseFehler;
+	/** Rundum nur Wasser (beim letzten Umschauen). */
+	private static boolean insel;
 
 	/** Weit in eine Richtung laufen (mit {@link Reise}), ohne etwas kaputt zu machen. false = lieber der alte Weg. */
 	private static boolean erkundenWeit(LocalPlayer p) {
@@ -2481,7 +2616,7 @@ final class HolBot {
 	 * graben. Höchstens 6 Höhlen pro Aufgabe, jede nur einmal.
 	 */
 	private static boolean hoehleStarten(LocalPlayer p, ClientLevel level) {
-		if (hoehlen.size() >= 6 || Durchspielen.an && stufe(p, "_chestplate") < 3) {
+		if (hoehlen.size() >= 6 || level.dimension() == net.minecraft.world.level.Level.NETHER || Durchspielen.an && stufe(p, "_chestplate") < 3) {
 			return false; // ohne Rüstung nicht in Höhlen
 		}
 		BlockPos fuss = p.blockPosition();
@@ -2602,7 +2737,146 @@ final class HolBot {
 				andere++;
 			}
 		}
-		return creeper == 1 && andere <= 1;
+		return creeper <= 2 && andere <= 3;
+	}
+
+	private static BlockPos fluchtZiel;
+	private static int fluchtSeit;
+	private static int fluchtFehler;
+
+	/** Weit weg laufen, ohne stehen zu bleiben, und um das Monster danach einen Bogen machen. true = er ist gerade unterwegs. */
+	private static boolean fluchtTick(Minecraft mc, LocalPlayer p, ClientLevel level, Entity monster, double nah) {
+		if (basenLauf || monsterJagd || spielerJagd || art == Art.SCHRITT && schritt != null && !(schritt instanceof Umziehen) && p.getHealth() > 8 && fluchtZiel == null
+				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || turmPlatz != null || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
+			fluchtZiel = null;
+			return false;
+		}
+		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
+		if (fluchtZiel == null) {
+			double ab = monster instanceof Creeper ? 6.5 : monster instanceof net.minecraft.world.entity.monster.RangedAttackMob ? 12 : 4.5;
+			boolean noetig = monster != null && (!bewaffnet || p.getHealth() <= 7) && nah < ab
+					&& (kaempfbar(monster) || monster instanceof Creeper) && level.canSeeSky(p.blockPosition());
+			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2) {
+				return false;
+			}
+			Vec3 weg = p.position().subtract(monster.position());
+			weg = new Vec3(weg.x, 0, weg.z);
+			float w = Gemerkt.richtung(level, p, true, weg.lengthSqr() < 0.01 ? null : weg.normalize());
+			if (Float.isNaN(w)) {
+				return false;
+			}
+			Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(40));
+			fluchtZiel = BlockPos.containing(z);
+			fluchtSeit = p.tickCount;
+			Gemerkt.meide(p, monster.blockPosition(), 18, 20 * 45);
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			block = null;
+			Reise.zuXZ(fluchtZiel.getX(), fluchtZiel.getZ(), 6);
+			Reise.nurLaufen();
+		}
+		oben(p, "geht dem Monster aus dem Weg und macht woanders weiter", ChatFormatting.AQUA);
+		int seit = p.tickCount - fluchtSeit;
+		boolean abgehaengt = seit > 60 && (monster == null || nah > 22);
+		Reise.Stand s = abgehaengt || seit > 20 * 14 ? Reise.Stand.DA : Reise.tick(mc, p);
+		if (s == Reise.Stand.LAEUFT) {
+			if ("überlegt den Weg".equals(Reise.was()) && monster != null && nah < 6) {
+				Vec3 weg = p.position().subtract(monster.position());
+				Vec3 r = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
+				if (r != null) { // schon loslaufen, während er noch plant
+					rennt = true;
+					gehe(mc, p, p.position().add(r.scale(6)), p.horizontalCollision, true);
+					rennt = false;
+				}
+			}
+			return true;
+		}
+		fluchtFehler = s == Reise.Stand.KEIN_WEG ? fluchtFehler + 1 : 0;
+		fluchtSeit = p.tickCount;
+		fluchtZiel = null;
+		Reise.stopp();
+		tastenLos(mc);
+		if (monster != null) {
+			Gemerkt.meide(p, monster.blockPosition(), 16, 20 * 45);
+		}
+		return false;
+	}
+
+	private static BlockPos hinaus;
+
+	/** Er steht in einem Bereich, in dem Blöcke wiederkommen: hinausgehen, bevor er irgendetwas abbaut. */
+	private static boolean schutzVerlassen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (!Gemerkt.schutz(p.blockPosition())) {
+			if (hinaus != null) {
+				hinaus = null;
+				Reise.stopp();
+				neuSuchen();
+			}
+			return false;
+		}
+		if (hinaus == null) {
+			hinaus = Gemerkt.hinaus(level, p);
+			if (hinaus == null) {
+				return false;
+			}
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			block = null;
+			Reise.zuXZ(hinaus.getX(), hinaus.getZ(), 4);
+		}
+		oben(p, "geht aus dem Spawn-Schutz heraus", ChatFormatting.AQUA);
+		if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+			hinaus = null; // andere Richtung versuchen
+			Reise.stopp();
+		}
+		return true;
+	}
+
+	private static boolean rennt;
+
+	/** Ab wann er sich um ein Monster kümmert: Schützen früh, andere erst, wenn sie nah sind; beim Schwimmen nur, wenn sie zubeißen. */
+	private static double angriffAb(LocalPlayer p, Entity e) {
+		if (monsterJagd) {
+			return 12;
+		}
+		if (p.isInWater() || e.isInWater()) {
+			return 3.5;
+		}
+		return e instanceof net.minecraft.world.entity.monster.RangedAttackMob || kampfTicks > 0 ? 12 : art == Art.SCHRITT ? 9 : 6.5;
+	}
+
+	/** Creeper ganz nah und noch andere Monster da: wegstoßen, solange er ruhig ist, und wegrennen, sobald er zischt. */
+	private static boolean creeperZuerst(Minecraft mc, LocalPlayer p) {
+		Creeper c = null;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(6), x -> x instanceof Creeper && x.isAlive())) {
+			Creeper x = (Creeper) e;
+			if (e.distanceTo(p) < (x.getSwelling(1F) > 0.05F ? 5.5 : 4.2) && p.hasLineOfSight(e) && (c == null || e.distanceTo(p) < c.distanceTo(p))) {
+				c = x;
+			}
+		}
+		if (c == null) {
+			return false;
+		}
+		boolean zuendet = c.getSwelling(1F) > 0.2F;
+		boolean waffe = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
+		if (zuendet || !waffe || p.getHealth() <= 9) {
+			Vec3 weg = p.position().subtract(c.position());
+			Vec3 richtung = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
+			if (richtung == null) {
+				kaempfen(mc, p, c);
+				return true;
+			}
+			oben(p, "Creeper! Weg hier", ChatFormatting.RED);
+			Sicht.loslassen(mc);
+			mc.options.keyUse.setDown(false);
+			rennt = true;
+			gehe(mc, p, p.position().add(richtung.scale(4)), p.horizontalCollision, true);
+			rennt = false;
+			return true;
+		}
+		oben(p, "kämpft gegen Creeper", ChatFormatting.RED);
+		kaempfen(mc, p, c);
+		return true;
 	}
 
 	/** Steht er mit einem Stück vom Körper im Feuer? */
@@ -2697,27 +2971,6 @@ final class HolBot {
 
 	// ------------------------------------------------------------------ Laufen
 
-	/** Kann man von hier gerade zu diesem Wegpunkt laufen (alles auf einer Höhe frei)? */
-	private static boolean geradeFrei(ClientLevel level, Vec3 von, BlockPos bis) {
-		Vec3 ziel = Vec3.atBottomCenterOf(bis);
-		Vec3 d = ziel.subtract(von);
-		double laenge = d.horizontalDistance();
-		if (laenge < 0.01) {
-			return true;
-		}
-		Vec3 quer = new Vec3(-d.z / laenge * 0.3, 0, d.x / laenge * 0.3);
-		for (double t = 0; t <= laenge; t += 0.25) {
-			Vec3 punkt = von.add(d.scale(t / laenge));
-			for (Vec3 seite : new Vec3[] {punkt.add(quer), punkt.subtract(quer)}) {
-				BlockPos z = BlockPos.containing(seite.x, bis.getY() + 0.1, seite.z);
-				if (!begehbar(level, z)) {
-					return false;
-				}
-			}
-		}
-		return true;
-	}
-
 	private static BlockPos vergeblich;
 	private static int vergeblichZahl;
 	private static int nachruecken;
@@ -2751,15 +3004,20 @@ final class HolBot {
 		while (wegIndex < weg.size()) {
 			BlockPos n = weg.get(wegIndex);
 			double d = Vec3.atBottomCenterOf(n).subtract(p.position()).horizontalDistance();
-			boolean gleich = Math.abs(p.getY() - n.getY()) < 0.6;
 			if (d < 0.6 && Math.abs(p.getY() - n.getY()) < 1.2) {
 				wegIndex++;
-			} else if (gleich && wegIndex + 1 < weg.size() && weg.get(wegIndex + 1).getY() == n.getY()
-					&& Vec3.atBottomCenterOf(weg.get(wegIndex + 1)).subtract(p.position()).horizontalDistance() < d
-					&& geradeFrei(level, p.position(), weg.get(wegIndex + 1))) {
-				wegIndex++;
 			} else {
-				break;
+				// Abgekürzt: der nächste Punkt weiter hinten, der schon näher ist und gerade erreichbar
+				int weiter = -1;
+				for (int k = Math.min(weg.size() - 1, wegIndex + 12); k > wegIndex && weiter < 0; k--) {
+					if (Vec3.atBottomCenterOf(weg.get(k)).subtract(p.position()).horizontalDistance() < d && Reise.gerader(level, p.position(), weg.get(k))) {
+						weiter = k;
+					}
+				}
+				if (weiter < 0) {
+					break;
+				}
+				wegIndex = weiter;
 			}
 		}
 		if (wegIndex >= weg.size()) {
@@ -2819,11 +3077,10 @@ final class HolBot {
 		// Weich auf einen Punkt 2–3 Wegpunkte voraus zielen, solange der Weg dahin gerade und frei ist
 		int zielIndex = wegIndex;
 		if (naechster.getY() == p.getBlockY() || Math.abs(p.getY() - naechster.getY()) < 0.6) {
-			for (int k = wegIndex + 1; k <= Math.min(weg.size() - 1, wegIndex + 3); k++) {
-				if (weg.get(k).getY() != naechster.getY() || !geradeFrei(level, p.position(), weg.get(k))) {
-					break;
+			for (int k = wegIndex + 1; k <= Math.min(weg.size() - 1, wegIndex + 12); k++) {
+				if (Reise.gerader(level, p.position(), weg.get(k))) {
+					zielIndex = k; // quer hin statt Block für Block
 				}
-				zielIndex = k;
 			}
 		}
 		Vec3 ziel = Vec3.atBottomCenterOf(weg.get(zielIndex)).add(zielIndex == weg.size() - 1 ? Vec3.ZERO : wegVersatz);
@@ -2832,7 +3089,7 @@ final class HolBot {
 			ueberlegen(p, 5, 14);
 			return;
 		}
-		gehe(mc, p, ziel, naechster.getY() > p.getY() + 0.5 || p.horizontalCollision, geradeAus());
+		gehe(mc, p, ziel, zielIndex == wegIndex && naechster.getY() > p.getY() + 0.5 || p.horizontalCollision, geradeAus());
 		// Steckt er fest? Dann neuen Weg suchen
 		if (ticks % 30 == 0) {
 			if (p.position().distanceTo(letztePos) < 0.3 && ++stecken >= 3) {
@@ -2865,7 +3122,7 @@ final class HolBot {
 		double dx = ziel.x - p.getX();
 		double dz = ziel.z - p.getZ();
 		float yaw = (float) Math.toDegrees(Math.atan2(-dx, dz));
-		boolean flucht = phase == Phase.FLIEHEN;
+		boolean flucht = phase == Phase.FLIEHEN || rennt;
 		if (!flucht && --blickWechsel <= 0) {
 			gehBlick = (float) Mensch.zufall(6, 24); // mal auf den Boden, mal nach vorn schauen
 			blickWechsel = Mensch.ticks(40, 110);
@@ -2877,8 +3134,14 @@ final class HolBot {
 		Mensch.drehenWeich(p, yaw, flucht ? 5F : gehBlick, flucht ? 28F : 14F);
 		// Erst ungefähr hindrehen, dann loslaufen (wie ein Mensch, nicht seitwärts)
 		float abweichung = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
-		mc.options.keyUp.setDown(abweichung < 55F);
-		boolean sprint = abweichung < 25F && p.getFoodData().getFoodLevel() > 6 && (sprintLust || flucht)
+		if (dx * dx + dz * dz > 0.36) {
+			Mensch.laufTasten(mc, p, yaw);
+		} else {
+			mc.options.keyUp.setDown(abweichung < 55F);
+			mc.options.keyLeft.setDown(false);
+			mc.options.keyRight.setDown(false);
+		}
+		boolean sprint = abweichung < 60F && p.getFoodData().getFoodLevel() > 6 && (sprintLust || flucht)
 				&& (phase == Phase.LAUFEN || flucht) && ziel.subtract(p.position()).horizontalDistance() > 1.2;
 		mc.options.keySprint.setDown(sprint);
 		// Auf dem Acker nicht hüpfen, sonst wird das Feld zertrampelt
@@ -2886,7 +3149,28 @@ final class HolBot {
 		// Nur hüpfen, wenn über dem Kopf Platz ist (im Gang stößt man sich sonst nur den Kopf)
 		boolean kopfFrei = frei((ClientLevel) p.level(), p.blockPosition().above(2));
 		mc.options.keyJump.setDown(p.isInWater()
-				|| (p.onGround() && springen)); // nur bei Hindernissen springen, kein Sprint-Hüpfen (wirkt ruhiger)
+				|| p.onGround() && springen || sprint && !acker && kopfFrei && sprintSprung(p, ziel, abweichung));
+	}
+
+	/** Sprint-Springen: auf freien, geraden Strecken schneller als nur sprinten. Nicht vor Kanten, Lava oder unter Decken. */
+	static boolean sprintSprung(LocalPlayer p, Vec3 ziel, float abweichung) {
+		Vec3 d = new Vec3(ziel.x - p.getX(), 0, ziel.z - p.getZ());
+		if (!p.onGround() || !p.isSprinting() || abweichung > 10F || d.length() < 5.5 || p.isInWater() || p.isShiftKeyDown()
+				|| p.getFoodData().getFoodLevel() <= 8 || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+			return false;
+		}
+		Vec3 r = d.normalize();
+		ClientLevel level = (ClientLevel) p.level();
+		int y = p.getBlockY();
+		for (double t = 0; t <= 5; t += 0.8) {
+			BlockPos b = BlockPos.containing(p.getX() + r.x * t, y, p.getZ() + r.z * t);
+			// Kopffreiheit und ebener Boden bis zur Landung
+			if (!frei(level, b.above(2)) || !frei(level, b.above()) || !frei(level, b) || frei(level, b.below())
+					|| level.getBlockState(b.below()).is(Blocks.FARMLAND) || !level.getFluidState(b.below()).isEmpty()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Die nächsten Wegstücke sind flach und gerade: dann lohnt sich Sprint-Springen. */
@@ -3369,7 +3653,8 @@ final class HolBot {
 			Mensch.schauen(p, schauPunkt, 3F);
 		}
 		oben(p, "erholt sich (" + (int) p.getHealth() / 2 + " Herzen)", ChatFormatting.GOLD);
-		if (p.getHealth() >= 16 || (ticks > 20 * 90 && (monster == null || monster.distanceTo(p) > 6))) {
+		if (p.getHealth() >= 16 || p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, HolBot::istEssen) && ticks > 60 // ohne Essen heilt nichts
+				|| (ticks > 20 * 90 && (monster == null || monster.distanceTo(p) > 6))) {
 			melden("Wieder fit, ich mache weiter.", false);
 			neuSuchen();
 		}
@@ -3378,11 +3663,33 @@ final class HolBot {
 	// ------------------------------------------------------------------ Anzeige: was er gleich macht
 
 	/** Zeigt den Plan: Weg (orange = sprinten), Ziel, Monster und oben einen Satz, was er gleich tut. */
+	/** Beim Durchspielen zählt die Zeit: keine Denkpausen, schnelles Craften. */
+	static boolean eilig() {
+		return fortschritt;
+	}
+
+	/** Steuert der Bot gerade selbst (und nicht du)? */
+	static boolean steuert() {
+		return aktiv && uebernahme <= 0;
+	}
+
+	/** Ruhige Anzeige: Solange der Bot arbeitet, stört nichts, nur Basen werden gezeigt. */
+	static boolean ruhe() {
+		return aktiv && Einstellungen.BOT_RUHE.an();
+	}
+
 	static void zeichnen(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc) {
 		LocalPlayer p = mc.player;
-		if (!aktiv || p == null || !Einstellungen.BOT_ZEIGEN.an()) {
+		if (!aktiv || p == null) {
 			return;
 		}
+		if (Einstellungen.BOT_ZEIGEN.an()) {
+			wegZeichnen(g, mc, p);
+		}
+		planZeichnen(g, p);
+	}
+
+	private static void wegZeichnen(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, LocalPlayer p) {
 		net.minecraft.client.gui.Font font = mc.font;
 		if (phase == Phase.LAUFEN && wegIndex < weg.size()) {
 			Vec3 vorher = p.position().add(0, 0.05, 0);
@@ -3436,6 +3743,12 @@ final class HolBot {
 					: modus == 0 ? (nah < 8 ? "Weglaufen" : "Weglaufen, wenn näher") : "Beobachten";
 			HelferHud.markierung(g, mc, font, m.position().add(0, m.getBbHeight() / 2, 0), 0xFFFF5555, was + ": " + name, 64);
 		}
+	}
+
+	/** Eine kleine Zeile: was er gerade macht. */
+	private static void planZeichnen(net.minecraft.client.gui.GuiGraphicsExtractor g, LocalPlayer p) {
+		Entity m = naechstesMonster(p, 14);
+		int modus = Einstellungen.BOT_MONSTER.wert();
 		String plan;
 		if (uebernommen || uebernahme > 0) {
 			plan = "du steuerst, ich warte";
@@ -3475,6 +3788,10 @@ final class HolBot {
 		zuletztOben = plan;
 		if (BotSicht.sichtbar(Minecraft.getInstance())) {
 			return; // steht schon im Bot-Fenster
+		}
+		if (!Einstellungen.BOT_ZEIGEN.an()) {
+			Stil.mitte(g, plan, g.guiWidth() / 2F, 6, 7F, false, 0xB0FFFFFF);
+			return;
 		}
 		Stil.meldung(g, "Hol-Bot: " + plan, naechstes.isEmpty() ? null : naechstes, g.guiWidth() / 2F, 44, 0xFFFFDD55);
 	}
@@ -3626,7 +3943,7 @@ final class HolBot {
 				if (hr == Sicht.NICHT_ZU_SEHEN) {
 					hindernis = null;
 				} else if (hr == Sicht.IM_WEG && Sicht.imWeg != null && ++hindernisse <= 6
-						&& level.getBlockState(Sicht.imWeg).getDestroySpeed(level, Sicht.imWeg) >= 0) {
+						&& level.getBlockState(Sicht.imWeg).getDestroySpeed(level, Sicht.imWeg) >= 0 && !anLava(level, Sicht.imWeg)) {
 					hindernis = Sicht.imWeg;
 				}
 				return;
@@ -3638,7 +3955,7 @@ final class HolBot {
 			if (sammelBlock.test(w)) {
 				block = Sicht.imWeg; // davor liegt noch einer davon: den zuerst
 			} else if ((w.is(BlockTags.LEAVES) || w.is(BlockTags.MINEABLE_WITH_SHOVEL) || w.canBeReplaced())
-					&& w.getDestroySpeed(level, Sicht.imWeg) >= 0 && ++hindernisse <= 6) {
+					&& w.getDestroySpeed(level, Sicht.imWeg) >= 0 && !anLava(level, Sicht.imWeg) && ++hindernisse <= 6) {
 				hindernis = Sicht.imWeg;
 			} else {
 				Sicht.loslassen(mc);

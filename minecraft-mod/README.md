@@ -117,6 +117,19 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.53.0: `!ki` ist viel schneller und startet Ollama selbst.** Bei jeder Frage geht nur noch die Anleitung mit, die
+    dazu passt. Vorher war sie so lang, dass `!ki` ohne passende Grafikkarte nach drei Minuten abbrach. Läuft Ollama nicht,
+    startet die Mod es. Klare Sätze wie „!ki mach Fullbright an“ oder „!ki der Hol-Bot soll Mending holen und danach Netherit“
+    gehen sofort, ohne KI. Dauert es lange, sagt die Mod, ob Ollama deine Grafikkarte benutzt.
+    **Auto-MLG** klappt auch auf Blättern (schleicht dafür) und mit Beeren, Leiter, Netz, Schleim, Heu, Pulverschnee und Enderperle.
+    **Simple Voice Chat** ist beim SO₄²⁻-Launcher dabei (sprechen geht nur auf Servern, die es auch haben).
+  - **Neu in 1.53.0: Der Hol-Bot kämpft und läuft besser, und der Bildschirm ist ruhiger.** Gegen Monster schlägt er
+    aus voller Reichweite zuerst zu und weicht zurück, bis der nächste Schlag geht. Creeper stößt er weg und rennt, sobald sie
+    zischen. Er läuft schräg und in Kurven statt von Block zu Block, geht nur noch ins Wasser, wenn der Weg außen herum viel
+    länger wäre, und krault dort. Die Sicht folgt beim Bot weich in jedem Bild. Beim Durchspielen macht er keine Denkpausen und
+    sucht nicht mehr planlos nach Tieren. Solange er läuft, siehst du nur noch Basen, sonst nichts (abschaltbar), und deine
+    eigenen Lauf- und Kampf-Helfer machen Pause. Pie-Chart: winzig, ohne Kasten, nur noch Kisten, Spawner und Ähnliches.
+    Item-Namen mit Anzahl beim Schleichen. Freecam: Taste **B** steuert deine Figur wie bei einer Drohne, 2x W schneller, 2x S langsamer.
   - **Neu in 1.52.0: Lohen.** Das Häuschen zum Erholen steht jetzt gut 17 Blöcke vom Lohen-Spawner entfernt und außer Sicht:
     So macht der Spawner Pause, während der Hol-Bot isst. Er bleibt an einer Lohe dran, bis sie besiegt ist, greift nur
     einzelne an und läuft weg, sobald zwei direkt an ihm sind. Den Schild hebt er erst kurz vor dem Einschlag.
@@ -545,6 +558,17 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
    Ob deine Grafikkarte von Ollama benutzt wird (vor allem bei AMD), steht auf ollama.com. Sonst läuft es auf dem Prozessor, nur langsamer.
 3. Minecraft starten → Menü → **KI**. Dort sollte „Verbunden“ stehen. Ein Klick auf **Modell** wechselt das Modell.
 
+Einfacher geht es im Launcher auf der Seite **KI**: Er zeigt, was noch fehlt, lädt ein Modell mit einem Klick und startet
+Ollama vor dem Spielen mit. Läuft Ollama im Spiel nicht, startet die Mod es bei `!ki …` auch selbst.
+
+**Aufträge für den Hol-Bot (gehen auch ohne Ollama):**
+- `!ki der Hol-Bot soll Mending holen und danach Netherit` → er macht eins nach dem anderen
+- `!hol eisen 8 dann diamanten 3` → dasselbe kürzer. `!hol stop` löscht die ganze Liste.
+- **Bücher** (Mending, Effizienz, Glück …): Er geht zum nächsten Lesepult mit Dorfbewohner (höchstens etwa 80 Blöcke), sucht das
+  Buch und kauft es, wenn genug Smaragde und ein normales Buch da sind. Nur in der eigenen Welt.
+- **Netherit**: Ausrüstung bis zur Diamantspitzhacke, Netherportal, auf Höhe 15 graben, zurück, schmelzen, Barren craften.
+  Die Schmiedevorlage zum Aufwerten holt er nicht.
+
 **Benutzen (im Chat):**
 - `!ki wie baue ich eine Eisenfarm?` → Antwort im Chat
 - `!ki mach X-Ray an` → die KI schaltet die Hilfe (nur in der eigenen Welt)
@@ -564,7 +588,7 @@ Im Menü gibt es den Bereich **KI**. Die KI läuft mit **Ollama** auf deinem eig
 
 Die KI weiß deine Position, Leben, Hunger, ob Tag oder Nacht ist, was du in der Hand hast und welche Hilfen an sind.
 Sie kann Hilfen schalten, Waypoints setzen, craften, den Bibliothekar starten, Skripte schreiben, X-Ray-Blöcke, Mob-Auswahl, Flug-Höhe, Zeit, Sichtfeld,
-Fadenkreuz, Warn-Abstand, die Werte aus den Rechtsklick-Fenstern und das Menü einstellen, sonst nichts. Sie kann nicht für dich laufen, abbauen oder kämpfen. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
+Fadenkreuz, Warn-Abstand, die Werte aus den Rechtsklick-Fenstern und das Menü einstellen, sonst nichts. Laufen, abbauen und kämpfen macht der Hol-Bot, ihn kann sie losschicken. **KI-Antworten können falsch sein**, vor allem bei Rezepten und Zahlen.
 Die Adresse von Ollama steht in `config/survivalhelfer.json` (`kiAdresse`, normal `http://127.0.0.1:11434`).
 
 ## KI-Bilder

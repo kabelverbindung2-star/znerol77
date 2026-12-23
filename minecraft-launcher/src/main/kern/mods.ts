@@ -19,13 +19,13 @@ export interface ModInfo {
   version: string
 }
 
-/** Neueste Fabric-API für die Minecraft-Version (von Modrinth). */
-async function fabricApi(mc: string, signal?: AbortSignal): Promise<{ datei: Datei; version: string }> {
+/** Neueste passende Version eines Mods für Fabric und diese Minecraft-Version (von Modrinth). */
+async function neueste(projekt: string, titel: string, mc: string, signal?: AbortSignal): Promise<{ datei: Datei; version: string }> {
   const q = new URLSearchParams({ loaders: JSON.stringify(['fabric']), game_versions: JSON.stringify([mc]) })
-  const versionen = await holeJson<ModrinthVersion[]>(`${MODRINTH}/project/fabric-api/version?${q}`, signal)
+  const versionen = await holeJson<ModrinthVersion[]>(`${MODRINTH}/project/${projekt}/version?${q}`, signal)
   const v = versionen.find((x) => x.version_type === 'release') ?? versionen[0]
   if (!v) {
-    throw new Error(`Fabric API gibt es noch nicht für Minecraft ${mc}`)
+    throw new Error(`${titel} gibt es noch nicht für Minecraft ${mc}`)
   }
   const f = v.files.find((x) => x.primary) ?? v.files[0]
   return { datei: { url: f.url, ziel: f.filename, sha1: f.hashes.sha1, groesse: f.size, genauPruefen: true }, version: v.version_number }
@@ -39,8 +39,32 @@ async function alteListe(ordner: string): Promise<string[]> {
   }
 }
 
+const VOICE_CHAT = /^voicechat-fabric-(.*)\.jar(\.aus)?$/
+
 /**
- * Legt Fabric API und die eigenen Mods (aus dem Launcher) in den mods-Ordner.
+ * Simple Voice Chat (Sprechen im Spiel). Hast du es schon selbst installiert, bleibt deine Datei, sonst wäre es doppelt da
+ * und das Spiel startet nicht. Klappt das Laden nicht, geht es ohne (oder mit der alten Version) weiter.
+ */
+async function voiceChat(ordner: string, mc: string, signal?: AbortSignal): Promise<ModInfo | null> {
+  const vomLauncher = await alteListe(ordner)
+  const da = (await readdir(ordner)).filter((d) => VOICE_CHAT.test(d))
+  if (da.some((d) => !vomLauncher.includes(d))) {
+    return null
+  }
+  try {
+    const v = await neueste('simple-voice-chat', 'Simple Voice Chat', mc, signal)
+    await ladeDateien([{ ...v.datei, ziel: join(ordner, v.datei.ziel) }], undefined, signal)
+    return { name: 'Simple Voice Chat', datei: v.datei.ziel, version: v.version }
+  } catch (fehler) {
+    if (signal?.aborted) {
+      throw fehler
+    }
+    return da[0] ? { name: 'Simple Voice Chat', datei: da[0], version: VOICE_CHAT.exec(da[0])?.[1] ?? '' } : null
+  }
+}
+
+/**
+ * Legt Fabric API, Simple Voice Chat und die eigenen Mods (aus dem Launcher) in den mods-Ordner.
  * Alte Versionen, die der Launcher selbst hingelegt hat, werden entfernt.
  */
 export async function modsBereitstellen(
@@ -55,7 +79,7 @@ export async function modsBereitstellen(
   const jetzt: string[] = []
 
   try {
-    const api = await fabricApi(mc, signal)
+    const api = await neueste('fabric-api', 'Fabric API', mc, signal)
     const dateiname = api.datei.ziel
     await ladeDateien([{ ...api.datei, ziel: join(ordner, dateiname) }], undefined, signal)
     jetzt.push(dateiname)
@@ -68,6 +92,12 @@ export async function modsBereitstellen(
     }
     jetzt.push(vorhanden)
     info.push({ name: 'Fabric API', datei: vorhanden, version: vorhanden.replace(/^fabric-api-|\.jar$/g, '') })
+  }
+
+  const stimme = await voiceChat(ordner, mc, signal)
+  if (stimme) {
+    jetzt.push(stimme.datei)
+    info.push(stimme)
   }
 
   let eigene: string[] = []

@@ -128,6 +128,9 @@ final class Durchspielen {
 
 	/** Wie weit er ist, für die Anzeige: {Nummer, Name}. */
 	static String stand(Minecraft mc, LocalPlayer p) {
+		if (netherit > 0) {
+			return "Netherit: " + schrott(p) + "/" + netherit * 4 + " Schrott";
+		}
 		Merk m = merk(mc);
 		int ruten = hat(p, Items.BLAZE_ROD) * 2 + hat(p, Items.BLAZE_POWDER), perlen = hat(p, Items.ENDER_PEARL), augen = hat(p, Items.ENDER_EYE);
 		if (m.gewonnen) {
@@ -148,6 +151,58 @@ final class Durchspielen {
 		return bereit(p) ? "2/7 Netherportal" : "1/7 Ausrüstung";
 	}
 
+	/** So viele Netheritbarren will der Spieler (0 = normales Durchspielen). */
+	static int netherit;
+
+	private static int schrott(LocalPlayer p) {
+		return hat(p, Items.ANCIENT_DEBRIS) + hat(p, Items.NETHERITE_SCRAP) + 4 * hat(p, Items.NETHERITE_INGOT);
+	}
+
+	/** Plan für Netherit im Nether oder mit genug Schrott; false = erst wie beim Durchspielen in den Nether. */
+	private static boolean netheritPlanen(LocalPlayer p, List<Object[]> plan) {
+		boolean nether = p.level().dimension() == Level.NETHER;
+		int fehlt = netherit * 4 - schrott(p);
+		if (nether) {
+			if (fehlt > 0 && HolBot.stufe(p, "_pickaxe") >= 4) {
+				if (Griff.zaehlen(p, HolBot::istEssen) < 2 && p.getFoodData().getFoodLevel() < 12) {
+					schritt(plan, "Zurück, Essen holen", () -> new NetherSchritte.DurchPortal(false));
+				}
+				plan.add(new Object[] {"Antiker Schrott", (Runnable) () -> HolBot.schrottStarten(fehlt)});
+			}
+			schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
+			return true;
+		}
+		if (fehlt > 0 || p.level().dimension() != Level.OVERWORLD) {
+			return false;
+		}
+		int barren = hat(p, Items.NETHERITE_INGOT);
+		if (barren >= netherit) {
+			schritt(plan, "Fertig", () -> new Basis() {
+				@Override
+				public String tick(Minecraft mc, LocalPlayer sp, ClientLevel l) {
+					return "GESCHAFFT! Ich habe " + barren + "x Netheritbarren. Zum Aufwerten braucht man noch eine Schmiedevorlage aus einer Bastion, die hole ich nicht.";
+				}
+			});
+			return true;
+		}
+		if (hat(p, Items.ANCIENT_DEBRIS) > 0) {
+			if (!Werkbank.hat(p, Ofen::brennstoff)) {
+				plan.add(new Object[] {"Holz zum Heizen", "holz 4"});
+			}
+			plan.add(new Object[] {"Schrott schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+			return true;
+		}
+		int gold = 4 * (netherit - barren);
+		if (hat(p, Items.GOLD_INGOT) >= gold) {
+			plan.add(new Object[] {"Netheritbarren", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.NETHERITE_INGOT, netherit)), "Netheritbarren")});
+		} else if (hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= gold) {
+			plan.add(new Object[] {"Gold schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+		} else {
+			plan.add(new Object[] {"Gold", (Runnable) () -> HolBot.goldStarten(gold - hat(p, Items.RAW_GOLD) - hat(p, Items.GOLD_INGOT))});
+		}
+		return true;
+	}
+
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
 		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= 4;
@@ -162,6 +217,9 @@ final class Durchspielen {
 
 	/** Hängt die nächsten sinnvollen Schritte an den Plan ({Name, Befehl oder Runnable}); true = sonst nichts mehr planen. */
 	static boolean planen(Minecraft mc, LocalPlayer p, List<Object[]> plan) {
+		if (netherit > 0 && netheritPlanen(p, plan)) {
+			return true;
+		}
 		Merk m = merk(mc);
 		var welt = p.level().dimension();
 		int perlen = hat(p, Items.ENDER_PEARL), augen = hat(p, Items.ENDER_EYE);
@@ -194,7 +252,7 @@ final class Durchspielen {
 			schritt(plan, "An Land gehen", EndSchritte.AnLand::new);
 			return true;
 		}
-		if (augen >= augenZiel() || endeOffen) {
+		if (netherit == 0 && (augen >= augenZiel() || endeOffen)) {
 			// Ohne Rüstung ist der Drache nicht zu schaffen: erst nachrüsten (aber nicht ewig)
 			if (!geruestet(p) && nachruesten++ < 40) {
 				return false;
@@ -203,7 +261,7 @@ final class Durchspielen {
 			schritt(plan, "Endportal", EndSchritte.Endportal::new);
 			return true;
 		}
-		if (ruten && genugPerlen) {
+		if (netherit == 0 && ruten && genugPerlen) {
 			int fehlt = augenZiel() - augen;
 			plan.add(new Object[] {"Enderaugen", (Runnable) () -> {
 				List<CraftPlan.Wunsch> l = new ArrayList<>();

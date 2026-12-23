@@ -71,6 +71,18 @@ public final class AutoBibliothekar {
 		return laeuft;
 	}
 
+	private static volatile boolean gefunden;
+
+	/** Hat der letzte Lauf das Buch gefunden? */
+	public static boolean gefunden() {
+		return gefunden;
+	}
+
+	/** Der Dorfbewohner vom letzten Lauf. */
+	public static UUID dorfbewohner() {
+		return dorfbewohnerId;
+	}
+
 	public static Auftrag auftrag() {
 		return laeuft ? auftrag : Auftrag.KEINER;
 	}
@@ -178,6 +190,7 @@ public final class AutoBibliothekar {
 		echt = echterModus;
 		auftrag = Auftrag.KEINER;
 		pultFuerClient = lesepult;
+		AutoBibliothekar.gefunden = false;
 		laeuft = true;
 		return "Auto-Bibliothekar sucht " + name(gefunden, gewollt) + (gewollt < hoechste ? " oder besser" : "")
 				+ (echt ? ". Echter Modus: Ich baue das Lesepult wirklich ab und stelle es wieder hin. Bleib direkt davor stehen"
@@ -308,7 +321,9 @@ public final class AutoBibliothekar {
 					warten = 0;
 				} else if (!level.getBlockState(pult).isAir()) {
 					stoppen(server, "Gestoppt: Wo das Lesepult war, steht jetzt ein anderer Block.");
-				} else if (warten > 10 * 20) {
+				} else if (warten % 200 == 199 && warten < 90 * 20) {
+					p.sendOverlayMessage(Component.literal("Bibliothekar: wartet, bis der Platz für das Lesepult frei ist").withStyle(ChatFormatting.GOLD));
+				} else if (warten > 90 * 20) { // oft steht der Dorfbewohner selbst im Weg
 					stoppen(server, "Gestoppt: Ich konnte das Lesepult nicht wieder hinstellen. Hast du eins im Inventar?");
 				}
 			}
@@ -326,6 +341,7 @@ public final class AutoBibliothekar {
 	}
 
 	private static void erfolg(MinecraftServer server, ServerPlayer p, ServerLevel level, String buch) {
+		gefunden = true;
 		laeuft = false;
 		auftrag = Auftrag.KEINER;
 		level.playSound(null, p.blockPosition(), SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 1F, 1F);

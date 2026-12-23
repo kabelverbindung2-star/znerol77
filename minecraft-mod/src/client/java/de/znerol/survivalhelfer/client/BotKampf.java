@@ -118,7 +118,7 @@ final class BotKampf {
 		// Neues Ziel: kurz "reagieren", wie ein Mensch, der erst hinschauen muss
 		if (ziel != altesZiel) {
 			altesZiel = ziel;
-			reaktion = ziel instanceof net.minecraft.world.entity.monster.Blaze && ohneSchlag(p) < 60 ? Mensch.ticks(0, 2) : Mensch.ticks(3, 7); // mitten im Getümmel ist er schon wach
+			reaktion = ziel instanceof net.minecraft.world.entity.monster.Blaze && ohneSchlag(p) < 60 ? Mensch.ticks(0, 2) : d < 7 ? Mensch.ticks(1, 3) : Mensch.ticks(3, 7); // mitten im Getümmel ist er schon wach
 			klickWarten = -1;
 			neuerKoerperPunkt(ziel);
 		}
@@ -140,10 +140,17 @@ final class BotKampf {
 			return;
 		}
 
+		boolean monster = nahkaempfer(ziel);
 		Vec3 punkt = ziel.position().add(koerperPunkt).add(ziel.getDeltaMovement().scale(2));
+		if (monster) {
+			// Von oben auf den nächsten Punkt der Hitbox: so reicht der Arm am weitesten
+			var b = ziel.getBoundingBox();
+			Vec3 auge = p.getEyePosition();
+			punkt = new Vec3(ziel.getX() + koerperPunkt.x, Mth.clamp(auge.y - 0.1, b.minY + 0.1, b.maxY - 0.1), ziel.getZ() + koerperPunkt.z);
+		}
 		if (reaktion > 0) {
 			reaktion--;
-			Mensch.schauen(p, punkt, 6F);
+			Mensch.schauen(p, punkt, d < 7 ? 20F : 6F);
 			return;
 		}
 
@@ -167,7 +174,7 @@ final class BotKampf {
 		}
 
 		waffeNehmen(p, ziel);
-		float tempo = (float) Mth.clamp(Mensch.zufall(14, 26) + d * 1.5, 14, 40);
+		float tempo = (float) Mth.clamp(Mensch.zufall(14, 26) + d * 1.5 + (monster ? 10 : 0), 14, 45);
 		boolean drauf = Mensch.schauen(p, punkt, tempo);
 
 		// Schild gegen gespannte Bögen, explodierende Creeper und Spieler, während wir noch nicht schlagen können
@@ -181,11 +188,16 @@ final class BotKampf {
 			schildFrei--;
 		}
 
-		bewegen(mc, p, ziel, d, spieler);
+		if (monster) {
+			aufAbstand(mc, p, ziel, d);
+		} else {
+			bewegen(mc, p, ziel, d, spieler);
+		}
 
 		// Schlagen
 		boolean imFadenkreuz = mc.hitResult instanceof EntityHitResult eh && eh.getEntity() == ziel;
-		boolean trifft = (imFadenkreuz || drauf) && d <= p.entityInteractionRange() && p.hasLineOfSight(ziel);
+		double arm = Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())); // vom Auge bis zur Hitbox, so misst auch das Spiel
+		boolean trifft = (imFadenkreuz || drauf) && (monster ? arm <= p.entityInteractionRange() - 0.05 : d <= p.entityInteractionRange()) && p.hasLineOfSight(ziel);
 		if (!bereit || !trifft || schild || schildFrei > 0) {
 			if (!bereit) {
 				klickWarten = -1;
@@ -194,14 +206,14 @@ final class BotKampf {
 			return;
 		}
 		if (klickWarten < 0) {
-			klickWarten = Mensch.ticks(0, 3); // nicht jeder Klick im gleichen Takt
+			klickWarten = monster ? Mensch.ticks(0, 1) : Mensch.ticks(0, 3); // nicht jeder Klick im gleichen Takt
 		}
 		if (klickWarten-- > 0) {
 			return;
 		}
 		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
 		boolean kopfFrei = p.level().getBlockState(p.blockPosition().above(2)).getCollisionShape(p.level(), p.blockPosition().above(2)).isEmpty();
-		boolean krit = kopfFrei && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		boolean krit = kopfFrei && !monster && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
@@ -212,7 +224,7 @@ final class BotKampf {
 		mc.options.keyJump.setDown(false);
 		kritWarten = 0;
 		klickWarten = -1;
-		if (Mensch.chance(0.04)) {
+		if (!monster && Mensch.chance(0.04)) {
 			p.swing(InteractionHand.MAIN_HAND); // auch ein guter Spieler verfehlt mal
 			return;
 		}
@@ -259,6 +271,78 @@ final class BotKampf {
 	private static void neuerKoerperPunkt(Entity ziel) {
 		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * Mensch.zufall(0.5, 0.88), Mensch.zufall(-0.15, 0.15));
 		punktWechsel = Mensch.ticks(60, 120);
+	}
+
+	/** Monster, die an einen heranlaufen: zuschlagen, sobald der Arm reicht, dann zurückweichen, bis der nächste Schlag geht. */
+	private static boolean nahkaempfer(Entity e) {
+		return e instanceof net.minecraft.world.entity.monster.Enemy && !(e instanceof net.minecraft.world.entity.monster.Blaze)
+				&& !(e instanceof net.minecraft.world.entity.monster.RangedAttackMob) && !(e instanceof net.minecraft.world.entity.monster.EnderMan)
+				&& !(e instanceof net.minecraft.world.entity.monster.Ghast) && !(e instanceof net.minecraft.world.entity.monster.Phantom);
+	}
+
+	private static int seitlich;
+
+	private static void aufAbstand(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
+		double arm = Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition()));
+		float ladung = p.getAttackStrengthScale(0.5F);
+		float rest = (1 - ladung) * p.getCurrentItemAttackStrengthDelay(); // Ticks bis zum nächsten vollen Schlag
+		boolean creeper = ziel instanceof Creeper;
+		boolean zuendet = ziel instanceof Creeper c && c.getSwelling(1F) > 0.05F;
+		Vec3 hin = new Vec3(ziel.getX() - p.getX(), 0, ziel.getZ() - p.getZ());
+		hin = hin.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, p.getYRot()) : hin.normalize();
+		boolean vor = arm > 2.9 && rest < 5 || arm > 4.2 && !zuendet;
+		boolean zurueck = zuendet || arm < 3.6 && rest > 3 || creeper && d < 3.05;
+		if (zuendet) {
+			vor = false;
+		}
+		// Zweiter Gegner von der Seite: von ihm weg
+		boolean l = false, r = false;
+		Vec3 rechts = new Vec3(-hin.z, 0, hin.x);
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(4.5), x -> x != ziel && x.isAlive() && x instanceof net.minecraft.world.entity.monster.Enemy)) {
+			double s = (e.getX() - p.getX()) * rechts.x + (e.getZ() - p.getZ()) * rechts.z;
+			l |= s > 0.5;
+			r |= s < -0.5;
+		}
+		if (l && r) {
+			l = r = false;
+			zurueck |= !vor;
+		}
+		if (vor && HolBot.abgrund(p, hin, 4)) {
+			vor = false;
+		}
+		if (zurueck && (HolBot.abgrund(p, hin.scale(-1), 3) || wand(p, hin.scale(-1)))) {
+			// Hinten geht es nicht weiter: zur Seite weg
+			zurueck = false;
+			if (seitlich <= 0) {
+				seitlich = 20;
+				links = !wand(p, rechts.scale(-1)) && !HolBot.abgrund(p, rechts.scale(-1), 3) && (wand(p, rechts) || Mensch.chance(0.5));
+			}
+		}
+		if (seitlich > 0) {
+			seitlich--;
+			l |= links;
+			r |= !links;
+		}
+		if (l && (HolBot.abgrund(p, rechts.scale(-1), 3))) {
+			l = false;
+		}
+		if (r && HolBot.abgrund(p, rechts, 3)) {
+			r = false;
+		}
+		mc.options.keyUp.setDown(vor);
+		mc.options.keyDown.setDown(zurueck && !vor);
+		if (!Schutz.ausweichen(mc, p)) {
+			mc.options.keyLeft.setDown(l && !r);
+			mc.options.keyRight.setDown(r && !l);
+		}
+		mc.options.keySprint.setDown(vor && p.getFoodData().getFoodLevel() > 6);
+		mc.options.keyJump.setDown(p.isInWater() || p.onGround() && p.horizontalCollision && (vor || zurueck));
+	}
+
+	private static boolean wand(LocalPlayer p, Vec3 d) {
+		var level = p.level();
+		net.minecraft.core.BlockPos b = net.minecraft.core.BlockPos.containing(p.getX() + d.x * 0.9, p.getY() + 1.1, p.getZ() + d.z * 0.9);
+		return !level.getBlockState(b).getCollisionShape(level, b).isEmpty();
 	}
 
 	/** Laufen: hin, um das Ziel kreisen, bei Spielern auf Abstand bleiben, vor Creepern zurück. */

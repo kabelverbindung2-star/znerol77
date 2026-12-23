@@ -52,7 +52,7 @@ public final class Hacks {
 			new Hack("spawn_anzeige", "Spawn-Anzeige", SEHEN, KEINE, () -> HelferState.spawnAnzeige, v -> HelferState.spawnAnzeige = v,
 					() -> Items.REDSTONE_TORCH, "Rote Kreuze: hier können Monster entstehen. Gelb: nur nachts. Fackeln hin, dann ist Ruhe."),
 			new Hack("freecam", "Freecam", SEHEN, KEINE, () -> HelferState.freecam, v -> HelferState.freecam = v,
-					() -> Items.ENDER_EYE, "Die Kamera fliegt frei herum, dein Spieler bleibt stehen."),
+					() -> Items.ENDER_EYE, "Die Kamera fliegt frei herum. Doppelt W/S: schneller/langsamer. Taste B: deine Figur steuern, die Kamera fliegt als Drohne mit."),
 			new Hack("tracers", "Tracers", SEHEN, KEINE, () -> HelferState.tracers, v -> HelferState.tracers = v,
 					() -> Items.LEAD, "Linien von der Bildmitte zu allen Spielern (rot = nah, gelb, grün = weit)."),
 			new Hack("nametags", "Nametags", SEHEN, KEINE, () -> HelferState.nametags, v -> HelferState.nametags = v,
@@ -61,8 +61,7 @@ public final class Hacks {
 					() -> Items.OBSIDIAN, "Für Kristall-PvP: markiert 1-Block-Löcher, die rundum aus Obsidian/Bedrock sind. Darin bist du vor "
 							+ "Endkristall-Explosionen geschützt (grün = nur Bedrock). Zeigt NICHT, wo gegraben wurde – dafür: Grab-Spuren."),
 			new Hack("kuchen", "Pie-Chart", SEHEN, KEINE, () -> HelferState.kuchen, v -> HelferState.kuchen = v,
-					() -> Items.PUMPKIN_PIE, "Tortendiagramm im HUD: was Auffälliges in der Nähe ist (Kisten, Shulker, Endertruhen, Kolben, "
-							+ "Rahmen, Obsidian …), darunter: BASE! / Base? / Kann sein / Bauwerk / nichts. Zählt alle paar Sekunden neu."),
+					() -> Items.PUMPKIN_PIE, "Winzig in der Ecke: wie viele Kisten, Endertruhen, Shulker, Spawner und Trichter um dich herum sind. Zählt alle paar Sekunden neu."),
 			new Hack("esp_pfeile", "ESP-Pfeile", SEHEN, KEINE, Esp.PFEILE::an, v -> Esp.PFEILE.setzen(v ? 1 : 0),
 					() -> Items.ARROW, "Kleine Pfeile am Fadenkreuz, die zum nächsten Ziel der ESPs zeigen. Aus = nirgends Pfeile. "
 							+ "Rechtsklick: Haken-Liste, bei welchen ESPs."),
@@ -113,7 +112,7 @@ public final class Hacks {
 			new Hack("leben_warnung", "Leben-Warnung", UEBERLEBEN, KEINE, () -> HelferState.lebenWarnung, v -> HelferState.lebenWarnung = v,
 					() -> Items.TOTEM_OF_UNDYING, "Blinkt und piept, wenn du wenig Leben hast (ab wie vielen Herzen: Rechtsklick)."),
 			new Hack("auto_mlg", "Auto-MLG", UEBERLEBEN, KEINE, () -> HelferState.autoMlg, v -> HelferState.autoMlg = v,
-					() -> Items.WATER_BUCKET, "Fällst du tief, setzt der Mod kurz vor dem Boden Wasser aus dem Eimer und hebt es danach wieder auf."),
+					() -> Items.WATER_BUCKET, "Rettet dich bei tiefen Stürzen, auch auf Blättern. Nimmt das Billigste, was du dabei hast: Wasser (hebt es wieder auf), Beeren, Leiter, Netz, Schleim, Heu, im Notfall Windkugel oder Enderperle."),
 			new Hack("todespunkt", "Todespunkt", UEBERLEBEN, KEINE, () -> HelferState.todespunkt, v -> HelferState.todespunkt = v,
 					() -> Items.RECOVERY_COMPASS, "Stirbst du, wird die Stelle als Waypoint gespeichert, damit du deine Sachen wiederfindest."),
 			new Hack("fast_use", "Fast-Use", UEBERLEBEN, KEINE, () -> HelferState.fastUse, v -> HelferState.fastUse = v,

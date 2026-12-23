@@ -35,7 +35,7 @@ import net.minecraft.world.item.ItemStack;
  * aber nur in der eigenen Welt. Sie schreibt keinen Code und kann nichts anderes tun.
  */
 public final class Ki {
-	private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+	private static final HttpClient HTTP = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(3)).build();
 	private static final int MAX_VERLAUF = 12;
 	private static final int MAX_RUNDEN = 5;
 
@@ -73,7 +73,7 @@ public final class Ki {
 		return modelle;
 	}
 
-	/** Das Modell, das benutzt wird: das eingestellte oder sonst das erste installierte. */
+	/** Das Modell, das benutzt wird: das eingestellte oder sonst das beste installierte (steht vorne). */
 	public static String modell() {
 		String m = Einstellungen.kiModell();
 		if (!m.isEmpty() && (modelle.isEmpty() || modelle.contains(m))) {
@@ -128,19 +128,44 @@ public final class Ki {
 				return null;
 			}
 			List<String> namen = new ArrayList<>();
+			Map<String, Double> rang = new java.util.HashMap<>();
 			try {
 				for (JsonElement e : JsonParser.parseString(antwort.body()).getAsJsonObject().getAsJsonArray("models")) {
-					namen.add(e.getAsJsonObject().get("name").getAsString());
+					JsonObject o = e.getAsJsonObject();
+					String name = o.get("name").getAsString();
+					String familie = o.has("details") && o.get("details").isJsonObject() && o.getAsJsonObject("details").has("family")
+							&& !o.getAsJsonObject("details").get("family").isJsonNull() ? o.getAsJsonObject("details").get("family").getAsString() : "";
+					if (name.contains("embed") || familie.contains("bert")) {
+						continue; // solche Modelle können nicht reden
+					}
+					namen.add(name);
+					rang.put(name, rang(name, o.has("size") ? o.get("size").getAsLong() : 0));
 				}
 			} catch (RuntimeException e) {
 				SurvivalHelfer.LOGGER.warn("Ollama-Antwort unverständlich", e);
 			}
-			namen.sort(null);
+			// Das beste zuerst, das wird benutzt, solange du keins aussuchst
+			namen.sort(java.util.Comparator.<String>comparingDouble(n -> -rang.getOrDefault(n, 0.0)).thenComparing(n -> n));
 			modelle = List.copyOf(namen);
 			verbunden = true;
 			status = namen.isEmpty() ? "Kein Modell installiert" : "Verbunden";
 			return null;
 		});
+	}
+
+	/** Wie gut ein Modell für „!ki“ passt: kann Werkzeuge benutzen, ist groß genug und passt noch auf eine Grafikkarte. */
+	private static double rang(String name, long bytes) {
+		double gb = bytes / 1.0E9;
+		double wert = gb > 14 ? -5 : Math.min(gb, 12) / 2;
+		if (name.contains("cloud")) {
+			wert -= 50; // läuft im Internet und braucht ein Konto
+		}
+		if (name.startsWith("qwen3") && !name.contains("vl") && !name.contains("coder")) {
+			wert += 8;
+		} else if (name.startsWith("qwen") || name.startsWith("llama3") || name.startsWith("mistral") || name.startsWith("gpt-oss")) {
+			wert += 4;
+		}
+		return wert;
 	}
 
 	// ---------------------------------------------------------------- Chat
@@ -171,7 +196,7 @@ public final class Ki {
 			}
 			case "modell", "modelle" -> {
 				pruefen().thenRun(() -> mc.execute(() -> zeigen(Component.literal(verbunden
-						? (modelle.isEmpty() ? "Kein Modell installiert. Tipp: ollama pull <name>"
+						? (modelle.isEmpty() ? "Kein Modell da. Lade eins im SO₄²⁻-Launcher auf der Seite „KI“."
 								: "Modelle: " + String.join(", ", modelle) + "  (benutzt: " + modell() + ")")
 						: "Ollama läuft nicht (" + Einstellungen.kiAdresse() + ").").withStyle(ChatFormatting.GRAY))));
 				return false;
@@ -187,12 +212,59 @@ public final class Ki {
 			Bild.zeigen(mc, vorlage.zeilen());
 			return false;
 		}
+		// Ein klarer Auftrag für den Hol-Bot („der Hol-Bot soll Mending holen und danach Netherit“) braucht keine KI
+		String auftrag = Auftraege.ausSatz(mc, frage);
+		if (auftrag != null) {
+			zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+			zeigen(Component.literal(auftrag).withStyle(ChatFormatting.GREEN));
+			return false;
+		}
+		String geschaltet = schalten(mc, frage);
+		if (geschaltet != null) {
+			zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+			zeigen(Component.literal(geschaltet).withStyle(ChatFormatting.GREEN));
+			return false;
+		}
 		if (denkt) {
 			zeigen(Component.literal("Moment, ich denke noch …").withStyle(ChatFormatting.GRAY));
 			return false;
 		}
 		fragen(mc, frage);
 		return false;
+	}
+
+	/** Wie die Leute die Hilfen sonst noch nennen → ID ohne Unterstrich. */
+	private static final Map<String, String> ANDERE_NAMEN = Map.ofEntries(Map.entry("fullbright", "hell"), Map.entry("gamma", "hell"),
+			Map.entry("helligkeit", "hell"), Map.entry("nachtsicht", "hell"), Map.entry("mlg", "automlg"), Map.entry("sprint", "autosprint"),
+			Map.entry("sprinten", "autosprint"), Map.entry("flugmodus", "fliegen"), Map.entry("fly", "fliegen"), Map.entry("chestesp", "truhenesp"),
+			Map.entry("kistenesp", "truhenesp"), Map.entry("playeresp", "spieleresp"), Map.entry("totem", "autototem"), Map.entry("aura", "killaura"),
+			Map.entry("aimbot", "aimassist"), Map.entry("holeesp", "lochesp"), Map.entry("drohne", "freecam"), Map.entry("kuchen", "kuchen"));
+
+	private static final java.util.regex.Pattern AN_AUS = java.util.regex.Pattern.compile(
+			"^(?:bitte |kannst du |mach(?:e|st)? |schalte? |stell(?:e)? )*(.+?) (?:bitte )?(an|ein|aus|anmachen|ausmachen|einschalten|ausschalten|anschalten|aktivieren|deaktivieren)(?: bitte)?[.!?]*$");
+
+	/** „mach Fullbright an“ ist eindeutig: gleich schalten, statt die KI zu fragen. null = nicht so ein Satz. */
+	private static String schalten(Minecraft mc, String frage) {
+		java.util.regex.Matcher m = AN_AUS.matcher(frage.toLowerCase(Locale.ROOT).strip());
+		if (!m.matches()) {
+			return null;
+		}
+		String was = m.group(1).replaceFirst("^(?:das|den|die|mal|mir) ", "").replaceAll("[^\\p{L}\\p{N}]", "");
+		boolean an = !m.group(2).startsWith("aus") && !m.group(2).startsWith("de");
+		was = ANDERE_NAMEN.getOrDefault(was, was);
+		for (Hacks.Hack h : Hacks.ALLE) {
+			if (was.equals(h.name().toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]", "")) || was.equals(h.id().replace("_", ""))) {
+				if (!Erlaubt.hier(mc)) {
+					return Erlaubt.warumNicht(mc);
+				}
+				gesichert = false;
+				letzteFrage = frage;
+				sichernEinmal();
+				SurvivalHelferClient.setzen(mc, h, an, true);
+				return h.name() + " ist jetzt " + (an ? "AN" : "AUS") + ".";
+			}
+		}
+		return null;
 	}
 
 	private static void zeigen(Component text) {
@@ -219,30 +291,44 @@ public final class Ki {
 		letzteFrage = frage;
 		seit = System.currentTimeMillis();
 		zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
-		String systemText = systemText(mc);
+		Set<Thema> themen = themen(frage);
+		String systemText;
+		try {
+			systemText = systemText(mc, themen, frage);
+		} catch (RuntimeException e) {
+			// Ohne die Zusatzinfos über das Spiel weitermachen, statt bei „denkt noch“ hängen zu bleiben
+			SurvivalHelfer.LOGGER.warn("KI: Spielinfos nicht lesbar", e);
+			systemText = "Du bist ein freundlicher Minecraft-Helfer. Antworte kurz und auf Deutsch.";
+		}
+		String anleitung = systemText;
+		String stand = lage(mc).strip();
 		JsonObject nutzer = nachricht("user", frage);
-		pruefen().thenCompose(v -> {
+		pruefen().thenCompose(v -> verbunden ? CompletableFuture.<Void>completedFuture(null) : ollamaStarten(mc)).thenCompose(v -> {
 			String m = modell();
 			if (!verbunden) {
-				throw new KiFehler("Ollama läuft nicht. Starte Ollama (ollama.com) und versuch es nochmal.");
+				throw new KiFehler((programmDa ? "Ollama startet nicht." : "Ich finde Ollama nicht auf diesem PC.") + " Öffne das Programm Ollama (oder installiere es von ollama.com) und versuch es nochmal.");
 			}
 			if (m.isEmpty()) {
-				throw new KiFehler("Kein Modell installiert. Im Terminal z. B.: ollama pull qwen3:8b");
+				throw new KiFehler("Ollama läuft, aber es ist kein Modell da. Lade eins im SO₄²⁻-Launcher auf der Seite „KI“.");
 			}
 			List<JsonObject> nachrichten = new ArrayList<>();
-			nachrichten.add(nachricht("system", systemText));
+			nachrichten.add(nachricht("system", anleitung));
 			synchronized (VERLAUF) {
 				nachrichten.addAll(VERLAUF);
 			}
-			nachrichten.add(nutzer);
-			return runde(mc, m, nachrichten, 0);
+			nachrichten.add(nachricht("user", "(Lage gerade: " + stand + ")\n" + frage));
+			return runde(mc, m, nachrichten, 0, themen);
 		}).whenComplete((antwort, fehler) -> mc.execute(() -> {
 			denkt = false;
+			if (System.currentTimeMillis() - seit > 45_000) {
+				grafikkartePruefen(mc);
+			}
 			if (fehler != null) {
 				Throwable grund = fehler.getCause() != null ? fehler.getCause() : fehler;
 				String text = grund instanceof KiFehler ? grund.getMessage()
-						: grund instanceof HttpTimeoutException ? "Die KI hat zu lange gebraucht (über 3 Minuten). Vielleicht ist das Modell zu groß für deinen PC."
-						: "Fehler: " + grund.getMessage();
+						: grund instanceof HttpTimeoutException ? "Die KI hat zu lange gebraucht (über 5 Minuten). Nimm im SO₄²⁻-Launcher auf der Seite „KI“ ein kleineres Modell."
+						: grund instanceof java.io.IOException ? "Die Verbindung zu Ollama ist abgebrochen. Versuch es nochmal."
+						: "Fehler: " + (grund.getMessage() == null ? grund.getClass().getSimpleName() : grund.getMessage());
 				zeigen(Component.literal(text).withStyle(ChatFormatting.RED));
 				return;
 			}
@@ -280,6 +366,85 @@ public final class Ki {
 		}
 	}
 
+	private static boolean kartenHinweis;
+
+	/** Hat es lange gedauert: nachsehen, ob Ollama die Grafikkarte benutzt, und einmal Bescheid sagen, wenn nicht. */
+	private static void grafikkartePruefen(Minecraft mc) {
+		if (kartenHinweis) {
+			return;
+		}
+		HTTP.sendAsync(HttpRequest.newBuilder(adresse("/api/ps")).timeout(Duration.ofSeconds(5)).GET().build(), HttpResponse.BodyHandlers.ofString())
+				.thenAccept(a -> {
+					for (JsonElement e : JsonParser.parseString(a.body()).getAsJsonObject().getAsJsonArray("models")) {
+						JsonObject o = e.getAsJsonObject();
+						long ganz = o.get("size").getAsLong(), karte = o.has("size_vram") ? o.get("size_vram").getAsLong() : 0;
+						if (karte < ganz * 0.8) {
+							kartenHinweis = true;
+							mc.execute(() -> zeigen(Component.literal("Das hat lange gedauert, weil Ollama " + (karte == 0 ? "deine Grafikkarte nicht benutzt"
+									: "nur zum Teil auf der Grafikkarte läuft") + ". Aktualisiere Ollama und den Grafiktreiber oder nimm ein kleineres Modell.")
+									.withStyle(ChatFormatting.GRAY)));
+							return;
+						}
+					}
+				}).exceptionally(x -> null);
+	}
+
+	private static volatile boolean programmDa;
+
+	/** Läuft Ollama auf diesem PC nicht, ist aber installiert: selbst starten und bis zu 25 Sekunden darauf warten. */
+	private static CompletableFuture<Void> ollamaStarten(Minecraft mc) {
+		programmDa = false;
+		String rechner = adresse("").getHost();
+		if (!"127.0.0.1".equals(rechner) && !"localhost".equals(rechner)) {
+			return CompletableFuture.completedFuture(null); // läuft auf einem anderen PC
+		}
+		return CompletableFuture.runAsync(() -> {
+			String programm = ollamaProgramm();
+			if (programm == null) {
+				return;
+			}
+			programmDa = true;
+			mc.execute(() -> zeigen(Component.literal("Ollama läuft noch nicht. Ich starte es, das dauert kurz …").withStyle(ChatFormatting.GRAY)));
+			try {
+				new ProcessBuilder(programm, "serve").redirectErrorStream(true).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
+				for (int i = 0; i < 25 && !verbunden; i++) {
+					Thread.sleep(1000);
+					pruefen().join();
+				}
+			} catch (java.io.IOException e) {
+				SurvivalHelfer.LOGGER.warn("Ollama startet nicht", e);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+			}
+		});
+	}
+
+	/** Wo Ollama normalerweise installiert ist (Windows, Mac, Linux), oder null. */
+	private static String ollamaProgramm() {
+		boolean windows = System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("win")
+				&& !System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("darwin");
+		String name = windows ? "ollama.exe" : "ollama";
+		List<String> orte = new ArrayList<>();
+		String lokal = System.getenv("LOCALAPPDATA");
+		if (windows && lokal != null) {
+			orte.add(lokal + "\\Programs\\Ollama");
+		}
+		if (!windows) {
+			orte.addAll(List.of("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/Applications/Ollama.app/Contents/Resources"));
+		}
+		String pfad = System.getenv("PATH");
+		if (pfad != null) {
+			orte.addAll(List.of(pfad.split(java.util.regex.Pattern.quote(java.io.File.pathSeparator))));
+		}
+		for (String o : orte) {
+			java.io.File f = new java.io.File(o, name);
+			if (f.isFile() && f.canExecute()) {
+				return f.getPath();
+			}
+		}
+		return null;
+	}
+
 	private static final class KiFehler extends RuntimeException {
 		KiFehler(String text) {
 			super(text);
@@ -294,7 +459,7 @@ public final class Ki {
 	}
 
 	/** Eine Anfrage an Ollama. Will die KI Werkzeuge benutzen, werden sie ausgeführt und es geht weiter. */
-	private static CompletableFuture<String> runde(Minecraft mc, String modell, List<JsonObject> nachrichten, int nummer) {
+	private static CompletableFuture<String> runde(Minecraft mc, String modell, List<JsonObject> nachrichten, int nummer, Set<Thema> themen) {
 		boolean mitWerkzeugen = !OHNE_WERKZEUGE.contains(modell);
 		JsonObject body = new JsonObject();
 		body.addProperty("model", modell);
@@ -308,7 +473,7 @@ public final class Ki {
 		}
 		// Genug Platz für Anleitung, Werkzeuge und Gespräch (sonst schneidet Ollama vorne etwas ab)
 		JsonObject optionen = new JsonObject();
-		optionen.addProperty("num_ctx", 12288);
+		optionen.addProperty("num_ctx", 8192);
 		body.add("options", optionen);
 		// Modell 30 Minuten geladen lassen, dann ist die nächste Antwort schneller
 		body.addProperty("keep_alive", "30m");
@@ -316,10 +481,10 @@ public final class Ki {
 		nachrichten.forEach(liste::add);
 		body.add("messages", liste);
 		if (mitWerkzeugen) {
-			body.add("tools", werkzeuge());
+			body.add("tools", werkzeuge(themen));
 		}
 		HttpRequest anfrage = HttpRequest.newBuilder(adresse("/api/chat"))
-				.timeout(Duration.ofSeconds(180))
+				.timeout(Duration.ofMinutes(5))
 				.header("Content-Type", "application/json")
 				.POST(HttpRequest.BodyPublishers.ofString(body.toString()))
 				.build();
@@ -334,12 +499,12 @@ public final class Ki {
 				String fehler = daten.has("error") ? daten.get("error").getAsString() : String.valueOf(antwort.statusCode());
 				if (denkSchalter && fehler.contains("does not support thinking")) {
 					OHNE_DENKSCHALTER.add(modell);
-					return runde(mc, modell, nachrichten, nummer);
+					return runde(mc, modell, nachrichten, nummer, themen);
 				}
 				if (mitWerkzeugen && fehler.contains("does not support tools")) {
 					// Dieses Modell kann nur reden: nochmal ohne Werkzeuge
 					OHNE_WERKZEUGE.add(modell);
-					return runde(mc, modell, nachrichten, nummer);
+					return runde(mc, modell, nachrichten, nummer, themen);
 				}
 				throw new KiFehler("Ollama-Fehler: " + fehler);
 			}
@@ -367,7 +532,7 @@ public final class Ki {
 					case "craften" -> craften(mc, argumente);
 					case "bibliothekar" -> Bibliothekar.warten(mc, text(argumente, "verzauberung"), stufe(argumente));
 					case "holen" -> mc.submit(() -> {
-						String r = HolBot.starten(mc, text(argumente, "was"));
+						String r = Auftraege.ausText(mc, text(argumente, "was"));
 						zeigen(Component.literal(r).withStyle(ChatFormatting.GREEN));
 						return r;
 					}).join();
@@ -377,7 +542,7 @@ public final class Ki {
 				werkzeug.addProperty("tool_name", name);
 				weiter.add(werkzeug);
 			}
-			return runde(mc, modell, weiter, nummer + 1);
+			return runde(mc, modell, weiter, nummer + 1, themen);
 		});
 	}
 
@@ -392,7 +557,32 @@ public final class Ki {
 		return 0;
 	}
 
+	/** „Holzaxt“ → wooden_axe. Kleine Modelle verwechseln Axt, Hacke und Spitzhacke. null = kein deutsches Werkzeug in der Frage. */
+	static String werkzeugName(String frage) {
+		String[][] stoffe = {{"holz", "wooden"}, {"stein", "stone"}, {"eisen", "iron"}, {"gold", "golden"}, {"kupfer", "copper"},
+				{"diamant", "diamond"}, {"netherit", "netherite"}};
+		String[][] arten = {{"spitzhacke", "pickaxe"}, {"axt", "axe"}, {"schwert", "sword"}, {"schaufel", "shovel"}, {"hacke", "hoe"}};
+		String f = frage.toLowerCase(Locale.ROOT);
+		String gefunden = null;
+		for (String[] s : stoffe) {
+			for (String[] w : arten) {
+				if (f.matches("(?s).*\\b" + s[0] + "(?:en|ene)?[- ]?" + w[0] + "\\b.*")) {
+					if (gefunden != null) {
+						return null; // mehrere auf einmal: der KI glauben
+					}
+					gefunden = s[1] + "_" + w[1];
+				}
+			}
+		}
+		return gefunden;
+	}
+
 	private static String craften(Minecraft mc, JsonObject a) {
+		String klar = werkzeugName(letzteFrage);
+		if (klar != null) {
+			a = a.deepCopy();
+			a.addProperty("item", klar);
+		}
 		String item = text(a, "item");
 		if (item.isEmpty()) {
 			return "Welches Item?";
@@ -451,17 +641,46 @@ public final class Ki {
 
 	// ---------------------------------------------------------------- Was die KI weiß und kann
 
-	private static String systemText(Minecraft mc) {
+	/**
+	 * Worum es in einer Frage geht. Die KI bekommt nur die Anleitung und die Werkzeuge zu diesen Themen: Alles zusammen
+	 * waren fast 8000 Tokens bei jeder Frage, damit brauchte ein PC ohne passende Grafikkarte über drei Minuten.
+	 */
+	private enum Thema {
+		BILD("\\b(?:mal|male|zeichn\\w*|bild\\w*)\\b"),
+		XRAY("x-?ray|\\berze?\\b"),
+		MOBS("\\bmob\\w*|esp\\b|radar|warnung"),
+		WERTE("einstell|\\bstell|\\bsetz|\\bzeit\\b|\\bnacht\\b|\\btag\\b|sichtfeld|\\bfov\\b|fadenkreuz|abstand|höhe|größe|größer|kleiner|höher|\\bwert\\b|\\bauf \\d"),
+		BOT("\\bhol|\\bbot\\b|craft|\\bbau|besorg|sammel|sammle|\\bbuch|bibliothekar|mending|\\bjag|\\bfarm|ernte|verstau|\\bkiste|netherit|durchspiel|werkzeug|hacke\\b|axt\\b|schwert|schaufel|rüstung|\\bhelm|fackel|\\b(?:mach|gib|bring|brauch)\\w* (?:mir|uns|ich)\\b"),
+		SKRIPT("skript|script|\\blua\\b|programmier|automatisch|\\bimmer wenn\\b"),
+		MENUE("menü|menue|\\bkarten?\\b|\\bkachel|\\bbereich|rückgängig|\\bfarbe");
+
+		private final java.util.regex.Pattern worte;
+
+		Thema(String worte) {
+			this.worte = java.util.regex.Pattern.compile(worte);
+		}
+	}
+
+	private static Set<Thema> letzteThemen = java.util.EnumSet.noneOf(Thema.class);
+
+	private static Set<Thema> themen(String frage) {
+		String f = frage.toLowerCase(Locale.ROOT);
+		Set<Thema> t = java.util.EnumSet.noneOf(Thema.class);
+		for (Thema x : Thema.values()) {
+			if (x.worte.matcher(f).find()) {
+				t.add(x);
+			}
+		}
+		if (t.isEmpty() && !VERLAUF.isEmpty() && f.length() < 40) {
+			t.addAll(letzteThemen); // kurze Nachfrage („und jetzt Gold“): es geht noch um dasselbe
+		}
+		letzteThemen = t;
+		return t;
+	}
+
+	/** Wie es dem Spieler gerade geht. Steht hinten bei der Frage: so kann Ollama die lange Anleitung davor wiederverwenden. */
+	private static String lage(Minecraft mc) {
 		StringBuilder s = new StringBuilder();
-		s.append("Du bist ein Helfer in Minecraft Java 26.2 (Survival, eigene Welt). Antworte auf Deutsch, kurz und einfach ")
-				.append("(höchstens 4 Sätze, kein Markdown, keine Listen mit Sternchen), weil die Antwort im Spiel-Chat steht. ")
-				.append("Wenn du etwas nicht sicher weißt, sag das. Erfinde keine Rezepte oder Zahlen.\n")
-				.append("Will der Spieler ein Bild (\"mal mir ein Haus\", \"zeichne …\"), schreib einen kurzen Satz und dann das Bild ")
-				.append("als Zeichenbild zwischen ``` und ``` (nur dafür ist das erlaubt). Höchstens ").append(Bild.MAX_ZEILEN)
-				.append(" Zeilen und ").append(Bild.MAX_BREITE).append(" Zeichen pro Zeile. Benutze nur diese Zeichen, weil sie ")
-				.append("im Minecraft-Chat gleich breit sind: / \\ _ - = + # o O ^ ~ < > und Leerzeichen, dazu Buchstaben und Ziffern ")
-				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind). Mal genau das, was gewünscht ist, ")
-				.append("nicht etwas anderes. Mal es groß genug: etwa 20 bis 30 Zeichen breit und 8 bis 14 Zeilen hoch, nicht winzig.\n");
 		LocalPlayer p = mc.player;
 		if (p != null && mc.level != null) {
 			BlockPos pos = p.blockPosition();
@@ -475,73 +694,108 @@ public final class Ki {
 					.append(", in der Hand: ").append(hand.isEmpty() ? "nichts" : hand.getHoverName().getString())
 					.append(".\n");
 		}
+		return s.toString();
+	}
+
+	private static String systemText(Minecraft mc, Set<Thema> themen, String frage) {
+		StringBuilder s = new StringBuilder();
+		s.append("Du bist ein Helfer in Minecraft Java 26.2 (Survival, eigene Welt). Antworte auf Deutsch, kurz und einfach ")
+				.append("(höchstens 4 Sätze, kein Markdown, keine Listen mit Sternchen), weil die Antwort im Spiel-Chat steht. ")
+				.append("Wenn du etwas nicht sicher weißt, sag das. Erfinde keine Rezepte oder Zahlen.\n");
+		if (themen.contains(Thema.BILD)) {
+			s.append("Will der Spieler ein Bild (\"mal mir ein Haus\", \"zeichne …\"), schreib einen kurzen Satz und dann das Bild ")
+				.append("als Zeichenbild zwischen ``` und ``` (nur dafür ist das erlaubt). Höchstens ").append(Bild.MAX_ZEILEN)
+				.append(" Zeilen und ").append(Bild.MAX_BREITE).append(" Zeichen pro Zeile. Benutze nur diese Zeichen, weil sie ")
+				.append("im Minecraft-Chat gleich breit sind: / \\ _ - = + # o O ^ ~ < > und Leerzeichen, dazu Buchstaben und Ziffern ")
+				.append("(aber nicht i, l, t, I, |, ., :, ', !, weil die schmaler sind). Mal genau das, was gewünscht ist, ")
+				.append("nicht etwas anderes. Mal es groß genug: etwa 20 bis 30 Zeichen breit und 8 bis 14 Zeilen hoch, nicht winzig.\n");
+		}
 		boolean eigeneWelt = Erlaubt.hier(mc);
 		if (eigeneWelt) {
 			s.append("Du kannst diese Hilfen mit dem Werkzeug hilfe_schalten an- oder ausschalten (nur wenn der Spieler das will):\n");
+			String f = frage.toLowerCase(Locale.ROOT);
 			for (Hacks.Hack h : Hacks.ALLE) {
-				s.append("- ").append(h.id()).append(" (").append(h.name()).append(", gerade ")
-						.append(h.an().getAsBoolean() ? "AN" : "AUS").append("): ").append(h.text()).append('\n');
+				s.append(h.id()).append(" = ").append(h.id().equals("hell") ? "Hell (Fullbright, Gamma)" : h.name()).append(h.an().getAsBoolean() ? " (AN)" : "");
+				String name = h.name().toLowerCase(Locale.ROOT);
+				if (f.contains(name) || f.replace(" ", "").replace("-", "").contains(name.replace(" ", "").replace("-", ""))) {
+					s.append(": ").append(h.text()); // nur zu dem, was gefragt ist
+				}
+				s.append('\n');
 			}
 			s.append("Mit waypoint_setzen speicherst du die aktuelle Position unter einem Namen.\n");
-			s.append("Mit xray_bloecke legst du fest, welche Blöcke X-Ray zeigt (gerade: ").append(Xray.beschreibung())
-					.append("). Modus nur = nur diese Blöcke, alle_ausser = alle Erze außer diesen, dazu/weg = zur ")
-					.append("aktuellen Auswahl hinzufügen/entfernen, standard = wieder alle Erze. Blöcke als Minecraft-Namen, ")
-					.append("z. B. diamond, iron, gold, ancient_debris, chest. X-Ray geht dabei von selbst an.\n");
-			s.append("Mit mob_auswahl legst du fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen (gerade ")
-					.append(Einstellungen.mobAuswahl().size()).append(" Arten). Modus nur, dazu, weg, monster (alle Monster) ")
-					.append("oder alle. Mobs als Minecraft-Namen, z. B. creeper, zombie, cow.\n");
-			s.append("Mit einstellung_setzen änderst du: zeit (normal, tag, nacht; gerade ")
-					.append(Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()]).append("), sichtfeld (0 = normal oder 90 bis 150; gerade ")
-					.append(Einstellungen.fovName()).append("), fadenkreuz (").append(String.join(", ", Einstellungen.FADENKREUZ_NAMEN))
-					.append("; gerade ").append(Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()])
-					.append("), fadenkreuz_farbe (").append(String.join(", ", Einstellungen.FARB_NAMEN)).append("; gerade ")
-					.append(Einstellungen.farbName()).append("), warn_abstand (Meter, gerade ").append(Einstellungen.warnAbstand())
-					.append("), flug_hoehe (höchste Flughöhe über dem Boden in Blöcken, 0 = unbegrenzt; gerade ")
-					.append(Einstellungen.flugHoeheName()).append(")");
-			for (Map.Entry<String, KiZahl> e : ZAHLEN.entrySet()) {
-				Einstellungen.Zahl z = e.getValue().zahl();
-				s.append(", ").append(e.getKey()).append(" (").append(e.getValue().text()).append(", ")
-						.append(z.min()).append(" bis ").append(z.max()).append("; gerade ").append(z.wert()).append(')');
+			if (themen.contains(Thema.XRAY)) {
+				s.append("Mit xray_bloecke legst du fest, welche Blöcke X-Ray zeigt (gerade: ").append(Xray.beschreibung())
+						.append("). Modus nur = nur diese Blöcke, alle_ausser = alle Erze außer diesen, dazu/weg = zur ")
+						.append("aktuellen Auswahl hinzufügen/entfernen, standard = wieder alle Erze. Blöcke als Minecraft-Namen, ")
+						.append("z. B. diamond, iron, gold, ancient_debris, chest. X-Ray geht dabei von selbst an.\n");
 			}
-			s.append(".\n");
-			s.append("Mit craften craftet der Hol-Bot ein Item wie ein Mensch (Inventar öffnen oder Werkbank hinstellen), ")
-					.append("z. B. item wooden_pickaxe, anzahl 1. Item als englischer Minecraft-Name. Fehlt Holz oder Stein, holt er es selbst.\n");
-			s.append("Mit bibliothekar startest du den Auto-Bibliothekar: Er stellt das Lesepult vor dem Spieler immer wieder neu hin, ")
-					.append("bis der Bibliothekar das gewünschte Verzauberungsbuch anbietet. verzauberung als englischer Name ")
-					.append("(mending, efficiency, unbreaking, fortune, silk_touch, sharpness, protection …) oder stop zum Beenden; ")
-					.append("stufe = Mindeststufe, 0 = höchste. Gerade ")
-					.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
-			s.append("Mit holen startest du den Hol-Bot (\"hol mir eine Spitzhacke\", \"hol mir einen Stack Dirt\"): ")
-					.append("was = pickaxe, steinpickaxe, holz 10, dirt 64 (Blockname und Anzahl) oder stop. Er läuft selbst hin, ")
-					.append("baut ab und craftet. Außerdem: was = farm (reifes Getreide ernten und neu pflanzen), jagen 3 (Tiere fürs ")
-					.append("Essen jagen, Babys und Tiere mit Namen nie), verstauen (Sachen in die nächste Kiste) oder z. B. holz 64 verstauen. ")
-					.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
-					.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
-					.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
-			s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10.\n")
-					.append("WICHTIG beim Hol-Bot: Will der Spieler etwas holen, craften oder abbauen, rufe SOFORT holen oder craften ")
-					.append("auf. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
-					.append("Minecraft-Grundwissen (so spielt der Bot): Werkzeug braucht eine Werkbank. Holz → Bretter → Stöcke. ")
-					.append("Stein braucht eine Holzspitzhacke, Eisen eine Steinspitzhacke, Diamant eine Eisenspitzhacke. ")
-					.append("Nie senkrecht nach unten graben, immer als Treppe. Lava und Löcher mit Blöcken zubauen. ")
-					.append("Eisen gibt es gut auf Höhe 16, Diamanten auf Höhe -58: dort Strip-Mining (gerade Gänge, 2 hoch, 1 breit). ")
-					.append("Kein X-Ray: der Bot nimmt nur, was er sieht. Nicht in Höhlen gehen.\n");
-			s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
-					.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
-					.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
-					.append("Mit skript_loeschen löschst du ein Skript, das du geschrieben hast. Skripte gerade: ")
-					.append(Skripte.uebersicht()).append(".\n");
-			s.append("Das Menü (rechte Umschalttaste) kannst du umbauen. Bereiche mit Karten: ")
-					.append(MenueAnpassung.uebersicht()).append('\n')
-					.append("menue_karte: verstecken, zeigen, umbenennen, verschieben (wert = Bereich), symbol (wert = Item), ")
-					.append("nach_vorne, nach_hinten, loeschen (nur eigene Karten), favorit. ")
-					.append("menue_karte_neu: Karte, die einen Befehl ausführt: !craft <item> [anzahl], !bib <verzauberung>, ")
-					.append("ein Skript-Befehl (!name) oder ein Minecraft-Befehl (/…). Endet der Befehl mit Leerzeichen, ")
-					.append("öffnet der Klick den Chat zum Ergänzen (z. B. \"!craft \"). Soll eine Karte etwas Neues können, ")
-					.append("schreib erst ein Skript mit Chat-Befehl und leg dann eine Karte mit diesem Befehl an. ")
-					.append("\"Statt X soll Y da sein\" = X verstecken und Y als neue Karte in denselben Bereich. ")
-					.append("menue_bereich, menue_farbe, menue_zuruecksetzen. rueckgaengig nimmt die letzte Änderung zurück. ")
-					.append("Wie eine eingebaute Hilfe innen funktioniert, kannst du nicht ändern.\n");
+			if (themen.contains(Thema.MOBS)) {
+				s.append("Mit mob_auswahl legst du fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen (gerade ")
+						.append(Einstellungen.mobAuswahl().size()).append(" Arten). Modus nur, dazu, weg, monster (alle Monster) ")
+						.append("oder alle. Mobs als Minecraft-Namen, z. B. creeper, zombie, cow.\n");
+			}
+			if (themen.contains(Thema.WERTE)) {
+				s.append("Mit einstellung_setzen änderst du: zeit (normal, tag, nacht; gerade ")
+						.append(Einstellungen.ZEIT_NAMEN[Einstellungen.zeit()]).append("), sichtfeld (0 = normal oder 90 bis 150; gerade ")
+						.append(Einstellungen.fovName()).append("), fadenkreuz (").append(String.join(", ", Einstellungen.FADENKREUZ_NAMEN))
+						.append("; gerade ").append(Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()])
+						.append("), fadenkreuz_farbe (").append(String.join(", ", Einstellungen.FARB_NAMEN)).append("; gerade ")
+						.append(Einstellungen.farbName()).append("), warn_abstand (Meter, gerade ").append(Einstellungen.warnAbstand())
+						.append("), flug_hoehe (höchste Flughöhe über dem Boden in Blöcken, 0 = unbegrenzt; gerade ")
+						.append(Einstellungen.flugHoeheName()).append(")");
+				for (Map.Entry<String, KiZahl> e : ZAHLEN.entrySet()) {
+					Einstellungen.Zahl z = e.getValue().zahl();
+					s.append(", ").append(e.getKey()).append(" (").append(e.getValue().text()).append(", ")
+							.append(z.min()).append(" bis ").append(z.max()).append("; gerade ").append(z.wert()).append(')');
+				}
+				s.append(".\n");
+			}
+			if (themen.contains(Thema.BOT)) {
+				s.append("Mit craften craftet der Hol-Bot ein Item wie ein Mensch (Inventar öffnen oder Werkbank hinstellen), ")
+						.append("z. B. item wooden_pickaxe, anzahl 1. Item als englischer Minecraft-Name. Fehlt Holz oder Stein, holt er es selbst.\n");
+				s.append("Mit bibliothekar startest du den Auto-Bibliothekar: Er stellt das Lesepult vor dem Spieler immer wieder neu hin, ")
+						.append("bis der Bibliothekar das gewünschte Verzauberungsbuch anbietet. verzauberung als englischer Name ")
+						.append("(mending, efficiency, unbreaking, fortune, silk_touch, sharpness, protection …) oder stop zum Beenden; ")
+						.append("stufe = Mindeststufe, 0 = höchste. Gerade ")
+						.append(de.znerol.survivalhelfer.AutoBibliothekar.laeuft() ? "läuft er." : "läuft er nicht.").append('\n');
+				s.append("Mit holen startest du den Hol-Bot (\"hol mir eine Spitzhacke\", \"hol mir einen Stack Dirt\"): ")
+						.append("was = pickaxe, steinpickaxe, holz 10, dirt 64 (Blockname und Anzahl) oder stop. Er läuft selbst hin, ")
+						.append("baut ab und craftet. Außerdem: was = farm (reifes Getreide ernten und neu pflanzen), jagen 3 (Tiere fürs ")
+						.append("Essen jagen, Babys und Tiere mit Namen nie), verstauen (Sachen in die nächste Kiste) oder z. B. holz 64 verstauen. ")
+						.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
+						.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
+						.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
+				s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10.\n")
+						.append("WICHTIG beim Hol-Bot: Will der Spieler etwas holen, craften oder abbauen, rufe SOFORT holen oder craften ")
+						.append("auf. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
+						.append("Minecraft-Grundwissen (so spielt der Bot): Werkzeug braucht eine Werkbank. Holz → Bretter → Stöcke. ")
+						.append("Stein braucht eine Holzspitzhacke, Eisen eine Steinspitzhacke, Diamant eine Eisenspitzhacke. ")
+						.append("Nie senkrecht nach unten graben, immer als Treppe. Lava und Löcher mit Blöcken zubauen. ")
+						.append("Eisen gibt es gut auf Höhe 16, Diamanten auf Höhe -58: dort Strip-Mining (gerade Gänge, 2 hoch, 1 breit). ")
+						.append("Kein X-Ray: der Bot nimmt nur, was er sieht. Nicht in Höhlen gehen.\n");
+			}
+			if (themen.contains(Thema.SKRIPT)) {
+				s.append("Du kannst Lua-Skripte schreiben (kleine Erweiterungen, die sofort laufen): erst skript_anleitung aufrufen, ")
+						.append("dann skript_schreiben mit fertigem Lua-Code, der nur die Befehle aus der Anleitung benutzt. ")
+						.append("Meldet skript_schreiben einen Fehler, verbessere den Code und schreib es nochmal. ")
+						.append("Mit skript_loeschen löschst du ein Skript, das du geschrieben hast. Skripte gerade: ")
+						.append(Skripte.uebersicht()).append(".\n");
+			}
+			if (themen.contains(Thema.MENUE)) {
+				s.append("Das Menü (rechte Umschalttaste) kannst du umbauen. Bereiche mit Karten: ")
+						.append(MenueAnpassung.uebersicht()).append('\n')
+						.append("menue_karte: verstecken, zeigen, umbenennen, verschieben (wert = Bereich), symbol (wert = Item), ")
+						.append("nach_vorne, nach_hinten, loeschen (nur eigene Karten), favorit. ")
+						.append("menue_karte_neu: Karte, die einen Befehl ausführt: !craft <item> [anzahl], !bib <verzauberung>, ")
+						.append("ein Skript-Befehl (!name) oder ein Minecraft-Befehl (/…). Endet der Befehl mit Leerzeichen, ")
+						.append("öffnet der Klick den Chat zum Ergänzen (z. B. \"!craft \"). Soll eine Karte etwas Neues können, ")
+						.append("schreib erst ein Skript mit Chat-Befehl und leg dann eine Karte mit diesem Befehl an. ")
+						.append("\"Statt X soll Y da sein\" = X verstecken und Y als neue Karte in denselben Bereich. ")
+						.append("menue_bereich, menue_farbe, menue_zuruecksetzen. rueckgaengig nimmt die letzte Änderung zurück. ")
+						.append("Wie eine eingebaute Hilfe innen funktioniert, kannst du nicht ändern.\n");
+			}
+			s.append("Sag nur, dass etwas gemacht ist, wenn du dafür in dieser Antwort ein Werkzeug aufgerufen hast. Will der ")
+					.append("Spieler, dass etwas passiert, ruf zuerst das Werkzeug auf und antworte danach.\n");
 			s.append("Benutze Werkzeuge nur, wenn der Spieler es will. Kann kein Werkzeug das Gewünschte, sag ehrlich, ")
 					.append("dass du das nicht kannst. Biete nicht von selbst Waypoints oder andere Aktionen an.\n");
 		} else {
@@ -550,7 +804,7 @@ public final class Ki {
 		return s.toString();
 	}
 
-	private static JsonArray werkzeuge() {
+	private static JsonArray werkzeuge(Set<Thema> themen) {
 		JsonArray ids = new JsonArray();
 		for (Hacks.Hack h : Hacks.ALLE) {
 			ids.add(h.id());
@@ -560,57 +814,85 @@ public final class Ki {
 				eigenschaft("id", "string", "Die ID der Hilfe", ids), eigenschaft("an", "boolean", "true = an, false = aus", null)));
 		liste.add(werkzeug("waypoint_setzen", "Speichert die aktuelle Position des Spielers als Waypoint.",
 				eigenschaft("name", "string", "Name des Waypoints, z. B. Haus oder Mine", null)));
-		liste.add(werkzeug("xray_bloecke", "Legt fest, welche Blöcke X-Ray zeigt, und schaltet X-Ray an.",
-				eigenschaft("modus", "string", "nur, alle_ausser, dazu, weg oder standard",
-						auswahl("nur", "alle_ausser", "dazu", "weg", "standard")),
-				textListe("bloecke", "Blöcke, z. B. [\"diamond\"] oder [\"iron\", \"gold\"]. Bei standard leer.")));
-		liste.add(werkzeug("mob_auswahl", "Legt fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen.",
-				eigenschaft("modus", "string", "nur, dazu, weg, monster oder alle",
-						auswahl("nur", "dazu", "weg", "monster", "alle")),
-				textListe("mobs", "Mobs, z. B. [\"creeper\", \"zombie\"]. Bei monster und alle leer.")));
-		liste.add(werkzeug("craften", "Der Hol-Bot craftet ein Item wie ein Mensch (Inventar oder Werkbank) und holt fehlendes Holz/Stein selbst.",
-				eigenschaft("item", "string", "Englischer Minecraft-Name, z. B. iron_block, white_bed, torch", null),
-				eigenschaft("anzahl", "integer", "Wie viele Items, z. B. 1 oder 16", null)));
-		liste.add(werkzeug("bibliothekar", "Startet oder stoppt den Auto-Bibliothekar (sucht ein Verzauberungsbuch beim Dorfbewohner).",
-				eigenschaft("verzauberung", "string", "Englischer Name, z. B. mending oder efficiency; stop zum Beenden", null),
-				eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
+		if (themen.contains(Thema.XRAY)) {
+			liste.add(werkzeug("xray_bloecke", "Legt fest, welche Blöcke X-Ray zeigt, und schaltet X-Ray an.",
+					eigenschaft("modus", "string", "nur, alle_ausser, dazu, weg oder standard",
+							auswahl("nur", "alle_ausser", "dazu", "weg", "standard")),
+					textListe("bloecke", "Blöcke, z. B. [\"diamond\"] oder [\"iron\", \"gold\"]. Bei standard leer.")));
+		}
+		if (themen.contains(Thema.MOBS)) {
+			liste.add(werkzeug("mob_auswahl", "Legt fest, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung zeigen.",
+					eigenschaft("modus", "string", "nur, dazu, weg, monster oder alle",
+							auswahl("nur", "dazu", "weg", "monster", "alle")),
+					textListe("mobs", "Mobs, z. B. [\"creeper\", \"zombie\"]. Bei monster und alle leer.")));
+		}
+		if (themen.contains(Thema.BOT)) {
+			liste.add(werkzeug("craften", "Der Hol-Bot craftet ein Item wie ein Mensch (Inventar oder Werkbank) und holt fehlendes Holz/Stein selbst.",
+					eigenschaft("item", "string", "Englischer Minecraft-Name, z. B. iron_block, white_bed, torch", null),
+					eigenschaft("anzahl", "integer", "Wie viele Items, z. B. 1 oder 16", null)));
+		}
+		if (themen.contains(Thema.BOT)) {
+			liste.add(werkzeug("bibliothekar", "Startet oder stoppt den Auto-Bibliothekar (sucht ein Verzauberungsbuch beim Dorfbewohner).",
+					eigenschaft("verzauberung", "string", "Englischer Name, z. B. mending oder efficiency; stop zum Beenden", null),
+					eigenschaft("stufe", "integer", "Mindeststufe, 0 = höchste Stufe", null)));
+		}
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
 				+ "Kann auch ernten (farm), Tiere fürs Essen jagen (jagen 3) und Sachen in eine Kiste bringen (verstauen). "
 				+ "Monster töten (monster 5: Zombies, Skelette, Spinnen; Creepern weicht er aus). Nie gegen Spieler.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, monster 5, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen", null)));
-		liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
-		liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
-				eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),
-				eigenschaft("beschreibung", "string", "Ein Satz, was das Skript macht (steht im Menü)", null),
-				eigenschaft("code", "string", "Der komplette Lua-Code", null)));
-		liste.add(werkzeug("skript_loeschen", "Löscht ein Skript, das die KI geschrieben hat.",
-				eigenschaft("name", "string", "Name des Skripts ohne .lua", null)));
-		liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Saskia Clients.",
-				eigenschaft("name", "string", "Welche Einstellung",
-						auswahl(einstellungsNamen())),
-				eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
-		liste.add(werkzeug("menue_karte", "Ändert eine Karte im Menü des Saskia Clients.",
-				eigenschaft("karte", "string", "Name der Karte, z. B. X-Ray oder Flächen-Abbau", null),
-				eigenschaft("aktion", "string", "Was passieren soll",
-						auswahl("verstecken", "zeigen", "umbenennen", "verschieben", "symbol", "nach_vorne", "nach_hinten",
-								"loeschen", "favorit", "zuruecksetzen")),
-				eigenschaft("wert", "string", "Neuer Name, Bereich oder Item-Name (englisch); sonst leer", null)));
-		liste.add(werkzeug("menue_karte_neu", "Legt eine neue Karte im Menü an, die beim Klick einen Befehl ausführt.",
-				eigenschaft("name", "string", "Name der Karte, z. B. Auto-Craften", null),
-				eigenschaft("bereich", "string", "In welchem Bereich, z. B. Überleben", null),
-				eigenschaft("befehl", "string", "z. B. \"!craft torch 16\", \"!craft \" (zum Ergänzen) oder \"/time set day\"", null),
-				eigenschaft("symbol", "string", "Englischer Item-Name fürs Bild, z. B. crafting_table", null),
-				eigenschaft("beschreibung", "string", "Ein Satz, was die Karte macht", null)));
-		liste.add(werkzeug("menue_bereich", "Ändert einen Bereich (links im Menü) oder legt einen neuen an.",
-				eigenschaft("bereich", "string", "Name des Bereichs (bei neu: der neue Name)", null),
-				eigenschaft("aktion", "string", "Was passieren soll",
-						auswahl("neu", "umbenennen", "symbol", "verstecken", "zeigen", "loeschen")),
-				eigenschaft("wert", "string", "Neuer Name oder Item-Name; sonst leer", null)));
-		liste.add(werkzeug("menue_farbe", "Ändert die Farbe vom Menü.",
-				eigenschaft("teil", "string", "akzent (Knöpfe, Auswahl) oder hintergrund", auswahl("akzent", "hintergrund")),
-				eigenschaft("farbe", "string", "z. B. lila, rot, grün, #FF8800 oder standard", null)));
-		liste.add(werkzeug("menue_zuruecksetzen", "Setzt das ganze Menü auf den Anfang zurück."));
-		liste.add(werkzeug("rueckgaengig", "Macht die letzte Änderung rückgängig (die von der vorigen Frage)."));
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, monster 5, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen. Auch: netherit 1, buch mending (Buch beim Bibliothekar im Dorf), durchspielen. Mehrere nacheinander mit Strichpunkt: buch mending; netherit 1", null)));
+		if (themen.contains(Thema.SKRIPT)) {
+			liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
+		}
+		if (themen.contains(Thema.SKRIPT)) {
+			liste.add(werkzeug("skript_schreiben", "Speichert ein Lua-Skript und startet es. Gibt zurück, ob es läuft oder welcher Fehler drin ist.",
+					eigenschaft("name", "string", "Kurzer Dateiname ohne .lua, z. B. eisen_blöcke", null),
+					eigenschaft("beschreibung", "string", "Ein Satz, was das Skript macht (steht im Menü)", null),
+					eigenschaft("code", "string", "Der komplette Lua-Code", null)));
+		}
+		if (themen.contains(Thema.SKRIPT)) {
+			liste.add(werkzeug("skript_loeschen", "Löscht ein Skript, das die KI geschrieben hat.",
+					eigenschaft("name", "string", "Name des Skripts ohne .lua", null)));
+		}
+		if (themen.contains(Thema.WERTE)) {
+			liste.add(werkzeug("einstellung_setzen", "Ändert eine Einstellung des Saskia Clients.",
+					eigenschaft("name", "string", "Welche Einstellung",
+							auswahl(einstellungsNamen())),
+					eigenschaft("wert", "string", "Neuer Wert, z. B. nacht, 110, Punkt, Rot, 8 oder 2", null)));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("menue_karte", "Ändert eine Karte im Menü des Saskia Clients.",
+					eigenschaft("karte", "string", "Name der Karte, z. B. X-Ray oder Flächen-Abbau", null),
+					eigenschaft("aktion", "string", "Was passieren soll",
+							auswahl("verstecken", "zeigen", "umbenennen", "verschieben", "symbol", "nach_vorne", "nach_hinten",
+									"loeschen", "favorit", "zuruecksetzen")),
+					eigenschaft("wert", "string", "Neuer Name, Bereich oder Item-Name (englisch); sonst leer", null)));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("menue_karte_neu", "Legt eine neue Karte im Menü an, die beim Klick einen Befehl ausführt.",
+					eigenschaft("name", "string", "Name der Karte, z. B. Auto-Craften", null),
+					eigenschaft("bereich", "string", "In welchem Bereich, z. B. Überleben", null),
+					eigenschaft("befehl", "string", "z. B. \"!craft torch 16\", \"!craft \" (zum Ergänzen) oder \"/time set day\"", null),
+					eigenschaft("symbol", "string", "Englischer Item-Name fürs Bild, z. B. crafting_table", null),
+					eigenschaft("beschreibung", "string", "Ein Satz, was die Karte macht", null)));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("menue_bereich", "Ändert einen Bereich (links im Menü) oder legt einen neuen an.",
+					eigenschaft("bereich", "string", "Name des Bereichs (bei neu: der neue Name)", null),
+					eigenschaft("aktion", "string", "Was passieren soll",
+							auswahl("neu", "umbenennen", "symbol", "verstecken", "zeigen", "loeschen")),
+					eigenschaft("wert", "string", "Neuer Name oder Item-Name; sonst leer", null)));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("menue_farbe", "Ändert die Farbe vom Menü.",
+					eigenschaft("teil", "string", "akzent (Knöpfe, Auswahl) oder hintergrund", auswahl("akzent", "hintergrund")),
+					eigenschaft("farbe", "string", "z. B. lila, rot, grün, #FF8800 oder standard", null)));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("menue_zuruecksetzen", "Setzt das ganze Menü auf den Anfang zurück."));
+		}
+		if (themen.contains(Thema.MENUE)) {
+			liste.add(werkzeug("rueckgaengig", "Macht die letzte Änderung rückgängig (die von der vorigen Frage)."));
+		}
 		return liste;
 	}
 

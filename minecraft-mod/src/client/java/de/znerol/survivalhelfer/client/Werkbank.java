@@ -98,7 +98,7 @@ final class Werkbank {
 
 	private static void starten() {
 		stufe = Stufe.START;
-		pause = Mensch.ticks(3, 8);
+		pause = takt(3, 8);
 		ticks = 0;
 		fehler = "";
 		quelle = -1;
@@ -158,7 +158,7 @@ final class Werkbank {
 				if (t == null) {
 					stufe = Stufe.START;
 					EXTRA.clear();
-					pause = Mensch.ticks(3, 7);
+					pause = takt(3, 7);
 					return null;
 				}
 				Integer slot = menuSlot(menu, p, t[0]);
@@ -168,7 +168,7 @@ final class Werkbank {
 				}
 				// Wie die Zahl-Taste, während die Maus über dem Item ist
 				mc.gameMode.handleContainerInput(menu.containerId, slot, t[1], ContainerInput.SWAP, p);
-				pause = Mensch.ticks(3, 9);
+				pause = takt(3, 9);
 			}
 			case TISCH_STELLEN -> {
 				return tischStellen(mc, p);
@@ -181,7 +181,7 @@ final class Werkbank {
 					Sicht.loslassen(mc);
 					stufe = Stufe.TISCH_AUFHEBEN;
 					ticks = Math.min(ticks, 20 * 80);
-					pause = Mensch.ticks(2, 6);
+					pause = takt(2, 6);
 					return null;
 				}
 				if (Sicht.abbauen(mc, p, tisch, 20F) == Sicht.NICHT_ZU_SEHEN) {
@@ -224,7 +224,7 @@ final class Werkbank {
 			}
 			if (mc.gui.screen() != null) {
 				p.closeContainer();
-				pause = Mensch.ticks(3, 8);
+				pause = takt(3, 8);
 				return null;
 			}
 			if (tisch != null) {
@@ -241,7 +241,7 @@ final class Werkbank {
 		if (!s.werkbank()) {
 			if (mc.gui.screen() != null) {
 				p.closeContainer();
-				pause = Mensch.ticks(2, 5);
+				pause = takt(2, 5);
 				return null;
 			}
 			oeffneInventar(mc, p);
@@ -251,7 +251,7 @@ final class Werkbank {
 		if (tisch != null && p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE)) {
 			if (mc.gui.screen() != null) {
 				p.closeContainer();
-				pause = Mensch.ticks(2, 5);
+				pause = takt(2, 5);
 				return null;
 			}
 			stufe = Stufe.TISCH_OEFFNEN;
@@ -274,7 +274,7 @@ final class Werkbank {
 		}
 		if (mc.gui.screen() != null) {
 			p.closeContainer();
-			pause = Mensch.ticks(3, 7);
+			pause = takt(3, 7);
 			return null;
 		}
 		stufe = Stufe.TISCH_STELLEN;
@@ -286,7 +286,7 @@ final class Werkbank {
 	private static void oeffneInventar(Minecraft mc, LocalPlayer p) {
 		HolBot.tastenLos(mc);
 		mc.setScreenAndShow(new InventoryScreen(p));
-		pause = Mensch.ticks(4, 9); // erst kurz hinschauen
+		pause = takt(4, 9); // erst kurz hinschauen
 	}
 
 	/** Raster und Maus leer machen. */
@@ -295,7 +295,7 @@ final class Werkbank {
 			Integer frei = freierSlot(menu, p);
 			if (frei != null) {
 				mc.gameMode.handleContainerInput(menu.containerId, frei, 0, ContainerInput.PICKUP, p);
-				pause = Mensch.ticks(3, 7);
+				pause = takt(3, 7);
 			}
 			return;
 		}
@@ -303,7 +303,7 @@ final class Werkbank {
 		for (int i = 1; i <= groesse * groesse; i++) {
 			if (!menu.getSlot(i).getItem().isEmpty()) {
 				mc.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.QUICK_MOVE, p);
-				pause = Mensch.ticks(3, 7);
+				pause = takt(3, 7);
 				return;
 			}
 		}
@@ -362,11 +362,11 @@ final class Werkbank {
 				}
 				quelle = von;
 				mc.gameMode.handleContainerInput(menu.containerId, von, 0, ContainerInput.PICKUP, p);
-				pause = Mensch.ticks(3, 8);
+				pause = takt(3, 8);
 				return null;
 			}
 			stufe = Stufe.NEHMEN;
-			pause = Mensch.ticks(3, 6);
+			pause = takt(3, 6);
 			ticks = Math.min(ticks, 20 * 60);
 			return null;
 		}
@@ -377,7 +377,7 @@ final class Werkbank {
 					&& (slot.getItem().isEmpty() || ItemStack.isSameItemSameComponents(maus, slot.getItem()))) {
 				// Rechtsklick: ein Stück hineinlegen
 				mc.gameMode.handleContainerInput(menu.containerId, slot.index, 1, ContainerInput.PICKUP, p);
-				pause = Mensch.ticks(3, 6);
+				pause = takt(3, 6);
 				return null;
 			}
 		}
@@ -387,7 +387,7 @@ final class Werkbank {
 		if (zurueck != null) {
 			mc.gameMode.handleContainerInput(menu.containerId, zurueck, 0, ContainerInput.PICKUP, p);
 		}
-		pause = Mensch.ticks(3, 8);
+		pause = takt(3, 8);
 		return null;
 	}
 
@@ -399,7 +399,7 @@ final class Werkbank {
 			mc.gameMode.handleContainerInput(menu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
 			index++;
 			stufe = Stufe.START;
-			pause = Mensch.ticks(4, 9);
+			pause = takt(4, 9);
 			return null;
 		}
 		if (ticks > 20 * 65) {
@@ -427,7 +427,7 @@ final class Werkbank {
 		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {
 			tisch = ort;
 			stufe = Stufe.TISCH_OEFFNEN;
-			pause = Mensch.ticks(3, 8);
+			pause = takt(3, 8);
 			ticks = Math.min(ticks, 20 * 60);
 			return null;
 		}
@@ -443,7 +443,7 @@ final class Werkbank {
 		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
-			pause = Mensch.ticks(3, 6);
+			pause = takt(3, 6);
 		}
 		return null;
 	}
@@ -451,7 +451,7 @@ final class Werkbank {
 	private static Boolean tischOeffnen(Minecraft mc, LocalPlayer p) {
 		if (mc.gui.screen() instanceof CraftingScreen) {
 			stufe = Stufe.LEEREN;
-			pause = Mensch.ticks(4, 9);
+			pause = takt(4, 9);
 			return null;
 		}
 		if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE) || ticks > 20 * 70) {
@@ -471,7 +471,7 @@ final class Werkbank {
 		if (drauf && h != null && h.getBlockPos().equals(tisch)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
-			pause = Mensch.ticks(5, 10);
+			pause = takt(5, 10);
 		}
 		return null;
 	}
@@ -685,6 +685,11 @@ final class Werkbank {
 			}
 		}
 		return null;
+	}
+
+	/** Pause zwischen zwei Klicks. Beim Durchspielen flott, wie jemand, der es eilig hat. */
+	private static int takt(int von, int bis) {
+		return HolBot.eilig() ? Mensch.ticks(Math.max(1, von / 2), Math.max(2, bis / 2)) : Mensch.ticks(von, bis);
 	}
 
 	/** Größter passender Stapel im Inventar (Menü-Slot). */

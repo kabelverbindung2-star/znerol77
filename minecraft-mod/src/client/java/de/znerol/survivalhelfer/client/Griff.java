@@ -84,6 +84,9 @@ final class Griff {
 		}
 	}
 
+	/** Unter Beschuss baut man schneller (gilt, solange es gesetzt ist). */
+	static boolean eilig;
+
 	/** Setzt einen Block genau an diese Stelle. Ob er da ist, prüft der Aufrufer. */
 	static int setzen(Minecraft mc, LocalPlayer p, BlockPos b, Predicate<ItemStack> was) {
 		HolBot.tastenLos(mc);
@@ -108,7 +111,7 @@ final class Griff {
 				if (h != null && h.getBlockPos().equals(b)) {
 					mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 					p.swing(InteractionHand.MAIN_HAND);
-					pause = Mensch.ticks(4, 8);
+					pause = eilig ? Mensch.ticks(1, 3) : Mensch.ticks(4, 8);
 					return GEKLICKT;
 				}
 				return LAEUFT;
@@ -146,12 +149,12 @@ final class Griff {
 		if (punkt == null || punkt.distanceTo(wo) > 0.5) {
 			punkt = wo.add(hd.getStepX() == 0 ? Mensch.zufall(-0.08, 0.08) : 0, 0, hd.getStepZ() == 0 ? Mensch.zufall(-0.08, 0.08) : 0);
 		}
-		Mensch.schauen(p, punkt, 22F);
+		Mensch.schauen(p, punkt, eilig ? 48F : 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().equals(halt) && h.getDirection() == hd) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
-			pause = Mensch.ticks(4, 8);
+			pause = eilig ? Mensch.ticks(1, 3) : Mensch.ticks(4, 8);
 			return GEKLICKT;
 		}
 		return LAEUFT;
@@ -331,7 +334,7 @@ final class Griff {
 							int x = k & 15, y = k >> 8, z = k >> 4 & 15;
 							if (was.test(teile[i].getBlockState(x, y, z))) {
 								BlockPos b = new BlockPos(chunk.getPos().getMinBlockX() + x, y0 + y, chunk.getPos().getMinBlockZ() + z);
-								if (auch == null || auch.test(level, b)) {
+								if (!Gemerkt.schutz(b) && (auch == null || auch.test(level, b))) {
 									funde.add(b);
 								}
 							}

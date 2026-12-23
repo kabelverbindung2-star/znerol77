@@ -39,7 +39,7 @@ final class Ofen {
 
 	/** Was er schmilzt: erst Eisen, dann Fleisch und Fisch. */
 	static boolean schmelzbar(ItemStack s) {
-		return s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD) || s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
+		return s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD) || s.is(Items.ANCIENT_DEBRIS) || s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
 				|| s.is(Items.RABBIT) || s.is(Items.COD) || s.is(Items.SALMON);
 	}
 

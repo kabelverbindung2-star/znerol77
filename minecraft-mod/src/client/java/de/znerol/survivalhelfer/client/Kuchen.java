@@ -18,9 +18,8 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.chunk.status.ChunkStatus;
 
 /**
- * Pie-Chart (seit 1.41.0): Tortendiagramm im HUD, was Auffälliges in der Nähe ist (Kisten, Shulker, Endertruhen,
- * Kolben, Rahmen, Obsidian, Kupfer …) und darunter eine Einschätzung (BASE! / Base? / Kann sein / Bauwerk / nichts).
- * Zählt alle paar Sekunden neu (einstellbar). Liest nur, was dein Spiel schon geladen hat.
+ * Pie-Chart: winzig in einer Ecke, dieselben Dinge wie in der F3-Pie-Chart von Minecraft (Kisten, Endertruhen, Shulker,
+ * Spawner, Trichter …). Zählt alle paar Sekunden neu. Liest nur, was dein Spiel schon geladen hat.
  */
 final class Kuchen {
 	private static final int[] FARBEN = {0xFFFF5555, 0xFF55AAFF, 0xFFFFCC33, 0xFF55DD55, 0xFFCC66FF, 0xFFFF9944, 0xFF44DDDD, 0xFF999999};
@@ -29,17 +28,30 @@ final class Kuchen {
 	}
 
 	private static List<Stueck> stuecke = List.of();
-	private static String urteil = "zählt …";
-	private static int urteilFarbe = 0xFFAAAAAA;
 	private static long naechstes;
-	// laufende Zählung
-	private static List<long[]> warteschlange = new ArrayList<>();
-	private static Map<String, Integer> summe;
-	private static double punkte;
-	private static double stark;
-	private static Map<String, Integer> bauwerke;
-
 	private Kuchen() {
+	}
+
+	/** Was in der F3-Pie-Chart unter "blockEntities" steht, auf Deutsch. Der Rest (Schilder, Glocken …) ist uninteressant. */
+	private static String name(net.minecraft.world.level.block.entity.BlockEntity be) {
+		return switch (net.minecraft.core.registries.BuiltInRegistries.BLOCK_ENTITY_TYPE.getKey(be.getType()).getPath()) {
+			case "chest" -> "Kisten";
+			case "trapped_chest" -> "Redstone-Kisten";
+			case "ender_chest" -> "Endertruhen";
+			case "barrel" -> "Fässer";
+			case "shulker_box" -> "Shulker";
+			case "mob_spawner", "trial_spawner" -> "Spawner";
+			case "vault" -> "Tresore";
+			case "hopper" -> "Trichter";
+			case "beacon" -> "Leuchtfeuer";
+			case "enchanting_table" -> "Zaubertische";
+			case "brewing_stand" -> "Braustände";
+			case "furnace", "blast_furnace", "smoker" -> "Öfen";
+			case "dispenser", "dropper", "crafter" -> "Werfer/Crafter";
+			case "banner" -> "Banner";
+			case "copper_golem_statue" -> null;
+			default -> null;
+		};
 	}
 
 	static void tick(Minecraft mc) {
@@ -49,126 +61,71 @@ final class Kuchen {
 			return;
 		}
 		long jetzt = System.currentTimeMillis();
-		if (warteschlange.isEmpty() && summe == null && jetzt >= naechstes) {
-			// neue Runde
-			int weite = Einstellungen.KUCHEN_WEITE.wert();
-			int cx = p.blockPosition().getX() >> 4, cz = p.blockPosition().getZ() >> 4;
-			for (int x = cx - weite; x <= cx + weite; x++) {
-				for (int z = cz - weite; z <= cz + weite; z++) {
-					warteschlange.add(new long[] {x, z});
+		if (jetzt < naechstes) {
+			return;
+		}
+		naechstes = jetzt + Einstellungen.KUCHEN_SEKUNDEN.wert() * 1000L;
+		int weite = Einstellungen.KUCHEN_WEITE.wert();
+		int cx = p.blockPosition().getX() >> 4, cz = p.blockPosition().getZ() >> 4;
+		Map<String, Integer> summe = new HashMap<>();
+		for (int x = cx - weite; x <= cx + weite; x++) {
+			for (int z = cz - weite; z <= cz + weite; z++) {
+				LevelChunk chunk = level.getChunkSource().getChunk(x, z, ChunkStatus.FULL, false);
+				if (chunk == null) {
+					continue;
+				}
+				for (net.minecraft.world.level.block.entity.BlockEntity be : chunk.getBlockEntities().values()) {
+					String n = name(be);
+					if (n != null) {
+						summe.merge(n, 1, Integer::sum);
+					}
 				}
 			}
-			summe = new HashMap<>();
-			bauwerke = new HashMap<>();
-			punkte = 0;
-			stark = 0;
 		}
-		if (summe == null) {
-			return;
-		}
-		for (int i = 0; i < 6 && !warteschlange.isEmpty(); i++) {
-			long[] k = warteschlange.remove(warteschlange.size() - 1);
-			LevelChunk chunk = level.getChunkSource().getChunk((int) k[0], (int) k[1], ChunkStatus.FULL, false);
-			if (chunk == null) {
-				continue;
-			}
-			BaseEsp.Stat s = BaseEsp.statistik(level, chunk);
-			if (s == null) {
-				continue;
-			}
-			s.dinge().forEach((n, c) -> summe.merge(n, c, Integer::sum));
-			punkte += Math.max(0, s.punkte());
-			stark += Math.max(0, s.stark());
-			if (s.bauwerk() != null) {
-				bauwerke.merge(s.bauwerk(), 1, Integer::sum);
-			}
-		}
-		if (warteschlange.isEmpty()) {
-			fertig(mc);
-			summe = null;
-			naechstes = System.currentTimeMillis() + Einstellungen.KUCHEN_SEKUNDEN.wert() * 1000L;
-		}
-	}
-
-	private static void fertig(Minecraft mc) {
 		List<Map.Entry<String, Integer>> l = new ArrayList<>(summe.entrySet());
-		l.removeIf(e -> e.getValue() <= 0);
 		l.sort((a, b) -> Integer.compare(b.getValue(), a.getValue()));
 		List<Stueck> neu = new ArrayList<>();
-		int rest = 0;
-		for (int i = 0; i < l.size(); i++) {
-			Map.Entry<String, Integer> e = l.get(i);
-			if (i < 7) {
-				// Wurzel: damit 3 Endertruhen neben 2000 Netherrack noch zu sehen sind
-				neu.add(new Stueck(e.getKey(), e.getValue(), Math.sqrt(e.getValue()), FARBEN[i]));
-			} else {
-				rest += e.getValue();
-			}
+		for (int i = 0; i < Math.min(6, l.size()); i++) {
+			neu.add(new Stueck(l.get(i).getKey(), l.get(i).getValue(), l.get(i).getValue(), FARBEN[i]));
 		}
-		if (rest > 0) {
-			neu.add(new Stueck("Rest", rest, Math.sqrt(rest), FARBEN[7]));
-		}
-		stuecke = neu;
-		int schwelle = Einstellungen.BASE_PUNKTE.wert();
-		String bauwerk = bauwerke.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
-		boolean nether = mc.level.dimension() == net.minecraft.world.level.Level.NETHER;
-		boolean end = mc.level.dimension() == net.minecraft.world.level.Level.END;
-		if (stark >= schwelle) {
-			urteil = "BASE! (" + (int) stark + " sichere Punkte)";
-			urteilFarbe = 0xFFFF5555;
-		} else if (bauwerk != null) {
-			urteil = "Wohl: " + bauwerk + (punkte >= schwelle ? " (keine Base)" : "");
-			urteilFarbe = 0xFFBBBBBB;
-		} else if (punkte >= schwelle) {
-			urteil = "Base? (" + (int) punkte + " Punkte)";
-			urteilFarbe = 0xFFFFAA00;
-		} else if (punkte >= schwelle / 3.0) {
-			urteil = "Kann sein (" + (int) punkte + " Punkte)";
-			urteilFarbe = 0xFFFFFF55;
-		} else {
-			urteil = (nether ? "Nether: " : end ? "End: " : "") + "nichts Besonderes";
-			urteilFarbe = 0xFF888888;
+		if (!neu.equals(stuecke)) {
+			stuecke = neu;
 		}
 	}
 
+	/** Klein und ohne Kasten: ein Ring, daneben Zahl und Name. Ist nichts da, steht da auch nichts. */
 	static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
-		if (!HelferState.kuchen || mc.player == null) {
+		if (!HelferState.kuchen || mc.player == null || stuecke.isEmpty()) {
 			return;
 		}
-		int r = 26;
-		int breite = 154;
-		int hoehe = 14 + Math.max(2 * r, stuecke.size() * 10) + 15;
-		int ecke = Einstellungen.KUCHEN_ECKE.wert();
-		int x0 = ecke == 0 || ecke == 1 ? g.guiWidth() - breite - 10 : 10;
-		int y0 = ecke == 0 || ecke == 2 ? 10 + (ecke == 0 ? 40 : 0) : g.guiHeight() - hoehe - (ecke == 1 ? 40 : 60);
-		HelferHud.besetzt(x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3);
-		Stil.rund(g, x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3, 6, 0xD0101014);
-		Stil.rahmen(g, x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3, 6, HelferMenu.RAND_HELL);
-		long rest = Math.max(0, (naechstes - System.currentTimeMillis()) / 1000);
-		Stil.text(g, "Pie-Chart", x0, y0, Stil.NORMAL, true, 0xFFFFFFFF);
-		String zeit = summe != null ? "zählt …" : "neu in " + rest + " s";
-		Stil.text(g, zeit, x0 + breite - Stil.breite(zeit, 7.5F, false), y0 + 1.5F, 7.5F, false, HelferMenu.GRAU);
-		int ky = y0 + 14 + Math.max(0, stuecke.size() * 10 - 2 * r) / 2;
-		if (stuecke.isEmpty()) {
-			Stil.mitte(g, "nichts", x0 + r, ky + r - 4, 0xFF888888);
-		} else {
-			if (gemalt != stuecke) {
-				gemalt = stuecke;
-				malen();
-			}
-			Stil.bild(g, BILD, x0, ky, x0 + 2 * r, ky + 2 * r);
-		}
-		// Legende rechts
-		float ly = y0 + 14 + Math.max(0, 2 * r - stuecke.size() * 10) / 2F;
+		int ring = 18, zeile = 8;
+		float breite = 0;
 		for (Stueck s : stuecke) {
-			Stil.rund(g, x0 + 2 * r + 9, ly + 1, x0 + 2 * r + 15, ly + 7, 3, s.farbe());
-			String zahl = s.anzahl() + "×";
-			Stil.text(g, zahl, x0 + 2 * r + 19, ly + 0.5F, 8.5F, true, 0xFFFFFFFF);
-			float nx = x0 + 2 * r + 22 + Stil.breite(zahl, 8.5F, true);
-			Stil.text(g, Stil.kurz(s.name(), x0 + breite - nx, 8.5F, false), nx, ly + 0.5F, 8.5F, false, 0xFFDDDDDD);
-			ly += 10;
+			breite = Math.max(breite, Stil.breite(s.anzahl() + " " + s.name(), 7F, false));
 		}
-		Stil.text(g, Stil.kurz(urteil, breite, 8.5F, true), x0, y0 + hoehe - 8, 8.5F, true, urteilFarbe);
+		int hoehe = Math.max(ring, stuecke.size() * zeile);
+		int ecke = Einstellungen.KUCHEN_ECKE.wert();
+		boolean rechts = ecke <= 1;
+		float x = rechts ? g.guiWidth() - 5 - ring : 5;
+		int y0 = ecke == 0 || ecke == 2 ? 6 : g.guiHeight() - hoehe - 6;
+		float tx = rechts ? x - 4 - breite : x + ring + 4;
+		HelferHud.besetzt((int) Math.min(x, tx) - 2, y0 - 2, (int) Math.max(x + ring, tx + breite) + 2, y0 + hoehe + 2);
+		if (gemalt != stuecke) {
+			gemalt = stuecke;
+			malen();
+		}
+		float ry = y0 + (hoehe - ring) / 2F;
+		Stil.bild(g, BILD, x, ry, x + ring, ry + ring);
+		float y = y0 + (hoehe - stuecke.size() * zeile) / 2F + 1;
+		for (Stueck s : stuecke) {
+			String zahl = String.valueOf(s.anzahl());
+			String text = " " + s.name();
+			float bz = Stil.breite(zahl, 7F, true);
+			float nx = rechts ? x - 4 - bz - Stil.breite(text, 7F, false) : tx;
+			Stil.text(g, zahl, nx, y, 7F, true, s.farbe());
+			Stil.text(g, text, nx + bz, y, 7F, false, 0xE0FFFFFF);
+			y += zeile;
+		}
 	}
 
 	private static final Identifier BILD = Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "stil/pie");

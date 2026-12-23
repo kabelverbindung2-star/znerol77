@@ -1,0 +1,338 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import de.znerol.survivalhelfer.AutoBibliothekar;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.inventory.MerchantScreen;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
+import net.minecraft.world.entity.npc.villager.Villager;
+import net.minecraft.world.inventory.MerchantMenu;
+import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.level.block.entity.BlockEntity;
+import net.minecraft.world.level.block.entity.LecternBlockEntity;
+import net.minecraft.world.phys.AABB;
+
+/**
+ * Mehrere Aufträge nacheinander für den Hol-Bot: "!ki der Hol-Bot soll Mending holen und danach Netherit" oder
+ * "!hol eisen 8 dann diamanten". Klare Sätze versteht das hier selbst, dafür muss keine KI laufen.
+ */
+final class Auftraege {
+	private static final Deque<String> LISTE = new ArrayDeque<>();
+	private static int pause;
+	/** Gesuchte Verzauberung, solange er zum Lesepult läuft oder dort sucht. */
+	private static String buch;
+	private static BlockPos pult;
+	private static boolean sucht;
+
+	/** Was die Leute schreiben (auch vertippt) → englischer Name der Verzauberung. */
+	private static final Map<String, String> BUECHER = new LinkedHashMap<>();
+
+	static {
+		BUECHER.put("mend\\w*|reparatur", "mending");
+		BUECHER.put("effi[zc]\\w*", "efficiency");
+		BUECHER.put("haltbarkeit|unbreaking", "unbreaking");
+		BUECHER.put("glück|glueck|fortune", "fortune");
+		BUECHER.put("behutsam\\w*|silk ?touch", "silk_touch");
+		BUECHER.put("schärfe|schaerfe|sharp\\w*", "sharpness");
+		BUECHER.put("plünderung|pluenderung|looting", "looting");
+		BUECHER.put("federfall|feather ?fall\\w*", "feather_falling");
+		BUECHER.put("schutz|protection", "protection");
+		BUECHER.put("stärke|staerke|power", "power");
+		BUECHER.put("unendlich\\w*|infinity", "infinity");
+	}
+
+	private Auftraege() {
+	}
+
+	static boolean leer() {
+		return LISTE.isEmpty() && buch == null;
+	}
+
+	static void leeren() {
+		LISTE.clear();
+		if (sucht && AutoBibliothekar.laeuft()) {
+			Bibliothekar.starten(Minecraft.getInstance(), "stop", 0);
+		}
+		buch = null;
+		sucht = false;
+	}
+
+	/** Teilt "a und danach b, dann c" in einzelne Aufträge. */
+	static List<String> teilen(String text) {
+		List<String> l = new ArrayList<>();
+		for (String t : text.split("(?i)\\s*(?:;|,?\\s*\\bund\\s+(?:danach|dann|anschließend|später)\\b|,?\\s*\\b(?:danach|dann|anschließend)\\b|,)\\s*")) {
+			if (!t.isBlank()) {
+				l.add(t.strip());
+			}
+		}
+		return l;
+	}
+
+	/** Ein Teil in Alltagssprache → Befehl für den Hol-Bot, oder null, wenn er nicht klar ist. */
+	static String erkennen(String teil) {
+		String w = " " + teil.toLowerCase(Locale.ROOT).replaceAll("[.!\"„“]", " ") + " ";
+		Matcher m = Pattern.compile("\\b(\\d{1,3})\\b").matcher(w);
+		String zahl = m.find() ? " " + m.group(1) : "";
+		for (Map.Entry<String, String> e : BUECHER.entrySet()) {
+			if (w.matches(".*\\b(?:" + e.getKey() + ")\\b.*")) {
+				return "buch " + e.getValue() + zahl;
+			}
+		}
+		if (w.matches(".*\\b(?:net+h?[eia]r+[ie]t\\w*|ancient\\w*|antiker? schrott)\\b.*")) {
+			return "netherit" + zahl;
+		}
+		String[][] worte = {
+				{"diamant\\w*|diamond\\w*|dias?", "diamanten"}, {"eisen\\w*|iron", "eisen"}, {"gold\\w*", "gold"},
+				{"kohle|coal", "kohle"}, {"holz|wood", "holz"}, {"steine?|bruchsteine?|cobble\\w*", "stein"},
+				{"essen|fleisch|jag\\w*|nahrung", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
+				{"verstau\\w*|einlager\\w*|kisten?|truhen?", "verstauen"}, {"holzwerkzeug|starter", "starter"},
+				{"durchspiel\\w*|enderdrachen?", "durchspielen"}, {"monster|zombies?|skelette?", "monster"},
+				{"besser werden|immer besser", "besser"}};
+		for (String[] x : worte) {
+			if (w.matches(".*\\b(?:" + x[0] + ")\\b.*") && !w.matches(".*(spitzhacke|schwert|rüstung|axt|schaufel|pickaxe|haus|base|basis).*")) {
+				return x[1] + (x[1].matches("farm|verstauen|starter|durchspielen|besser") ? "" : zahl);
+			}
+		}
+		if (w.matches(".*\\b(?:such\\w*|find\\w*)\\b.*\\bbase\\w*\\b.*")) {
+			return "such base";
+		}
+		return null;
+	}
+
+	/** Für "!ki …": ist es ein klarer Auftrag an den Hol-Bot, gleich starten. null = die KI soll antworten. */
+	static String ausSatz(Minecraft mc, String satz) {
+		String s = satz.toLowerCase(Locale.ROOT).strip();
+		if (s.contains("?") || s.matches("(?:wie|was|wo|wer|warum|wieso|wann|welche\\w*|kann|gibt|erklär\\w*)\\b.*")) {
+			return null;
+		}
+		Matcher m = Pattern.compile("^.*?\\bhol[- ]?(?:bot|obt|both?)\\b(.*)$").matcher(s);
+		String rest;
+		if (m.matches()) {
+			rest = m.group(1);
+		} else if (s.matches("(?:hol|hole|besorg|besorge)\\b.*")) {
+			rest = s;
+		} else {
+			return null;
+		}
+		if (rest.matches("\\W*(?:soll |bitte )*(?:stopp?\\w*|anhalten|aufhören)\\W*")) {
+			return HolBot.starten(mc, "stop");
+		}
+		List<String> befehle = new ArrayList<>();
+		for (String t : teilen(rest)) {
+			// "eisen und holz" sind zwei Aufträge
+			for (String u : t.split("\\s+und\\s+")) {
+				String b = erkennen(u);
+				if (b == null) {
+					if (u.matches("\\W*(?:der |er |soll |bitte |mir |das |machen |holen |mal |jetzt )*\\W*")) {
+						continue;
+					}
+					return null;
+				}
+				befehle.add(b);
+			}
+		}
+		return befehle.isEmpty() ? null : starten(mc, befehle);
+	}
+
+	/** Für "!hol …" und das KI-Werkzeug "holen": einer oder mehrere Aufträge. */
+	static String ausText(Minecraft mc, String text) {
+		List<String> teile = teilen(text);
+		if (teile.size() <= 1) {
+			String b = erkennen(text);
+			return b != null && (b.startsWith("buch ") || b.startsWith("netherit")) && !text.toLowerCase(Locale.ROOT).matches(".*(spitzhacke|pickaxe).*")
+					? starten(mc, List.of(b)) : HolBot.starten(mc, text);
+		}
+		List<String> befehle = new ArrayList<>();
+		for (String t : teile) {
+			String b = erkennen(t);
+			befehle.add(b != null ? b : t);
+		}
+		return starten(mc, befehle);
+	}
+
+	private static String starten(Minecraft mc, List<String> befehle) {
+		if (!Erlaubt.hier(mc)) {
+			return Erlaubt.warumNicht(mc);
+		}
+		if (mc.player.isCreative() || mc.player.isSpectator()) {
+			return "Der Hol-Bot geht nur im Überleben-Modus.";
+		}
+		leeren();
+		if (HolBot.beschaeftigt()) {
+			HolBot.starten(mc, "stop");
+		}
+		LISTE.addAll(befehle);
+		pause = 5;
+		if (befehle.size() == 1) {
+			return "Mache ich: " + schoen(befehle.get(0)) + ". Stoppen: !hol stop";
+		}
+		StringBuilder s = new StringBuilder("Mache ich nacheinander: ");
+		for (int i = 0; i < befehle.size(); i++) {
+			s.append(i > 0 ? ", " : "").append(i + 1).append(". ").append(schoen(befehle.get(i)));
+		}
+		return s.append(". Stoppen: !hol stop").toString();
+	}
+
+	private static String schoen(String b) {
+		if (b.startsWith("buch ")) {
+			return "Buch mit " + b.substring(5).replace("mending", "Reparatur (Mending)").replace('_', ' ');
+		}
+		return b.isEmpty() ? b : Character.toUpperCase(b.charAt(0)) + b.substring(1);
+	}
+
+	static void tick(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (p == null || mc.level == null) {
+			LISTE.clear();
+			buch = null;
+			sucht = false;
+			return;
+		}
+		if (leer() || !p.isAlive() || HolBot.beschaeftigt() || pause-- > 0) {
+			return;
+		}
+		if (buch != null) {
+			buchTick(mc, p);
+			return;
+		}
+		String b = LISTE.poll();
+		pause = 40;
+		if (b.startsWith("buch ")) {
+			pult = lesepult(mc, p);
+			if (pult == null) {
+				HolBot.melden("Für ein Buch brauche ich ein Dorf: Ich sehe hier kein Lesepult mit einem Dorfbewohner daneben "
+						+ "(bis etwa 80 Blöcke). Diesen Auftrag überspringe ich.", true);
+				return;
+			}
+			buch = b.substring(5);
+			kaufVersuche = 0;
+			sucht = false;
+			if (p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(pult)) > 3.6) {
+				HolBot.geheZu(pult, 1.8, "Lesepult");
+			}
+			return;
+		}
+		String antwort = HolBot.starten(mc, b);
+		HolBot.melden(antwort + (LISTE.isEmpty() ? "" : " Danach: " + schoen(LISTE.peek()) + "."), !HolBot.beschaeftigt());
+	}
+
+	private static void buchTick(Minecraft mc, LocalPlayer p) {
+		pause = 20;
+		if (!sucht) {
+			if (p.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(pult)) > 5) {
+				HolBot.melden("Ich komme nicht zum Lesepult.", true);
+				buch = null;
+				return;
+			}
+			sucht = true;
+			Bibliothekar.startenBei(mc, pult, buch);
+			pause = 40;
+			return;
+		}
+		if (AutoBibliothekar.laeuft()) {
+			return;
+		}
+		if (AutoBibliothekar.gefunden() && kaufVersuche++ < 12) {
+			pause = kaufen(mc, p);
+			if (pause > 0) {
+				return;
+			}
+		}
+		buch = null; // ging es nicht, hat der Bibliothekar den Grund schon gemeldet
+		sucht = false;
+		pause = 40;
+	}
+
+	private static int kaufVersuche;
+	private static int gewaehlt;
+
+	/** Geht zum Dorfbewohner und kauft das Buch. Gibt zurück, wie viele Ticks zu warten ist, 0 = erledigt. */
+	private static int kaufen(Minecraft mc, LocalPlayer p) {
+		if (p.containerMenu instanceof MerchantMenu menu && mc.gui.screen() instanceof MerchantScreen) {
+			if (gewaehlt == 2) {
+				gewaehlt = 0;
+				mc.gameMode.handleContainerInput(menu.containerId, 2, 0, net.minecraft.world.inventory.ContainerInput.QUICK_MOVE, p);
+				p.closeContainer();
+				HolBot.melden("Buch gekauft: " + schoen("buch " + buch) + ".", true);
+				return 0;
+			}
+			for (int i = 0; i < menu.getOffers().size(); i++) {
+				MerchantOffer o = menu.getOffers().get(i);
+				var ench = o.getResult().get(DataComponents.STORED_ENCHANTMENTS);
+				if (ench == null || ench.keySet().stream().noneMatch(h -> h.unwrapKey().map(k -> buch.startsWith(k.identifier().getPath())).orElse(false))) {
+					continue;
+				}
+				int kostet = o.getCostA().getCount();
+				if (Griff.zaehlen(p, s -> s.is(o.getCostA().getItem())) < kostet || !o.getCostB().isEmpty() && !Werkbank.hat(p, s -> s.is(o.getCostB().getItem()))) {
+					p.closeContainer();
+					HolBot.melden("Der Dorfbewohner verkauft das Buch für " + kostet + " Smaragde und ein normales Buch. So viel habe ich nicht dabei. "
+							+ "Lass das Lesepult stehen, dann bleibt das Angebot.", true);
+					return 0;
+				}
+				menu.setSelectionHint(i);
+				menu.tryMoveItems(i);
+				p.connection.send(new net.minecraft.network.protocol.game.ServerboundSelectTradePacket(i));
+				gewaehlt = 2;
+				return Mensch.ticks(12, 24);
+			}
+			return 15; // die Angebote kommen erst noch an
+		}
+		gewaehlt = 0;
+		Villager v = mc.level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(24), x -> x.getUUID().equals(AutoBibliothekar.dorfbewohner()))
+				.stream().findFirst().orElse(null);
+		if (v == null) {
+			return 0;
+		}
+		if (v.distanceTo(p) > 2.6F || !p.hasLineOfSight(v)) {
+			HolBot.geheZu(v.blockPosition(), 1.6, "Dorfbewohner");
+			return 5;
+		}
+		Mensch.schauen(p, v.getEyePosition(), 60F);
+		mc.gameMode.interact(p, v, new net.minecraft.world.phys.EntityHitResult(v), net.minecraft.world.InteractionHand.MAIN_HAND);
+		return 20;
+	}
+
+	/** Das nächste Lesepult mit einem Dorfbewohner daneben, in den geladenen Chunks. */
+	private static BlockPos lesepult(Minecraft mc, LocalPlayer p) {
+		BlockPos beste = null;
+		double weit = Double.MAX_VALUE;
+		int cx = p.chunkPosition().x(), cz = p.chunkPosition().z();
+		for (int x = cx - 5; x <= cx + 5; x++) {
+			for (int z = cz - 5; z <= cz + 5; z++) {
+				if (!mc.level.hasChunk(x, z)) {
+					continue;
+				}
+				for (BlockEntity e : mc.level.getChunk(x, z).getBlockEntities().values()) {
+					if (e instanceof LecternBlockEntity && e.getBlockPos().distSqr(p.blockPosition()) < weit
+							&& !mc.level.getEntitiesOfClass(Villager.class, new AABB(e.getBlockPos()).inflate(7), Villager::isAlive).isEmpty()) {
+						weit = e.getBlockPos().distSqr(p.blockPosition());
+						beste = e.getBlockPos().immutable();
+					}
+				}
+			}
+		}
+		// Ganz in der Nähe die Blöcke selbst ansehen (nicht jedes Lesepult meldet sich beim Client als Block-Objekt)
+		for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-16, -5, -16), p.blockPosition().offset(16, 5, 16))) {
+			if (b.distSqr(p.blockPosition()) < weit && mc.level.getBlockState(b).is(net.minecraft.world.level.block.Blocks.LECTERN)
+					&& !mc.level.getEntitiesOfClass(Villager.class, new AABB(b).inflate(7), Villager::isAlive).isEmpty()) {
+				weit = b.distSqr(p.blockPosition());
+				beste = b.immutable();
+			}
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("AUFTRAG Lesepult {} Dorfbewohner {}", beste, mc.level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(40)).size());
+		}
+		return beste;
+	}
+}

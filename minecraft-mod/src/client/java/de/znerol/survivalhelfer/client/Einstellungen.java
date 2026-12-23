@@ -192,7 +192,9 @@ public final class Einstellungen {
 	/** Hol-Bot: so viele Essen-Items will er dabeihaben; hat er weniger, jagt er nebenbei ein Tier. */
 	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
-	public static final Zahl BOT_ZEIGEN = new Zahl("bot_zeigen", 0, 1, 1);
+	public static final Zahl BOT_ZEIGEN = new Zahl("bot_weg_zeigen", 0, 1, 0);
+	/** Läuft der Hol-Bot, sieht man nur Basen (keine Wege, Pfeile, Bauwerke, Mob- und Item-Anzeigen). */
+	public static final Zahl BOT_RUHE = new Zahl("bot_ruhe", 0, 1, 1);
 	/** Tasten des Clients unter Optionen → Steuerung zeigen (Standard: versteckt, ändern geht im Menü mit Rechtsklick). */
 	/** Kill-Aura: Reichweite in Zehntel-Blöcken (30 = 3,0 Blöcke). */
 	public static final Zahl AURA_WEITE = new Zahl("aura_weite", 25, 60, 36);
@@ -204,7 +206,7 @@ public final class Einstellungen {
 	/** Freecam: warnen, wenn du angegriffen wirst. */
 	public static final Zahl FREECAM_WARNUNG = new Zahl("freecam_warnung", 0, 1, 1);
 	/** Freecam + Hol-Bot: kleines Fenster mit der Sicht vom Bot (0 = aus, 1–3 = klein, mittel, groß). */
-	public static final Zahl BOT_SICHT = new Zahl("bot_sicht", 0, 3, 2);
+	public static final Zahl BOT_SICHT = new Zahl("bot_fenster", 0, 3, 0);
 	/** Wie oft in der Sekunde das kleine Bild neu gezeichnet wird. */
 	public static final Zahl BOT_SICHT_FPS = new Zahl("bot_sicht_fps", 5, 30, 15);
 	/** Freecam: Farbe der Warnung (0 = blau, 1 = rot). */

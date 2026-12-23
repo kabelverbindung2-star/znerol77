@@ -72,7 +72,7 @@ final class BaseWeg {
 
 	/** Führt der Weg gerade dorthin? */
 	static boolean istZiel(Vec3 ort) {
-		return ziel != null && !weg.isEmpty() && ziel.mitte().distanceToSqr(ort) < 1;
+		return !HolBot.ruhe() && ziel != null && !weg.isEmpty() && ziel.mitte().distanceToSqr(ort) < 1;
 	}
 
 	/** Haken-Liste „Weg zu …“ für die Base-ESP-Kachel. */

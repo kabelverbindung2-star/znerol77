@@ -254,7 +254,7 @@ final class NetherSchritte {
 						return null;
 					}
 					if (!Reise.unterwegs()) {
-						Reise.zu(deckung, 0.4);
+						Reise.zu(Stellung.zugang(level), 0.4);
 						Reise.hoechstens(90);
 					}
 					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
@@ -401,7 +401,7 @@ final class NetherSchritte {
 				}
 				BlockPos d = Stellung.platz((ClientLevel) p.level(), spawner);
 				if (!Reise.unterwegs()) {
-					Reise.zu(d, 0.4);
+					Reise.zu(Stellung.zugang((ClientLevel) p.level()), 0.4);
 					Reise.hoechstens(120);
 				}
 				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {

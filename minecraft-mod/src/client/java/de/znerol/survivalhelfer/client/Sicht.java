@@ -165,6 +165,7 @@ final class Sicht {
 			return LAEUFT;
 		}
 		HolBot.besteWerkzeug(p, p.level().getBlockState(pos));
+		Gemerkt.schlaegt(p, pos);
 		if (p.isInWater() && !p.isUnderWater() && !HolBot.frei(p.level(), p.blockPosition().below())
 				&& p.level().getFluidState(p.blockPosition().below()).isEmpty()) {
 			mc.options.keyJump.setDown(false); // im flachen Wasser stehen bleiben: schwimmend gräbt man fünfmal langsamer
