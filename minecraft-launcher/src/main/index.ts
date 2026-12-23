@@ -24,7 +24,7 @@ import {
 import { AbbruchFehler } from './kern/netz'
 import { kiStand, kiStarten, modellLaden, MODELLE } from './kern/ki'
 import { besterModOrdner, modAktualisieren } from './kern/modupdate'
-import { updatesStarten } from './update'
+import { launcherSuchen, updatesStarten } from './update'
 
 /** Die Minecraft-Version, für die die Mod gebaut ist. */
 const MC_VERSION = '26.2'
@@ -196,10 +196,40 @@ async function spielVorbereiten(): Promise<string> {
   if (einstellungen.kiMitstarten) {
     void kiStarten()
   }
-  const ordner = await modAktualisieren(eigeneMods, geladeneMods, MC_VERSION)
-  await modVersionLesen()
-  return ordner
+  return modHolen()
 }
+
+let modArbeit: Promise<string> | null = null
+
+/** Neue Mod holen, nie zweimal gleichzeitig. Ist eine neue da, sagt das Fenster Bescheid (sonst merkt man das Update gar nicht). */
+function modHolen(streng = false): Promise<string> {
+  modArbeit ??= (async () => {
+    const vorher = modVersion
+    try {
+      return await modAktualisieren(eigeneMods, geladeneMods, MC_VERSION, undefined, streng)
+    } finally {
+      modArbeit = null
+      await modVersionLesen()
+      if (modVersion !== vorher) {
+        senden('mod:neu', { version: modVersion, zustand: zustand() })
+      }
+    }
+  })()
+  return modArbeit
+}
+
+/** Knopf „Nach Updates suchen“. */
+ipcMain.handle('updates', async () => {
+  const vorher = modVersion
+  try {
+    await modHolen(true)
+    const launcher = await launcherSuchen()
+    return { ok: true, mod: modVersion !== vorher ? modVersion : null, launcher, modVersion }
+  } catch (e) {
+    console.error('Update-Suche:', (e as Error).message)
+    return { ok: false, fehler: 'Ich komme gerade nicht an die Updates. Hast du Internet? Sonst versuch es gleich nochmal.' }
+  }
+})
 
 /** Version der Mod, die beim Spielen benutzt wird, aus dem Dateinamen. */
 async function modVersionLesen(): Promise<void> {
@@ -573,7 +603,8 @@ app.whenReady().then(async () => {
   fensterOeffnen()
   updatesStarten(() => fenster, () => spiel !== null)
   // Neue Mod gleich im Hintergrund holen, dann geht SPIELEN sofort los
-  void modAktualisieren(eigeneMods, geladeneMods, MC_VERSION).then(modVersionLesen)
+  void modHolen()
+  setInterval(() => void modHolen(), 30 * 60 * 1000)
 })
 
 app.on('window-all-closed', () => {

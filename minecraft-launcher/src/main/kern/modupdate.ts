@@ -43,9 +43,10 @@ export async function besterModOrdner(eigene: string, geladen: string): Promise<
 
 /**
  * Lädt nur die Mod (etwa 1 MB), wenn es eine neuere für diese Minecraft-Version gibt. Passt die Prüfsumme nicht oder
- * gibt es kein Internet, bleibt alles, wie es ist. Gibt den Ordner zurück, aus dem die Mod genommen werden soll.
+ * gibt es kein Internet, bleibt alles, wie es ist (mit `streng` kommt der Fehler heraus). Gibt den Ordner zurück, aus dem
+ * die Mod genommen werden soll.
  */
-export async function modAktualisieren(eigene: string, geladen: string, mc: string, basis = MOD_URL): Promise<string> {
+export async function modAktualisieren(eigene: string, geladen: string, mc: string, basis = MOD_URL, streng = false): Promise<string> {
   try {
     const holen = async (datei: string, ms: number): Promise<Response> => {
       const a = await fetch(`${basis}/${datei}`, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(ms) })
@@ -72,6 +73,9 @@ export async function modAktualisieren(eigene: string, geladen: string, mc: stri
     }
   } catch (e) {
     console.error('Mod-Update:', (e as Error).message)
+    if (streng) {
+      throw e
+    }
   }
   return besterModOrdner(eigene, geladen)
 }

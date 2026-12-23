@@ -122,8 +122,14 @@ nav { display: flex; flex-direction: column; gap: 3px; }
 .zeile:focus-visible, .knopf:focus-visible, .gross:focus-visible, .schalter:focus-visible, .farbe:focus-visible, .text-knopf:focus-visible, .stern:focus-visible {
   outline: 2px solid rgb(var(--b)); outline-offset: 2px;
 }
+.updates-knopf {
+  margin: auto 0 10px; padding: 9px 12px; border-radius: 12px; font-size: 13px; font-weight: 500;
+  background: none; border: 1px solid var(--rand); color: var(--grau); cursor: pointer; transition: background 0.18s, color 0.18s;
+}
+.updates-knopf:hover:not(:disabled) { background: var(--flaeche-hover); color: #fff; }
+.updates-knopf:disabled { opacity: 0.6; cursor: default; }
 .konto-mini {
-  margin-top: auto; display: flex; gap: 10px; align-items: center;
+  display: flex; gap: 10px; align-items: center;
   padding: 10px; border-radius: 14px; background: var(--flaeche); border: 1px solid var(--rand);
   cursor: pointer; transition: background 0.18s, border-color 0.18s;
 }

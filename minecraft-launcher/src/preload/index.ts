@@ -27,6 +27,8 @@ const api = {
   weltOrdner: (name: string) => ipcRenderer.invoke('welt:ordner', name),
   modUmschalten: (datei: string) => ipcRenderer.invoke('mod:umschalten', datei),
   ordner: (welcher: string) => ipcRenderer.invoke('ordner', welcher),
+  updates: () => ipcRenderer.invoke('updates'),
+  beiModNeu: (cb: (s: unknown) => void) => abonnieren('mod:neu', cb),
   ki: () => ipcRenderer.invoke('ki'),
   kiStarten: () => ipcRenderer.invoke('ki:starten'),
   kiLaden: (name: string) => ipcRenderer.invoke('ki:laden', name),

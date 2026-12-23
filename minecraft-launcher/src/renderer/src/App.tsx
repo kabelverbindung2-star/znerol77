@@ -215,6 +215,7 @@ export default function App(): JSX.Element {
   const [status, setStatus] = useState<Status | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [hinweis, setHinweis] = useState<string | null>(null)
+  const [modNeu, setModNeu] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const [arbeitet, setArbeitet] = useState(false)
   const [log, setLog] = useState<string[]>([])
@@ -254,7 +255,16 @@ export default function App(): JSX.Element {
           }
         }
       }),
-      l.beiCode((c) => setCode(c as { code: string; adresse: string }))
+      l.beiCode((c) => setCode(c as { code: string; adresse: string })),
+      l.beiModNeu((s) => {
+        const { version, zustand: z } = s as { version: string; zustand: Zustand }
+        setZustand(z)
+        setModNeu(
+          z.laeuft
+            ? `Neue Mod ${version} ist da. Mach Minecraft zu und starte neu, dann hast du sie.`
+            : `Neue Mod ${version} ist geladen und beim Spielen gleich dabei.`
+        )
+      })
     ]
     return () => weg.forEach((f) => f())
   }, [neuLaden])
@@ -269,6 +279,22 @@ export default function App(): JSX.Element {
     if (!a.ok) {
       setStatus(null)
       setFehler(a.fehler ?? 'Unbekannter Fehler')
+    }
+  }
+
+  const [sucht, setSucht] = useState(false)
+  const updates = async (): Promise<void> => {
+    setFehler(null)
+    setHinweis(null)
+    setSucht(true)
+    const a = (await l.updates()) as Antwort & { mod?: string | null; launcher?: string | null; modVersion?: string }
+    setSucht(false)
+    if (!a.ok) {
+      setFehler(a.fehler ?? 'Unbekannter Fehler')
+    } else if (a.launcher) {
+      setHinweis(`Neuer Launcher ${a.launcher} wird geladen. Gleich fragt er, ob er neu starten soll.`)
+    } else if (!a.mod) {
+      setHinweis(`Alles aktuell: Mod ${a.modVersion}.`)
     }
   }
 
@@ -338,7 +364,7 @@ export default function App(): JSX.Element {
             <div className="titel">SO₄²⁻</div>
             <div className="version">
               <span className="punkt" />
-              v{zustand.version} · Auto-Update
+              v{zustand.version} · Mod {zustand.modVersion}
             </div>
           </div>
         </div>
@@ -350,6 +376,9 @@ export default function App(): JSX.Element {
             </button>
           ))}
         </nav>
+        <button className="updates-knopf" disabled={sucht} onClick={() => void updates()}>
+          {sucht ? 'Sucht …' : 'Nach Updates suchen'}
+        </button>
         <div className="konto-mini" onClick={() => setSeite('konto')}>
           {zustand.konto ? (
             <>
@@ -377,6 +406,11 @@ export default function App(): JSX.Element {
         {fehler && (
           <div className="meldung rot" onClick={() => setFehler(null)}>
             {fehler}
+          </div>
+        )}
+        {modNeu && (
+          <div className="meldung blau" onClick={() => setModNeu(null)}>
+            {modNeu}
           </div>
         )}
         {hinweis && (

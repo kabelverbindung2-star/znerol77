@@ -49,3 +49,12 @@ export function updatesStarten(fenster: () => BrowserWindow | null, spielLaeuft:
   pruefen()
   setInterval(pruefen, 2 * 60 * 60 * 1000)
 }
+
+/** Für den Knopf „Nach Updates suchen“: Version des neuen Launchers (lädt dann von selbst), null = keiner da. */
+export async function launcherSuchen(): Promise<string | null> {
+  if (!app.isPackaged) {
+    return null
+  }
+  const e = await autoUpdater.checkForUpdates()
+  return e?.isUpdateAvailable ? e.updateInfo.version : null
+}
