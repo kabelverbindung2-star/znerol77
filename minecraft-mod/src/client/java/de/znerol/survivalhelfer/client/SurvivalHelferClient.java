@@ -81,14 +81,14 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		tasteFreelook = taste("freelook", GLFW.GLFW_KEY_LEFT_ALT);
 		tasteSpeer = taste("speer", GLFW.GLFW_KEY_X);
 
-		ClientTickEvents.START_CLIENT_TICK.register(AutoMlg::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(MehrspielerHilfen::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(Kampf::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(Bewegung::tick);
-		ClientTickEvents.START_CLIENT_TICK.register(Sonstiges::tick);
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Auto-MLG", AutoMlg::tick));
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Mehrspieler-Hilfen", MehrspielerHilfen::tick));
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Kampf-Hilfen", Kampf::tick));
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Bewegung", Bewegung::tick));
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Sonstiges", Sonstiges::tick));
 		Sonstiges.registrieren();
 		MehrspielerHilfen.registrieren();
-		ClientTickEvents.END_CLIENT_TICK.register(SurvivalHelferClient::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Grundfunktionen", SurvivalHelferClient::tick));
 		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
 			if (screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen) {
@@ -97,22 +97,23 @@ public class SurvivalHelferClient implements ClientModInitializer {
 						.bounds(6, 6, 80, 20).build());
 			}
 		});
-		ClientTickEvents.END_CLIENT_TICK.register(mc -> Speer.tick(mc, tasteSpeer));
-		ClientTickEvents.END_CLIENT_TICK.register(Bibliothekar::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(Bild::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(HolBot::tick);
-		ClientTickEvents.END_CLIENT_TICK.register(Extras::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Speer", mc -> Speer.tick(mc, tasteSpeer)));
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bibliothekar", Bibliothekar::tick));
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bilder", Bild::tick));
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Hol-Bot", () -> HolBot.tick(mc), () -> HolBot.nachFehler(mc)));
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Extras", Extras::tick));
 		Bild.anmelden();
 		HolBot.anmelden();
 		BasenSuche.anmelden();
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")
 		ClientSendMessageEvents.ALLOW_CHAT.register(nachricht -> !eigenerBefehl(nachricht));
 		ClientPlayerBlockBreakEvents.AFTER.register((level, player, pos, state) -> {
-			Skripte.blockAbgebaut(pos, state);
-			HolBot.blockAbgebaut(state);
+			Fangnetz.sicher("Skripte", () -> Skripte.blockAbgebaut(pos, state));
+			Fangnetz.sicher("Hol-Bot", () -> HolBot.blockAbgebaut(state));
 		});
 
-		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"), HelferHud::zeichnen);
+		HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "hud"),
+				(g, delta) -> Fangnetz.sicher("Anzeige", () -> HelferHud.zeichnen(g, delta)));
 		HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> (g, delta) -> {
 			if (!HelferHud.fadenkreuz(g)) {
 				original.extractRenderState(g, delta);
@@ -445,7 +446,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			return;
 		}
 		if (!HelferState.autoEssen || mc.gui.screen() != null || player.isUsingItem() || HelferState.freecam
-				|| player.getAbilities().instabuild || player.getFoodData().getFoodLevel() > Einstellungen.ESSEN_AB.wert() * 2) {
+				|| player.getAbilities().instabuild || Sicht.klickbar(mc, player) || player.getFoodData().getFoodLevel() > Einstellungen.ESSEN_AB.wert() * 2) {
 			return;
 		}
 		int besterSlot = -1;

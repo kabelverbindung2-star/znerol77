@@ -116,6 +116,10 @@ final class Durchspielen {
 		return a == null ? null : new BlockPos(a[0], a[1], a[2]);
 	}
 
+	private static Item ding(String id) {
+		return net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(id));
+	}
+
 	static int hat(LocalPlayer p, Item i) {
 		return Griff.zaehlen(p, s -> s.is(i));
 	}
@@ -186,7 +190,7 @@ final class Durchspielen {
 			return true;
 		}
 		// Oberwelt
-		if (p.isInWater() && !endeOffen && p.level().getFluidState(p.blockPosition().below(2)).is(net.minecraft.tags.FluidTags.WATER)) {
+		if (p.isInWater() && !endeOffen && !HolBot.unterErde(p) && p.level().getFluidState(p.blockPosition().below(2)).is(net.minecraft.tags.FluidTags.WATER)) {
 			schritt(plan, "An Land gehen", EndSchritte.AnLand::new);
 			return true;
 		}
@@ -277,6 +281,14 @@ final class Durchspielen {
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
 		}
+		if (!Boot.hatBoot(p) && merk(Minecraft.getInstance()).endportal == null) {
+			for (String holz : new String[] {"oak", "birch", "spruce", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "pale_oak"}) {
+				if (4 * hat(p, ding(holz + "_log")) + hat(p, ding(holz + "_planks")) >= 5) {
+					plan.add(new Object[] {"Boot", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(ding(holz + "_boat"), 1)), "Boot")});
+					break;
+				}
+			}
+		}
 		if (hat(p, Items.BOW) == 0 && hat(p, Items.STRING) >= 3) {
 			plan.add(new Object[] {"Bogen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BOW, 1)), "Bogen")});
 		}
@@ -287,6 +299,62 @@ final class Durchspielen {
 		}
 		if ((hat(p, Items.BOW) == 0 || pfeile < 16) && !p.level().isBrightOutside()) {
 			plan.add(new Object[] {"Bogen und Pfeile (Skelette, Spinnen)", "monster 6"});
+		}
+	}
+
+	/** Nach dem Tod: zum Todesort zurück (wenn nötig durchs Netherportal) und alles wieder einsammeln. */
+	static final class Zurueck extends Basis {
+		private final BlockPos ort;
+		private final net.minecraft.resources.ResourceKey<Level> welt;
+		private NetherSchritte.DurchPortal portal;
+		private int da;
+		private int sammeln;
+		private int fehler;
+
+		Zurueck(BlockPos ort, net.minecraft.resources.ResourceKey<Level> welt) {
+			this.ort = ort;
+			this.welt = welt;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			if (ticks > 20 * 60 * 14) {
+				return "!Der Weg zu meinen Sachen dauert zu lange, ich fange neu an.";
+			}
+			if (welt != null && level.dimension() != welt) {
+				if (welt == Level.END || level.dimension() == Level.END || (welt == Level.NETHER ? merk(mc).portalOben : merk(mc).portalNether) == null) {
+					return "!Zu meinen Sachen komme ich nicht mehr.";
+				}
+				if (portal == null) {
+					portal = new NetherSchritte.DurchPortal(welt == Level.NETHER);
+				}
+				String r = portal.tick(mc, p, level);
+				was = "geht zu seinen Sachen zurück (durchs Portal)";
+				return r != null && r.startsWith("!") ? r : null;
+			}
+			double d = Math.sqrt(p.blockPosition().distSqr(ort));
+			was = "läuft zu seinen Sachen zurück (" + (int) d + " m)";
+			if (d < 6 || da > 0) {
+				was = "sammelt seine Sachen ein";
+				// Kram liegen lassen, sonst sammelt er ein, was er gerade erst weggeworfen hat
+				if (++sammeln > 20 * 45 || Griff.aufheben(mc, p, s -> !Ballast.kram(p, s), 12)) {
+					da++;
+					HolBot.tastenLos(mc);
+				}
+				return da > 30 ? "Ich habe meine Sachen wieder." : null;
+			}
+			if (!Reise.unterwegs()) {
+				if (Math.hypot(ort.getX() - p.getX(), ort.getZ() - p.getZ()) > 120) {
+					Reise.zuXZ(ort.getX(), ort.getZ(), 60);
+				} else {
+					Reise.zu(ort, 2.5);
+				}
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++fehler > 4) {
+				return "!Ich komme nicht zu meinen Sachen.";
+			}
+			return null;
 		}
 	}
 
@@ -364,6 +432,9 @@ final class Durchspielen {
 	/** Kies abbauen, bis Feuerstein dabei ist. */
 	static final class Feuerstein extends Basis {
 		private BlockPos kies;
+		private BlockPos platz;
+		private int legeFehler;
+		private final java.util.Set<BlockPos> meiden = new java.util.HashSet<>();
 		private int versuche;
 
 		@Override
@@ -382,11 +453,37 @@ final class Durchspielen {
 				return "!Ich finde keinen Kies mit Feuerstein.";
 			}
 			if (kies == null) {
-				if (!Griff.aufheben(mc, p, s -> s.is(Items.FLINT), 5)) {
-					was = "hebt Feuerstein auf";
+				if (!Griff.aufheben(mc, p, s -> s.is(Items.FLINT) || s.is(Items.GRAVEL), 5)) {
+					was = "hebt Kies und Feuerstein auf";
 					return null;
 				}
-				List<BlockPos> l = nebenbei(p, 40, 40, s -> s.is(Blocks.GRAVEL), (w, b) -> Griff.offen(w, b) && w.getFluidState(b.above()).isEmpty());
+				// Kies dabei: hinstellen und wieder abbauen, bis Feuerstein herausfällt (kein Suchen nötig)
+				if (hat(p, Items.GRAVEL) > 0 && legeFehler < 60) {
+					was = "stellt Kies hin und baut ihn wieder ab (Feuerstein)";
+					if (platz == null) {
+						platz = Werkbank.platzFuerTisch(p);
+						if (platz == null) {
+							if (!Werkbank.nischeGraben(mc, p)) {
+								legeFehler += 20;
+							}
+							return null;
+						}
+						platz = platz.above();
+					}
+					if (level.getBlockState(platz).is(Blocks.GRAVEL)) {
+						kies = platz;
+						platz = null;
+						versuche = 0;
+						return null;
+					}
+					int r = Griff.setzen(mc, p, platz, s -> s.is(Items.GRAVEL));
+					if (r == Griff.GEHT_NICHT || r == Griff.FEHLT || ++legeFehler > 50) {
+						platz = null;
+						legeFehler += 5;
+					}
+					return null;
+				}
+				List<BlockPos> l = nebenbei(p, 40, 40, s -> s.is(Blocks.GRAVEL), (w, b) -> !meiden.contains(b) && Griff.offen(w, b) && w.getFluidState(b.above()).isEmpty());
 				if (l != null && !l.isEmpty()) {
 					Reise.stopp();
 					// Kies, bei dem er danach nicht so weit laufen muss
@@ -401,6 +498,7 @@ final class Durchspielen {
 			if (!level.getBlockState(kies).is(Blocks.GRAVEL)) {
 				Sicht.loslassen(mc);
 				kies = null;
+				legeFehler = 0;
 				ticks = Math.max(ticks, 41);
 				return null;
 			}
@@ -410,7 +508,9 @@ final class Durchspielen {
 				was = "gräbt Kies ab";
 				BlockPos z = kies;
 				Sicht.durch(mc, p, kies, 20F, b -> b.distManhattan(z) <= 2 && level.getBlockState(b).is(Blocks.GRAVEL));
-				if (++versuche > 200) {
+				if (++versuche > 160) {
+					meiden.add(kies);
+					Sicht.loslassen(mc);
 					kies = null;
 				}
 				return null;
@@ -419,11 +519,13 @@ final class Durchspielen {
 			if (!Reise.unterwegs()) {
 				Reise.zu(kies, 2.5);
 				if (++versuche > 4) {
+					meiden.add(kies);
 					kies = null;
 					return null;
 				}
 			}
 			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				meiden.add(kies);
 				kies = null;
 			}
 			return null;
@@ -651,6 +753,11 @@ final class Durchspielen {
 		}
 
 		private String abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (p.isUnderWater()) {
+				was = "steigt aus dem Wasserloch"; // unter Wasser dauert Obsidian viel zu lange
+				Luft.schwimmen(mc, p);
+				return null;
+			}
 			if (block != null && !level.getBlockState(block).is(Blocks.OBSIDIAN)) {
 				Sicht.loslassen(mc);
 				block = null;

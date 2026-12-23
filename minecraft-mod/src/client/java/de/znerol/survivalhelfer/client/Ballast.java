@@ -55,7 +55,25 @@ final class Ballast {
 	}
 
 	static boolean noetig(LocalPlayer p) {
-		return frei(p) < 3 && naechster(p) >= 0;
+		return frei(p) < 3 && p.level().getGameTime() > ruheBis && naechster(p) >= 0 && !Float.isNaN(wurfRichtung(p));
+	}
+
+	/** Danach eine Weile Ruhe, damit er nicht ständig dasselbe wegwirft und wieder aufhebt. */
+	private static long ruheBis;
+
+	/** Wohin werfen? Am liebsten hinter sich, mindestens 3 Blöcke frei. NaN = überall Wand (enger Schacht). */
+	private static float wurfRichtung(LocalPlayer p) {
+		for (int w : new int[] {180, 135, -135, 90, -90, 45, -45, 0}) {
+			net.minecraft.world.phys.Vec3 r = net.minecraft.world.phys.Vec3.directionFromRotation(0, p.getYRot() + w);
+			boolean frei = true;
+			for (int i = 1; i <= 3 && frei; i++) {
+				frei = HolBot.frei(p.level(), net.minecraft.core.BlockPos.containing(p.getEyePosition().add(r.scale(i))));
+			}
+			if (frei) {
+				return p.getYRot() + w;
+			}
+		}
+		return Float.NaN;
 	}
 
 	/** Inventar-Platz mit dem unnützesten Stapel, -1 = nichts übrig. */
@@ -70,6 +88,11 @@ final class Ballast {
 			}
 		}
 		return beste;
+	}
+
+	/** Lohnt sich Aufheben nicht? */
+	static boolean kram(LocalPlayer p, ItemStack s) {
+		return last(p, s, Griff.zaehlen(p, Werkbank::bauBlock) + s.getCount()) > 0;
 	}
 
 	/** 0 = behalten, sonst: je höher, desto eher weg. */
@@ -96,6 +119,9 @@ final class Ballast {
 							gleich++;
 						}
 					}
+				}
+				if (art.equals("_pickaxe") && Werkbank.stufe(s) == 2) {
+					return gleich > 3 ? 40 : 0; // die aus Stein schonen die gute
 				}
 				return besser > 0 ? 90 : gleich > 1 ? 40 : 0;
 			}
@@ -136,7 +162,10 @@ final class Ballast {
 		ticks++;
 		if (mc.gui.screen() == null) {
 			if (ticks == 1) {
-				richtung = p.getYRot() + 180F; // hinter sich werfen, sonst sammelt er es gleich wieder ein
+				richtung = wurfRichtung(p); // hinter sich werfen, sonst sammelt er es gleich wieder ein
+				if (Float.isNaN(richtung)) {
+					richtung = p.getYRot() + 180F;
+				}
 			}
 			if (ticks < 25 && !Mensch.drehen(p, richtung, 15F, 24F)) {
 				return;
@@ -153,6 +182,7 @@ final class Ballast {
 		if (!(mc.gui.screen() instanceof InventoryScreen) || i < 0 || frei(p) >= 7 || ticks > 400) {
 			abbrechen(mc);
 			laeuft = false;
+			ruheBis = p.level().getGameTime() + 20 * 45;
 			return;
 		}
 		for (Slot s : menu.slots) {

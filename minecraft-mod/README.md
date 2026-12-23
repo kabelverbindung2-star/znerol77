@@ -117,6 +117,19 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.50.0: Der Hol-Bot kommt jetzt von null bis in die Netherfestung.** Im Test (Testwelt, ohne Hilfe): Holz,
+    Stein, Essen, Eisen, volle Eisenrüstung, Diamanten. Danach (mit neuer Ausrüstung) Goldstiefel, Feuerstein, zehn
+    Obsidian, Portal bauen und anzünden, in den Nether, Festung finden.
+    - Vorsorge: Vor dem Abstieg nimmt er Essen, Holz und drei Steinspitzhacken mit und schont die gute Spitzhacke.
+    - Luft holen: Bevor er ertrinkt, schwimmt er immer zur nächsten Luft. Aus Lava und Feuer geht er sofort heraus.
+    - Creeper: Mit Schild und Schwert kämpft er gegen einen einzelnen Creeper, statt nur wegzulaufen.
+    - Wege: findet durch dicken Stein, meidet offene Höhlen, gräbt nicht mehr am Wasser los und nicht in Lavataschen.
+    - Nach dem Tod baut er erst Werkzeug und holt dann seine Sachen, auch tief unten und im Nether.
+    - Feuerstein: Er stellt Kies hin und baut ihn ab, bis einer herausfällt. Fahrten über breites Wasser macht er mit dem Boot.
+    - Kein Platz für Werkbank oder Ofen? Dann gräbt er sich eine kleine Nische.
+    - Nether: Er geht nie halb verletzt weiter, gräbt sich bei wenig Leben ein, isst und kämpft dann weiter.
+    - Fangnetz: Ein Fehler in einer Funktion der Mod lässt nicht mehr das ganze Spiel abstürzen.
+    - Auto-Essen öffnet nicht mehr aus Versehen die Kiste oder den Ofen, auf den du schaust.
   - **Neu in 1.49.0: Der Hol-Bot kann (fast) alles, was man zum Durchspielen braucht**
     - **`!hol durchspielen`**: eigener Modus mit 7 Etappen. Er sucht Lava und Obsidian, baut das Portal, sucht eine
       Netherfestung, sammelt Lohenruten und Enderperlen, stellt Enderaugen her, findet mit zwei Würfen das Stronghold, gräbt

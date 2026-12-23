@@ -415,6 +415,9 @@ final class Werkbank {
 		if (tischUnten == null) {
 			tischUnten = platzFuerTisch(p);
 			if (tischUnten == null) {
+				if (nischeGraben(mc, p)) {
+					return null;
+				}
 				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
 			}
 			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(0.25, 0.75), tischUnten.getY() + 1,
@@ -474,6 +477,57 @@ final class Werkbank {
 	}
 
 	/** Ein Block in Reichweite, auf den man die Werkbank stellen kann (nicht da, wo man selbst steht). */
+	private static BlockPos nische;
+	private static int nischeTicks;
+
+	/** Kein Platz zum Hinstellen (enger Gang, Treppe)? Dann eine kleine Nische in die Wand graben. false = geht nicht. */
+	static boolean nischeGraben(Minecraft mc, LocalPlayer p) {
+		var level = p.level();
+		if (nische == null || HolBot.frei(level, nische) || nischeTicks > 160) {
+			boolean zuLange = nische != null && nischeTicks > 160;
+			nische = null;
+			nischeTicks = 0;
+			if (zuLange) {
+				Sicht.loslassen(mc);
+				return false;
+			}
+			BlockPos fuss = p.blockPosition();
+			suche:
+			for (int dy = 0; dy <= 1; dy++) {
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					BlockPos b = fuss.above(dy).relative(d);
+					var s = level.getBlockState(b);
+					if (s.isAir() || s.hasBlockEntity() || s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5
+							|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP)) {
+						continue;
+					}
+					for (Direction n : Direction.values()) {
+						if (!level.getFluidState(b.relative(n)).isEmpty()) {
+							continue suche;
+						}
+					}
+					nische = b;
+					break suche;
+				}
+			}
+			if (nische == null) {
+				return false;
+			}
+		}
+		nischeTicks++;
+		HolBot.tastenLos(mc);
+		BlockPos n = nische;
+		if (Sicht.durch(mc, p, n, 18F, b -> b.equals(n)) != Sicht.NICHT_ZU_SEHEN) {
+			if (HolBot.frei(level, n)) {
+				Sicht.loslassen(mc);
+				nische = null;
+			}
+			return true;
+		}
+		Sicht.loslassen(mc);
+		return false;
+	}
+
 	static BlockPos platzFuerTisch(LocalPlayer p) {
 		BlockPos fuss = p.blockPosition();
 		Vec3 blick = p.getViewVector(1F);

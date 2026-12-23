@@ -165,6 +165,7 @@ final class HolBot {
 	private static BlockPos todOrt;
 	private static long todZeit;
 	private static boolean rueckwegOffen;
+	static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> todWelt;
 
 	/** Läuft starten() gerade aus dem Fortschritt-Modus heraus (dann den Modus nicht beenden)? */
 	private static boolean intern;
@@ -661,13 +662,22 @@ final class HolBot {
 
 	static void erzStarten(boolean diamant, int anzahl) {
 		art = Art.ERZ;
-		sammelBlock = diamant ? s -> s.is(Blocks.DIAMOND_ORE) || s.is(Blocks.DEEPSLATE_DIAMOND_ORE)
-				: s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.DEEPSLATE_IRON_ORE);
+		sammelBlock = diamant ? s -> s.is(Blocks.DIAMOND_ORE) || s.is(Blocks.DEEPSLATE_DIAMOND_ORE) || nebenbeiErz(s)
+				: s -> s.is(Blocks.IRON_ORE) || s.is(Blocks.DEEPSLATE_IRON_ORE) || nebenbeiErz(s);
 		sammelName = diamant ? "Diamanterz" : "Eisenerz";
 		sammelZiel = Math.max(1, Math.min(64, anzahl > 0 ? anzahl : diamant ? 3 : 8));
 		grabHoehe = diamant ? -58 : 16;
 		zielName = sammelZiel + "x " + sammelName;
 		beginnen();
+	}
+
+	/** Kohle nimmt er beim Graben nebenbei mit (zählt nicht zum Ziel), im Durchspielen-Modus auch Eisen auf Vorrat. */
+	private static boolean nebenbeiErz(BlockState s) {
+		LocalPlayer p = Minecraft.getInstance().player;
+		if (p == null || !fortschritt) {
+			return false;
+		}
+		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) < 32;
 	}
 
 	/** Golderz: in der Oberwelt am häufigsten bei Höhe -16. */
@@ -745,6 +755,11 @@ final class HolBot {
 		kampfTicks = 0;
 		turmPlatz = null;
 		fliehTicks = 0;
+		grabFehler = 0;
+		nachObenVersuche = 0;
+		nachObenStarts = 0;
+		trockenVersuche = 0;
+		nachOben = false;
 		neuSuchen();
 		schlussText = null;
 		aktiv = true;
@@ -845,7 +860,8 @@ final class HolBot {
 
 	/** Vom Bot selbst abgebaut (für das Zählen beim Graben). */
 	static void blockAbgebaut(BlockState state) {
-		if (aktiv && phase == Phase.GRABEN && sammelBlock != null && (art == Art.SAMMELN || art == Art.ERZ) && sammelBlock.test(state)) {
+		if (aktiv && phase == Phase.GRABEN && sammelBlock != null && (art == Art.SAMMELN || art == Art.ERZ) && sammelBlock.test(state)
+				&& !(art == Art.ERZ && nebenbeiErz(state))) {
 			abgebaut++;
 		}
 	}
@@ -897,10 +913,11 @@ final class HolBot {
 			return;
 		}
 		if (!p.isAlive()) {
-			if (fortschritt && letzterOrt != null && letzterWert >= 10) {
+			if (fortschritt && letzterOrt != null && letzterWert >= (Durchspielen.an ? 6 : 10)) {
 				// Wertvolles Zeug (Diamant, Netherit, Totem, Verzaubertes): nach dem Wiederbeleben zurücklaufen
 				todOrt = letzterOrt;
 				todZeit = level.getGameTime();
+				todWelt = level.dimension();
 				rueckwegOffen = true;
 			}
 			stoppen(mc, "Gestoppt: Du bist gestorben.");
@@ -942,6 +959,43 @@ final class HolBot {
 		if (!p.onGround() && !p.isInWater() && !p.onClimbable() && p.fallDistance > 3F || AutoMlg.beschaeftigt()) {
 			tastenLos(mc);
 			Sicht.loslassen(mc);
+			return;
+		}
+		// Atemluft geht vor (außer in Lava)
+		if (!p.isInLava() && Luft.tick(mc, p)) {
+			if (mc.gui.screen() != null) {
+				p.closeContainer();
+			}
+			Werkbank.abbrechen(mc);
+			oben(p, "holt Luft", ChatFormatting.AQUA);
+			unterbrochen = true;
+			return;
+		}
+		// In Lava: sofort heraus, alles andere ist egal
+		boolean imFeuer = imFeuer(p);
+		if (lavaRaus != null && !imFeuer && !p.isInLava() && (p.onGround() || --lavaZeit < 0)) {
+			lavaRaus = null;
+			tastenLos(mc);
+		}
+		if (p.isInLava() || imFeuer || lavaRaus != null) {
+			if (mc.gui.screen() != null) {
+				p.closeContainer();
+			}
+			Werkbank.abbrechen(mc);
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			mc.options.keyUse.setDown(false);
+			if (lavaRaus == null || (p.isInLava() || imFeuer) && p.tickCount % 10 == 0) {
+				lavaRaus = Reise.rettung(level, p.blockPosition());
+			}
+			lavaZeit = p.isInLava() ? 30 : lavaZeit; // auch beim Sprung über den Rand weiter dorthin
+			BlockPos raus = lavaRaus;
+			oben(p, imFeuer && !p.isInLava() ? "geht aus dem Feuer" : "rettet sich aus der Lava", ChatFormatting.RED);
+			if (raus != null) {
+				gehe(mc, p, Vec3.atBottomCenterOf(raus), true);
+			}
+			mc.options.keyJump.setDown(p.isInLava());
+			unterbrochen = true;
 			return;
 		}
 		if (startSortieren && p.onGround() && mc.gui.screen() == null && !Werkbank.laeuft()) {
@@ -1075,7 +1129,10 @@ final class HolBot {
 			if (basenLauf) {
 				mc.options.keyShift.setDown(true); // schleichen: Name nicht durch Wände sichtbar
 			}
-			if (Boolean.TRUE.equals(r)) {
+			if (Boolean.TRUE.equals(r) && schuetzeDa(p)) {
+				tastenLos(mc); // Lohen & Co. schießen ihn vom Turm: lieber am Boden weiterkämpfen
+				neuSuchen();
+			} else if (Boolean.TRUE.equals(r)) {
 				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch."); // Deckel ist offen: wieder hochbauen
 			} else if (r != null) {
 				tastenLos(mc);
@@ -1132,10 +1189,20 @@ final class HolBot {
 					&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 			modus = genervt > 40 && schaffbar ? 3 : 0;
 		}
-		boolean creeper = monster instanceof Creeper && nah < 7;
+		// Mit Schild und gutem Schwert ist ein einzelner Creeper kein Problem: schlagen, zurück, blocken
+		boolean creeperKampf = monster instanceof Creeper && modus == 3 && p.getHealth() > 10 && p.getOffhandItem().is(Items.SHIELD)
+				&& !p.getCooldowns().isOnCooldown(p.getOffhandItem()) && stufe(p, "_sword") >= 2 && nurEinCreeper(p) && p.hasLineOfSight(monster);
+		boolean creeper = monster instanceof Creeper && nah < 7 && !creeperKampf;
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10);
+		// Mehrere starke Gegner auf einmal (Witherskelette, Hoglins …): zurückziehen statt mittenrein
+		int starke = fortschritt && monster != null && nah < 10 ? starkeNahe(p, 9) : 0;
+		int wuerfel = fortschritt && monster != null && nah < 10 ? grosseWuerfel(p, 9) : 0;
+		schwach |= starke >= 2 || wuerfel >= 3 || wuerfel == 2 && p.getHealth() <= 13;
+		// Vor Lohen kann man nicht weglaufen, sie schießen hinterher und das Feuer brennt nach: früher in Deckung gehen
+		boolean beschuss = fortschritt && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
+		schwach |= beschuss;
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -1150,7 +1217,7 @@ final class HolBot {
 			unterbrochen = true;
 		}
 		boolean fliehGrund = creeper || schwach || modus == 0 || modus == 2;
-		double fliehAb = phase == Phase.FLIEHEN ? 14 : creeper ? 7 : schwach ? 10 : modus == 2 ? 3.5 : 8;
+		double fliehAb = phase == Phase.FLIEHEN || beschuss ? 16 : creeper ? 7 : schwach ? 10 : modus == 2 ? 3.5 : 8;
 		if (monster != null && fliehGrund && nah < fliehAb) {
 			if (phase != Phase.FLIEHEN) {
 				Sicht.loslassen(mc);
@@ -1159,8 +1226,16 @@ final class HolBot {
 				oben(p, monster.getName().getString() + "! Ich laufe weg.", ChatFormatting.RED);
 			}
 			fliehTicks++;
+			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
+			if (fortschritt && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround()
+					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
+				Sicht.loslassen(mc);
+				tastenLos(mc);
+				Schutz.startenKurz(p);
+				return;
+			}
 			// Weglaufen hilft nicht: hochbauen
-			if (schwach && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && Werkbank.hat(p, Werkbank::bauBlock)) {
+			if (schwach && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
 				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch.");
 				return;
 			}
@@ -1223,7 +1298,7 @@ final class HolBot {
 		}
 		// 2. Essen
 		int essen = p.getFoodData().getFoodLevel();
-		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || (phase == Phase.ERHOLEN && essen < 20);
+		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || fortschritt && p.getHealth() <= 15 && essen < 18 || (phase == Phase.ERHOLEN && essen < 20);
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
@@ -1244,9 +1319,19 @@ final class HolBot {
 				neuSuchen();
 				phase = nachEssen;
 			} else {
-				mc.options.keyUse.setDown(true);
+				Sicht.essen(mc, p);
 			}
 			return;
+		}
+		// Im Nether nie halb verletzt weitergehen: erst in Ruhe erholen (satt genug, sonst heilt er nicht)
+		if (fortschritt && phase == Phase.SUCHEN && monster == null && p.hurtTime == 0 && p.getHealth() <= 14 && p.onGround()
+				&& p.level().dimension() == net.minecraft.world.level.Level.NETHER && p.getFoodData().getFoodLevel() >= 18
+				&& Math.abs(p.tickCount - letzteErholung) > 20 * 60) {
+			letzteErholung = p.tickCount;
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			phase = Phase.ERHOLEN;
+			ticks = 0;
 		}
 		if (phase == Phase.ERHOLEN) {
 			erholen(mc, p, monster);
@@ -1374,6 +1459,11 @@ final class HolBot {
 			if (s.isEnchanted()) {
 				w += 4;
 			}
+			if (Durchspielen.an) {
+				// Beim Durchspielen ist auch das viel Arbeit
+				w += id.startsWith("iron_") && s.getMaxStackSize() == 1 ? 4 : s.is(Items.IRON_INGOT) || s.is(Items.RAW_IRON) ? s.getCount()
+						: s.is(Items.BLAZE_ROD) || s.is(Items.ENDER_EYE) ? 4 * s.getCount() : s.is(Items.ENDER_PEARL) || s.is(Items.OBSIDIAN) ? 3 * s.getCount() : 0;
+			}
 		}
 		return w;
 	}
@@ -1469,9 +1559,15 @@ final class HolBot {
 			new Teil(Items.DIAMOND_CHESTPLATE, 8), new Teil(Items.DIAMOND_LEGGINGS, 7), new Teil(Items.DIAMOND_HELMET, 5),
 			new Teil(Items.DIAMOND_BOOTS, 4), new Teil(Items.DIAMOND_AXE, 3)};
 
+	/** Braucht Stöcke oder Bretter. */
+	private static final Predicate<Item> HOLZTEIL = i -> {
+		String id = BuiltInRegistries.ITEM.getKey(i).getPath();
+		return id.endsWith("_pickaxe") || id.endsWith("_sword") || id.endsWith("_axe") || id.equals("shield");
+	};
+
 	private static String endung(Item i) {
 		String id = BuiltInRegistries.ITEM.getKey(i).getPath();
-		return id.substring(id.indexOf('_'));
+		return id.indexOf('_') < 0 ? "_" + id : id.substring(id.indexOf('_')); // z. B. Schild, Eimer
 	}
 
 	/** Holz/Gold/Leder 1, Stein/Kupfer/Kette 2, Eisen 3, Diamant 4, Netherit 5. */
@@ -1545,9 +1641,21 @@ final class HolBot {
 		anziehen(mc, p);
 		runde++;
 		List<Object[]> plan = new ArrayList<>(); // {Name, Befehl (String) oder Runnable}
-		if (rueckwegOffen && todOrt != null && mc.level.getGameTime() - todZeit < 20 * 60 * 5
-				&& Math.sqrt(p.blockPosition().distSqr(todOrt)) < 1500) {
-			plan.add(new Object[] {"Rückweg zu meinen Sachen", (Runnable) HolBot::rueckwegStarten});
+		// Sachen altern nur, solange jemand in der Nähe ist. Liegen sie tief unten, braucht er zuerst wieder Werkzeug
+		boolean tief = todOrt != null && todWelt == net.minecraft.world.level.Level.OVERWORLD && todOrt.getY() < 52;
+		int[] tor = Durchspielen.merk(mc).portalOben;
+		tief |= todOrt != null && todWelt == net.minecraft.world.level.Level.NETHER && tor != null && tor[1] < 52;
+		if (rueckwegOffen && todOrt != null && mc.level.getGameTime() - todZeit < 20 * 60 * 40
+				&& (!tief || stufe(p, "_pickaxe") >= 2 && stufe(p, "_sword") >= 2)) {
+			if (tief && stufe(p, "_pickaxe") == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
+				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
+						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
+			}
+			BlockPos ort = todOrt;
+			plan.add(new Object[] {"Rückweg zu meinen Sachen", (Runnable) () -> {
+				rueckwegOffen = false;
+				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
+			}});
 		}
 		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
@@ -1563,11 +1671,22 @@ final class HolBot {
 		int roh = zaehlen(p, s -> s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
 				|| s.is(Items.RABBIT) || s.is(Items.COD) || s.is(Items.SALMON));
 		boolean brennstoff = Werkbank.hat(p, Ofen::brennstoff);
-		if (picke < 1) {
+		int bretter = zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS));
+		int bruch = zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE));
+		// Hat er schon Bruchstein, geht es gleich mit einer Steinspitzhacke weiter
+		boolean gleichStein = picke < 1 && bruch >= 3 && bretter >= 6;
+		if (picke < 1 && !gleichStein) {
+			// Rohes Eisen und Kohle dabei: das wird auch ohne Spitzhacke noch etwas
+			if (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 && brennstoff && bruch >= 8 && Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE))) {
+				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> schmelzenMitOfen(p)});
+			}
+			if (zaehlen(p, s -> s.is(Items.IRON_INGOT)) >= 4 && (bretter >= 4 || Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)))) {
+				metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
+			}
 			plan.add(new Object[] {"Holzwerkzeug", "starter"});
 		}
 		// Essen erst, wenn wirklich fast nichts mehr da ist und der Hunger sinkt (Werkzeug ist wichtiger)
-		boolean essenNoetig = essen == 0 && p.getFoodData().getFoodLevel() <= 14 || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
+		boolean essenNoetig = essen == 0 && (p.getFoodData().getFoodLevel() <= 14 || p.getHealth() <= 12 && p.getFoodData().getFoodLevel() < 18) || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
 		List<CraftPlan.Wunsch> stein = new ArrayList<>();
 		if (picke < 2) {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));
@@ -1581,7 +1700,7 @@ final class HolBot {
 		if (essenNoetig && p.getFoodData().getFoodLevel() <= 6) {
 			plan.add(new Object[] {"Essen", "jagen 3"}); // großer Hunger geht vor
 		}
-		if (picke >= 1 && !stein.isEmpty()) {
+		if ((picke >= 1 || gleichStein) && !stein.isEmpty()) {
 			plan.add(new Object[] {"Steinwerkzeug", (Runnable) () -> herstellen(stein, "Steinwerkzeug")});
 		}
 		if (essenNoetig) {
@@ -1593,6 +1712,25 @@ final class HolBot {
 		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
 		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 8 && !sichtbareKohle(p).isEmpty()) {
 			plan.add(new Object[] {"Kohle (fürs Schmelzen später)", "kohle 6"});
+		}
+		// Bevor es lange unter die Erde geht: genug Essen und Holz (für Stöcke, Werkbank) mitnehmen
+		if (picke >= 2 && (picke < 4 || stufe(p, "_chestplate") < 3)
+				&& p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() < 16
+				&& p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+			if (essen < 6) {
+				plan.add(new Object[] {"Essen für unterwegs", "jagen 4"});
+			}
+			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < 24) {
+				plan.add(new Object[] {"Holz für unterwegs", "holz 8"});
+			}
+			if (picke == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
+				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
+						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
+			}
+		}
+		if (steinpickenNoetig(p)) {
+			plan.add(new Object[] {"Steinspitzhacken (schonen die aus Eisen)", (Runnable) () -> herstellen(
+					List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 2)), "Steinspitzhacken")});
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
 		if (picke >= 2) {
@@ -1698,7 +1836,7 @@ final class HolBot {
 			}
 		}
 		if (eisen && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
-			fehlt.add(new Teil(Items.SHIELD, 1));
+			fehlt.add(Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
 		}
 		if (eisen && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
 			fehlt.add(new Teil(Items.BUCKET, 3));
@@ -1712,10 +1850,17 @@ final class HolBot {
 		int rest = hab;
 		for (Teil t : fehlt) {
 			brauche += t.kosten();
-			if (t.kosten() <= rest) {
+			// Auf die Rüstung sparen: Axt und Eimer erst, wenn davor nichts mehr fehlt
+			boolean spaeter = (t.item() == Items.BUCKET || endung(t.item()).equals("_axe")) && brauche > hab;
+			if (t.kosten() <= rest && !spaeter) {
 				rest -= t.kosten();
 				bauen.add(new CraftPlan.Wunsch(t.item(), 1));
 			}
+		}
+		// Kein Holz für Stöcke? Dann zuerst die Rüstung, dafür braucht es keins
+		if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) + zaehlen(p, s -> s.is(Items.STICK)) < 6
+				&& bauen.stream().anyMatch(w -> !HOLZTEIL.test(w.item()))) {
+			bauen.removeIf(w -> HOLZTEIL.test(w.item()));
 		}
 		if (!bauen.isEmpty()) {
 			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
@@ -1906,6 +2051,15 @@ final class HolBot {
 	// ------------------------------------------------------------------ Suchen, Erkunden, Graben
 
 	/** Blöcke, die man von hier sieht (nächste zuerst, höchstens {@code max}). */
+	private static boolean nass(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			if (level.getFluidState(b.relative(d)).is(net.minecraft.tags.FluidTags.WATER)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static List<BlockPos> sichtbareZiele(ClientLevel level, LocalPlayer p, int radius, int max) {
 		BlockPos mitte = p.blockPosition();
 		List<BlockPos> kandidaten = new ArrayList<>();
@@ -1914,7 +2068,8 @@ final class HolBot {
 				kandidaten.add(pos.immutable());
 			}
 		}
-		kandidaten.sort(Comparator.comparingDouble(b -> b.distSqr(mitte)));
+		// Trockenes zuerst: unter Wasser gräbt man langsam und bekommt keine Luft
+		kandidaten.sort(Comparator.comparingDouble(b -> b.distSqr(mitte) + (nass(level, b) ? 900 : 0)));
 		List<BlockPos> sichtbar = new ArrayList<>();
 		int geprueft = 0;
 		for (BlockPos pos : kandidaten) {
@@ -1945,9 +2100,13 @@ final class HolBot {
 			} else if (art == Art.VERSTAUEN) {
 				stoppen(mc, "Gestoppt: Keine Kiste oder kein Fass in der Nähe, an das ich drankomme.");
 			} else if (art == Art.ERZ && hoehleStarten(p, level)) {
-				melden("Da ist eine Höhle. Ich schaue dort nach Erz (geht schneller als graben).", false);
+				if (hoehlen.size() <= 1) {
+					melden("Da ist eine Höhle. Ich schaue dort nach Erz (geht schneller als graben).", false);
+				}
 			} else if (art == Art.ERZ || steinSuche) {
 				grabenStarten(mc, p);
+			} else if (sammelName.equals("Holz") && ausgrabenStarten(mc, p, level)) {
+				erkundet = 0; // Bäume gibt es nur oben
 			} else if (erkundet < maxErkunden()) {
 				erkunden(mc, p, level);
 			} else if (ausgrabenStarten(mc, p, level)) {
@@ -2080,7 +2239,7 @@ final class HolBot {
 		Vec3 r = Vec3.directionFromRotation(0, erkundWinkel);
 		int weit = art == Art.RUECKWEG && todOrt != null ? (int) Math.min(80, Math.sqrt(p.blockPosition().distSqr(todOrt))) : Mensch.ticks(55, 80);
 		Reise.zuXZ((int) (p.getX() + r.x * weit), (int) (p.getZ() + r.z * weit), 4);
-		if (art != Art.RUECKWEG) {
+		if (art != Art.RUECKWEG && reiseFehler % 2 == 0) { // sitzt er in einer Grube fest, darf er beim nächsten Mal auch graben
 			Reise.nurLaufen();
 		}
 		Reise.hoechstens(260);
@@ -2093,7 +2252,10 @@ final class HolBot {
 
 	/** Zum Ziel, das ohne Graben nicht erreichbar ist (oder beim Umschauen): laufen und dabei die Augen offen halten. */
 	private static void unterwegsSchauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		if (erkunden && ticks % 20 == 0 && (jagt() ? sichtbaresTier(p) != null
+		if (nachOben && phase != Phase.REISEN) {
+			nachOben = false;
+		}
+		if (erkunden && !(nachOben && unterErde(p)) && ticks % 20 == 0 && (jagt() ? sichtbaresTier(p) != null
 				: sammelBlock != null && !sichtbareZiele(level, p, 16, 1).isEmpty())) {
 			erkundet = Math.max(0, erkundet - 1);
 			Reise.stopp();
@@ -2114,6 +2276,9 @@ final class HolBot {
 		tastenLos(mc);
 		if (erkunden) {
 			if (s == Reise.Stand.KEIN_WEG) {
+				if (nachOben) {
+					nachObenVersuche++;
+				}
 				reiseFehler++;
 				erkundet = Math.max(1, erkundet);
 				erkundWinkel += Mensch.chance(0.5) ? 70 : -70; // hier geht es nicht weiter: andere Richtung
@@ -2136,9 +2301,53 @@ final class HolBot {
 		}
 	}
 
+	/** Wirklich unter der Erde, nicht nur unter einem Baum oder Dach. */
+	static boolean unterErde(LocalPlayer p) {
+		if (p.level().canSeeSky(p.blockPosition())) {
+			return false;
+		}
+		int drunter = 0;
+		for (int[] d : new int[][] {{0, 0}, {4, 0}, {-4, 0}, {0, 4}, {0, -4}}) {
+			if (p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX() + d[0],
+					p.getBlockZ() + d[1]) > p.getY() + 1.5) {
+				drunter++;
+			}
+		}
+		return drunter >= 4;
+	}
+
 	/** Unter der Erde (kein Himmel zu sehen): eine Treppe nach oben graben, oben weitersuchen. */
 	private static boolean ausgrabenStarten(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		if (level.canSeeSky(p.blockPosition()) || besteSpitzhacke(p) < 1 || ausgraben) {
+		if (!unterErde(p) || ausgraben) {
+			return false;
+		}
+		// Zuerst mit der Wegfindung (durch Höhlen, graben, hochbauen), das geht auch ohne Spitzhacke
+		if (nachObenVersuche < 3 && ++nachObenStarts < 15) {
+			BlockPos platz = null;
+			for (int dx = -24; dx <= 24; dx += 4) {
+				for (int dz = -24; dz <= 24; dz += 4) {
+					int x = p.getBlockX() + dx, z = p.getBlockZ() + dz;
+					BlockPos b = new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+					if (level.getFluidState(b.below()).isEmpty() && (platz == null || b.distSqr(p.blockPosition()) < platz.distSqr(p.blockPosition()))) {
+						platz = b;
+					}
+				}
+			}
+			if (platz != null) {
+				Sicht.loslassen(mc);
+				tastenLos(mc);
+				Reise.zu(platz, 3);
+				phase = Phase.REISEN;
+				erkunden = true;
+				nachOben = true;
+				ticks = 0;
+				if (nachObenStarts == 1) {
+					melden("Hier unten finde ich das nicht. Ich gehe nach oben und suche dort weiter.", false);
+				}
+				return true;
+			}
+		}
+		if (besteSpitzhacke(p) < 1) {
 			return false;
 		}
 		int oben = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
@@ -2154,6 +2363,12 @@ final class HolBot {
 		return true;
 	}
 
+	private static int grabFehler;
+	private static BlockPos lavaRaus;
+	private static int lavaZeit;
+	private static int nachObenVersuche;
+	private static int nachObenStarts;
+	private static boolean nachOben;
 	/** Gräbt er sich gerade nach oben (Ausgraben)? */
 	private static boolean ausgraben;
 
@@ -2202,8 +2417,8 @@ final class HolBot {
 	 * graben. Höchstens 6 Höhlen pro Aufgabe, jede nur einmal.
 	 */
 	private static boolean hoehleStarten(LocalPlayer p, ClientLevel level) {
-		if (hoehlen.size() >= 6) {
-			return false;
+		if (hoehlen.size() >= 6 || Durchspielen.an && stufe(p, "_chestplate") < 3) {
+			return false; // ohne Rüstung nicht in Höhlen
 		}
 		BlockPos fuss = p.blockPosition();
 		List<BlockPos> kandidaten = new ArrayList<>();
@@ -2240,15 +2455,50 @@ final class HolBot {
 		return false;
 	}
 
+	private static int trockenVersuche;
+
+	/** Der nächste Platz an der Oberfläche ohne Wasser in der Nähe (er selbst, wenn es hier schon trocken ist), null = keiner. */
+	private static BlockPos trockenerPlatz(ClientLevel level, BlockPos fuss) {
+		for (int r = 0; r <= 40; r += 5) {
+			for (int w = 0; w < (r == 0 ? 1 : 12); w++) {
+				int x = fuss.getX() + (int) (Math.cos(w * Math.PI / 6) * r), z = fuss.getZ() + (int) (Math.sin(w * Math.PI / 6) * r);
+				boolean trocken = true;
+				for (int dx = -6; dx <= 6 && trocken; dx += 3) {
+					for (int dz = -6; dz <= 6 && trocken; dz += 3) {
+						int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x + dx, z + dz);
+						trocken = level.getFluidState(new BlockPos(x + dx, y - 1, z + dz)).isEmpty();
+					}
+				}
+				if (trocken) {
+					return r == 0 ? fuss : new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+				}
+			}
+		}
+		return null;
+	}
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
 			stoppen(mc, "Gestoppt: Zum Graben brauche ich eine Spitzhacke (!hol pickaxe).");
 			return;
 		}
+		if (!grabenLaeuft && !unterErde(p) && trockenVersuche < 4) {
+			// Nicht am Wasser anfangen, sonst läuft die Treppe voll
+			BlockPos t = trockenerPlatz((ClientLevel) p.level(), p.blockPosition());
+			if (t != null && !t.equals(p.blockPosition())) {
+				trockenVersuche++;
+				Reise.zu(t, 2);
+				Reise.hoechstens(120);
+				erkunden = true;
+				phase = Phase.REISEN;
+				ticks = 0;
+				return;
+			}
+		}
 		if (!grabenLaeuft) {
 			grabenLaeuft = true;
-			Graben.starten(p, art == Art.ERZ ? grabHoehe : p.getBlockY() - 48);
+			Graben.starten(p, art == Art.ERZ ? Math.min(grabHoehe, p.getBlockY()) : p.getBlockY() - 48);
 			melden(art == Art.ERZ ? "Ich grabe eine Treppe nach unten bis Höhe " + grabHoehe + ", dann gerade Gänge."
 					: "Ich sehe keinen Stein. Ich grabe eine Treppe nach unten (nicht senkrecht).", false);
 		} else {
@@ -2258,9 +2508,70 @@ final class HolBot {
 		ticks = 0;
 	}
 
+	/** Ein Programmfehler: alles loslassen. Im Modus "immer besser" mit dem nächsten Schritt neu anfangen, sonst anhalten. */
+	static void nachFehler(Minecraft mc) {
+		if (mc.player == null) {
+			aktiv = false;
+			return;
+		}
+		Sicht.loslassen(mc);
+		Reise.stopp();
+		mc.options.keyUse.setDown(false);
+		mc.options.keyShift.setDown(false);
+		if (Fangnetz.fehler("Hol-Bot") > 8) {
+			fortschritt = false;
+			Durchspielen.an = false;
+		}
+		if (aktiv) {
+			stoppen(mc, fortschritt ? null : "Gestoppt: In mir ist ein Fehler passiert.");
+		}
+		tastenLos(mc);
+		weiterIn = 60;
+	}
+
+	private static boolean nurEinCreeper(LocalPlayer p) {
+		int creeper = 0, andere = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(10, 4, 10))) {
+			if (e instanceof Creeper && e.isAlive()) {
+				creeper++;
+			} else if (e instanceof Enemy && e.isAlive() && p.hasLineOfSight(e)) {
+				andere++;
+			}
+		}
+		return creeper == 1 && andere <= 1;
+	}
+
+	/** Steht er mit einem Stück vom Körper im Feuer? */
+	private static boolean imFeuer(LocalPlayer p) {
+		if (p.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)) {
+			return false;
+		}
+		var k = p.getBoundingBox().deflate(0.01);
+		for (BlockPos b : BlockPos.betweenClosed(BlockPos.containing(k.minX, k.minY, k.minZ), BlockPos.containing(k.maxX, k.minY + 1, k.maxZ))) {
+			if (p.level().getBlockState(b).is(BlockTags.FIRE)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Nur noch die Eisenspitzhacke da, aber alles für neue aus Stein dabei? */
+	private static boolean steinpickenNoetig(LocalPlayer p) {
+		return stufe(p, "_pickaxe") == 3 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) == 0
+				&& zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6
+				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4;
+	}
+
 	private static void graben(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		if (besteSpitzhacke(p) < 1) { // beim Graben kaputt gegangen
 			spitzhackeFehlt(mc, p, Blocks.STONE.defaultBlockState());
+			return;
+		}
+		if (fortschritt && ticks % 40 == 7 && p.onGround() && steinpickenNoetig(p)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			stoppen(mc, null); // kurz neue bauen, dann geht es hier weiter
+			weiterIn = 12;
 			return;
 		}
 		if (ticks % 10 == 0) {
@@ -2273,7 +2584,7 @@ final class HolBot {
 					phase = Phase.ABBAUEN;
 					ticks = 0;
 					hindernisse = 0;
-					melden(sammelName + " gesehen!", false);
+					melden((nebenbeiErz(level.getBlockState(block)) ? "Kohle" : sammelName) + " gesehen!", false);
 					return;
 				}
 			} else if (art == Art.HERSTELLEN && !ausgraben && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {
@@ -2283,6 +2594,7 @@ final class HolBot {
 				return;
 			}
 		}
+		Graben.vorsichtig = fortschritt && stufe(p, "_chestplate") < 3;
 		String r = Graben.tick(mc, p, art == Art.ERZ && !ausgraben);
 		if (ausgraben && "OBEN".equals(r)) {
 			ausgraben = false;
@@ -2292,6 +2604,25 @@ final class HolBot {
 			tastenLos(mc);
 			melden("Ich bin oben, ich suche weiter.", false);
 			neuSuchen();
+			return;
+		}
+		if (r != null && fortschritt && !r.equals("TIEFE") && ++grabFehler <= 5) {
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE neu: graben ging nicht: {}", r);
+			}
+			// Hier geht es nicht (auf einem Baum, am Wasser, lauter Höhlen): ein Stück weiter weg nochmal
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			double w = Mensch.zufall(0, Math.PI * 2);
+			int x = (int) (p.getX() + Math.cos(w) * 16), z = (int) (p.getZ() + Math.sin(w) * 16);
+			int y = unterErde(p) ? p.getBlockY() - 2 : level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+			grabenLaeuft = false;
+			ausgraben = false;
+			Reise.zu(new BlockPos(x, y, z), 3);
+			Reise.hoechstens(150);
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
 			return;
 		}
 		if (r != null) {
@@ -2322,6 +2653,10 @@ final class HolBot {
 		}
 		return true;
 	}
+
+	private static BlockPos vergeblich;
+	private static int vergeblichZahl;
+	private static int nachruecken;
 
 	private static void laufen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		if (jagt() && !erkunden) {
@@ -2366,6 +2701,20 @@ final class HolBot {
 		if (wegIndex >= weg.size()) {
 			tastenLos(mc);
 			boolean warErkunden = erkunden;
+			if (!warErkunden && block != null && !jagt() && !weg.isEmpty()) {
+				// Am Ende des Weges reicht der Arm knapp nicht: noch genau in die Mitte vom letzten Block gehen
+				Vec3 mitte = Vec3.atBottomCenterOf(weg.get(weg.size() - 1));
+				if (mitte.subtract(p.position()).horizontalDistance() > 0.15 && ++nachruecken < 30) {
+					gehe(mc, p, mitte, false);
+					return;
+				}
+				nachruecken = 0;
+				vergeblichZahl = block.equals(vergeblich) ? vergeblichZahl + 1 : 1;
+				vergeblich = block;
+				if (vergeblichZahl >= 3) {
+					UNERREICHBAR.add(block); // von hier geht es nie: ein anderes Ziel nehmen
+				}
+			}
 			neuSuchen();
 			if (warErkunden) {
 				ueberlegen(p, 12, 30); // angekommen: umschauen
@@ -2506,7 +2855,28 @@ final class HolBot {
 	 * Wehrt sich wie ein Mensch: Schwert (Platz 1) nehmen, hinlaufen (sprintend, wenn es wegläuft), zum Schlagen
 	 * springen und im Fallen mit voll aufgeladenem Schlag treffen (kritischer Treffer).
 	 */
+	/** Monster, an die er nicht herankommt (und sie nicht an ihn): eine Weile nicht beachten. */
+	private static final Map<Integer, Long> IGNORIERT = new HashMap<>();
+	private static int ohneTreffer;
+	private static int letzteErholung = -9999;
+
+	private static boolean ignoriert(Entity e) {
+		Long bis = IGNORIERT.get(e.getId());
+		return bis != null && e.level().getGameTime() < bis;
+	}
+
 	private static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
+		ohneTreffer = p.hurtTime > 0 || monster instanceof net.minecraft.world.entity.LivingEntity l && l.hurtTime > 0 ? 0 : ohneTreffer + 1;
+		if (ohneTreffer > 20 * 15) {
+			ohneTreffer = 0;
+			if (IGNORIERT.size() > 200) {
+				IGNORIERT.clear();
+			}
+			IGNORIERT.put(monster.getId(), p.level().getGameTime() + 20 * 40);
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			return;
+		}
 		BotKampf.tick(mc, p, monster);
 	}
 
@@ -2535,6 +2905,7 @@ final class HolBot {
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
 						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
+								&& !(p.hurtTime == 0 && ignoriert(e))
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.
 								&& (p.hasLineOfSight(e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))
@@ -2601,7 +2972,61 @@ final class HolBot {
 	 * Lohnt sich der Kampf-Turm? Gegen starke Nahkämpfer (Hoglin, Wither-Skelett, wütender Enderman, Brutalo, Verwüster)
 	 * und gegen mehrere auf einmal, solange noch Zeit zum Hochbauen ist. Nicht, wenn jemand schießt.
 	 */
+	private static boolean stark(Entity e) {
+		return e instanceof net.minecraft.world.entity.monster.hoglin.Hoglin || e instanceof net.minecraft.world.entity.monster.Zoglin
+				|| e instanceof net.minecraft.world.entity.monster.skeleton.WitherSkeleton || e instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute
+				|| e instanceof net.minecraft.world.entity.monster.Ravager;
+	}
+
+	/** Große Schleim- und Magmawürfel: sie springen auch auf einen Turm und stoßen ihn herunter. */
+	private static int grosseWuerfel(LocalPlayer p, double weite) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(weite, 5, weite), e -> e.isAlive() && grosserWuerfel(e)).size();
+	}
+
+	private static boolean grosserWuerfel(Entity e) {
+		return e instanceof Enemy && e.getBbHeight() > 0.9 && (e.getType() == net.minecraft.world.entity.EntityTypes.MAGMA_CUBE
+				|| e.getType() == net.minecraft.world.entity.EntityTypes.SLIME);
+	}
+
+	private static int starkeNahe(LocalPlayer p, double weite) {
+		int n = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(weite, 4, weite), e -> stark(e) && e.isAlive())) {
+			if (kaempfbar(e) && p.hasLineOfSight(e)) {
+				n++;
+			}
+		}
+		return n;
+	}
+
+	/** Ein Fernkämpfer sieht ihn: oben auf einem Turm wäre er nur eine Zielscheibe. */
+	private static boolean schuetzeDa(LocalPlayer p) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).isEmpty();
+	}
+
+	/** Geht es in diese Richtung gleich tief hinunter oder in Lava? */
+	static boolean abgrund(LocalPlayer p, Vec3 d) {
+		ClientLevel level = (ClientLevel) p.level();
+		for (double k : new double[] {0.7, 1.4}) {
+			BlockPos b = BlockPos.containing(p.getX() + d.x * k, p.getY() + 0.1, p.getZ() + d.z * k);
+			boolean boden = false;
+			for (int i = 0; i <= 4 && !boden; i++) {
+				BlockState st = level.getBlockState(b.below(i));
+				if (st.getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+					return true;
+				}
+				boden = !st.getCollisionShape(level, b.below(i)).isEmpty();
+			}
+			if (!boden) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static boolean turmSinnvoll(LocalPlayer p, Entity monster, double nah) {
+		if (grosserWuerfel(monster)) {
+			return false; // der springt mit hoch
+		}
 		if (nah < 2.2 && !(monster instanceof net.minecraft.world.entity.monster.EnderMan) || nah > 11 || Math.abs(monster.getY() - p.getY()) > 2.2 || !p.onGround() || p.isInWater() || zaehlen(p, Werkbank::bauBlock) < 4) {
 			return false;
 		}
@@ -2750,7 +3175,7 @@ final class HolBot {
 		if (hunger || isstNoch) {
 			oben(p, "steht oben und isst", ChatFormatting.AQUA);
 			if (nimm(p, HolBot::istEssen)) {
-				mc.options.keyUse.setDown(true);
+				Sicht.essen(mc, p);
 			}
 			return true;
 		}
@@ -2945,7 +3370,7 @@ final class HolBot {
 				case PFLANZEN -> "pflanzt neu";
 				case KISTE -> "räumt in die Kiste (" + verstaut + " Stapel)";
 				case GRABEN -> Graben.was + (art == Art.ERZ ? ", " + sammelName + " " + abgebaut + "/" + sammelZiel : "");
-				default -> art == Art.SCHRITT && schritt != null ? schritt.was() : art == Art.REISE ? Reise.was() + " (" + zielName + ")" : art == Art.HERSTELLEN ? "plant " + zielName : "sucht " + sammelName;
+				default -> art == Art.SCHMELZEN ? "schmilzt im Ofen" : art == Art.SCHRITT && schritt != null ? schritt.was() : art == Art.REISE ? Reise.was() + " (" + zielName + ")" : art == Art.HERSTELLEN ? "plant " + zielName : "sucht " + sammelName;
 			};
 		}
 		String naechstes = art == Art.HERSTELLEN ? "Ziel: " + zielName : "";
@@ -3018,6 +3443,23 @@ final class HolBot {
 
 	static void besteWerkzeug(LocalPlayer p, BlockState zustand) {
 		Inventory inv = p.getInventory();
+		// Die Eisenspitzhacke schonen: für normalen Stein und Kohle reicht die aus Stein
+		if (fortschritt && zustand.is(BlockTags.MINEABLE_WITH_PICKAXE) && stufe(p, "_pickaxe") == 3
+				&& new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(zustand)) {
+			if (inv.getSelectedItem().is(Items.STONE_PICKAXE)) {
+				return;
+			}
+			for (int i = 0; i < 36; i++) {
+				if (inv.getItem(i).is(Items.STONE_PICKAXE)) {
+					if (i < Inventory.SELECTION_SIZE) {
+						waehle(p, i);
+					} else {
+						Werkbank.inLeiste(p, s -> s.is(Items.STONE_PICKAXE));
+					}
+					return;
+				}
+			}
+		}
 		float beste = inv.getSelectedItem().getDestroySpeed(zustand);
 		int slot = -1;
 		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
@@ -3043,13 +3485,17 @@ final class HolBot {
 
 	// ------------------------------------------------------------------ Abbauen und Aufsammeln
 
+	private static BlockState zuletztAbgebaut;
+
 	private static void abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		tastenLos(mc);
 		BlockState zustand = level.getBlockState(block);
 		if (!sammelBlock.test(zustand)) {
 			// Weg (abgebaut oder von jemand anderem): einsammeln
 			Sicht.loslassen(mc);
-			abgebaut++;
+			if (!(art == Art.ERZ && zuletztAbgebaut != null && nebenbeiErz(zuletztAbgebaut))) {
+				abgebaut++;
+			}
 			phase = Phase.AUFSAMMELN;
 			ticks = 0;
 			zielPunkt = null;
@@ -3057,6 +3503,7 @@ final class HolBot {
 			ueberlegen(p, 2, 9);
 			return;
 		}
+		zuletztAbgebaut = zustand;
 		if (art == Art.FARM) {
 			saat = saatFuer(zustand);
 		}
@@ -3219,7 +3666,7 @@ final class HolBot {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen
 				return;
 			}
-			if (!spielerJagd && !monsterJagd && !level.canSeeSky(p.blockPosition()) && ausgrabenStarten(mc, p, level)) {
+			if (!spielerJagd && !monsterJagd && unterErde(p) && ausgrabenStarten(mc, p, level)) {
 				erkundet = 0; // Tiere gibt es oben: erst nach oben, dann umschauen und herumlaufen
 			} else if (erkundet < maxErkunden()) {
 				erkunden(mc, p, level);
@@ -3424,7 +3871,7 @@ final class HolBot {
 		if (laubOk && s.is(BlockTags.LEAVES)) {
 			return true; // Laub kann der Bot wegmachen
 		}
-		return s.getCollisionShape(level, pos).isEmpty() && s.getFluidState().isEmpty() && !s.is(Blocks.FIRE)
+		return s.getCollisionShape(level, pos).isEmpty() && s.getFluidState().isEmpty() && !s.is(BlockTags.FIRE)
 				&& !s.is(Blocks.SWEET_BERRY_BUSH) && !s.is(Blocks.COBWEB) && !s.is(Blocks.POWDER_SNOW);
 	}
 

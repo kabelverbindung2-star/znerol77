@@ -75,6 +75,51 @@ final class Boot {
 		HolBot.melden("Da ist Wasser. Ich nehme das Boot.", false);
 	}
 
+	private static int pruefen;
+
+	/**
+	 * Für lange Reisen des Hol-Bots: Liegt zwischen ihm und dem Ziel viel Wasser und hat er ein Boot, fährt er. true = das
+	 * Boot steuert gerade, sonst nichts tun.
+	 */
+	static boolean reise(Minecraft mc, LocalPlayer p, double x, double z) {
+		double weit = Math.hypot(x - p.getX(), z - p.getZ());
+		float yaw = (float) Math.toDegrees(Math.atan2(-(x - p.getX()), z - p.getZ()));
+		if (laeuft) {
+			if (schritt == Schritt.FAHREN) {
+				richtung = yaw;
+				if (weit < 30) {
+					HolBot.tastenLos(mc);
+					schritt = Schritt.AUSSTEIGEN;
+					ticks = 0;
+				}
+			}
+			tick(mc, p);
+			return true;
+		}
+		if (p.getVehicle() instanceof AbstractBoat) {
+			weiterfahren(yaw);
+			return true;
+		}
+		if (++pruefen % 20 != 0 || weit < 80 || !hatBoot(p) || !p.onGround() && !p.isInWater() || p.isUnderWater()
+				|| !p.level().canSeeSky(p.blockPosition())) {
+			return false;
+		}
+		Vec3 r = Vec3.directionFromRotation(0, yaw);
+		int wasser = 0;
+		for (int w = 3; w <= 48; w += 3) {
+			BlockPos s = oberflaeche(mc.level, BlockPos.containing(p.position().add(r.scale(w))), p.getBlockY());
+			if (s != null && mc.level.getFluidState(s).is(FluidTags.WATER)) {
+				wasser++;
+			}
+		}
+		if (wasser < 13 || !wasserVorne(mc.level, p, yaw)) {
+			return false;
+		}
+		Reise.stopp();
+		starten(yaw);
+		return true;
+	}
+
 	static void abbrechen(Minecraft mc) {
 		laeuft = false;
 		HolBot.tastenLos(mc);

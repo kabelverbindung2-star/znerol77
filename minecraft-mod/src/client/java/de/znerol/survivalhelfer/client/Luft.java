@@ -1,0 +1,123 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+/** Atemluft: Egal, was der Hol-Bot gerade tut – bevor die Luft ausgeht, schwimmt er zur nächsten Stelle mit Luft. */
+final class Luft {
+	private Luft() {
+	}
+
+	private static List<BlockPos> weg = List.of();
+	private static int alter;
+	private static boolean holt;
+
+	/** Muss er jetzt Luft holen? Dann steuert er selbst und gibt true zurück. */
+	static boolean tick(Minecraft mc, LocalPlayer p) {
+		int luft = p.getAirSupply();
+		if (!p.isUnderWater() && (!holt || luft >= p.getMaxAirSupply() - 60 || p.onGround() && !p.isInWater())) {
+			holt = false;
+			weg = List.of();
+			return false;
+		}
+		if (p.getMaxAirSupply() - luft < 30 && !holt) {
+			return false;
+		}
+		if (!holt) {
+			if (luft < 270 && ++alter % 10 == 0) {
+				suchen(p);
+			}
+			// Pro Block Weg etwa 8 Ticks, dazu etwas Reserve
+			if (luft > 60 + 8 * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
+				return false;
+			}
+			holt = true;
+		}
+		schwimmen(mc, p);
+		return true;
+	}
+
+	static boolean holt() {
+		return holt;
+	}
+
+	/** Zur nächsten Luft schwimmen (ein Tick). */
+	static void schwimmen(Minecraft mc, LocalPlayer p) {
+		HolBot.tastenLos(mc);
+		mc.options.keyUse.setDown(false);
+		mc.options.keyShift.setDown(false);
+		mc.options.keyJump.setDown(true);
+		if (!p.isUnderWater()) {
+			return; // oben: über Wasser bleiben und durchatmen
+		}
+		if (++alter % 8 == 0 || weg.isEmpty()) {
+			suchen(p);
+		}
+		if (weg.size() < 2) {
+			// Nirgends Luft: nach oben graben
+			BlockPos oben = BlockPos.containing(p.getEyePosition()).above();
+			if (!passt(p.level(), oben)) {
+				Sicht.abbauen(mc, p, oben, 25F);
+			}
+			return;
+		}
+		Sicht.loslassen(mc);
+		BlockPos nach = weg.get(1);
+		Vec3 z = Vec3.atBottomCenterOf(nach).subtract(p.position());
+		if (z.horizontalDistance() > 0.2) {
+			float yaw = (float) Math.toDegrees(Math.atan2(-z.x, z.z));
+			Mensch.drehen(p, yaw, z.y > 0.5 ? -35F : 0F, 30F);
+			mc.options.keyUp.setDown(Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 60F);
+		}
+		boolean runter = nach.getY() < p.getY() - 0.4;
+		mc.options.keyJump.setDown(!runter);
+		mc.options.keyShift.setDown(runter);
+	}
+
+	private static boolean passt(Level level, BlockPos b) {
+		return level.getBlockState(b).getCollisionShape(level, b).isEmpty() && !level.getFluidState(b).is(FluidTags.LAVA);
+	}
+
+	/** Breitensuche durchs Wasser bis zur nächsten Stelle, an der der Kopf an der Luft ist. */
+	private static void suchen(LocalPlayer p) {
+		Level level = p.level();
+		BlockPos start = p.blockPosition();
+		Map<BlockPos, BlockPos> von = new HashMap<>();
+		ArrayDeque<BlockPos> offen = new ArrayDeque<>();
+		von.put(start, start);
+		offen.add(start);
+		weg = List.of();
+		while (!offen.isEmpty() && von.size() < 9000) {
+			BlockPos b = offen.poll();
+			if (level.getFluidState(b.above()).isEmpty() && passt(level, b.above())) {
+				List<BlockPos> l = new ArrayList<>();
+				for (BlockPos k = b; !k.equals(start); k = von.get(k)) {
+					l.add(k);
+				}
+				l.add(start);
+				Collections.reverse(l);
+				weg = l;
+				return;
+			}
+			for (Direction d : new Direction[] {Direction.UP, Direction.NORTH, Direction.SOUTH, Direction.WEST, Direction.EAST, Direction.DOWN}) {
+				BlockPos n = b.relative(d);
+				if (!von.containsKey(n) && n.distManhattan(start) < 90 && passt(level, n) && passt(level, n.above())) {
+					von.put(n, b);
+					offen.add(n);
+				}
+			}
+		}
+	}
+}

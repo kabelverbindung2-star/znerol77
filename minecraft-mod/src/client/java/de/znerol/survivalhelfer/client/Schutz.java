@@ -177,7 +177,16 @@ final class Schutz {
 		starten(p, false);
 	}
 
+	private static boolean kurz;
+
+	/** Nur zum Erholen: zumachen, essen, und wieder raus, sobald er fit ist. */
+	static void startenKurz(LocalPlayer p) {
+		starten(p, false);
+		kurz = true;
+	}
+
 	static void starten(LocalPlayer p, boolean langWarten) {
+		kurz = false;
 		lang = langWarten;
 		aufmachen = false;
 		laeuft = true;
@@ -238,7 +247,7 @@ final class Schutz {
 		if (!p.level().getBlockState(deckel).canBeReplaced()) {
 			stufe = Stufe.WARTEN;
 			ticks = 0;
-			HolBot.melden(lang ? "Ich habe mich eingegraben und warte." : "Draußen sind zu viele Monster. Ich habe mich eingegraben und warte bis zum Morgen.", false);
+			HolBot.melden(lang ? "Ich habe mich eingegraben und warte." : kurz ? "Ich habe mich eingegraben und erhole mich kurz." : "Draußen sind zu viele Monster. Ich habe mich eingegraben und warte bis zum Morgen.", false);
 			return null;
 		}
 		if (ticks > 20 * 8 || !HolBot.nimm(p, Werkbank::bauBlock)) {
@@ -274,8 +283,23 @@ final class Schutz {
 	private static Boolean warten(Minecraft mc, LocalPlayer p) {
 		long zeit = p.level().getOverworldClockTime() % 24000;
 		boolean tag = zeit > 23500 || zeit < 12000;
+		if (!lang && p.getFoodData().needsFood() && (p.getHealth() < p.getMaxHealth() || p.getFoodData().getFoodLevel() < 14)
+				&& Werkbank.hat(p, HolBot::istEssen)) {
+			if (HolBot.nimm(p, HolBot::istEssen)) {
+				Sicht.essen(mc, p); // die Pause zum Essen nutzen
+			}
+			return null;
+		}
+		mc.options.keyUse.setDown(false);
 		if (ticks % 80 == 0) {
 			Mensch.schauen(p, Mensch.umschauPunkt(p), 4F);
+		}
+		if (kurz) {
+			if (p.getHealth() >= p.getMaxHealth() - 2 || ticks > 20 * 75) {
+				stufe = Stufe.AUF;
+				ticks = 0;
+			}
+			return null;
 		}
 		// Morgen (nach mind. 30 s) oder spätestens nach 10 Minuten wieder raus; Basen-Suche: erst wenn aufmachen() kommt
 		if (lang ? aufmachen : (tag && ticks > 20 * 30) || ticks > 20 * 60 * 10) {

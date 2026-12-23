@@ -74,6 +74,9 @@ final class Reise {
 		final List<ItemStack> werkzeug;
 		final Map<Long, Integer> sperren;
 		final boolean nether;
+		final boolean oberwelt;
+		/** Teurer darf der Weg nicht werden: dann gar nicht erst weitersuchen. */
+		final double deckel = hoechstens;
 		final Map<BlockState, Art> arten = new IdentityHashMap<>();
 		volatile boolean fertig;
 		volatile boolean abbrechen;
@@ -105,6 +108,7 @@ final class Reise {
 			}
 			this.bloecke = bauen ? n : 0;
 			this.sperren = new HashMap<>(SPERREN);
+			this.oberwelt = level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
 			this.nether = level.dimension() == net.minecraft.world.level.Level.NETHER;
 		}
 
@@ -147,7 +151,7 @@ final class Reise {
 					return -1;
 				}
 				if (t == WASSER) {
-					k += 6;
+					k += i == 0 ? 40 : 15; // Wasser von oben überflutet den ganzen Gang
 				}
 			}
 			if (art(x, y + 1, z).faellt) {
@@ -168,6 +172,18 @@ final class Reise {
 					k += 2.5;
 				}
 			}
+			// Offene Höhle statt Gang: dort warten im Dunkeln Monster, lieber den eigenen Gang nehmen
+			if (oberwelt && y < 58) {
+				int luft = 0;
+				for (int i = 1; i < 5; i++) {
+					if (art(x + SX[i], y + 1, z + SZ[i]).typ == FREI) {
+						luft++;
+					}
+				}
+				if (luft >= 3 || luft == 2 && art(x, y + 3, z).typ == FREI) {
+					k += 2;
+				}
+			}
 			Integer s = sperren.get(BlockPos.asLong(x, y, z));
 			return s == null ? k : k + s;
 		}
@@ -176,11 +192,35 @@ final class Reise {
 		public void run() {
 			try {
 				suchen();
+				if (!ganz && !abbrechen && knoten >= GRENZE) {
+					// Verzettelt (dicker Stein, riesige Höhlen): nochmal, diesmal zielstrebig statt möglichst billig
+					List<BlockPos> weg1 = weg;
+					double kostet1 = kostet;
+					int knoten1 = knoten;
+					weg = List.of();
+					knoten = 0;
+					kostet = 0;
+					gewicht = 25;
+					schluessel.clear();
+					suchen();
+					if (!ganz && !weg1.isEmpty() && (weg.isEmpty() || rest(weg1) <= rest(weg))) {
+						weg = weg1;
+						kostet = kostet1;
+					}
+					knoten += knoten1;
+				}
 			} catch (RuntimeException e) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Reise: Suche abgebrochen", e);
 			} finally {
 				fertig = true;
 			}
+		}
+
+		private double gewicht = 1;
+
+		private double rest(List<BlockPos> w) {
+			BlockPos e = w.get(w.size() - 1);
+			return ziel.rest(e.getX(), e.getY(), e.getZ());
 		}
 
 		private PriorityQueue<double[]> offen;
@@ -195,7 +235,7 @@ final class Reise {
 				kosten.put(nl, neu);
 				herkunft.put(nl, von);
 				schluessel.add(nl);
-				offen.add(new double[] {neu + ziel.rest(x, y, z) * WAAGRECHT, schluessel.size() - 1, neu});
+				offen.add(new double[] {neu + ziel.rest(x, y, z) * WAAGRECHT * gewicht, schluessel.size() - 1, neu});
 			}
 		}
 
@@ -211,13 +251,16 @@ final class Reise {
 			offen.add(new double[] {startRest, 0, 0});
 			long bester = s;
 			double besterWert = Double.MAX_VALUE;
-			long ende = System.currentTimeMillis() + 4000;
+			long ende = System.currentTimeMillis() + (gewicht == 1 ? 3000 : 2500);
 			while (!offen.isEmpty() && knoten < GRENZE && !abbrechen) {
 				double[] kopf = offen.poll();
 				long jetzt = schluessel.get((int) kopf[1]);
 				double g = kosten.get(jetzt);
 				if (kopf[2] > g + 0.01) {
 					continue;
+				}
+				if (gewicht == 1 && kopf[0] > deckel) {
+					break; // alles Weitere wäre zu teuer
 				}
 				if ((++knoten & 1023) == 0 && System.currentTimeMillis() > ende) {
 					break;
@@ -435,6 +478,8 @@ final class Reise {
 	private static boolean darfGraben = true;
 	private static boolean darfBauen = true;
 	/** Teurer als das (1 = ein Block laufen): lieber lassen. */
+	private static boolean luftHolen;
+	private static boolean nassGeplant;
 	private static double hoechstens = Double.MAX_VALUE;
 	private static Suche suche;
 	private static Suche voraus;
@@ -636,6 +681,7 @@ final class Reise {
 			}
 			weg = s.weg;
 			ganz = s.ganz;
+			nassGeplant = p.isInWater();
 			i = Math.min(1, weg.size() - 1);
 			schrittTicks = 0;
 			stecken = 0;
@@ -763,7 +809,7 @@ final class Reise {
 		} else {
 			abseits = 0;
 		}
-		if (schrittTicks > 20 * 25) {
+		if (schrittTicks > 20 * (p.isUnderWater() ? 60 : 25)) { // unter Wasser gräbt man viel langsamer
 			return misslungen(mc, p, "dauert zu lange");
 		}
 
@@ -781,9 +827,16 @@ final class Reise {
 				return Stand.LAEUFT;
 			}
 			for (Direction d : Direction.values()) {
-				if (d != Direction.DOWN && level.getFluidState(zelle.relative(d)).is(FluidTags.LAVA)) {
+				if (level.getFluidState(zelle.relative(d)).is(FluidTags.LAVA)) {
 					return misslungen(mc, p, "Lava hinter dem Block");
 				}
+			}
+			if (p.isUnderWater() && !nassGeplant) {
+				// Der Gang ist vollgelaufen: das war nicht der Plan, neu überlegen (unter Wasser graben ist teuer)
+				nassGeplant = true;
+				Sicht.loslassen(mc);
+				neuPlanen();
+				return Stand.LAEUFT;
 			}
 			was = "gräbt sich durch";
 			// Erst an den Platz gehen, von dem aus er gräbt
@@ -792,9 +845,20 @@ final class Reise {
 				return Stand.LAEUFT;
 			}
 			HolBot.tastenLos(mc);
+			if (p.isInWater()) {
+				// Schwimmend gräbt man fünfmal langsamer: hinstellen, solange die Luft reicht
+				if (p.getAirSupply() < 80) {
+					luftHolen = true;
+				} else if (p.getAirSupply() > 220) {
+					luftHolen = false;
+				}
+				if (!luftHolen && (art(level, p.blockPosition().below()).typ == FEST || art(level, p.blockPosition().below(2)).typ == FEST)) {
+					mc.options.keyJump.setDown(false);
+				}
+			}
 			BlockPos zf = zelle;
 			int r = Sicht.durch(mc, p, zelle, 19F, b -> b.distManhattan(zf) <= 2 && !b.equals(p.blockPosition().below())
-					&& art(level, b).graben >= 0 && art(level, b).typ == FEST);
+					&& art(level, b).graben >= 0 && art(level, b).typ == FEST && !lavaAn(level, b));
 			if (r == Sicht.NICHT_ZU_SEHEN || r == Sicht.IM_WEG && Sicht.imWeg != null && art(level, Sicht.imWeg).graben < 0) {
 				return misslungen(mc, p, "Block nicht zu sehen");
 			}
@@ -838,7 +902,7 @@ final class Reise {
 		int zielIndex = i;
 		if (!luecke && !gefahr) {
 			for (int k = i + 1; k <= Math.min(weg.size() - 1, i + 7); k++) {
-				if (!strecke(level, i, k) || !geradeFrei(level, p.position(), weg.get(k))) {
+				if (!strecke(level, i, k) || lavaNah(level, weg.get(k)) || !geradeFrei(level, p.position(), weg.get(k))) {
 					break;
 				}
 				zielIndex = k;
@@ -862,8 +926,9 @@ final class Reise {
 		laufe(mc, p, punkt, weit, springen);
 		boolean watet = schwimmt && p.onGround() && nach.getY() <= p.getY() + 0.3 && art(level, p.blockPosition().above()).typ == FREI;
 		if (schwimmt && !watet) {
-			boolean runter = nach.getY() < p.getY() - 0.8 && weite == 0;
-			mc.options.keyJump.setDown(!runter);
+			boolean runter = nach.getY() < p.getY() - 0.8 && (weite == 0 || zu.horizontalDistance() < 0.6);
+			boolean tiefer = runter || dy < 0 && nach.getY() < p.getY() - 0.1; // eine Stufe tiefer: nicht oben treiben
+			mc.options.keyJump.setDown(!tiefer);
 			mc.options.keyShift.setDown(runter);
 		}
 
@@ -910,6 +975,27 @@ final class Reise {
 			}
 		}
 		return true;
+	}
+
+	private static boolean lavaAn(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			if (level.getFluidState(b.relative(d)).is(FluidTags.LAVA)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Der nächste Platz ohne Lava, an den man sich retten kann (null = keiner). */
+	static BlockPos rettung(ClientLevel level, BlockPos fuss) {
+		BlockPos beste = null;
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-5, -1, -5), fuss.offset(5, 2, 5))) {
+			if (art(level, b).typ == FREI && art(level, b.above()).typ == FREI && art(level, b.below()).typ == FEST && !level.getFluidState(b).is(FluidTags.LAVA)
+					&& (beste == null || b.distSqr(fuss) + (lavaNah(level, b) ? 6 : 0) < beste.distSqr(fuss) + (lavaNah(level, beste) ? 6 : 0))) {
+				beste = b.immutable();
+			}
+		}
+		return beste;
 	}
 
 	private static boolean lavaNah(ClientLevel level, BlockPos b) {

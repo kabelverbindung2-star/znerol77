@@ -89,6 +89,37 @@ final class Sicht {
 	static final int NICHT_ZU_SEHEN = 2;
 
 	/** Hört mit dem Abbauen auf (z. B. weil der Bot etwas anderes macht). */
+	/** Schaut er auf etwas, das bei Rechtsklick aufgeht (Ofen, Kiste, Tür, Bett …) oder auf ein Tier/einen Dorfbewohner? */
+	static boolean klickbar(Minecraft mc, LocalPlayer p) {
+		if (mc.hitResult instanceof net.minecraft.world.phys.EntityHitResult e) {
+			return !(e.getEntity() instanceof net.minecraft.world.entity.monster.Monster);
+		}
+		if (!(mc.hitResult instanceof BlockHitResult h) || h.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK || p.isSecondaryUseActive()) {
+			return false;
+		}
+		BlockState s = p.level().getBlockState(h.getBlockPos());
+		var b = s.getBlock();
+		return s.hasBlockEntity() || s.getMenuProvider(p.level(), h.getBlockPos()) != null || b instanceof net.minecraft.world.level.block.DoorBlock
+				|| b instanceof net.minecraft.world.level.block.TrapDoorBlock || b instanceof net.minecraft.world.level.block.FenceGateBlock
+				|| b instanceof net.minecraft.world.level.block.ButtonBlock || b instanceof net.minecraft.world.level.block.LeverBlock
+				|| b instanceof net.minecraft.world.level.block.BedBlock || b instanceof net.minecraft.world.level.block.CakeBlock;
+	}
+
+	/** Essen (Rechtsklick halten), ohne dabei aus Versehen einen Ofen oder eine Kiste zu öffnen. */
+	static void essen(Minecraft mc, LocalPlayer p) {
+		if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+			mc.options.keyUse.setDown(false);
+			p.closeContainer();
+			return;
+		}
+		if (!p.isUsingItem() && klickbar(mc, p)) {
+			mc.options.keyUse.setDown(false);
+			Mensch.drehen(p, p.getYRot() + 8F, p.getXRot() > -50F ? -60F : 20F, 14F); // wegschauen
+			return;
+		}
+		mc.options.keyUse.setDown(true);
+	}
+
 	static void loslassen(Minecraft mc) {
 		if (angefangen && mc.gameMode != null) {
 			mc.gameMode.stopDestroyBlock();
@@ -134,6 +165,10 @@ final class Sicht {
 			return LAEUFT;
 		}
 		HolBot.besteWerkzeug(p, p.level().getBlockState(pos));
+		if (p.isInWater() && !p.isUnderWater() && !HolBot.frei(p.level(), p.blockPosition().below())
+				&& p.level().getFluidState(p.blockPosition().below()).isEmpty()) {
+			mc.options.keyJump.setDown(false); // im flachen Wasser stehen bleiben: schwimmend gräbt man fünfmal langsamer
+		}
 		if (!angefangen) {
 			mc.gameMode.startDestroyBlock(pos, h.getDirection());
 			angefangen = true;

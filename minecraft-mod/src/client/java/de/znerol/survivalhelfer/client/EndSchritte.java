@@ -260,6 +260,11 @@ final class EndSchritte {
 		private Vec3 waechter;
 
 		@Override
+		public boolean vorrang(Minecraft mc, LocalPlayer p) {
+			return ufer != null && waechter == null && Boot.reise(mc, p, ufer.getX(), ufer.getZ());
+		}
+
+		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			ticks++;
 			was = "geht an Land";
@@ -307,6 +312,18 @@ final class EndSchritte {
 	}
 
 	static final class Endportal extends Durchspielen.Basis {
+		/** Weite Strecken übers Meer mit dem Boot. */
+		@Override
+		public boolean vorrang(Minecraft mc, LocalPlayer p) {
+			Durchspielen.Merk m = Durchspielen.merk(mc);
+			int[] z = m.endportal != null ? m.endportal : m.stronghold;
+			if (z == null || !Boot.reise(mc, p, z[0], z[2])) {
+				return false;
+			}
+			was = "fährt mit dem Boot zum Stronghold";
+			return true;
+		}
+
 		private EyeOfEnder auge;
 		private Vec3 wurfOrt;
 		private Vec3 augeZuletzt;

@@ -255,6 +255,15 @@ final class BotKampf {
 			wTap--;
 			vor = false;
 		}
+		// Nicht über eine Kante oder in Lava laufen, nur weil dahinter ein Gegner ist
+		Vec3 hin = new Vec3(ziel.getX() - p.getX(), 0, ziel.getZ() - p.getZ());
+		hin = hin.lengthSqr() < 1.0E-4 ? Vec3.ZERO : hin.normalize();
+		if (vor && HolBot.abgrund(p, hin)) {
+			vor = false;
+		}
+		if (zurueck && HolBot.abgrund(p, hin.scale(-1))) {
+			zurueck = false;
+		}
 		mc.options.keyUp.setDown(vor);
 		mc.options.keyDown.setDown(zurueck);
 		// Kreisen nur in der Nähe; weiter weg im Zickzack, wenn das Ziel schießen kann

@@ -88,6 +88,7 @@ final class Graben {
 		flach = 0;
 		flachJetzt = false;
 		zubauOrt = null;
+		EGAL.clear();
 		was = "";
 	}
 
@@ -108,7 +109,14 @@ final class Graben {
 	static String tick(Minecraft mc, LocalPlayer p, boolean stripErlaubt) {
 		Level level = p.level();
 		if (!p.onGround() && !p.isInWater()) {
+			boolean aufStufe = hoch && naechster != null && p.getY() > naechster.getY() - 0.3;
 			HolBot.tastenLos(mc);
+			if (aufStufe) {
+				// Beim Hochspringen in der Luft weiter nach vorne, sonst springt er ewig vor der Stufe auf und ab
+				Vec3 z = Vec3.atBottomCenterOf(naechster).subtract(p.position());
+				mc.options.keyUp.setDown(z.horizontalDistance() > 0.2 && Math.abs(net.minecraft.util.Mth.wrapDegrees(
+						(float) Math.toDegrees(Math.atan2(-z.x, z.z)) - p.getYRot())) < 50F);
+			}
 			return null; // erst landen
 		}
 		ticks++;
@@ -124,6 +132,11 @@ final class Graben {
 				return drehen("Ich konnte eine gefährliche Stelle nicht zubauen.");
 			}
 			int z = zubauen(mc, p, zubauOrt);
+			if (z != 0 && nurHoehle) {
+				EGAL.add(zubauOrt); // nur eine Öffnung zur Höhle, kein Loch im Boden: dann bleibt sie eben offen
+				zubauOrt = null;
+				return null;
+			}
 			if (z == 2 && !strip && naechster != null && zubauOrt.equals(naechster.below()) && flach < 6) {
 				// Loch unter der nächsten Stufe, aber zu weit weg: diesen Schritt flach gehen und den Boden davor zubauen
 				flach++;
@@ -185,6 +198,15 @@ final class Graben {
 				}
 				if (level.getFluidState(n).is(FluidTags.LAVA) || level.getFluidState(n).is(FluidTags.WATER)) {
 					return beginneZubauen(n);
+				}
+				// Noch ohne Rüstung: nicht in Höhlen hineingraben, dort warten im Dunkeln Monster
+				if (vorsichtig && !hoch && d != Direction.DOWN && d != richtung.getOpposite() && !EGAL.contains(n) && hoehle(level, n, d)) {
+					if (d == richtung) {
+						return drehen("Hier sind überall Höhlen.");
+					}
+					String r = beginneZubauen(n);
+					nurHoehle = true;
+					return r;
 				}
 			}
 		}
@@ -259,11 +281,24 @@ final class Graben {
 		return null;
 	}
 
+	private static final java.util.Set<BlockPos> EGAL = new java.util.HashSet<>();
+	private static boolean nurHoehle;
+
+	/** Höhlen lieber zumachen als hineingehen (setzt der Hol-Bot, solange er keine Rüstung hat). */
+	static boolean vorsichtig;
+
+	/** Dunkle Luft, hinter der es noch weitergeht (kein einzelnes Loch). */
+	private static boolean hoehle(Level level, BlockPos n, Direction d) {
+		return level.getBlockState(n).isAir() && level.getBlockState(n.relative(d)).isAir() && !level.canSeeSky(n)
+				&& level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, n) < 8;
+	}
+
 	private static String beginneZubauen(BlockPos pos) {
 		if (++zubauVersuche > 6) {
 			return drehen("Hier fließt immer wieder etwas nach.");
 		}
 		zubauOrt = pos.immutable();
+		nurHoehle = false;
 		zubauTicks = 0;
 		was = "baut eine gefährliche Stelle zu";
 		return null;

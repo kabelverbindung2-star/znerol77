@@ -136,6 +136,9 @@ final class Ofen {
 		if (unten == null) {
 			unten = Werkbank.platzFuerTisch(p);
 			if (unten == null) {
+				if (Werkbank.nischeGraben(mc, p)) {
+					return null;
+				}
 				return ende(mc, false, "Hier ist kein Platz für den Ofen.");
 			}
 			punkt = new Vec3(unten.getX() + Mensch.zufall(0.25, 0.75), unten.getY() + 1, unten.getZ() + Mensch.zufall(0.25, 0.75));
