@@ -117,6 +117,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.51.1: Endermen.** Der Hol-Bot lässt gegen wütende Endermen den Schild oben und senkt ihn nur zum Zuschlagen.
+    Er isst und baut nicht mehr, während einer neben ihm steht, und bleibt nicht mehr minutenlang auf einem Turm stehen,
+    wenn seine Schläge nicht ankommen.
   - **Neu in 1.51.0: Der Hol-Bot kämpft und überlebt im Nether besser.**
     - Schild-Reflex: Fliegt ein Feuerball oder Pfeil auf ihn zu, dreht er sich hin und hebt den Schild.
     - Gegen Lohen hält er den richtigen Abstand, läuft aktiv zu ihnen hin und baut sich am Spawner ein kleines

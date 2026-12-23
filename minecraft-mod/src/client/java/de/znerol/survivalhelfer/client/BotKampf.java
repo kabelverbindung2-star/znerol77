@@ -312,6 +312,9 @@ final class BotKampf {
 		if (ziel instanceof net.minecraft.world.entity.monster.Blaze && ziel.isOnFire() && d > 3) {
 			return true; // Lohe brennt = gleich kommen Feuerbälle
 		}
+		if (ziel instanceof net.minecraft.world.entity.monster.EnderMan em && em.isCreepy() && d < 14 && (d > 3 || !bereit)) {
+			return true; // er teleportiert heran und schlägt sofort zu: Schild oben lassen, nur zum Schlagen senken
+		}
 		if (ziel instanceof LivingEntity l && l.isUsingItem() && d > 4) {
 			return true; // spannt den Bogen
 		}

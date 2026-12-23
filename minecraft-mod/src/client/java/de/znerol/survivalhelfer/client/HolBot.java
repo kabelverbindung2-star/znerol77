@@ -201,6 +201,7 @@ final class HolBot {
 	private static BlockPos turmPlatz;
 	private static int turmLeer;
 	/** So lange (Ticks) war oben kein Ziel mehr in Reichweite. */
+	private static int turmNutzlos;
 	private static int turmOhne;
 	private static int turmZeit;
 	private static int turmPause;
@@ -1275,6 +1276,10 @@ final class HolBot {
 			wartetAufDich = false;
 			unterbrochen = true;
 		}
+		if (schwach && modus == 3 && nah < 3.5 && zornigerEnderman(p, 4)) {
+			kaempfen(mc, p, monster); // vor Endermen kann man nicht weglaufen, sie teleportieren: mit dem Schild weiterkämpfen
+			return;
+		}
 		boolean fliehGrund = creeper || schwach || modus == 0 || modus == 2;
 		double fliehAb = phase == Phase.FLIEHEN || beschuss ? 16 : creeper ? 7 : schwach ? 10 : modus == 2 ? 3.5 : 8;
 		if (monster != null && fliehGrund && nah < fliehAb) {
@@ -1361,7 +1366,7 @@ final class HolBot {
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
-		if (phase != Phase.ESSEN && phase != Phase.KISTE && hunger && Werkbank.hat(p, essbar)) {
+		if (phase != Phase.ESSEN && phase != Phase.KISTE && hunger && Werkbank.hat(p, essbar) && !(turmPlatz == null && zornigerEnderman(p, 14))) {
 			if (nimm(p, essbar)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -3095,11 +3100,16 @@ final class HolBot {
 		return false;
 	}
 
+	/** Ist ein wütender Enderman so nah? (Auch wenn er sich gerade wegteleportiert hat: er ist gleich wieder da.) */
+	private static boolean zornigerEnderman(LocalPlayer p, double weite) {
+		return !p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(weite), e -> e.isAlive() && e.isCreepy()).isEmpty();
+	}
+
 	private static boolean turmSinnvoll(LocalPlayer p, Entity monster, double nah) {
 		if (grosserWuerfel(monster)) {
 			return false; // der springt mit hoch
 		}
-		if (nah < 2.2 && !(monster instanceof net.minecraft.world.entity.monster.EnderMan) || nah > 11 || Math.abs(monster.getY() - p.getY()) > 2.2 || !p.onGround() || p.isInWater() || zaehlen(p, Werkbank::bauBlock) < 4) {
+		if (nah < (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3.5 : 2.2) || nah > 11 || Math.abs(monster.getY() - p.getY()) > 2.2 || !p.onGround() || p.isInWater() || zaehlen(p, Werkbank::bauBlock) < 4) {
 			return false;
 		}
 		int nahkampf = 0;
@@ -3228,11 +3238,16 @@ final class HolBot {
 		boolean isstNoch = p.isUsingItem() && istEssen(p.getMainHandItem()) && (p.getTicksUsingItem() > 3 || p.getFoodData().getFoodLevel() < 15);
 		boolean reichbar = ziel != null && Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())) <= p.entityInteractionRange() + 0.4;
 		turmOhne = reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
+		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts
+		boolean wirkt = ziel instanceof net.minecraft.world.entity.LivingEntity w && w.hurtTime > 0;
+		turmNutzlos = wirkt || ziel == null || isstNoch || p.getHealth() < 14 ? 0 : turmNutzlos + 1;
+		boolean nutzlos = turmNutzlos > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan ? 30 : 12);
 		boolean hunger = p.getFoodData().needsFood() && (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 15) && Werkbank.hat(p, HolBot::istEssen);
 		boolean wartetAufEndermen = art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen q && q.wartet(p);
-		if (++turmZeit > (locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
+		if (++turmZeit > (locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
 			turmPlatz = null;
-			turmPause = turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
+			turmNutzlos = 0;
+			turmPause = nutzlos || turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
 			turmOhne = 0;
 			tastenLos(mc);
 			mc.options.keyShift.setDown(false);
@@ -3315,6 +3330,7 @@ final class HolBot {
 			turmPlatz = p.blockPosition();
 			turmLeer = 0;
 			turmOhne = 0;
+			turmNutzlos = 0;
 			turmZeit = 0;
 			phase = Phase.ERHOLEN;
 			ticks = 0;
