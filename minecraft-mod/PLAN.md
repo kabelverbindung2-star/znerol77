@@ -51,6 +51,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 2o | ESPs schöner (Base, Item, Spieler), Wege zu wählbaren Bauwerken, Base ab 4 Punkten, Verliese immer | 1.44.0 – Spieler-ESP ungetestet |
 | 2p | Mace-Helfer nur erreichbare Ziele + nur sichere Treffer + Wind-Charge-Pause, Hacks bleiben an, Weg-Luftlinie, Bot dreht mit Schwung | 1.45.0 – Wind-Charge-Pause ungetestet |
 | 2q | Neues Aussehen (Menü, HUD, ESPs, Weg-Linie, Launcher), Übersicht-Stufen, weniger Lag, Erkennung an echten Bauwerken nachgemessen | 1.46.0 – Spieler-ESP ohne zweiten Spieler ungetestet |
+| 2r | Bot-Fenster (Sicht vom Hol-Bot) in der Freecam, dünner Weg-Strich, Zeltlager keine Base | 1.47.0 – im Spiel getestet, mit und ohne Sodium |
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |

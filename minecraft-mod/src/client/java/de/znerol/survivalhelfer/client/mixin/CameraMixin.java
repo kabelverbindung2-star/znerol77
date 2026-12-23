@@ -1,6 +1,8 @@
 package de.znerol.survivalhelfer.client.mixin;
 
+import de.znerol.survivalhelfer.client.BotSicht;
 import de.znerol.survivalhelfer.client.Einstellungen;
+import de.znerol.survivalhelfer.client.Freecam;
 import de.znerol.survivalhelfer.client.SurvivalHelferClient;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
@@ -15,6 +17,11 @@ public abstract class CameraMixin {
 	@Inject(method = "calculateFov", at = @At("RETURN"), cancellable = true)
 	private void survivalhelfer$fov(float partialTick, CallbackInfoReturnable<Float> cir) {
 		Minecraft mc = Minecraft.getInstance();
+		if (Freecam.aktiv() && !BotSicht.laeuft()) {
+			// Die Freecam soll nicht zoomen, wenn deine Figur (oder der Hol-Bot) rennt
+			cir.setReturnValue((float) mc.options.fov().get() / de.znerol.survivalhelfer.client.Extras.zoomFaktor());
+			return;
+		}
 		if (mc.getSingleplayerServer() == null) {
 			return;
 		}

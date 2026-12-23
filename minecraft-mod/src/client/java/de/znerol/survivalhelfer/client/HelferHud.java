@@ -107,6 +107,7 @@ public final class HelferHud {
 		PFEILE.clear();
 		WUENSCHE.clear();
 		Freecam.zeichnen(g, mc, font);
+		BotSicht.fenster(g, mc);
 		BaseEsp.zeichnen(g, mc, font);
 		BaseWeg.zeichnen(g, mc, font);
 		GrabSpuren.zeichnen(g, mc, font);

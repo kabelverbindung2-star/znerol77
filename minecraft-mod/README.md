@@ -114,6 +114,14 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.47.0: Bot-Fenster in der Freecam, dünner Weg-Strich, Zeltlager**
+    - **Bot-Fenster:** Arbeitet der Hol-Bot, während du in der Freecam bist, zeigt ein kleines Fenster unten rechts live,
+      was er sieht, was er macht und wie viele Herzen er hat. Größe, Bilder pro Sekunde und aus: Rechtsklick auf Freecam.
+      Geht auch mit Sodium (getestet mit 0.9.2).
+    - **Weg-Strich** ist jetzt ganz dünn und halb durchsichtig, mit sanftem Schimmer statt hellem Licht.
+    - **Zeltlager** (Zelt, Bett, Lagerfeuer oder Trampelpfad, höchstens 3 Kisten, keine Werkbank, kein Ofen) aus Datapacks
+      und Struktur-Mods zählen nicht mehr als Base.
+    - Die Freecam zoomt nicht mehr mit, wenn deine Figur rennt.
   - **Neu in 1.46.0: weniger Lag, schönere Anzeigen, bessere Erkennung, übersichtlicher**
     - **Viel weniger Lag:** Die Weg-Suche läuft jetzt neben dem Spiel statt mittendrin, Grab-Spuren und Base-ESP merken
       sich, was sie schon geprüft haben. Im Test (13 Anzeigen an) brauchte die Mod rund 90 % weniger Rechenzeit.

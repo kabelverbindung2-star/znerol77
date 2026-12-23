@@ -2,6 +2,7 @@ package de.znerol.survivalhelfer.client.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import de.znerol.survivalhelfer.client.BotSicht;
 import de.znerol.survivalhelfer.client.Freecam;
 import de.znerol.survivalhelfer.client.Freelook;
 import net.minecraft.client.Camera;
@@ -24,7 +25,7 @@ public abstract class CameraFreelookMixin {
 	@WrapOperation(method = "alignWithEntity", at = @At(value = "INVOKE",
 			target = "Lnet/minecraft/client/Camera;setRotation(FF)V"))
 	private void survivalhelfer$freelook(Camera camera, float yRot, float xRot, Operation<Void> original) {
-		if (Freelook.aktiv()) {
+		if (Freelook.aktiv() && !BotSicht.laeuft()) {
 			original.call(camera, Freelook.yaw(), Freelook.pitch());
 		} else {
 			original.call(camera, yRot, xRot);
@@ -33,7 +34,7 @@ public abstract class CameraFreelookMixin {
 
 	@Inject(method = "alignWithEntity", at = @At("TAIL"))
 	private void survivalhelfer$freecam(float teil, CallbackInfo ci) {
-		if (Freecam.aktiv()) {
+		if (Freecam.aktiv() && !BotSicht.laeuft()) {
 			setRotation(Freecam.yaw(), Freecam.pitch());
 			setPosition(Freecam.position(teil));
 		}

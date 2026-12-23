@@ -71,7 +71,7 @@ public final class BaseEsp {
 			Map.entry("magma_block", "Magma"), Map.entry("gold_block", "Goldblock"), Map.entry("cobweb", "Spinnweben"),
 			Map.entry("rail", "Schienen"), Map.entry("nether_bricks", "Netherziegel"), Map.entry("gilded_blackstone", "Vergoldeter Schwarzstein"),
 			Map.entry("polished_blackstone_bricks", "Schwarzsteinziegel"), Map.entry("tnt", "TNT"), Map.entry("mossy_cobblestone", "Bemooster Bruchstein"),
-			Map.entry("tripwire_hook", "Stolperdraht-Haken"), Map.entry("dirt_path", "Trampelpfad"), Map.entry("hay_block", "Heu"),
+			Map.entry("tripwire_hook", "Stolperdraht-Haken"), Map.entry("lagerfeuer", "Lagerfeuer"), Map.entry("dirt_path", "Trampelpfad"), Map.entry("hay_block", "Heu"),
 			Map.entry("iron_bars", "Gitter"), Map.entry("bell", "Glocke"), Map.entry("trial_spawner", "Trial-Spawner"),
 			Map.entry("vault", "Tresor"), Map.entry("mob_spawner", "Spawner"), Map.entry("villager", "Dorfbewohner"),
 			Map.entry("iron_golem", "Eisengolem"), Map.entry("pillager", "Plünderer"), Map.entry("drachenkopf", "Drachenkopf"));
@@ -135,6 +135,7 @@ public final class BaseEsp {
 					: id.equals("mud_bricks") || id.equals("mud_brick_stairs") ? "lehmziegel"
 					: id.endsWith("_terracotta") && !id.contains("glazed") && !id.equals("orange_terracotta") ? "keramik"
 					: id.endsWith("_trapdoor") && !id.startsWith("iron") ? "falltuer"
+					: id.endsWith("campfire") ? "lagerfeuer" : id.endsWith("_wool") ? "wolle"
 					: id.endsWith("_planks") ? id.equals("birch_planks") || id.equals("dark_oak_planks") ? id : "bretter"
 					: switch (id) {
 						case "water", "crying_obsidian", "obsidian", "netherrack", "magma_block", "gold_block", "nether_portal", "cobweb", "rail",
@@ -148,7 +149,7 @@ public final class BaseEsp {
 				Merkmal m = merkmal(b);
 				m.art = art;
 				m.ort = !Set.of("water", "netherrack", "magma_block", "obsidian", "snow_block", "cobblestone", "bretter", "birch_planks", "dark_oak_planks",
-						"dark_oak_log", "falltuer", "cut_sandstone", "orange_terracotta", "keramik", "white_carpet").contains(art);
+						"dark_oak_log", "falltuer", "cut_sandstone", "orange_terracotta", "keramik", "white_carpet", "wolle").contains(art);
 			}
 			// Dinge, die nur Spieler bauen
 			if (b instanceof AnvilBlock) {
@@ -896,6 +897,15 @@ public final class BaseEsp {
 		if (z.applyAsInt("snow_block") >= 15 && z.applyAsInt("white_carpet") >= 2 && was.containsKey("Ofen") && was.containsKey("Bett")
 				&& kistenZahl <= 1 && !was.containsKey("Zaubertisch")) {
 			return "Iglu";
+		}
+		// Zeltlager (aus Datapacks und Struktur-Mods): Bett oder Zelt am Lagerfeuer oder Trampelpfad, aber nichts zum Arbeiten.
+		// Wer wirklich dort wohnt, hat eine Werkbank, einen Ofen, Fackeln oder mehr Kisten.
+		if (kistenZahl <= 3 && z.applyAsInt("bell") + z.applyAsInt("villager") + z.applyAsInt("iron_golem") + z.applyAsInt("pillager") == 0
+				&& !was.containsKey("Ofen") && !was.containsKey("Werkbank") && !was.containsKey("Glas") && !was.containsKey("Fackel")
+				&& !was.containsKey("Acker") && STARK.keySet().stream().noneMatch(was::containsKey)
+				&& (z.applyAsInt("lagerfeuer") > 0 && (was.containsKey("Bett") || z.applyAsInt("wolle") >= 8 || z.applyAsInt("dirt_path") >= 3)
+				|| was.containsKey("Bett") && z.applyAsInt("dirt_path") >= 3)) {
+			return "Zeltlager";
 		}
 		// Golem/Dorfbewohner allein reichen nur bei wenigen Kisten (Eisenfarm, Handelshalle in einer Base sind keine Dörfer)
 		boolean wenigKisten = was.getOrDefault("Kiste", 0) <= 3;

@@ -248,27 +248,6 @@ final class Leinwand {
 		kante(blick(a.x, a.y, a.z), blick(b.x, b.y, b.z), dicke, f0, f1);
 	}
 
-	/** Flaches Band am Boden: Kern voll, zu den Rändern hin durchsichtig. Weit weg bleibt wenigstens eine feine Linie. */
-	static void band(Vec3 a, Vec3 b, Vec3 querA, Vec3 querB, double kern, double aussen, int f0, int f1) {
-		linie3(a, b, 0.8, f0, f1);
-		if (a.distanceToSqr(cx, cy, cz) > 48 * 48) {
-			return;
-		}
-		int k0 = f0 & 0xFFFFFF, k1 = f1 & 0xFFFFFF, h0 = Stil.deck(f0, 0.45F), h1 = Stil.deck(f1, 0.45F);
-		streifen(a, b, querA, querB, -kern, kern, f0, f1, f0, f1);
-		streifen(a, b, querA, querB, kern, aussen, h0, h1, k0, k1);
-		streifen(a, b, querA, querB, -kern, -aussen, h0, h1, k0, k1);
-	}
-
-	private static void streifen(Vec3 a, Vec3 b, Vec3 qa, Vec3 qb, double s0, double s1, int a0, int b0, int a1, int b1) {
-		double[] p0 = blick(a.x + qa.x * s0, a.y, a.z + qa.z * s0), p1 = blick(b.x + qb.x * s0, b.y, b.z + qb.z * s0);
-		double[] p2 = blick(b.x + qb.x * s1, b.y, b.z + qb.z * s1), p3 = blick(a.x + qa.x * s1, a.y, a.z + qa.z * s1);
-		if (Math.min(Math.min(p0[2], p1[2]), Math.min(p2[2], p3[2])) < NAH) {
-			return;
-		}
-		viereck(sx(p0), sy(p0), a0, sx(p1), sy(p1), b0, sx(p2), sy(p2), b1, sx(p3), sy(p3), a1);
-	}
-
 	private static void kante(double[] a, double[] b, double dicke, int f0, int f1) {
 		if (a[2] < NAH && b[2] < NAH) {
 			return;

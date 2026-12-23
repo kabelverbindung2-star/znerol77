@@ -15,6 +15,7 @@
 		"KeyboardInputMixin",
 		"KeyBindsListMixin",
 		"LevelExtractorMixin",
+		"LevelRendererMixin",
 		"LighterCacheMixin",
 		"LivingEntityAccessor",
 		"MinecraftAccessor",

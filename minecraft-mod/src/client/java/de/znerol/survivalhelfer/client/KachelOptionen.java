@@ -205,6 +205,11 @@ public final class KachelOptionen {
 				l.add(schalter(Einstellungen.FREECAM_WARNUNG, "Angriffs-Warnung", "Wirst du in der Freecam getroffen, "
 						+ "leuchtet der Bildschirmrand und oben steht, wer dich haut."));
 				l.add(regler(Einstellungen.FREECAM_FARBE, "Farbe", "Farbe der Angriffs-Warnung.", f -> f == 0 ? "Blau" : "Rot"));
+				l.add(regler(Einstellungen.BOT_SICHT, "Bot-Fenster", "Arbeitet der Hol-Bot, während du in der Freecam bist, zeigt ein "
+						+ "kleines Fenster unten rechts, was er sieht und macht.",
+						v -> new String[] {"aus", "klein", "mittel", "groß"}[v]));
+				l.add(regler(Einstellungen.BOT_SICHT_FPS, "Bot-Fenster: Bilder", "So oft in der Sekunde wird das Bot-Fenster neu gezeichnet. "
+						+ "Weniger = mehr FPS im Spiel.", v -> v + " pro Sekunde"));
 			}
 			case "fliegen", "flug_hoehe" -> {
 				l.add(flugHoehe());

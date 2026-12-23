@@ -47,7 +47,7 @@ final class BaseWeg {
 			{"Wüstentempel", "Wüstentempel"}, {"Dschungeltempel", "Dschungeltempel"}, {"Dorf", "Dorf"},
 			{"Plünderer-Außenposten", "Plünderer-Außenposten"}, {"Mine", "Mine"}, {"Stronghold", "Stronghold"},
 			{"Antike Stadt", "Antike Stadt"}, {"Ozeanmonument", "Ozeanmonument"}, {"Ozean-Ruine", "Ozean-Ruine"},
-			{"Schiffswrack", "Schiffswrack"}, {"Waldanwesen", "Waldanwesen"}, {"Hexenhütte", "Hexenhütte"}, {"Iglu", "Iglu"},
+			{"Schiffswrack", "Schiffswrack"}, {"Waldanwesen", "Waldanwesen"}, {"Hexenhütte", "Hexenhütte"}, {"Iglu", "Iglu"}, {"Zeltlager", "Zeltlager"},
 			{"Pfadruine", "Pfadruine (Trail Ruins)"}, {"Wüstenbrunnen", "Wüstenbrunnen"},
 			{"Netherfestung", "Netherfestung"}, {"Bastion", "Bastion"}, {"Endstadt", "Endstadt"}};
 	private static final Map<String, Einstellungen.Zahl> ZIEL_ZAHL = new HashMap<>();
@@ -443,7 +443,7 @@ final class BaseWeg {
 		return l;
 	}
 
-	/** Leuchtendes Band am Boden, grün → türkis zum Ziel hin. Ein sanftes Licht läuft darin in die richtige Richtung. */
+	/** Dünner, halb durchsichtiger Strich am Boden, grün → türkis zum Ziel hin. Er soll zeigen, nicht stören. */
 	private static void linieZeichnen(Vec3 ich) {
 		int start = 0;
 		double nah = Double.MAX_VALUE;
@@ -456,23 +456,14 @@ final class BaseWeg {
 		}
 		int n = glatt.size();
 		double zeit = System.currentTimeMillis() % 100_000 / 1000.0;
-		Vec3 quer = null;
 		int f0 = 0;
 		for (int i = start; i + 1 < n; i++) {
 			Vec3 a = glatt.get(i), b = glatt.get(i + 1);
-			Vec3 r = b.subtract(a);
-			double flach = Math.hypot(r.x, r.z);
-			Vec3 quer2 = flach > 0.15 || quer == null ? new Vec3(-r.z, 0, r.x).scale(1 / Math.max(flach, 0.001)) : quer;
 			float t = (float) (i + 1 - start) / Math.max(1, n - start);
-			float licht = (float) Math.pow(0.5 + 0.5 * Math.sin((i + 1) * 0.55 - zeit * 5), 3);
-			float deck = Math.min(1, (i + 1 - start) / 3F) * 0.95F; // direkt vor den Füßen ausblenden
-			int farbe = Stil.deck(Stil.mischen(0xFF000000 | mischen(0x4ADE80, 0x38BDF8, t), 0xFFFFFFFF, licht * 0.55F), deck);
-			if (quer == null) {
-				quer = quer2;
-				f0 = Stil.deck(farbe, 0.2F);
-			}
-			Leinwand.band(a, b, quer, quer2, 0.09, 0.30, f0, farbe);
-			quer = quer2;
+			float licht = (float) (0.5 + 0.5 * Math.sin((i + 1) * 0.3 - zeit * 2.5)); // langer, sanfter Schimmer
+			float deck = Math.min(1, (i + 1 - start) / 5F) * 0.6F; // direkt vor den Füßen ausblenden
+			int farbe = Stil.deck(Stil.mischen(0xFF000000 | mischen(0x4ADE80, 0x38BDF8, t), 0xFFC8FFF0, licht * 0.35F), deck);
+			Leinwand.linie3(a, b, 1, f0 == 0 ? Stil.deck(farbe, 0.1F) : f0, farbe);
 			f0 = farbe;
 		}
 	}

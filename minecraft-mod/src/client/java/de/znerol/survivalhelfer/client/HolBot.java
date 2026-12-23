@@ -661,7 +661,15 @@ final class HolBot {
 				.append(Component.literal(text).withStyle(wichtig ? ChatFormatting.YELLOW : ChatFormatting.WHITE)));
 	}
 
+	private static String zuletztOben = "";
+
+	/** Kurz, was der Bot gerade macht (für das Bot-Fenster in der Freecam). */
+	static String wasMachtEr() {
+		return zuletztOben.isEmpty() ? "Hol-Bot" : zuletztOben;
+	}
+
 	private static void oben(LocalPlayer p, String text, ChatFormatting farbe) {
+		zuletztOben = text;
 		p.sendOverlayMessage(Component.literal("Hol-Bot: " + text).withStyle(farbe));
 	}
 
@@ -2396,6 +2404,10 @@ final class HolBot {
 			};
 		}
 		String naechstes = art == Art.HERSTELLEN ? "Ziel: " + zielName : "";
+		zuletztOben = plan;
+		if (BotSicht.sichtbar(Minecraft.getInstance())) {
+			return; // steht schon im Bot-Fenster
+		}
 		Stil.meldung(g, "Hol-Bot: " + plan, naechstes.isEmpty() ? null : naechstes, g.guiWidth() / 2F, 44, 0xFFFFDD55);
 	}
 

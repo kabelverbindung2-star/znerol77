@@ -203,6 +203,10 @@ public final class Einstellungen {
 	public static final String[] AURA_MENSCH_NAMEN = {"Aus (sofort)", "Leicht", "Normal", "Stark"};
 	/** Freecam: warnen, wenn du angegriffen wirst. */
 	public static final Zahl FREECAM_WARNUNG = new Zahl("freecam_warnung", 0, 1, 1);
+	/** Freecam + Hol-Bot: kleines Fenster mit der Sicht vom Bot (0 = aus, 1–3 = klein, mittel, groß). */
+	public static final Zahl BOT_SICHT = new Zahl("bot_sicht", 0, 3, 2);
+	/** Wie oft in der Sekunde das kleine Bild neu gezeichnet wird. */
+	public static final Zahl BOT_SICHT_FPS = new Zahl("bot_sicht_fps", 5, 30, 15);
 	/** Freecam: Farbe der Warnung (0 = blau, 1 = rot). */
 	public static final Zahl FREECAM_FARBE = new Zahl("freecam_farbe", 0, 1, 0);
 	/** Base-ESP: ab wie vielen Punkten ein Chunk als Base zählt. */
