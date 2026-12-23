@@ -828,6 +828,7 @@ final class Pixel {
 	/** Wie {@link #punkte}, aber ein Punkt je Pixel, sonst wären es zu viele Zeilen. Dunkles wird zum Schachbrett. */
 	private static List<String> feinePunkte(int[][] f) {
 		int[] bits = {0x01, 0x08, 0x02, 0x10, 0x04, 0x20, 0x40, 0x80};
+		boolean voll = java.util.Arrays.stream(f).flatMapToInt(java.util.Arrays::stream).noneMatch(c -> c < 0);
 		double grenze = grenze(f);
 		List<String> zeilen = new ArrayList<>();
 		for (int y = 0; y < f.length; y += 4) {
@@ -836,7 +837,7 @@ final class Pixel {
 				int z = 0;
 				for (int i = 0; i < 8; i++) {
 					int c = f[y + i / 2][x + i % 2];
-					z |= c >= 0 && (hell(c) >= grenze || (i / 2 + i) % 2 == 0) ? bits[i] : 0;
+					z |= c >= 0 && (hell(c) >= grenze || !voll && (i / 2 + i) % 2 == 0) ? bits[i] : 0;
 				}
 				s.append((char) (0x2800 + z));
 			}

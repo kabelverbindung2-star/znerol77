@@ -23,6 +23,7 @@ import {
 } from './kern/konto'
 import { AbbruchFehler } from './kern/netz'
 import { kiStand, kiStarten, modellLaden, MODELLE } from './kern/ki'
+import { bildKiLaden, bildKiLoeschen, bildKiStand } from './kern/bildki'
 import { besterModOrdner, modAktualisieren } from './kern/modupdate'
 import { launcherSuchen, updatesStarten } from './update'
 
@@ -35,6 +36,9 @@ const eigeneMods = app.isPackaged ? join(process.resourcesPath, 'mods') : join(a
 
 /** Hier liegt die Mod, wenn der Launcher eine neuere als die eingebaute geladen hat. */
 const geladeneMods = join(basis, 'mod-update')
+
+/** Die Bilder-KI liegt außerhalb vom Launcher, damit sie Updates überlebt. */
+const bildKiOrdner = join(basis, 'bild-ki')
 
 interface Einstellungen {
   ramMb: number
@@ -566,6 +570,48 @@ ipcMain.handle('ki:laden', async (_e, name: unknown) => {
     return { ok: false, fehler: modellArbeit.signal.aborted ? 'Abgebrochen. Beim nächsten Mal geht es da weiter.' : fehlerText(fehler) }
   } finally {
     modellArbeit = null
+  }
+})
+
+ipcMain.handle('bildki', async () => ({ ...(await bildKiStand(bildKiOrdner)), laedt: bildArbeit !== null }))
+
+let bildArbeit: AbortController | null = null
+
+ipcMain.handle('bildki:laden', async () => {
+  if (bildArbeit) {
+    return { ok: false, fehler: 'Die Bilder-KI wird schon geladen.' }
+  }
+  const arbeit = new AbortController()
+  bildArbeit = arbeit
+  let zuletzt = 0
+  try {
+    await bildKiLaden(bildKiOrdner, (fertig, gesamt) => {
+      if (Date.now() - zuletzt > 250) {
+        zuletzt = Date.now()
+        senden('bildki:fortschritt', { fertig, gesamt })
+      }
+    }, arbeit.signal)
+    return { ok: true }
+  } catch (fehler) {
+    return { ok: false, fehler: arbeit.signal.aborted ? 'Abgebrochen. Beim nächsten Mal geht es da weiter.' : fehlerText(fehler) }
+  } finally {
+    bildArbeit = null
+  }
+})
+
+ipcMain.handle('bildki:abbrechen', () => {
+  bildArbeit?.abort()
+})
+
+ipcMain.handle('bildki:loeschen', async () => {
+  if (bildArbeit) {
+    return { ok: false, fehler: 'Erst den Download abbrechen.' }
+  }
+  try {
+    await bildKiLoeschen(bildKiOrdner)
+    return { ok: true }
+  } catch {
+    return { ok: false, fehler: 'Das geht gerade nicht. Mach Minecraft zu und versuch es nochmal.' }
   }
 })
 

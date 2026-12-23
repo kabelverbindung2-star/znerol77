@@ -1059,7 +1059,78 @@ function KiSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => void; fehler
           )}
         </>
       )}
+
+      <BildKi fehler={p.fehler} />
     </div>
+  )
+}
+
+/** Echte Bilder für „!ki mal mir …“. Braucht kein Ollama. */
+function BildKi(p: { fehler: (t: string | null) => void }): JSX.Element {
+  const [ki, setKi] = useState<{ bereit: boolean; gb: number; passt: boolean; laedt: boolean } | null>(null)
+  const [stand, setStand] = useState<{ fertig: number; gesamt: number } | null>(null)
+  const [sicher, setSicher] = useState(false)
+  const pruefen = useCallback(async () => setKi((await l.bildKi()) as { bereit: boolean; gb: number; passt: boolean; laedt: boolean }), [])
+  useEffect(() => {
+    void pruefen()
+    return l.beiBildKi((s) => setStand(s as { fertig: number; gesamt: number }))
+  }, [pruefen])
+  const tun = async (arbeit: () => Promise<unknown>): Promise<void> => {
+    p.fehler(null)
+    const lauf = arbeit()
+    await pruefen()
+    const a = (await lauf) as Antwort
+    setStand(null)
+    setSicher(false)
+    if (!a.ok) {
+      p.fehler(a.fehler ?? 'Unbekannter Fehler')
+    }
+    await pruefen()
+  }
+  const prozent = stand && stand.gesamt > 0 ? Math.floor((stand.fertig / stand.gesamt) * 100) : 0
+  const gb = (b: number): string => (b / 1e9).toFixed(1).replace('.', ',')
+  return (
+    <>
+      <div className="gruppen-titel">Bilder-KI</div>
+      <div className="gruppe">
+        <div className="einstellung">
+          <div>
+            <div className="karte-titel">{ki?.bereit ? 'Bilder-KI ist bereit' : 'Echte Bilder malen'}</div>
+            <div className="klein">
+              {ki?.bereit
+                ? 'Schreib im Spiel z. B. „!ki mal mir einen Löwen am Strand“. Während sie malt, kann das Spiel kurz ruckeln.'
+                : ki && !ki.passt
+                  ? 'Gibt es bisher nur für Windows.'
+                  : `Malt alles, was du dir ausdenkst. Einmal laden, etwa ${ki ? ki.gb.toFixed(1).replace('.', ',') : '…'} GB, bleibt auch nach Updates da. Braucht eine Grafikkarte mit etwa 8 GB.`}
+            </div>
+          </div>
+          {ki?.passt &&
+            (ki.laedt ? (
+              <button className="knopf" onClick={() => void l.bildKiAbbrechen()}>
+                {prozent} % · Abbrechen
+              </button>
+            ) : ki.bereit ? (
+              <button className="knopf" onClick={() => (sicher ? void tun(() => l.bildKiLoeschen()) : setSicher(true))}>
+                {sicher ? 'Wirklich löschen?' : 'Löschen'}
+              </button>
+            ) : (
+              <button className="knopf" onClick={() => void tun(() => l.bildKiLaden())}>
+                Laden
+              </button>
+            ))}
+        </div>
+      </div>
+      {ki?.laedt && stand && (
+        <>
+          <div className="balken">
+            <div style={{ width: `${prozent}%` }} />
+          </div>
+          <div className="klein">
+            {gb(stand.fertig)} von {gb(stand.gesamt)} GB
+          </div>
+        </>
+      )}
+    </>
   )
 }
 

@@ -106,6 +106,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Aufträge", Auftraege::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Extras", Extras::tick));
 		Bild.anmelden();
+		BildKi.anmelden();
 		HolBot.anmelden();
 		BasenSuche.anmelden();
 		// Zuerst die KI ("!ki …"), dann Craften ("!craft …"), dann die Skript-Befehle ("!name")

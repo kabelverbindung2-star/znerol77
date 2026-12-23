@@ -62,7 +62,7 @@ Alles ist nur für die **eigene Welt** gedacht (Einzelspieler/LAN), nicht für f
 | 2 | Skript-Motor: die Mod lädt kurze Skripte ohne Neustart, mit einer festen Befehlsliste | fertig (1.3.0, Lua/LuaJ, Befehle in `src/main/resources/assets/survivalhelfer/skripte/ANLEITUNG.md`) |
 | 3 | KI-Steuerung: lokale KI (Ollama) schaltet Funktionen im Spiel und beantwortet Fragen | Grundlage fertig (1.11.0, `!ki` im Chat, `think:false` für schnellere Antworten); beim Nutzer mit echtem qwen3 getestet (antwortet auf Deutsch); Auto-Craften, Auto-Bibliothekar, X-Ray-Blöcke, Flug-Höhe, Werte der Rechtsklick-Fenster, Menü-Umbau mit Rückgängig und Skripte-Schreiben per KI nur mit Ersatz-Ollama getestet (Bibliothekar selbst im Spiel echt getestet) |
 | 4 | KI schreibt Skripte: Idee im Spiel sagen, KI schreibt ein Skript, es läuft sofort | offen |
-| 5 | Bild-KI (z. B. Stable Diffusion), nur wenn klar ist, wofür | vielleicht |
+| 5 | Bild-KI | fertig (1.55.0): Launcher lädt stable-diffusion.cpp und Z-Image-Turbo (`bildki.ts`), die Mod malt damit (`BildKi.java`); auf einer Grafikkarte noch nicht getestet |
 
 ## Entscheidungen
 

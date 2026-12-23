@@ -206,6 +206,12 @@ public final class Ki {
 		}
 		// Bilder: farbig aus Pixeln, das geht sofort und ohne KI
 		boolean bild = Pixel.gewuenscht(frage);
+		boolean aendern = !bild && BildKi.aenderbar(frage);
+		if ((bild || aendern) && BildKi.bereit() && !frage.toLowerCase(Locale.ROOT).contains("pixelbild")) {
+			zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+			BildKi.malen(mc, frage, aendern);
+			return false;
+		}
 		if (bild || mc.player != null) {
 			Pixel.Motiv m = bild ? Pixel.fuer(mc, frage) : null;
 			if (m == null) {
@@ -215,6 +221,7 @@ public final class Ki {
 				zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 				zeigen(Component.literal("Hier ist: " + m.name()).withStyle(ChatFormatting.WHITE));
 				Pixel.zeigen(mc, m);
+				BildKi.hinweis(mc);
 				return false;
 			}
 		}
@@ -1031,6 +1038,10 @@ public final class Ki {
 				return "Unbekannte Hilfe: " + id;
 			}
 			case "bild_malen" -> {
+				if (BildKi.bereit()) {
+					BildKi.malen(mc, text(a, "was"), false);
+					return "Die Bilder-KI malt es jetzt, das Bild kommt gleich von selbst.";
+				}
 				Pixel.Motiv m = Pixel.genau(mc, text(a, "was"));
 				if (m == null) {
 					return "Das Bild gibt es nicht. Nimm einen anderen, ähnlichen englischen Minecraft-Namen.";

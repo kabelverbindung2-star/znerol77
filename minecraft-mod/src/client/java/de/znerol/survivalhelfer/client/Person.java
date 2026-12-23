@@ -104,13 +104,26 @@ final class Person {
 		if (letzte == null || System.currentTimeMillis() - gemaltUm > 600_000) {
 			return null;
 		}
+		if (!aenderungGemeint(frage)) {
+			return null;
+		}
+		return letzte.aendern(frage) ? letzte.fertig(mc) : null;
+	}
+
+	/** Klingt der Satz nach einer Änderung an einem Menschen auf dem Bild? */
+	static boolean aenderungGemeint(String frage) {
 		String f = " " + String.join(" ", worte(frage)) + " ";
 		// „mach mir eine Hose“ und „gib mir Stiefel“ wollen den Gegenstand, nicht das Bild
 		if (f.matches(".* (mir|craft|crafte|crafting|bot|hol|hole|such|suche|kaputt|verzaubere|reparier|repariere) .*") || frage.contains("?") && !f.startsWith(" kannst ")
 				|| !f.matches(".* (mach|mache|machen|mal|male|gib|geben|änder|ändere|ändern|zieh|ziehe|setz|setze|soll|sollen|jetzt|lieber|ohne|mit|färb|färbe) .*")) {
-			return null;
+			return false;
 		}
-		return letzte.aendern(frage) ? letzte.fertig(mc) : null;
+		for (String w : worte(frage)) {
+			if (DINGE.containsKey(w)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static int eins(ThreadLocalRandom z, int... werte) {
