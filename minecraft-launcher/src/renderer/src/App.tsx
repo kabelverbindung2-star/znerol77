@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import block from './bilder/block.png'
 
 interface Einstellungen {
@@ -53,6 +53,28 @@ interface Antwort {
   gestartet?: boolean
   zustand?: Zustand
 }
+
+// Dieselben Farben wie „Menü-Farbe“ im Saskia Client (Werte in stil.css)
+const FARBEN: [string, string, string, string][] = [
+  ['violett', 'Violett', '139, 92, 246', '34, 211, 238'],
+  ['blau', 'Blau', '59, 130, 246', '56, 189, 248'],
+  ['gruen', 'Grün', '22, 163, 74', '163, 230, 53'],
+  ['gold', 'Gold', '217, 119, 6', '250, 204, 21'],
+  ['rosa', 'Rosa', '219, 39, 119', '251, 113, 133'],
+  ['rot', 'Rot', '220, 38, 38', '251, 146, 60']
+]
+
+function farbeLesen(): string {
+  const f = localStorage.getItem('farbe') ?? 'violett'
+  return FARBEN.some(([id]) => id === f) ? f : 'violett'
+}
+
+function farbeSetzen(id: string): void {
+  localStorage.setItem('farbe', id)
+  document.documentElement.dataset.farbe = id
+}
+
+document.documentElement.dataset.farbe = farbeLesen()
 
 type Seite = 'spielen' | 'welten' | 'mods' | 'konto' | 'einstellungen'
 
@@ -142,13 +164,13 @@ function Molekuel(): JSX.Element {
         <defs>
           <radialGradient id="kugelS" cx="35%" cy="30%" r="75%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="55%" stopColor="#c4b5fd" />
-            <stop offset="100%" stopColor="#6d28d9" />
+            <stop offset="50%" style={{ stopColor: 'color-mix(in srgb, rgb(var(--a)) 45%, white)' }} />
+            <stop offset="100%" style={{ stopColor: 'color-mix(in srgb, rgb(var(--a)) 80%, black)' }} />
           </radialGradient>
           <radialGradient id="kugelO" cx="35%" cy="30%" r="75%">
             <stop offset="0%" stopColor="#ffffff" />
-            <stop offset="60%" stopColor="#a5f3fc" />
-            <stop offset="100%" stopColor="#0e7490" />
+            <stop offset="55%" style={{ stopColor: 'color-mix(in srgb, rgb(var(--b)) 45%, white)' }} />
+            <stop offset="100%" style={{ stopColor: 'color-mix(in srgb, rgb(var(--b)) 55%, black)' }} />
           </radialGradient>
           <filter id="leuchten" x="-50%" y="-50%" width="200%" height="200%">
             <feGaussianBlur stdDeviation="8" />
@@ -156,11 +178,11 @@ function Molekuel(): JSX.Element {
         </defs>
         <g className="bahn">
           <ellipse cx="150" cy="150" rx="140" ry="52" fill="none" stroke="rgba(255,255,255,0.10)" />
-          <circle cx="290" cy="150" r="3" fill="#22d3ee" />
+          <circle cx="290" cy="150" r="3" style={{ fill: 'rgb(var(--b))' }} />
         </g>
         <g className="bahn2">
           <ellipse cx="150" cy="150" rx="60" ry="138" fill="none" stroke="rgba(255,255,255,0.07)" />
-          <circle cx="150" cy="12" r="2.5" fill="#a78bfa" />
+          <circle cx="150" cy="12" r="2.5" style={{ fill: 'rgb(var(--a))' }} />
         </g>
         {o.map(([x, y], i) => (
           <g key={i} stroke="rgba(255,255,255,0.55)" strokeWidth="3" strokeLinecap="round">
@@ -168,13 +190,13 @@ function Molekuel(): JSX.Element {
             {i < 2 && <line x1={150 + 8} y1={140 + 4} x2={x + 8} y2={y + 4} strokeWidth="2" opacity="0.6" />}
           </g>
         ))}
-        <circle cx="150" cy="140" r="44" fill="#8b5cf6" opacity="0.5" filter="url(#leuchten)" />
+        <circle cx="150" cy="140" r="44" style={{ fill: 'rgb(var(--a))' }} opacity="0.5" filter="url(#leuchten)" />
         <circle cx="150" cy="140" r="34" fill="url(#kugelS)" />
-        <text x="150" y="150" textAnchor="middle" fontSize="28" fontWeight="800" fill="#1e1b4b">S</text>
+        <text x="150" y="150" textAnchor="middle" fontSize="28" fontWeight="800" fill="#15151c">S</text>
         {o.map(([x, y, r], i) => (
           <g key={i}>
             <circle cx={x} cy={y} r={r} fill="url(#kugelO)" />
-            <text x={x} y={y + 8} textAnchor="middle" fontSize="22" fontWeight="800" fill="#083344">O</text>
+            <text x={x} y={y + 8} textAnchor="middle" fontSize="22" fontWeight="800" fill="#15151c">O</text>
           </g>
         ))}
         <text x="196" y="44" fontSize="24" fontWeight="800" fill="#e4e4e7">2−</text>
@@ -472,32 +494,44 @@ function Spielen(p: {
         </section>
       )}
 
-      <section className="karten">
+      <section className="start-raster">
         <div className="karte">
-          <div className="karte-symbol"><Symbol name="mods" /></div>
-          <div className="karte-titel">Saskia Client {p.zustand.modVersion || ''}</div>
-          <div className="klein">
-            Menü im Spiel: Shift rechts. KI: „!ki …“, Hol-Bot: „!hol holz 10“, „!hol farm“. Zoom: C + Mausrad.
+          <div className="karte-titel">Im Spiel</div>
+          <div className="tasten">
+            <div>Menü vom Saskia Client <kbd>Shift rechts</kbd></div>
+            <div>Zoom (Mausrad: näher) <kbd>C</kbd></div>
+            <div>Hol-Bot, im Chat <kbd>!hol holz 10</kbd></div>
+            <div>KI fragen, im Chat <kbd>!ki …</kbd></div>
           </div>
         </div>
-        <div className="karte">
-          <div className="karte-symbol"><Symbol name="uhr" /></div>
-          <div className="karte-titel">Spielzeit</div>
-          <div className="klein">
-            {p.zustand.einstellungen.spielzeitMin >= 1
-              ? `${dauerText(p.zustand.einstellungen.spielzeitMin)} mit diesem Launcher gespielt`
-              : 'Noch nicht über diesen Launcher gespielt.'}
+        <div className="klein-karten">
+          <div className="karte">
+            <div className="karte-symbol"><Symbol name="uhr" /></div>
+            <div>
+              <div className="karte-titel">
+                {p.zustand.einstellungen.spielzeitMin >= 1 ? dauerText(p.zustand.einstellungen.spielzeitMin) : 'Spielzeit'}
+              </div>
+              <div className="klein">
+                {p.zustand.einstellungen.spielzeitMin >= 1 ? 'mit diesem Launcher gespielt' : 'Noch nicht über diesen Launcher gespielt'}
+              </div>
+            </div>
           </div>
-        </div>
-        <div className="karte klickbar" onClick={() => void l.ordner('skripte')}>
-          <div className="karte-symbol"><Symbol name="code" /></div>
-          <div className="karte-titel">Skripte</div>
-          <div className="klein">Eigene Lua-Skripte. Klick öffnet den Ordner.</div>
-        </div>
-        <div className="karte klickbar" onClick={() => void l.ordner('screenshots')}>
-          <div className="karte-symbol"><Symbol name="bild" /></div>
-          <div className="karte-titel">Screenshots</div>
-          <div className="klein">F2 im Spiel. Klick öffnet den Ordner.</div>
+          <div className="karte klickbar" onClick={() => void l.ordner('skripte')}>
+            <div className="karte-symbol"><Symbol name="code" /></div>
+            <div>
+              <div className="karte-titel">Skripte</div>
+              <div className="klein">Ordner mit deinen Lua-Skripten</div>
+            </div>
+            <span className="weiter"><Symbol name="pfeil" /></span>
+          </div>
+          <div className="karte klickbar" onClick={() => void l.ordner('screenshots')}>
+            <div className="karte-symbol"><Symbol name="bild" /></div>
+            <div>
+              <div className="karte-titel">Screenshots</div>
+              <div className="klein">Im Spiel mit F2</div>
+            </div>
+            <span className="weiter"><Symbol name="pfeil" /></span>
+          </div>
         </div>
       </section>
 
@@ -560,8 +594,11 @@ function Welten(p: { zustand: Zustand; neuLaden: () => Promise<void>; fehler: (t
 
   return (
     <div>
-      <div className="kopfzeile">
-        <h2>Welten</h2>
+      <div className="seitenkopf">
+        <div>
+          <h2>Welten</h2>
+          <p className="klein">Stern: „Spielen“ startet direkt in dieser Welt. „Sichern“ legt eine Kopie an.</p>
+        </div>
         <div className="knopf-reihe">
           <button className="knopf" onClick={() => void l.ordner('sicherungen')}>
             <Symbol name="ordner" /> Sicherungen
@@ -571,15 +608,12 @@ function Welten(p: { zustand: Zustand; neuLaden: () => Promise<void>; fehler: (t
           </button>
         </div>
       </div>
-      <p className="klein">
-        Stern = „Spielen“ startet direkt in dieser Welt. „Sichern“ legt eine Kopie an, falls mal etwas kaputtgeht.
-      </p>
       {meldung && <div className="klein gruen">{meldung}</div>}
       <div className="liste">
         {welten.eigene.length === 0 && <div className="leer-text">Noch keine Welten im Launcher.</div>}
         {welten.eigene.map((w) => (
           <div className="listen-zeile welt" key={w.name}>
-            {w.bild ? <img className="welt-bild" src={w.bild} alt="" /> : <div className="welt-bild leer" />}
+            {w.bild ? <img className="welt-bild" src={w.bild} alt="" /> : <div className="welt-bild leer">{w.name.slice(0, 1).toUpperCase()}</div>}
             <div className="welt-text">
               <div>{w.name}</div>
               <div className="klein">
@@ -692,16 +726,17 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
 
   return (
     <div>
-      <div className="kopfzeile">
-        <h2>Mods</h2>
-        <button className="knopf" onClick={() => void l.ordner('mods')}>
-          <Symbol name="ordner" /> Ordner öffnen
-        </button>
+      <div className="seitenkopf">
+        <div>
+          <h2>Mods</h2>
+          <p className="klein">Fabric API und Saskia Client hält der Launcher selbst aktuell. Weitere Mods findest du unten.</p>
+        </div>
+        <div className="knopf-reihe">
+          <button className="knopf" onClick={() => void l.ordner('mods')}>
+            <Symbol name="ordner" /> Ordner öffnen
+          </button>
+        </div>
       </div>
-      <p className="klein">
-        Fabric API und Saskia Client hält der Launcher selbst aktuell. Unten findest du weitere Mods von Modrinth, die zu
-        Fabric und dieser Minecraft-Version passen.
-      </p>
       <div className="liste">
         {mods.length === 0 && <div className="leer-text">Noch keine Mods. Einmal auf Spielen drücken.</div>}
         {mods.map((m) => (
@@ -736,7 +771,7 @@ function Mods(p: { fehler: (t: string | null) => void }): JSX.Element {
         {treffer?.length === 0 && !laedt && <div className="leer-text">Nichts gefunden.</div>}
         {treffer?.map((t) => (
           <div className="mod-karte" key={t.id}>
-            {t.bild ? <img src={t.bild} alt="" /> : <div className="mod-bild-leer" />}
+            {t.bild ? <img src={t.bild} alt="" /> : <div className="mod-bild-leer">{t.titel.slice(0, 1).toUpperCase()}</div>}
             <div className="mod-text">
               <div className="karte-titel">{t.titel}</div>
               <div className="klein mod-beschreibung">{t.text}</div>
@@ -777,7 +812,12 @@ function KontoSeite(p: {
   const k = p.zustand.konto
   return (
     <div>
-      <h2>Konto</h2>
+      <div className="seitenkopf">
+        <div>
+          <h2>Konto</h2>
+          <p className="klein">Mit welchem Minecraft-Konto du spielst.</p>
+        </div>
+      </div>
       {k ? (
         <div className="konto-karte">
           <div className="kopf gross-kopf">{k.name.slice(0, 1).toUpperCase()}</div>
@@ -871,12 +911,47 @@ function ramTipp(gesamtMb: number, jetztMb: number): string {
 function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => void }): JSX.Element {
   const e = p.zustand.einstellungen
   const [clientId, setClientId] = useState(e.clientId)
+  const [farbe, setFarbe] = useState(farbeLesen)
+  const ramMax = Math.max(4096, Math.min(16384, Math.floor(p.zustand.ramGesamtMb / 2 / 512) * 512))
   const setzen = async (teil: Partial<Einstellungen>): Promise<void> => p.setZustand(await l.einstellungenSetzen(teil))
   const idOk = clientId === '' || /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clientId.trim())
 
   return (
     <div className="einstellungen">
-      <h2>Einstellungen</h2>
+      <div className="seitenkopf">
+        <div>
+          <h2>Einstellungen</h2>
+          <p className="klein">Änderungen gelten sofort.</p>
+        </div>
+      </div>
+
+      <div className="gruppen-titel">Aussehen</div>
+      <div className="gruppe">
+        <div className="einstellung">
+          <div>
+            <div className="karte-titel">Farbe</div>
+            <div className="klein">Für den Launcher. Im Spiel: Menü → Aussehen → Menü-Farbe.</div>
+          </div>
+          <div className="farben">
+            {FARBEN.map(([id, name, a, b]) => (
+              <button
+                key={id}
+                className={`farbe ${farbe === id ? 'an' : ''}`}
+                title={name}
+                aria-label={name}
+                style={{ '--a': a, '--b': b } as CSSProperties}
+                onClick={() => {
+                  farbeSetzen(id)
+                  setFarbe(id)
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="gruppen-titel">Spiel</div>
+      <div className="gruppe">
 
       <div className="einstellung">
         <div>
@@ -890,7 +965,8 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
           <input
             type="range"
             min={2048}
-            max={Math.max(4096, Math.min(16384, Math.floor(p.zustand.ramGesamtMb / 2 / 512) * 512))}
+            max={ramMax}
+            style={{ '--stand': `${Math.min(100, ((e.ramMb - 2048) / (ramMax - 2048)) * 100)}%` } as CSSProperties}
             step={512}
             value={e.ramMb}
             onChange={(ev) => void setzen({ ramMb: Number(ev.target.value) })}
@@ -937,6 +1013,8 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
         <button className="knopf" onClick={() => void l.ordner('spiel')}>
           <Symbol name="ordner" /> Öffnen
         </button>
+      </div>
+
       </div>
 
       <details className="profi">

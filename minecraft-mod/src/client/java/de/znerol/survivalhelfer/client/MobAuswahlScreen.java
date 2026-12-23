@@ -23,9 +23,9 @@ import org.lwjgl.glfw.GLFW;
  * Auswahl, welche Mobs Mob-ESP, Mob-Radar und Mob-Warnung beachten.
  * Klick auf eine Kachel schaltet die Art an/aus. Esc geht zurück ins Menü.
  */
-public class MobAuswahlScreen extends Screen {
-	private static final int KACHEL_H = 22;
-	private static final int LUECKE = 4;
+public class MobAuswahlScreen extends SaskiaScreen {
+	private static final int KACHEL_H = 28;
+	private static final int LUECKE = 6;
 
 	private record Flaeche(int x, int y, int b, int h, Runnable aktion) {
 		boolean drin(double mx, double my) {
@@ -50,13 +50,13 @@ public class MobAuswahlScreen extends Screen {
 	}
 
 	@Override
-	protected void init() {
-		pb = Math.min(this.width - 16, 460);
-		ph = Math.min(this.height - 16, 300);
+	protected void aufbau() {
+		pb = Math.min(this.width - 16, 640);
+		ph = Math.min(this.height - 16, 420);
 		px = (this.width - pb) / 2;
 		py = (this.height - ph) / 2;
-		iy = py + 54;
-		ih = py + ph - 18 - iy;
+		iy = py + 74;
+		ih = py + ph - 24 - iy;
 		if (arten == null) {
 			arten = new ArrayList<>(MobArten.alle());
 			arten.sort(Comparator.comparing(MobArten.Art::name, String.CASE_INSENSITIVE_ORDER));
@@ -64,23 +64,23 @@ public class MobAuswahlScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+	protected void zeichne(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		flaechen.clear();
 		Set<String> auswahl = Einstellungen.mobAuswahl();
 
-		HelferMenu.rund(g, px - 1, py - 1, px + pb + 1, py + ph + 1, HelferMenu.RAND);
-		HelferMenu.rund(g, px, py, px + pb, py + ph, HelferMenu.HINTERGRUND);
+		SaskiaScreen.fenster(g, px, py, pb, ph);
+		Stil.rahmen(g, px, py, px + pb, py + ph, 12, HelferMenu.RAND_HELL);
 
-		int x0 = px + 12;
-		int breiteInnen = pb - 24;
-		g.text(this.font, Component.literal("Mob-Auswahl").withStyle(ChatFormatting.BOLD), x0, py + 13, HelferMenu.TEXT);
+		int x0 = px + 16;
+		int breiteInnen = pb - 32;
+		Stil.text(g, "Mob-Auswahl", x0, py + 16, 13F, true, HelferMenu.TEXT);
 		String zahl = auswahl.size() + " von " + arten.size() + " gewählt";
-		g.text(this.font, zahl, px + pb - 12 - this.font.width(zahl), py + 13, HelferMenu.GRAU);
+		Stil.text(g, zahl, px + pb - 16 - Stil.breite(zahl), py + 18, HelferMenu.GRAU);
 
 		// Schnellknöpfe
 		int bx = x0;
-		bx = knopf(g, bx, py + 28, "Monster", mx, my, () -> setzen(MobArten.monsterIds()));
-		bx = knopf(g, bx, py + 28, "Friedliche", mx, my, () -> {
+		bx = knopf(g, bx, py + 38, "Monster", mx, my, () -> setzen(MobArten.monsterIds()));
+		bx = knopf(g, bx, py + 38, "Friedliche", mx, my, () -> {
 			List<String> ids = new ArrayList<>();
 			for (MobArten.Art a : arten) {
 				if (!a.monster()) {
@@ -89,19 +89,18 @@ public class MobAuswahlScreen extends Screen {
 			}
 			setzen(ids);
 		});
-		bx = knopf(g, bx, py + 28, "Alle", mx, my, () -> {
+		bx = knopf(g, bx, py + 38, "Alle", mx, my, () -> {
 			List<String> ids = new ArrayList<>();
 			for (MobArten.Art a : arten) {
 				ids.add(a.id());
 			}
 			setzen(ids);
 		});
-		bx = knopf(g, bx, py + 28, "Keine", mx, my, () -> setzen(List.of()));
-		g.text(this.font, "Zurück: Esc", px + pb - 12 - this.font.width("Zurück: Esc"), py + 33, HelferMenu.DUNKEL);
-		g.fill(x0, py + 48, x0 + breiteInnen, py + 49, HelferMenu.RAND);
+		bx = knopf(g, bx, py + 38, "Keine", mx, my, () -> setzen(List.of()));
+		Stil.text(g, "Zurück: Esc", px + pb - 16 - Stil.breite("Zurück: Esc"), py + 47, HelferMenu.DUNKEL);
 
 		// Kacheln
-		int spalten = Math.max(1, (breiteInnen + LUECKE) / (100 + LUECKE));
+		int spalten = Math.max(1, (breiteInnen + LUECKE) / (118 + LUECKE));
 		int breite = (breiteInnen - (spalten - 1) * LUECKE) / spalten;
 		int zeilen = (arten.size() + spalten - 1) / spalten;
 		int gesamt = zeilen * (KACHEL_H + LUECKE) - LUECKE;
@@ -109,7 +108,7 @@ public class MobAuswahlScreen extends Screen {
 		int oben = iy - (int) scroll;
 		boolean mausDrin = mx >= x0 && mx < x0 + breiteInnen && my >= iy && my < iy + ih;
 
-		g.enableScissor(x0, iy, x0 + breiteInnen, iy + ih);
+		g.enableScissor(x0 - 2, iy - 1, x0 + breiteInnen + 3, iy + ih);
 		for (int i = 0; i < arten.size(); i++) {
 			MobArten.Art art = arten.get(i);
 			int x = x0 + (i % spalten) * (breite + LUECKE);
@@ -121,11 +120,9 @@ public class MobAuswahlScreen extends Screen {
 			boolean drauf = mausDrin && mx >= x && mx < x + breite && my >= y && my < y + KACHEL_H;
 			HelferMenu.rund(g, x, y, x + breite, y + KACHEL_H,
 					drauf ? HelferMenu.KARTE_DRAUF : (an ? HelferMenu.KARTE_AN : HelferMenu.KARTE));
-			if (an) {
-				g.fill(x, y + 4, x + 2, y + KACHEL_H - 4, HelferMenu.AKZENT);
-			}
-			g.item(stapel.computeIfAbsent(art.ei(), ItemStack::new), x + 4, y + 3);
-			g.text(this.font, this.font.plainSubstrByWidth(art.name(), breite - 28), x + 24, y + 7,
+			Stil.rahmen(g, x, y, x + breite, y + KACHEL_H, 7, an ? Stil.deck(HelferMenu.AKZENT, 0.8F) : HelferMenu.RAND);
+			g.item(stapel.computeIfAbsent(art.ei(), ItemStack::new), x + 7, y + 6);
+			Stil.text(g, Stil.kurz(art.name(), breite - 38), x + 30, y + 10.5F,
 					an ? HelferMenu.TEXT : HelferMenu.GRAU);
 
 			int sichtOben = Math.max(y, iy);
@@ -138,26 +135,21 @@ public class MobAuswahlScreen extends Screen {
 		g.disableScissor();
 
 		if (gesamt > ih) {
-			int sx = px + pb - 6;
-			int laenge = Math.max(16, ih * ih / gesamt);
-			int sy = iy + (int) ((ih - laenge) * (scroll / (gesamt - ih)));
-			g.fill(sx, iy, sx + 2, iy + ih, HelferMenu.RAND);
-			g.fill(sx, sy, sx + 2, sy + laenge, HelferMenu.DUNKEL);
+			HelferMenu.scrollbalken(g, px + pb - 9, iy, ih, gesamt, scroll);
 		}
 
-		g.text(this.font, this.font.plainSubstrByWidth("Gilt für Mob-ESP, Mob-Radar und Mob-Warnung.", breiteInnen),
-				x0, py + ph - 13, HelferMenu.DUNKEL);
+		Stil.text(g, Stil.kurz("Gilt für Mob-ESP, Mob-Radar und Mob-Warnung.", breiteInnen),
+				x0, py + ph - 15, HelferMenu.DUNKEL);
 
-		super.extractRenderState(g, mx, my, delta);
+		super.zeichne(g, mx, my, delta);
 	}
 
 	private int knopf(GuiGraphicsExtractor g, int x, int y, String text, int mx, int my, Runnable aktion) {
-		int b = this.font.width(text) + 12;
-		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 16;
-		HelferMenu.rund(g, x, y, x + b, y + 16, drauf ? HelferMenu.KARTE_DRAUF : HelferMenu.KARTE);
-		g.text(this.font, text, x + 6, y + 4, HelferMenu.TEXT);
-		flaechen.add(new Flaeche(x, y, b, 16, aktion));
-		return x + b + 4;
+		int b = Stil.breite(text) + 20;
+		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 24;
+		HelferMenu.nebenKnopf(g, x, y, b, 24, text, drauf, HelferMenu.TEXT);
+		flaechen.add(new Flaeche(x, y, b, 24, aktion));
+		return x + b + 6;
 	}
 
 	private static void umschalten(String id) {
@@ -173,7 +165,7 @@ public class MobAuswahlScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doppelt) {
+	protected boolean klick(MouseButtonEvent event, boolean doppelt) {
 		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			for (int i = flaechen.size() - 1; i >= 0; i--) {
 				Flaeche f = flaechen.get(i);
@@ -184,22 +176,17 @@ public class MobAuswahlScreen extends Screen {
 				}
 			}
 		}
-		return super.mouseClicked(event, doppelt);
+		return super.klick(event, doppelt);
 	}
 
 	@Override
-	public boolean mouseScrolled(double x, double y, double sx, double sy) {
-		scroll = Math.max(0, scroll - sy * 20);
+	protected boolean rad(double x, double y, double sx, double sy) {
+		scroll = Math.max(0, scroll - sy * 40);
 		return true;
 	}
 
 	@Override
 	public void onClose() {
 		this.minecraft.setScreenAndShow(new HelferMenu());
-	}
-
-	@Override
-	public boolean isPauseScreen() {
-		return false;
 	}
 }

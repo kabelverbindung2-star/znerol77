@@ -21,7 +21,7 @@ import org.lwjgl.glfw.GLFW;
  * "192.168.0.5:25566"), darunter die erlaubten Server (Klick auf ✕ entfernt) und deine gespeicherten Server zum
  * schnellen Hinzufügen.
  */
-public class ServerFreigabe extends Screen {
+public class ServerFreigabe extends SaskiaScreen {
 	private record Flaeche(int x, int y, int b, int h, Runnable aktion) {
 		boolean drin(double mx, double my) {
 			return mx >= x && mx < x + b && my >= y && my < y + h;
@@ -43,14 +43,13 @@ public class ServerFreigabe extends Screen {
 	}
 
 	@Override
-	protected void init() {
-		pb = Math.min(this.width - 16, 420);
-		ph = Math.min(this.height - 16, 280);
+	protected void aufbau() {
+		pb = Math.min(this.width - 16, 500);
+		ph = Math.min(this.height - 16, 360);
 		px = (this.width - pb) / 2;
 		py = (this.height - ph) / 2;
-		feld = new EditBox(this.font, px + 12, py + 46, pb - 24 - 90, 16, Component.literal("Server-Adresse"));
+		feld = new Feld(this.font, px + 16, py + 54, pb - 32 - 102, 24, "Server-Adresse, z. B. meinserver.de");
 		feld.setMaxLength(100);
-		feld.setHint(Component.literal("Server-Adresse, z. B. meinserver.de").withStyle(ChatFormatting.DARK_GRAY));
 		addRenderableWidget(feld);
 		setInitialFocus(feld);
 		gespeichert.clear();
@@ -73,61 +72,73 @@ public class ServerFreigabe extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+	protected void zeichne(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		flaechen.clear();
-		HelferMenu.rund(g, px - 1, py - 1, px + pb + 1, py + ph + 1, HelferMenu.RAND);
-		HelferMenu.rund(g, px, py, px + pb, py + ph, HelferMenu.HINTERGRUND);
-		int x0 = px + 12;
-		g.text(this.font, Component.literal("Mod-Server").withStyle(ChatFormatting.BOLD), x0, py + 12, HelferMenu.TEXT);
-		g.text(this.font, "Nur auf diesen Servern läuft die Mod. Deine eigene Welt geht immer.", x0, py + 27, HelferMenu.GRAU);
-		knopf(g, px + pb - 12 - 84, py + 46, 84, "Hinzufügen", mx, my, this::hinzufuegen);
+		SaskiaScreen.fenster(g, px, py, pb, ph);
+		Stil.rahmen(g, px, py, px + pb, py + ph, 12, HelferMenu.RAND_HELL);
+		int x0 = px + 16;
+		Stil.text(g, "Mod-Server", x0, py + 16, 13F, true, HelferMenu.TEXT);
+		Stil.text(g, "Nur auf diesen Servern läuft die Mod. Deine eigene Welt geht immer.", x0, py + 35, HelferMenu.GRAU);
+		int hx = px + pb - 16 - 94;
+		HelferMenu.hauptKnopf(g, hx, py + 54, 94, 24, "Hinzufügen", mx >= hx && mx < hx + 94 && my >= py + 54 && my < py + 78);
+		flaechen.add(new Flaeche(hx, py + 54, 94, 24, this::hinzufuegen));
 
-		int y = py + 72;
-		g.text(this.font, "Erlaubt:", x0, y, HelferMenu.TEXT);
+		int y = py + 94;
+		Stil.text(g, "Erlaubt:", x0, y, HelferMenu.TEXT);
 		y += 14;
 		List<String> erlaubt = new ArrayList<>(Einstellungen.erlaubteServer());
 		if (erlaubt.isEmpty()) {
-			g.text(this.font, "noch keiner", x0 + 8, y, HelferMenu.DUNKEL);
+			Stil.text(g, "noch keiner", x0 + 8, y, HelferMenu.DUNKEL);
 			y += 14;
 		}
 		for (String a : erlaubt) {
-			if (y > py + ph - 70) {
+			if (y > py + ph - 90) {
 				break;
 			}
-			g.text(this.font, a, x0 + 8, y + 4, HelferMenu.TEXT);
-			knopf(g, px + pb - 12 - 20, y, 20, "✕", mx, my, () -> Einstellungen.serverEntfernen(a));
-			y += 18;
+			int kx = px + pb - 16 - 24;
+			boolean weg = mx >= kx && mx < kx + 20 && my >= y + 2 && my < y + 22;
+			Stil.rund(g, x0, y, px + pb - 16, y + 24, 7, HelferMenu.KARTE);
+			Stil.rahmen(g, x0, y, px + pb - 16, y + 24, 7, HelferMenu.RAND);
+			Stil.rund(g, x0 + 10, y + 9.5F, x0 + 15, y + 14.5F, 2.5F, HelferMenu.GRUEN);
+			Stil.text(g, a, x0 + 22, y + 8.5F, HelferMenu.TEXT);
+			if (weg) {
+				Stil.rund(g, kx, y + 2, kx + 20, y + 22, 6, 0xFF4A1F24);
+			}
+			Stil.kreuz(g, kx + 10, y + 12, weg ? HelferMenu.ROT : HelferMenu.DUNKEL);
+			flaechen.add(new Flaeche(kx, y + 2, 20, 20, () -> Einstellungen.serverEntfernen(a)));
+			y += 28;
 		}
 
 		y += 6;
-		g.text(this.font, "Deine gespeicherten Server (Klick = erlauben):", x0, y, HelferMenu.GRAU);
-		y += 14;
+		if (gespeichert.stream().anyMatch(d -> !Einstellungen.serverErlaubt(d.ip))) {
+			Stil.text(g, "Deine gespeicherten Server (Klick = erlauben):", x0, y, HelferMenu.GRAU);
+		}
+		y += 16;
 		int x = x0;
 		for (ServerData d : gespeichert) {
 			if (Einstellungen.serverErlaubt(d.ip)) {
 				continue;
 			}
 			String t = d.name + " (" + Einstellungen.serverAdresse(d.ip) + ")";
-			int b = this.font.width(t) + 12;
-			if (x + b > px + pb - 12) {
+			int b = Stil.breite(t) + 18;
+			if (x + b > px + pb - 16) {
 				x = x0;
-				y += 20;
+				y += 26;
 			}
-			if (y > py + ph - 30) {
+			if (y > py + ph - 42) {
 				break;
 			}
 			knopf(g, x, y, b, t, mx, my, () -> Einstellungen.serverErlauben(d.ip));
-			x += b + 4;
+			x += b + 6;
 		}
-		g.text(this.font, "Zurück: Esc", px + pb - 12 - this.font.width("Zurück: Esc"), py + ph - 14, HelferMenu.DUNKEL);
-		super.extractRenderState(g, mx, my, delta);
+		Stil.text(g, "Zurück: Esc", px + pb - 16 - Stil.breite("Zurück: Esc"), py + ph - 16, HelferMenu.DUNKEL);
+		super.zeichne(g, mx, my, delta);
 	}
 
 	private void knopf(GuiGraphicsExtractor g, int x, int y, int b, String text, int mx, int my, Runnable aktion) {
-		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 16;
-		HelferMenu.rund(g, x, y, x + b, y + 16, drauf ? HelferMenu.KARTE_DRAUF : HelferMenu.KARTE);
-		g.text(this.font, text, x + (b - this.font.width(text)) / 2, y + 4, HelferMenu.TEXT);
-		flaechen.add(new Flaeche(x, y, b, 16, aktion));
+		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 20;
+		HelferMenu.nebenKnopf(g, x, y, b, 20, text, drauf, HelferMenu.TEXT);
+		flaechen.add(new Flaeche(x, y, b, 20, aktion));
 	}
 
 	@Override
@@ -140,7 +151,7 @@ public class ServerFreigabe extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doppelt) {
+	protected boolean klick(MouseButtonEvent event, boolean doppelt) {
 		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			for (int i = flaechen.size() - 1; i >= 0; i--) {
 				Flaeche f = flaechen.get(i);
@@ -151,7 +162,7 @@ public class ServerFreigabe extends Screen {
 				}
 			}
 		}
-		return super.mouseClicked(event, doppelt);
+		return super.klick(event, doppelt);
 	}
 
 	@Override

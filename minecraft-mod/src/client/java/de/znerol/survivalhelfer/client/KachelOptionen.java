@@ -160,6 +160,10 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.BASE_WEG_AB, "Weg zeigen ab", "Grüne Linie zum nächsten Ziel (Base ab so vielen Punkten oder ein angehaktes Bauwerk unten): "
 						+ "der einfachste Weg hin, am liebsten durch Höhlen und schon gegrabene Gänge. Rot = müsstest du abbauen. 0 = aus.",
 						v -> v == 0 ? "aus" : v + " P"));
+				l.add(schalter(Einstellungen.WEG_LEICHT, "Nur leichte Wege", "Den Weg (z. B. zum Spawner) nur zeigen, wenn du fast nichts abbauen "
+						+ "musst. Ist das nächste Ziel zu fest eingebaut, probiert er die nächsten."));
+				l.add(regler(Einstellungen.WEG_LEICHT_BLOECKE, "Leicht heißt", "So viele Blöcke müssen es weniger sein, damit ein Weg als leicht gilt "
+						+ "(nur mit „Nur leichte Wege“).", v -> "unter " + v + (v == 1 ? " Block" : " Blöcken")));
 				l.addAll(BaseWeg.liste());
 				l.add(regler(Einstellungen.BASE_WEG_GRABEN, "Graben vermeiden", "1: kürzester Weg, gräbt viel. 10: lieber lange Umwege "
 						+ "durch Höhlen und Gänge, gräbt nur wenn nötig.", String::valueOf));

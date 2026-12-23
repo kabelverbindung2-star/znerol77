@@ -331,13 +331,13 @@ final class BasenSuche {
 			// blau leuchten mit Frage in der Mitte
 			int puls = (int) (40 + 30 * Math.sin(jetzt / 200.0));
 			g.fill(0, 0, g.guiWidth(), g.guiHeight(), puls << 24 | 0x3366FF);
-			g.centeredText(font, Component.literal("Ersatz-Rüstung anziehen?").withStyle(ChatFormatting.BOLD), cx, cy - 30, 0xFFFFFFFF);
-			g.centeredText(font, "In " + ((frageBis - jetzt) / 1000 + 1) + " s ja – „!hol nein“ = nicht anziehen", cx, cy - 18, 0xFFBBDDFF);
+			Stil.meldung(g, "Ersatz-Rüstung anziehen?", "In " + ((frageBis - jetzt) / 1000 + 1) + " s ja – „!hol nein“ = nicht anziehen", cx,
+					cy - 48, 0xFFFFFFFF);
 		}
 		if (jetzt < blitzBis) {
 			float st = Math.min(1F, (blitzBis - jetzt) / 800F);
 			g.fill(0, 0, g.guiWidth(), g.guiHeight(), (int) (st * 70) << 24 | (blitzFarbe & 0xFFFFFF));
-			g.centeredText(font, Component.literal(blitzText).withStyle(ChatFormatting.BOLD), cx, cy - 30, blitzFarbe);
+			Stil.meldung(g, blitzText, null, cx, cy - 40, blitzFarbe);
 		}
 	}
 }

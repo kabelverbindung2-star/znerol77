@@ -43,7 +43,7 @@ final class SpielerEsp {
 			}
 			String zeile = (int) Math.round(d) + " m · " + Math.round(s.getHealth()) + " ❤" + (s.getArmorValue() > 0 ? " · Rüstung " + s.getArmorValue() : "")
 					+ (s.isShiftKeyDown() ? " · schleicht" : "");
-			HelferHud.karte(g, font, (int) b[0], (int) b[1], farbe, s.getName().getString(), zeile, s.getMainHandItem(), leben,
+			HelferHud.karte(g, font, b[0], b[1], farbe, s.getName().getString(), zeile, s.getMainHandItem(), leben,
 					leben > 0.6F ? 0xFF55FF55 : leben > 0.3F ? 0xFFFFAA00 : 0xFFFF5555);
 		}
 	}

@@ -98,13 +98,13 @@ final class Esp {
 			}
 		}
 		if (mob != null) {
-			HelferHud.pfeil(g, mc, font, mob.getBoundingBox().getCenter(), 0xFFFF5555, mob.getName().getString() + " " + (int) Math.sqrt(dm) + "m");
+			HelferHud.pfeil(g, mc, font, mob.getBoundingBox().getCenter(), 0xFFFF5555, mob.getName().getString() + " " + (int) Math.sqrt(dm) + "m", 1);
 		}
 		if (spieler != null) {
-			HelferHud.pfeil(g, mc, font, spieler.getBoundingBox().getCenter(), 0xFF55FFFF, spieler.getName().getString() + " " + (int) Math.sqrt(ds) + "m");
+			HelferHud.pfeil(g, mc, font, spieler.getBoundingBox().getCenter(), 0xFF55FFFF, spieler.getName().getString() + " " + (int) Math.sqrt(ds) + "m", 0);
 		}
 		if (item != null) {
-			HelferHud.pfeil(g, mc, font, item.position().add(0, 0.25, 0), 0xFFFFFF55, (int) Math.sqrt(di) + "m");
+			HelferHud.pfeil(g, mc, font, item.position().add(0, 0.25, 0), 0xFFFFFF55, (int) Math.sqrt(di) + "m", 2);
 		}
 	}
 

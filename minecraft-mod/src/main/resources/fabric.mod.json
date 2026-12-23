@@ -18,6 +18,7 @@
 			"de.znerol.survivalhelfer.client.SurvivalHelferClient"
 		]
 	},
+	"accessWidener": "survivalhelfer.accesswidener",
 	"mixins": [
 		{
 			"config": "survivalhelfer.client.mixins.json",

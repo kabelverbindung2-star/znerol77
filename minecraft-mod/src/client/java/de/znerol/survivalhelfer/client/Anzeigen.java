@@ -44,19 +44,16 @@ public final class Anzeigen {
 				if (HelferState.tracers) {
 					double[] b = HelferHud.projizieren(g, mc, s.position().add(0, s.getBbHeight() / 2, 0));
 					if (b != null) {
-						linie(g, g.guiWidth() / 2, g.guiHeight() / 2, (int) b[0], (int) b[1], farbe);
+						Leinwand.linie(g.guiWidth() / 2.0, g.guiHeight() / 2.0, b[0], b[1], 1, Stil.deck(farbe, 0.15F), farbe);
 					}
 				}
-				if (HelferState.nametags && d < 96) {
+				if (HelferState.nametags && d < 96 && !HelferState.spielerEsp) { // Spieler-ESP zeigt den Namen schon
 					double[] b = HelferHud.projizieren(g, mc, s.position().add(0, s.getBbHeight() + 0.6, 0));
 					if (b != null) {
-						String text = s.getName().getString() + "  " + Math.round(s.getHealth() + s.getAbsorptionAmount()) + " ❤  "
-								+ Math.round(d) + " m";
-						int w = font.width(text);
-						int x = (int) b[0];
-						int y = (int) b[1];
-						g.fill(x - w / 2 - 3, y - 2, x + w / 2 + 3, y + 10, 0xA0000000);
-						g.centeredText(font, text, x, y, 0xFFFFFFFF);
+						float leben = s.getHealth() / Math.max(1F, s.getMaxHealth());
+						HelferHud.karte(g, font, b[0], b[1] + 6, farbe, s.getName().getString(), Math.round(d) + " m · "
+								+ Math.round(s.getHealth() + s.getAbsorptionAmount()) + " ❤", null, leben,
+								leben > 0.6F ? 0xFF55FF55 : leben > 0.3F ? 0xFFFFAA00 : 0xFFFF5555);
 					}
 				}
 			}
@@ -82,15 +79,6 @@ public final class Anzeigen {
 	}
 
 	/** Gestrichelte Linie aus kleinen Punkten. */
-	static void linie(GuiGraphicsExtractor g, int x0, int y0, int x1, int y1, int farbe) {
-		int schritte = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 2;
-		for (int i = 0; i <= schritte; i++) {
-			int x = x0 + (x1 - x0) * i / Math.max(1, schritte);
-			int y = y0 + (y1 - y0) * i / Math.max(1, schritte);
-			g.fill(x, y, x + 1, y + 1, farbe);
-		}
-	}
-
 	// ---------------------------------------------------------------- Hole-ESP
 
 	private static boolean hart(Block b) {
@@ -174,9 +162,8 @@ public final class Anzeigen {
 				ende = hit.getLocation();
 				break;
 			}
-			double[] b = HelferHud.projizieren(g, mc, naechste);
-			if (b != null && i > 1) {
-				g.fill((int) b[0], (int) b[1], (int) b[0] + 2, (int) b[1] + 2, farbe);
+			if (i > 1) {
+				Leinwand.linie3(pos, naechste, 1.2, Stil.deck(farbe, Math.min(1, i / 12F)), Stil.deck(farbe, Math.min(1, (i + 1) / 12F)));
 			}
 			pos = naechste;
 			v = v.scale(0.99).add(0, -schwer, 0);

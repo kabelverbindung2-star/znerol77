@@ -7,6 +7,8 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.PriorityQueue;
+import it.unimi.dsi.fastutil.longs.Long2IntOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -21,16 +23,12 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Weg zur Base (seit 1.39.0): Für die nächste Base ab einer einstellbaren Punktzahl sucht er den einfachsten Weg –
  * am liebsten durch Luft, Höhlen und schon gegrabene Gänge, Graben nur wo es nicht anders geht. Gezeichnet als Linie,
- * Blöcke, die du abbauen müsstest, sind rot markiert. Gerechnet wird verteilt über mehrere Ticks, damit nichts ruckelt.
+ * Blöcke, die du abbauen müsstest, sind rot markiert. Gerechnet wird in einem eigenen Faden neben dem Spiel, damit nichts ruckelt.
  */
 final class BaseWeg {
-	private static final int PRO_TICK = 4000;
 	private static final int MAX_KNOTEN = 250_000;
 	/** Suche ohne Ergebnis (zu weit, zugebaut): dann wenigstens die Luftlinie zeigen. */
 	private static boolean keinWeg;
-	/** Wie stark die Suche aufs Ziel drängt; wird bei einem Fehlschlag erhöht (schneller, Weg etwas schlechter). */
-	private static long gier = 13;
-	private static BlockPos sucheStart;
 
 	private static List<BlockPos> weg = List.of();
 	private static List<BlockPos> graben = List.of();
@@ -48,7 +46,9 @@ final class BaseWeg {
 			{"Vergrabener Schatz", "Vergrabener Schatz"}, {"Trial Chamber", "Trial Chamber"}, {"Ruined Portal", "Ruined Portal"},
 			{"Wüstentempel", "Wüstentempel"}, {"Dschungeltempel", "Dschungeltempel"}, {"Dorf", "Dorf"},
 			{"Plünderer-Außenposten", "Plünderer-Außenposten"}, {"Mine", "Mine"}, {"Stronghold", "Stronghold"},
-			{"Antike Stadt", "Antike Stadt"}, {"Ozeanmonument", "Ozeanmonument"}, {"Ruine", "Ozean-Ruine"},
+			{"Antike Stadt", "Antike Stadt"}, {"Ozeanmonument", "Ozeanmonument"}, {"Ozean-Ruine", "Ozean-Ruine"},
+			{"Schiffswrack", "Schiffswrack"}, {"Waldanwesen", "Waldanwesen"}, {"Hexenhütte", "Hexenhütte"}, {"Iglu", "Iglu"},
+			{"Pfadruine", "Pfadruine (Trail Ruins)"}, {"Wüstenbrunnen", "Wüstenbrunnen"},
 			{"Netherfestung", "Netherfestung"}, {"Bastion", "Bastion"}, {"Endstadt", "Endstadt"}};
 	private static final Map<String, Einstellungen.Zahl> ZIEL_ZAHL = new HashMap<>();
 
@@ -88,12 +88,14 @@ final class BaseWeg {
 	private static BlockPos startVorher;
 	private static int pause;
 
-	// laufende Suche
-	private static PriorityQueue<long[]> offen;
-	private static Map<Long, Long> herkunft;
-	private static Map<Long, Integer> kosten;
-	private static BlockPos sucheZiel;
-	private static int knoten;
+	private static Suche suche;
+	private static long keinWegSeit;
+	private static final java.util.concurrent.ExecutorService SUCHER = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "Weg-Suche");
+		t.setDaemon(true);
+		t.setPriority(Thread.MIN_PRIORITY);
+		return t;
+	});
 
 	private BaseWeg() {
 	}
@@ -106,106 +108,252 @@ final class BaseWeg {
 			vergessen();
 			return;
 		}
-		if (offen != null) {
-			weiterSuchen(level);
+		if (suche != null) {
+			if (suche.da) {
+				if (!suche.weg.isEmpty()) {
+					ziel = suche.ziel;
+					weg = suche.weg;
+					glatt = glaetten(weg);
+					graben = suche.graben;
+				}
+				if (suche.weg.isEmpty() && warLeicht) {
+					weg = List.of(); // nur noch Wege mit zu viel Graben: nichts zeigen
+					graben = List.of();
+					ziel = null;
+				}
+				keinWeg = weg.isEmpty(); // keiner gefunden: alten behalten, sonst Luftlinie
+				keinWegSeit = System.currentTimeMillis();
+				gefundenUm = keinWegSeit;
+				suche = null;
+			}
 			return;
 		}
 		if (--pause > 0) {
 			return;
 		}
 		pause = 20;
-		Ziel beste = null;
+		List<Ziel> moeglich = new ArrayList<>();
 		if (zielZahl("base").an()) {
 			for (BaseEsp.Base b : BaseEsp.basen()) {
-				if (b.punkte() >= ab && (beste == null || b.mitte().distanceToSqr(p.position()) < beste.mitte().distanceToSqr(p.position()))) {
-					beste = new Ziel("Base (" + b.punkte() + " Punkte)", b.mitte());
+				if (b.punkte() >= ab) {
+					moeglich.add(new Ziel("Base (" + b.punkte() + " Punkte)", b.mitte()));
 				}
 			}
 		}
 		for (BaseEsp.Struktur st : BaseEsp.sichtbareStrukturen()) {
-			if (zielAn(st.name()) && (beste == null || st.mitte().distanceToSqr(p.position()) < beste.mitte().distanceToSqr(p.position()))) {
-				beste = new Ziel(st.name(), st.mitte());
+			if (zielAn(st.name())) {
+				moeglich.add(new Ziel(st.name(), st.mitte()));
 			}
 		}
-		if (beste == null) {
+		if (moeglich.isEmpty()) {
 			weg = List.of();
 			graben = List.of();
 			ziel = null;
 			return;
 		}
+		moeglich.sort(java.util.Comparator.comparingDouble(z -> z.mitte().distanceToSqr(p.position())));
+		boolean leicht = Einstellungen.WEG_LEICHT.an();
 		BlockPos start = p.blockPosition();
-		boolean neu = !beste.gleich(ziel);
-		if (!neu && startVorher != null && start.distManhattan(startVorher) < 6 && !weg.isEmpty()) {
-			return; // noch aktuell
+		boolean neu = !moeglich.get(0).gleich(naechstes) || leicht != warLeicht;
+		if (!neu && startVorher != null) {
+			if (!weg.isEmpty() && System.currentTimeMillis() - gefundenUm < 30_000 && !zugebaut(level) && (start.distManhattan(startVorher) < 6 || aufDemWeg(start))) {
+				return; // noch aktuell: du bist noch auf dem Weg
+			}
+			if (weg.isEmpty() && keinWeg && start.distManhattan(startVorher) < 24 && System.currentTimeMillis() - keinWegSeit < 20_000) {
+				return; // gerade keiner gefunden: nicht gleich wieder alles absuchen
+			}
 		}
 		if (neu) {
 			weg = List.of(); // nicht mehr den Weg zum alten Ziel zeigen
 			graben = List.of();
 			keinWeg = false;
 		}
-		ziel = beste;
+		naechstes = moeglich.get(0);
+		warLeicht = leicht;
 		startVorher = start;
-		sucheZiel = BlockPos.containing(beste.mitte());
-		gier = 13;
-		sucheAnfangen(start);
+		if (!leicht || neu) {
+			ziel = leicht ? null : naechstes; // bei „nur leichte Wege“ erst zeigen, wenn einer gefunden ist
+		}
+		// Nur leichte Wege: ist das nächste Ziel zu fest eingebaut, die nächsten paar auch probieren
+		List<Ziel> ziele = List.copyOf(moeglich.subList(0, leicht ? Math.min(6, moeglich.size()) : 1));
+		Suche s = new Suche(level, start, ziele, Einstellungen.BASE_WEG_GRABEN.wert(), leicht ? Einstellungen.WEG_LEICHT_BLOECKE.wert() : 0,
+				GrabSpuren.kopie());
+		suche = s;
+		SUCHER.execute(s);
 	}
 
-	private static void sucheAnfangen(BlockPos start) {
-		sucheStart = start;
-		offen = new PriorityQueue<>((a, b) -> Long.compare(a[1], b[1]));
-		herkunft = new HashMap<>();
-		kosten = new HashMap<>();
-		knoten = 0;
-		long s = start.asLong();
-		kosten.put(s, 0);
-		offen.add(new long[] {s, schaetzung(start, sucheZiel)});
+	/** Das nächste Ziel bei der letzten Suche (geführt wird bei „nur leichte Wege“ vielleicht zu einem anderen). */
+	private static Ziel naechstes;
+	private static boolean warLeicht;
+
+	private static long gefundenUm;
+
+	/** Ist etwas auf dem Weg fest geworden, das beim Suchen noch frei war? */
+	private static boolean zugebaut(ClientLevel level) {
+		java.util.Set<BlockPos> geplant = new java.util.HashSet<>(graben);
+		for (BlockPos b : weg) {
+			if (!geplant.contains(b) && level.isLoaded(b)) {
+				BlockState s = level.getBlockState(b);
+				if (!GrabSpuren.frei(s) && s.getFluidState().isEmpty()) {
+					return true;
+				}
+			}
+		}
+		return false;
+	}
+
+	private static boolean aufDemWeg(BlockPos ich) {
+		for (BlockPos b : weg) {
+			if (b.distManhattan(ich) <= 5) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static void vergessen() {
 		weg = List.of();
 		graben = List.of();
 		ziel = null;
-		offen = null;
+		naechstes = null;
+		startVorher = null;
+		if (suche != null) {
+			suche.abbrechen = true;
+			suche = null;
+		}
 	}
 
-	private static long schaetzung(BlockPos a, BlockPos b) {
-		// leicht übergewichtet: schneller, Weg fast so gut
-		return (long) ((Math.abs(a.getX() - b.getX()) + Math.abs(a.getY() - b.getY()) + Math.abs(a.getZ() - b.getZ())) * gier);
-	}
+	/** Ein Weg wird neben dem Spiel gesucht (eigener Faden), damit dabei nichts ruckelt. Liest nur schon geladene Blöcke. */
+	private static final class Suche implements Runnable {
+		private final ClientLevel level;
+		private final BlockPos start;
+		private final List<Ziel> ziele;
+		/** Weniger als so viele Blöcke abbauen, 0 = egal. */
+		private final int unter;
+		private Ziel ziel;
+		private BlockPos hin;
+		private final int grabKosten;
+		private final Map<Long, List<GrabSpuren.Spur>> spuren;
+		private Long2LongOpenHashMap herkunft;
+		volatile boolean abbrechen;
+		/** Ergebnis: fertig ist es, sobald {@code da} true ist. */
+		private List<BlockPos> weg = List.of();
+		private List<BlockPos> graben = List.of();
+		volatile boolean da;
 
-	private static void weiterSuchen(ClientLevel level) {
-		int graben = Einstellungen.BASE_WEG_GRABEN.wert();
-		for (int i = 0; i < PRO_TICK; i++) {
-			if (offen.isEmpty() || knoten++ > MAX_KNOTEN) {
-				if (gier < 100 && sucheStart != null) {
-					gier *= 3; // noch einmal, diesmal gieriger (durch Fels sonst zu viele Möglichkeiten)
-					sucheAnfangen(sucheStart);
+		Suche(ClientLevel level, BlockPos start, List<Ziel> ziele, int grabKosten, int unter, Map<Long, List<GrabSpuren.Spur>> spuren) {
+			this.level = level;
+			this.start = start;
+			this.ziele = ziele;
+			this.unter = unter;
+			this.grabKosten = unter > 0 ? 60 : grabKosten; // so wenig graben wie möglich
+			this.spuren = spuren;
+		}
+
+		@Override
+		public void run() {
+			try {
+				// erst sorgfältig, dann gieriger (durch Fels gibt es sonst zu viele Möglichkeiten)
+				for (Ziel z : ziele) {
+					ziel = z;
+					hin = BlockPos.containing(z.mitte());
+					for (int gier = 13; gier < 300 && !abbrechen && weg.isEmpty(); gier *= 3) {
+						suchen(gier);
+						if (unter > 0) {
+							break; // gieriger hieße mehr graben
+						}
+					}
+					if (abbrechen || !weg.isEmpty()) {
+						break;
+					}
+				}
+			} catch (RuntimeException e) {
+				weg = List.of(); // Chunk wurde gerade entladen: beim nächsten Mal klappt es wieder
+				graben = List.of();
+			}
+			herkunft = null;
+			da = true;
+		}
+
+		private long schaetzung(BlockPos a, int gier) {
+			// leicht übergewichtet: schneller, Weg fast so gut
+			return (long) a.distManhattan(hin) * gier;
+		}
+
+		private void suchen(int gier) {
+			PriorityQueue<long[]> offen = new PriorityQueue<>((a, b) -> Long.compare(a[1], b[1]));
+			Long2IntOpenHashMap kosten = new Long2IntOpenHashMap();
+			kosten.defaultReturnValue(Integer.MAX_VALUE);
+			herkunft = new Long2LongOpenHashMap();
+			kosten.put(start.asLong(), 0);
+			Long2IntOpenHashMap gegraben = new Long2IntOpenHashMap(); // Blöcke bis hierhin (nur, wenn es eine Grenze gibt)
+			offen.add(new long[] {start.asLong(), schaetzung(start, gier), 0});
+			for (int knoten = 0; knoten < MAX_KNOTEN && !offen.isEmpty() && !abbrechen;) {
+				long[] kopf = offen.poll();
+				long jetzt = kopf[0];
+				int g = kosten.get(jetzt);
+				if (kopf[2] > g) {
+					continue; // schon günstiger erreicht
+				}
+				knoten++;
+				BlockPos pos = BlockPos.of(jetzt);
+				if (pos.distManhattan(hin) <= 2) {
+					fertig(jetzt);
 					return;
 				}
-				offen = null; // kein Weg gefunden – alten behalten, sonst Luftlinie
-				keinWeg = weg.isEmpty();
+				for (BlockPos n : nachbarn(pos)) {
+					int c = schritt(level, spuren, pos, n, grabKosten);
+					if (c < 0) {
+						continue;
+					}
+					long nl = n.asLong();
+					int blocke = 0;
+					if (unter > 0) {
+						blocke = gegraben.get(jetzt) + imWeg(n) + (n.getX() == pos.getX() && n.getZ() == pos.getZ() ? 0 : imWeg(n.above()));
+						if (blocke >= unter) {
+							continue;
+						}
+					}
+					if (g + c < kosten.get(nl)) {
+						kosten.put(nl, g + c);
+						if (blocke > 0 || unter > 0) {
+							gegraben.put(nl, blocke);
+						}
+						herkunft.put(nl, jetzt);
+						offen.add(new long[] {nl, g + c + schaetzung(n, gier), g + c});
+					}
+				}
+			}
+		}
+
+		private int imWeg(BlockPos b) {
+			BlockState s = level.getBlockState(b);
+			return GrabSpuren.frei(s) || !s.getFluidState().isEmpty() ? 0 : 1;
+		}
+
+		private void fertig(long ende) {
+			List<BlockPos> w = new ArrayList<>();
+			long k = ende;
+			while (k != start.asLong()) {
+				w.add(BlockPos.of(k));
+				k = herkunft.get(k);
+			}
+			w.add(start);
+			Collections.reverse(w);
+			java.util.Set<BlockPos> g = new java.util.LinkedHashSet<>();
+			for (BlockPos b : w) {
+				for (BlockPos x : new BlockPos[] {b, b.above()}) {
+					BlockState s = level.getBlockState(x);
+					if (!GrabSpuren.frei(s) && s.getFluidState().isEmpty()) {
+						g.add(x);
+					}
+				}
+			}
+			if (unter > 0 && g.size() >= unter) {
 				return;
 			}
-			long jetzt = offen.poll()[0];
-			BlockPos pos = BlockPos.of(jetzt);
-			if (pos.distManhattan(sucheZiel) <= 2) {
-				fertig(level, jetzt);
-				return;
-			}
-			int g = kosten.get(jetzt);
-			for (BlockPos n : nachbarn(pos)) {
-				int c = schritt(level, pos, n, graben);
-				if (c < 0) {
-					continue;
-				}
-				long nl = n.asLong();
-				int ng = g + c;
-				if (ng < kosten.getOrDefault(nl, Integer.MAX_VALUE)) {
-					kosten.put(nl, ng);
-					herkunft.put(nl, jetzt);
-					offen.add(new long[] {nl, ng + schaetzung(n, sucheZiel)});
-				}
-			}
+			weg = w;
+			graben = List.copyOf(g);
 		}
 	}
 
@@ -223,7 +371,7 @@ final class BaseWeg {
 	}
 
 	/** Kosten eines Schritts (×10), -1 = geht nicht. Laufen billig, Graben teuer, Lava nie. */
-	private static int schritt(ClientLevel level, BlockPos von, BlockPos nach, int grabKosten) {
+	private static int schritt(ClientLevel level, Map<Long, List<GrabSpuren.Spur>> spuren, BlockPos von, BlockPos nach, int grabKosten) {
 		int c = 10;
 		if (nach.getY() != von.getY()) {
 			c += 3;
@@ -245,33 +393,10 @@ final class BaseWeg {
 			c += 25;
 		}
 		// Schon gegrabene Gänge sind der unauffälligste Weg
-		if (GrabSpuren.anSpur(nach)) {
+		if (GrabSpuren.anSpur(spuren, nach)) {
 			c -= 4;
 		}
 		return Math.max(c, 4);
-	}
-
-	private static void fertig(ClientLevel level, long ende) {
-		List<BlockPos> w = new ArrayList<>();
-		Long k = ende;
-		while (k != null) {
-			w.add(BlockPos.of(k));
-			k = herkunft.get(k);
-		}
-		Collections.reverse(w);
-		List<BlockPos> g = new ArrayList<>();
-		for (BlockPos b : w) {
-			for (BlockPos x : new BlockPos[] {b, b.above()}) {
-				BlockState s = level.getBlockState(x);
-				if (!GrabSpuren.frei(s) && s.getFluidState().isEmpty()) {
-					g.add(x);
-				}
-			}
-		}
-		weg = w;
-		graben = g;
-		offen = null;
-		keinWeg = false;
 	}
 
 	static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
@@ -283,48 +408,73 @@ final class BaseWeg {
 			luftlinie(g, mc, font, ich);
 			return;
 		}
-		// ab dem Wegpunkt, der dir am nächsten ist (den Teil hinter dir nicht mehr zeigen)
+		linieZeichnen(ich);
+		int rot = Einstellungen.UEBERSICHT.wert() == 0 ? 8 : 60; // einfach: nur, was als Nächstes dran ist
+		for (BlockPos b : graben) {
+			if (rot > 0 && Vec3.atCenterOf(b).distanceToSqr(ich) < 40 * 40 && !GrabSpuren.frei(mc.level.getBlockState(b))) {
+				rot--;
+				HelferHud.blockRahmen(g, mc, b, 0xFFFF5555);
+			}
+		}
+		int meter = (int) Math.sqrt(ziel.mitte().distanceToSqr(ich));
+		int fest = 0;
+		for (BlockPos b : graben) {
+			fest += GrabSpuren.frei(mc.level.getBlockState(b)) ? 0 : 1; // schon abgebaute nicht mehr zählen
+		}
+		HelferHud.schild(g, mc, font, ziel.mitte(), 0xFF55FF9A, "Weg: " + ziel.name(),
+				meter + " m · " + (fest == 0 ? "Weg ist frei" : fest == 1 ? "1 Block abbauen" : fest + " Blöcke abbauen"));
+	}
+
+	private static List<Vec3> glatt = List.of();
+
+	/** Aus den eckigen Block-Schritten eine runde Linie machen. */
+	private static List<Vec3> glaetten(List<BlockPos> weg) {
+		List<Vec3> l = new ArrayList<>();
+		for (BlockPos b : weg) {
+			l.add(Vec3.atBottomCenterOf(b).add(0, 0.12, 0));
+		}
+		for (int runde = 0; runde < 3; runde++) {
+			List<Vec3> n = new ArrayList<>(l);
+			for (int i = 1; i + 1 < l.size(); i++) {
+				n.set(i, l.get(i - 1).add(l.get(i + 1)).scale(0.25).add(l.get(i).scale(0.5)));
+			}
+			l = n;
+		}
+		return l;
+	}
+
+	/** Leuchtendes Band am Boden, grün → türkis zum Ziel hin. Ein sanftes Licht läuft darin in die richtige Richtung. */
+	private static void linieZeichnen(Vec3 ich) {
 		int start = 0;
 		double nah = Double.MAX_VALUE;
-		for (int i = 0; i < weg.size(); i++) {
-			double d = Vec3.atBottomCenterOf(weg.get(i)).distanceToSqr(ich);
+		for (int i = 0; i < glatt.size(); i++) { // der Teil hinter dir wird nicht mehr gezeigt
+			double d = glatt.get(i).distanceToSqr(ich);
 			if (d < nah) {
 				nah = d;
 				start = i;
 			}
 		}
-		double[] vorher = null;
-		int n = weg.size();
-		for (int i = start; i < n; i++) {
-			BlockPos b = weg.get(i);
-			double[] jetzt = HelferHud.projizieren(g, mc, Vec3.atBottomCenterOf(b).add(0, 0.15, 0));
-			if (vorher != null && jetzt != null) {
-				// Farbverlauf grün → türkis zum Ziel hin, nah dicker
-				float t = (float) (i - start) / Math.max(1, n - start);
-				int farbe = 0xFF000000 | mischen(0x55FF55, 0x55DDFF, t);
-				int dicke = jetzt[2] < 12 ? 3 : jetzt[2] < 40 ? 2 : 1;
-				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], 0x66000000, dicke + 2);
-				HelferHud.strich(g, vorher[0], vorher[1], jetzt[0], jetzt[1], farbe, dicke);
-				// alle 6 Schritte ein kleiner Pfeil in Laufrichtung
-				if ((i - start) % 6 == 3 && jetzt[2] < 60) {
-					double w = Math.atan2(jetzt[1] - vorher[1], jetzt[0] - vorher[0]);
-					double mx = (vorher[0] + jetzt[0]) / 2, my = (vorher[1] + jetzt[1]) / 2;
-					for (int s : new int[] {1, -1}) {
-						HelferHud.strich(g, mx + Math.cos(w) * 3, my + Math.sin(w) * 3, mx + Math.cos(w + s * 2.4) * 4, my + Math.sin(w + s * 2.4) * 4,
-								0xFFFFFFFF, 1);
-					}
-				}
+		int n = glatt.size();
+		double zeit = System.currentTimeMillis() % 100_000 / 1000.0;
+		Vec3 quer = null;
+		int f0 = 0;
+		for (int i = start; i + 1 < n; i++) {
+			Vec3 a = glatt.get(i), b = glatt.get(i + 1);
+			Vec3 r = b.subtract(a);
+			double flach = Math.hypot(r.x, r.z);
+			Vec3 quer2 = flach > 0.15 || quer == null ? new Vec3(-r.z, 0, r.x).scale(1 / Math.max(flach, 0.001)) : quer;
+			float t = (float) (i + 1 - start) / Math.max(1, n - start);
+			float licht = (float) Math.pow(0.5 + 0.5 * Math.sin((i + 1) * 0.55 - zeit * 5), 3);
+			float deck = Math.min(1, (i + 1 - start) / 3F) * 0.95F; // direkt vor den Füßen ausblenden
+			int farbe = Stil.deck(Stil.mischen(0xFF000000 | mischen(0x4ADE80, 0x38BDF8, t), 0xFFFFFFFF, licht * 0.55F), deck);
+			if (quer == null) {
+				quer = quer2;
+				f0 = Stil.deck(farbe, 0.2F);
 			}
-			vorher = jetzt;
+			Leinwand.band(a, b, quer, quer2, 0.09, 0.30, f0, farbe);
+			quer = quer2;
+			f0 = farbe;
 		}
-		for (BlockPos b : graben) {
-			if (Vec3.atCenterOf(b).distanceToSqr(ich) < 40 * 40) {
-				HelferHud.blockRahmen(g, mc, b, 0xFFFF5555);
-			}
-		}
-		int meter = (int) Math.sqrt(ziel.mitte().distanceToSqr(ich));
-		HelferHud.schild(g, mc, font, ziel.mitte(), 0xFF55FF55, "Weg: " + ziel.name(),
-				meter + " m · " + (n - start) + " Schritte · " + graben.size() + " Blöcke graben");
 	}
 
 	/** Noch kein Weg (wird gesucht oder keiner gefunden): gestrichelte Linie direkt zum Ziel. */

@@ -175,7 +175,6 @@ public final class Freecam {
 		int h = g.guiHeight();
 		float blink = 0.55F + 0.45F * (float) Math.sin(warnung * 0.5);
 		int farbe = Einstellungen.FREECAM_FARBE.wert() == 0 ? 0x3399FF : 0xFF3333;
-		int a = (int) (blink * 170) << 24;
 		for (int i = 0; i < 6; i++) {
 			int c = (int) (blink * (170 - i * 26)) << 24 | farbe;
 			g.fill(i, i, w - i, i + 1, c);
@@ -185,8 +184,6 @@ public final class Freecam {
 		}
 		String text = angreifer.isEmpty() ? "Du wirst angegriffen!" : "Du wirst angegriffen: " + angreifer + "!";
 		text += "  (" + (int) Math.ceil(mc.player.getHealth()) / 2.0 + " ♥)";
-		int tw = font.width(text);
-		g.fill(w / 2 - tw / 2 - 4, 14, w / 2 + tw / 2 + 4, 28, a & 0x88000000);
-		g.text(font, Component.literal(text), w / 2 - tw / 2, 17, 0xFF000000 | farbe);
+		Stil.meldung(g, text, null, w / 2F, 14, 0xFF000000 | farbe);
 	}
 }

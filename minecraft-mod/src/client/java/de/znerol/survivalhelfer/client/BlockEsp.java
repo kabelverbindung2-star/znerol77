@@ -122,10 +122,7 @@ final class BlockEsp {
 			int farbe = farbe(b);
 			HelferHud.blockRahmen(g, mc, pos, farbe);
 			if (beschriftet.add(b) && pos.distToCenterSqr(ich) < 48 * 48) {
-				double[] s = HelferHud.projizieren(g, mc, Vec3.atCenterOf(pos).add(0, 0.7, 0));
-				if (s != null) {
-					HelferHud.kleinText(g, font, b.getName().getString(), s[0], s[1], farbe);
-				}
+						HelferHud.blockName(g, mc, pos, b.getName().getString(), farbe);
 			}
 		}
 		if (!alle.isEmpty() && Esp.pfeil("block_esp")) {
@@ -133,12 +130,12 @@ final class BlockEsp {
 			Set<Block> mitPfeil = new HashSet<>();
 			for (BlockPos n : alle) {
 				Block b = mc.level.getBlockState(n).getBlock();
-				if (mitPfeil.size() >= 4) {
+				if (mitPfeil.size() >= (Einstellungen.UEBERSICHT.wert() == 0 ? 1 : 4)) {
 					break;
 				}
 				if (bloecke.contains(b) && mitPfeil.add(b)) {
 					HelferHud.pfeil(g, mc, font, Vec3.atCenterOf(n), farbe(b), b.getName().getString() + " " + (int) Math.sqrt(n.distToCenterSqr(ich)) + "m",
-							mitPfeil.size() - 1);
+							2);
 				}
 			}
 		}

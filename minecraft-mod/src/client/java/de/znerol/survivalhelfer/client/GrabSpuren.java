@@ -42,8 +42,13 @@ final class GrabSpuren {
 	}
 
 	/** Auch für den Weg zur Base: Ist hier ein gegrabener Gang? */
-	static boolean anSpur(BlockPos pos) {
-		List<Spur> l = GEFUNDEN.get(ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4));
+	/** Schnappschuss für die Weg-Suche (die läuft in einem eigenen Faden). */
+	static Map<Long, List<Spur>> kopie() {
+		return new HashMap<>(GEFUNDEN);
+	}
+
+	static boolean anSpur(Map<Long, List<Spur>> gefunden, BlockPos pos) {
+		List<Spur> l = gefunden.get(ChunkPos.pack(pos.getX() >> 4, pos.getZ() >> 4));
 		if (l == null) {
 			return false;
 		}
@@ -63,32 +68,41 @@ final class GrabSpuren {
 		LocalPlayer p = mc.player;
 		if (level != letzteWelt) {
 			GEFUNDEN.clear();
+			GEPRUEFT.clear();
 			warteschlange.clear();
 			letzteWelt = level;
 		}
 		if (!HelferState.grabSpuren || level == null || p == null || !Erlaubt.hier(mc)) {
 			return;
 		}
-		if (warteschlange.isEmpty()) {
+		tick++;
+		int cx = p.blockPosition().getX() >> 4, cz = p.blockPosition().getZ() >> 4;
+		if (warteschlange.isEmpty() && tick % 10 == 0) {
 			int weite = Math.min(mc.options.getEffectiveRenderDistance(), Einstellungen.SPUREN_WEITE.wert());
-			int cx = p.blockPosition().getX() >> 4;
-			int cz = p.blockPosition().getZ() >> 4;
 			for (int x = cx - weite; x <= cx + weite; x++) {
 				for (int z = cz - weite; z <= cz + weite; z++) {
-					warteschlange.add(ChunkPos.pack(x, z));
+					long k = ChunkPos.pack(x, z);
+					Integer wann = GEPRUEFT.get(k);
+					// Gänge ändern sich selten: um dich herum alle 5 s, weiter weg jede Minute noch einmal schauen
+					if (wann == null || tick - wann > (Math.max(Math.abs(x - cx), Math.abs(z - cz)) <= 1 ? 100 : 1200)) {
+						warteschlange.add(k);
+					}
 				}
 			}
 			warteschlange.sort(java.util.Comparator.comparingInt((Long k) -> -(Math.abs(ChunkPos.getX(k) - cx) + Math.abs(ChunkPos.getZ(k) - cz))));
 			GEFUNDEN.keySet().removeIf(k -> Math.abs(ChunkPos.getX(k) - cx) > weite + 2 || Math.abs(ChunkPos.getZ(k) - cz) > weite + 2);
+			GEPRUEFT.keySet().removeIf(k -> Math.abs(ChunkPos.getX(k) - cx) > weite + 2 || Math.abs(ChunkPos.getZ(k) - cz) > weite + 2);
 		}
-		// 2 Chunks pro Aufruf (jeden Tick) – ein Chunk sind bis zu 100 000 Blöcke
-		for (int i = 0; i < 2 && !warteschlange.isEmpty(); i++) {
+		// Höchstens 1 ms je Tick anfangen – ein Chunk sind bis zu 100 000 Blöcke
+		long ende = System.nanoTime() + 1_000_000L;
+		while (!warteschlange.isEmpty() && System.nanoTime() < ende) {
 			long k = warteschlange.remove(warteschlange.size() - 1);
 			LevelChunk chunk = level.getChunkSource().getChunk(ChunkPos.getX(k), ChunkPos.getZ(k), ChunkStatus.FULL, false);
 			if (chunk == null) {
 				GEFUNDEN.remove(k);
 				continue;
 			}
+			GEPRUEFT.put(k, tick);
 			List<Spur> l = pruefen(level, chunk);
 			if (l.isEmpty()) {
 				GEFUNDEN.remove(k);
@@ -96,6 +110,21 @@ final class GrabSpuren {
 				GEFUNDEN.put(k, l);
 			}
 		}
+	}
+
+	private static final Map<Long, Integer> GEPRUEFT = new HashMap<>();
+	private static int tick;
+
+	private static boolean fest(BlockState s) {
+		return !s.isAir() && s.getFluidState().isEmpty() && s.isSolidRender();
+	}
+
+	/** Wände auf zwei gegenüberliegenden Seiten? Ohne die ist es weder Schacht noch Gang noch Treppe (fast alles in Höhlen). */
+	private static boolean eng(ClientLevel level, LevelChunkSection sec, int x, int y, int z, BlockPos.MutableBlockPos m, int wx, int wy, int wz) {
+		return fest(x > 0 ? sec.getBlockState(x - 1, y, z) : level.getBlockState(m.set(wx - 1, wy, wz)))
+				&& fest(x < 15 ? sec.getBlockState(x + 1, y, z) : level.getBlockState(m.set(wx + 1, wy, wz)))
+				|| fest(z > 0 ? sec.getBlockState(x, y, z - 1) : level.getBlockState(m.set(wx, wy, wz - 1)))
+				&& fest(z < 15 ? sec.getBlockState(x, y, z + 1) : level.getBlockState(m.set(wx, wy, wz + 1)));
 	}
 
 	private static boolean fest(ClientLevel level, BlockPos pos) {
@@ -133,6 +162,9 @@ final class GrabSpuren {
 						int wx = minX + x, wy = y0 + y, wz = minZ + z;
 						// nur unter der Oberfläche (sonst ist jede Lücke zwischen Bäumen ein "Gang")
 						if (wy >= level.getHeight(Heightmap.Types.MOTION_BLOCKING, wx, wz) - 3) {
+							continue;
+						}
+						if (!eng(level, sec, x, y, z, m, wx, wy, wz)) {
 							continue;
 						}
 						m.set(wx, wy, wz);
@@ -234,11 +266,8 @@ final class GrabSpuren {
 				int farbe = s.art().equals("Schacht") ? 0xFFFF5555 : s.art().equals("Treppe") ? 0xFFFFAA00 : 0xFF55FFFF;
 				Vec3 a = Vec3.atCenterOf(s.von());
 				Vec3 b = Vec3.atCenterOf(s.bis());
-				double[] pa = HelferHud.projizieren(g, mc, a);
-				double[] pb = HelferHud.projizieren(g, mc, b);
-				if (pa != null && pb != null) {
-					Anzeigen.linie(g, (int) pa[0], (int) pa[1], (int) pb[0], (int) pb[1], farbe);
-				}
+				Leinwand.linie3(a, b, 2.2, 0x70000000, 0x70000000);
+				Leinwand.linie3(a, b, 1.3, farbe, Stil.deck(farbe, 0.5F));
 				HelferHud.markierung(g, mc, font, a, farbe, s.art() + " " + s.laenge(), 64);
 			}
 		}
@@ -260,7 +289,7 @@ final class GrabSpuren {
 			}
 		}
 		if (beste != null) {
-			HelferHud.pfeil(g, mc, font, Vec3.atCenterOf(beste.von()), 0xFF55FFFF, beste.art() + " " + (int) Math.sqrt(bd) + "m");
+			HelferHud.pfeil(g, mc, font, Vec3.atCenterOf(beste.von()), 0xFF55FFFF, beste.art() + " " + (int) Math.sqrt(bd) + "m", 3);
 		}
 	}
 

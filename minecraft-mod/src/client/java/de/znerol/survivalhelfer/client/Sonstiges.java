@@ -39,7 +39,7 @@ public final class Sonstiges {
 				}
 			});
 			ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) ->
-					g.centeredText(mc.font, "Auto-Reconnect in " + Math.max(0, ticks[0] / 20 + 1) + " s …", w / 2, 12, 0xFF55FFFF));
+					Stil.mitte(g, "Auto-Reconnect in " + Math.max(0, ticks[0] / 20 + 1) + " s …", w / 2, 12, 0xFF55FFFF));
 		});
 	}
 

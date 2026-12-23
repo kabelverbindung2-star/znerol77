@@ -32,28 +32,34 @@ import org.lwjgl.glfw.GLFW;
  * links die Bereiche, rechts Kacheln mit Symbolen, oben eine Suche.
  * Linksklick schaltet an/aus, Rechtsklick öffnet die Einstellungen der Kachel (mit Taste und Favorit).
  */
-public class HelferMenu extends Screen {
+public class HelferMenu extends SaskiaScreen {
 	// Farben
 	// Diese Farben kann man ändern (Menü-Anpassung), deshalb nicht final
 	static int HINTERGRUND = 0xF2111318;
 	static int SEITE = 0xF20B0C10;
-	static final int RAND = 0xFF262B36;
-	static final int KARTE = 0xFF1A1E27;
-	static final int KARTE_DRAUF = 0xFF232938;
-	static int KARTE_AN = 0xFF1B2B48;
-	static int AKZENT = 0xFF3B82F6;
-	static final int TEXT = 0xFFE6E9EF;
-	static final int GRAU = 0xFF8A93A6;
-	static final int DUNKEL = 0xFF5A6273;
+	static final int RAND = 0xFF23232C;
+	static final int KARTE = 0xFF16161D;
+	static final int KARTE_DRAUF = 0xFF1E1E27;
+	static final int RAND_HELL = 0xFF32323E;
+	static final int GRAU_HELL = 0xFFC4C4CE;
+	/** Wie im Launcher: Violett nach Türkis. */
+	static final int AKZENT_NORMAL = 0xFF8B5CF6;
+	/** Zweite Farbe für Verläufe, passt immer zum Akzent. */
+	static int AKZENT2 = 0xFF22D3EE;
+	static int KARTE_AN = 0xFF2A2145;
+	static int AKZENT = AKZENT_NORMAL;
+	static final int TEXT = 0xFFF4F4F5;
+	static final int GRAU = 0xFF9A9AA6;
+	static final int DUNKEL = 0xFF6B6B76;
 	static final int GRUEN = 0xFF4ADE80;
 	static final int ROT = 0xFFF87171;
 	static final int TUERKIS = 0xFF67E8F9;
 	static final int GOLD = 0xFFFACC15;
 
-	private static final int SEITE_BREITE = 118;
-	private static final int ZEILE = 20;
-	private static final int KARTE_HOEHE = 50;
-	private static final int LUECKE = 6;
+	private static final int SEITE_BREITE = 160;
+	private static final int ZEILE = 25;
+	private static final int KARTE_HOEHE = 48;
+	private static final int LUECKE = 8;
 
 	/** Die Bereiche links. */
 	private enum Bereich {
@@ -129,16 +135,41 @@ public class HelferMenu extends Screen {
 
 	/** Farben aus der Menü-Anpassung übernehmen. */
 	static void farbenAnwenden() {
-		AKZENT = MenueAnpassung.akzent(0xFF3B82F6);
-		KARTE_AN = AKZENT == 0xFF3B82F6 ? 0xFF1B2B48 : mischen(KARTE, AKZENT, 0.22F);
-		Integer h = MenueAnpassung.hintergrund();
-		if (h == null) {
-			HINTERGRUND = 0xF2111318;
-			SEITE = 0xF20B0C10;
-		} else {
-			HINTERGRUND = 0xF2000000 | (mischen(0xFF111318, h, 0.22F) & 0xFFFFFF);
-			SEITE = 0xF2000000 | (mischen(0xFF0B0C10, h, 0.14F) & 0xFFFFFF);
+		AKZENT = MenueAnpassung.akzent(AKZENT_NORMAL);
+		AKZENT2 = Stil.mischen(AKZENT, 0xFFFFFFFF, 0.3F);
+		for (Farbe f : FARBEN) {
+			if ((0xFF000000 | f.a()) == AKZENT) {
+				AKZENT2 = 0xFF000000 | f.b();
+			}
 		}
+		KARTE_AN = mischen(KARTE, AKZENT, 0.22F);
+		Integer h = MenueAnpassung.hintergrund();
+		HINTERGRUND = h == null ? 0xF80E0E13 : 0xF8000000 | mischen(0xFF0E0E13, h, 0.22F) & 0xFFFFFF;
+		SEITE = h == null ? 0xFF0A0A0E : mischen(0xFF0A0A0E, h, 0.14F);
+	}
+
+	/** Die Farben zum Durchklicken (Karte „Menü-Farbe“), je zwei für den Verlauf. */
+	private record Farbe(String name, int a, int b) {
+	}
+
+	private static final List<Farbe> FARBEN = List.of(new Farbe("Violett", 0x8B5CF6, 0x22D3EE), new Farbe("Blau", 0x3B82F6, 0x38BDF8),
+			new Farbe("Grün", 0x16A34A, 0xA3E635), new Farbe("Gold", 0xD97706, 0xFACC15), new Farbe("Rosa", 0xDB2777, 0xFB7185),
+			new Farbe("Rot", 0xDC2626, 0xFB923C));
+
+	private static int farbNummer() {
+		for (int i = 0; i < FARBEN.size(); i++) {
+			if ((0xFF000000 | FARBEN.get(i).a()) == AKZENT) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static void naechsteMenueFarbe() {
+		MenueAnpassung.sichern("Menü-Farbe geändert");
+		int n = (farbNummer() + 1) % FARBEN.size();
+		MenueAnpassung.farbe("akzent", n == 0 ? "standard" : String.format("#%06X", FARBEN.get(n).a()));
+		farbenAnwenden();
 	}
 
 	private static int mischen(int a, int b, float anteil) {
@@ -160,6 +191,7 @@ public class HelferMenu extends Screen {
 	private static String sucheMerken = "";
 	private static String nameMerken = "";
 	private static double scroll;
+	private static double scrollWeich;
 
 	private final List<Flaeche> flaechen = new ArrayList<>();
 	private final Map<Item, ItemStack> stapel = new HashMap<>();
@@ -179,6 +211,7 @@ public class HelferMenu extends Screen {
 
 	public HelferMenu() {
 		super(Component.literal("Saskia Client"));
+		Stil.vonVorn("menue_auf");
 	}
 
 	private static boolean offen(Bereich b) {
@@ -198,41 +231,35 @@ public class HelferMenu extends Screen {
 	}
 
 	@Override
-	protected void init() {
-		farbenAnwenden();
+	protected void aufbau() {
 		offenPruefen();
 		if (offen(Bereich.KI)) {
 			Ki.pruefen();
 		}
-		pb = Math.min(this.width - 16, 460);
-		ph = Math.min(this.height - 16, 300);
+		pb = Math.min(this.width - 16, 700);
+		ph = Math.min(this.height - 16, 440);
 		px = (this.width - pb) / 2;
 		py = (this.height - ph) / 2;
-		ix = px + SEITE_BREITE + 12;
-		ib = px + pb - 12 - ix;
-		iy = py + 36;
-		ih = py + ph - 18 - iy;
+		ix = px + SEITE_BREITE + 16;
+		ib = px + pb - 16 - ix;
+		iy = py + 54;
+		ih = py + ph - 24 - iy;
 
-		int sucheBreite = Math.min(130, ib / 2);
-		suche = new EditBox(this.font, px + pb - 12 - sucheBreite + 16, py + 13, sucheBreite - 20, 10, Component.literal("Suche"));
-		suche.setBordered(false);
+		int sucheBreite = Math.min(170, ib / 2);
+		suche = new Feld(this.font, px + pb - 16 - sucheBreite, py + 15, sucheBreite, 24, "Suchen …");
 		suche.setMaxLength(30);
-		suche.setTextColor(TEXT);
-		suche.setHint(Component.literal("Suchen …").withStyle(ChatFormatting.DARK_GRAY));
 		suche.setValue(sucheMerken);
 		suche.setResponder(text -> {
 			sucheMerken = text;
 			scroll = 0;
+			scrollWeich = 0;
 		});
 		addRenderableWidget(suche);
 
 		nameFeld = null;
 		if (offen(Bereich.WAYPOINTS)) {
-			nameFeld = new EditBox(this.font, ix + 8, iy + 6, ib - 116, 10, Component.literal("Name"));
-			nameFeld.setBordered(false);
+			nameFeld = new Feld(this.font, ix, iy, ib - 112, 24, "Name, z. B. Haus");
 			nameFeld.setMaxLength(24);
-			nameFeld.setTextColor(TEXT);
-			nameFeld.setHint(Component.literal("Name, z. B. Haus").withStyle(ChatFormatting.DARK_GRAY));
 			nameFeld.setValue(nameMerken);
 			nameFeld.setResponder(text -> nameMerken = text);
 			addRenderableWidget(nameFeld);
@@ -298,6 +325,13 @@ public class HelferMenu extends Screen {
 						"Immer Tag oder Nacht, nur für dich. Die echte Uhrzeit bleibt.", null, Einstellungen::naechsteZeit));
 			}
 		}
+		liste.add(new Kachel("menue_farbe", "Menü-Farbe", Bereich.AUSSEHEN, () -> Items.DYE.magenta(), null,
+				() -> farbNummer() < 0 ? "eigene" : FARBEN.get(farbNummer()).name(),
+				"Farbe vom Menü und von den Anzeigen. Klick: nächste Farbe.", null, HelferMenu::naechsteMenueFarbe));
+		liste.add(new Kachel("uebersicht", "Übersicht", Bereich.AUSSEHEN, () -> Items.FILLED_MAP, null,
+				() -> Einstellungen.UEBERSICHT_NAMEN[Einstellungen.UEBERSICHT.wert()],
+				"Wie viele Schilder und Pfeile gleichzeitig da sind. Einfach: nur die 6 wichtigsten Schilder und 3 Pfeile.", null,
+				() -> Einstellungen.UEBERSICHT.setzen((Einstellungen.UEBERSICHT.wert() + 1) % 3)));
 		liste.add(new Kachel("sichtfeld", "Sichtfeld", Bereich.AUSSEHEN, () -> Items.GLASS_PANE, null,
 				Einstellungen::fovName, "Wie weit du zur Seite siehst.", null, Einstellungen::naechsterFov));
 		liste.add(new Kachel("fadenkreuz", "Fadenkreuz", Bereich.AUSSEHEN, () -> Items.TARGET, null,
@@ -527,134 +561,182 @@ public class HelferMenu extends Screen {
 	// ------------------------------------------------------------------ Zeichnen
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
+	protected void zeichne(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
 		flaechen.clear();
 		boolean sucht = !sucheMerken.isBlank();
+		var pose = g.pose();
+		float auf = Stil.weich("menue_auf", true, 0.16F); // beim Öffnen kurz von unten hereingleiten
+		pose.pushMatrix();
+		pose.translate(0, (1 - auf) * 14);
 
 		// Fenster
-		rund(g, px - 1, py - 1, px + pb + 1, py + ph + 1, RAND);
-		rund(g, px, py, px + pb, py + ph, HINTERGRUND);
-		g.fill(px, py + 2, px + SEITE_BREITE, py + ph - 2, SEITE);
-		g.fill(px + 2, py, px + SEITE_BREITE, py + 2, SEITE);
-		g.fill(px + 2, py + ph - 2, px + SEITE_BREITE, py + ph, SEITE);
-		g.fill(px + SEITE_BREITE, py, px + SEITE_BREITE + 1, py + ph, RAND);
+		SaskiaScreen.fenster(g, px, py, pb, ph);
+		Stil.rund(g, px, py, px + SEITE_BREITE + 12, py + ph, 12, SEITE);
+		Stil.rund(g, px + SEITE_BREITE, py, px + SEITE_BREITE + 12, py + ph, 0, HINTERGRUND | 0xFF000000);
+		Stil.rund(g, px + SEITE_BREITE, py, px + SEITE_BREITE + 0.7F, py + ph, 0, RAND);
+		Stil.rahmen(g, px, py, px + pb, py + ph, 12, RAND_HELL);
 
+		offenPruefen();
 		seitenleiste(g, mouseX, mouseY, sucht);
 
-		// Kopfzeile: Titel und Suche
-		offenPruefen();
+		// Kopfzeile: Titel, wie viel an ist, Suche
 		Seite aktuell = seite(offen);
 		String titel = sucht ? "Suche" : aktuell != null ? aktuell.name() : offen;
-		g.text(this.font, Component.literal(titel).withStyle(ChatFormatting.BOLD), ix, py + 13, TEXT);
-		int sx = suche.getX() - 16;
-		rund(g, sx, py + 8, px + pb - 12, py + 26, suche.isFocused() ? 0xFF2A3244 : KARTE);
-		flaechen.add(new Flaeche(sx, py + 8, px + pb - 12 - sx, 18, () -> fokus(suche), null));
-		g.text(this.font, "⌕", sx + 5, py + 13, GRAU);
-		g.fill(ix, py + 31, px + pb - 12, py + 32, RAND);
+		List<Kachel> liste = sichtbareKacheln();
+		int schaltbar = 0;
+		int an = 0;
+		for (Kachel k : liste) {
+			if (k.an() != null) {
+				schaltbar++;
+				an += k.an().getAsBoolean() ? 1 : 0;
+			}
+		}
+		String unter = sucht ? liste.size() + " gefunden" : offen(Bereich.WAYPOINTS) ? Waypoints.alle().size() + " gespeichert"
+				: schaltbar > 0 ? an + " von " + schaltbar + " an" : liste.size() + (liste.size() == 1 ? " Karte" : " Karten");
+		Stil.text(g, titel, ix, py + 17, Stil.TITEL, true, TEXT);
+		Stil.text(g, unter, ix, py + 34, Stil.KLEIN, false, GRAU);
 
 		if (nameFeld != null) {
 			nameFeld.setVisible(!sucht);
 		}
 		if (offen(Bereich.WAYPOINTS) && !sucht) {
 			waypoints(g, mouseX, mouseY);
-			hinweis(g, "Klick auf eine Zeile: anzeigen an/aus   ✕: löschen");
+			hinweis(g, "Klick auf eine Zeile: anzeigen an/aus");
 		} else {
-			kacheln(g, mouseX, mouseY, sucht);
+			kacheln(g, mouseX, mouseY, sucht, liste);
 			hinweis(g, offen(Bereich.SKRIPTE) && !sucht
 					? "Ordner: config/survivalhelfer/skripte"
 					: offen(Bereich.KI) && !sucht
-							? "Im Chat: !ki Frage   !ki neu   !ki rückgängig"
+							? "Im Chat: !ki Frage  ·  !ki neu  ·  !ki rückgängig"
 							: offen(Bereich.MODS) && !sucht
-									? "Klick: laden, dann neu starten   Aus: im Launcher"
-							: "Linksklick: an/aus   Rechtsklick: Einstellungen");
+									? "Klick: laden, dann neu starten  ·  Aus: im Launcher"
+							: "Linksklick: an/aus  ·  Rechtsklick: Einstellungen");
 		}
 
 		// Die Eingabefelder kommen über alles andere
-		super.extractRenderState(g, mouseX, mouseY, delta);
+		super.zeichne(g, mouseX, mouseY, delta);
+		Stil.lupe(g, suche.getX() + suche.getWidth() - 17, py + 24, GRAU);
+		pose.popMatrix();
+		tippZeichnen(g, mouseX, mouseY);
 	}
 
 	private void seitenleiste(GuiGraphicsExtractor g, int mx, int my, boolean sucht) {
-		int x = px + 8;
-		int b = SEITE_BREITE - 16;
-		g.text(this.font, Component.literal("Saskia Client").withStyle(ChatFormatting.BOLD), x + 2, py + 10, TEXT);
-		g.text(this.font, "Version 1.45.0 · 26.2", x + 2, py + 21, DUNKEL);
+		int x = px + 10;
+		int b = SEITE_BREITE - 20;
+		// Zeichen: runder Verlauf mit S
+		Stil.schatten(g, x + 2, py + 16, x + 24, py + 38, 8, Stil.deck(AKZENT, 0.45F));
+		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
+		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
+		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
+		Stil.text(g, "Version 1.46.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
-		int y = py + 36;
-		y = zeile(g, x, y, b, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, mx, my,
-				() -> this.minecraft.setScreenAndShow(new HudEditor()));
-		y += 4;
-		g.text(this.font, "BEREICHE", x + 2, y + 2, DUNKEL);
-		y += 13;
+		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);
-		int hoehe = Math.max(14, Math.min(ZEILE, (py + ph - 4 - y) / Math.max(1, seiten.size())));
+		boolean platzFuerSpieler = this.minecraft.player != null;
+		int unten = py + ph - (platzFuerSpieler ? 44 : 8) - 26;
+		int hoehe = Math.max(15, Math.min(ZEILE, (unten - y) / Math.max(1, seiten.size())));
+		Map<String, Integer> aktive = new HashMap<>();
+		for (Kachel k : anpassen(alleKacheln())) {
+			if (k.an() != null && k.an().getAsBoolean() && !k.bereich().equals(Bereich.KI.name())) {
+				aktive.merge(k.bereich(), 1, Integer::sum);
+			}
+		}
 		for (Seite seite : seiten) {
-			y = zeile(g, x, y, b, hoehe, seite.symbol(), seite.name(), !sucht && seite.schluessel().equals(offen), mx, my, () -> {
+			y = zeile(g, x, y, b, hoehe, seite.symbol(), seite.name(), !sucht && seite.schluessel().equals(offen),
+					aktive.getOrDefault(seite.schluessel(), 0), mx, my, () -> {
 				offen = seite.schluessel();
 				if (offen(Bereich.KI)) {
 					Ki.pruefen();
 				}
 				scroll = 0;
+				scrollWeich = 0;
 				sucheMerken = "";
 				rebuildWidgets();
 			});
 		}
+		zeile(g, x, unten + 2, b, 22, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, 0, mx, my,
+				() -> this.minecraft.setScreenAndShow(new HudEditor()));
 
 		// Unten: Spieler und Position
 		LocalPlayer player = this.minecraft.player;
-		if (player != null && y + 32 < py + ph) {
+		if (player != null) {
 			BlockPos pos = player.blockPosition();
-			g.fill(x, py + ph - 30, x + b, py + ph - 29, RAND);
-			g.text(this.font, this.font.plainSubstrByWidth(player.getName().getString(), b - 4), x + 2, py + ph - 24, TEXT);
-			g.text(this.font, this.font.plainSubstrByWidth("XYZ " + pos.getX() + ", " + pos.getY() + ", " + pos.getZ(), b - 4),
-					x + 2, py + ph - 13, DUNKEL);
+			Stil.linie(g, x, py + ph - 41, x + b, RAND);
+			net.minecraft.client.gui.components.PlayerFaceExtractor.extractRenderState(g, player.getSkin(), x + 4, py + ph - 31, 20);
+			Stil.text(g, Stil.kurz(player.getName().getString(), b - 36, Stil.NORMAL, true), x + 31, py + ph - 30, Stil.NORMAL, true, TEXT);
+			Stil.text(g, Stil.kurz(pos.getX() + ", " + pos.getY() + ", " + pos.getZ(), b - 36, 7.5F, false), x + 31, py + ph - 17,
+					7.5F, false, GRAU);
 		}
-	}
-
-	private int zeile(GuiGraphicsExtractor g, int x, int y, int b, Supplier<Item> symbol, String name, boolean aktiv,
-			int mx, int my, Runnable klick) {
-		return zeile(g, x, y, b, ZEILE, symbol, name, aktiv, mx, my, klick);
 	}
 
 	/** Eine Zeile der Seitenleiste. {@code hoehe} wird kleiner, wenn sonst nicht alle Bereiche passen. */
 	private int zeile(GuiGraphicsExtractor g, int x, int y, int b, int hoehe, Supplier<Item> symbol, String name,
-			boolean aktiv, int mx, int my, Runnable klick) {
+			boolean aktiv, int zahl, int mx, int my, Runnable klick) {
 		int h = hoehe - 2;
 		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + h;
-		if (aktiv) {
-			rund(g, x, y, x + b, y + h, AKZENT);
-		} else if (drauf) {
-			rund(g, x, y, x + b, y + h, 0xFF1C212B);
+		float a = Stil.weich("seite_an:" + name, aktiv, 0.15F);
+		float d = Stil.weich("seite_drauf:" + name, drauf, 0.1F);
+		if (d > 0 && a < 1) {
+			Stil.rund(g, x, y, x + b, y + h, 7, Stil.deck(0xFF1E1E27, d));
 		}
-		g.pose().pushMatrix();
-		g.pose().translate(x + 4, y + (h - 14) / 2F);
-		g.pose().scale(0.875F, 0.875F);
-		g.item(stapel(symbol.get()), 0, 0);
-		g.pose().popMatrix();
-		g.text(this.font, this.font.plainSubstrByWidth(name, b - 24), x + 22, y + (h - 8) / 2 + 1,
-				aktiv ? 0xFFFFFFFF : (drauf ? TEXT : GRAU));
+		if (a > 0) {
+			Stil.verlauf(g, x, y, x + b, y + h, 7, Stil.deck(AKZENT, 0.34F * a), Stil.deck(AKZENT2, 0.10F * a));
+			Stil.verlauf(g, x, y + h * 0.25F, x + 2.5F, y + h * 0.75F, 1.2F, Stil.deck(AKZENT, a), Stil.deck(AKZENT, a));
+		}
+		symbol(g, symbol.get(), x + 9, y + (h - 14) / 2F, 14);
+		Stil.text(g, Stil.kurz(name, b - 34 - (zahl > 0 ? 18 : 0)), x + 30, y + (h - 7) / 2F, Stil.NORMAL, false,
+				Stil.mischen(Stil.mischen(GRAU, TEXT, d), 0xFFFFFFFF, a));
+		if (zahl > 0) {
+			String z = String.valueOf(zahl);
+			float w = Math.max(13, Stil.breite(z, 7.5F, true) + 8);
+			float zy = y + (h - 12) / 2F;
+			Stil.rund(g, x + b - 6 - w, zy, x + b - 6, zy + 12, 6, Stil.deck(AKZENT, 0.28F));
+			Stil.mitte(g, z, x + b - 6 - w / 2, zy + 3.3F, 7.5F, true, Stil.mischen(AKZENT, 0xFFFFFFFF, 0.65F));
+		}
 		flaechen.add(new Flaeche(x, y, b, h, klick, null));
 		return y + hoehe;
 	}
 
-	private void kacheln(GuiGraphicsExtractor g, int mx, int my, boolean sucht) {
-		List<Kachel> liste = sichtbareKacheln();
+	/** Item-Bild in fast beliebiger Größe; gerundet auf ganze Bild-Pixel, damit es scharf bleibt. */
+	private void symbol(GuiGraphicsExtractor g, Item item, float x, float y, float groesse) {
+		float echt = groesse * Stil.menue / 16;
+		float s = Math.max(1, Math.round(echt)) * 16 / Stil.menue;
+		if (s > groesse * 1.3F || s < groesse * 0.75F) {
+			s = groesse;
+		}
+		g.pose().pushMatrix();
+		g.pose().translate(x + (groesse - s) / 2, y + (groesse - s) / 2);
+		g.pose().scale(s / 16, s / 16);
+		g.item(stapel(item), 0, 0);
+		g.pose().popMatrix();
+	}
+
+	private Kachel tipp;
+	private String tippVorher = "";
+	private long tippSeit;
+
+	private void kacheln(GuiGraphicsExtractor g, int mx, int my, boolean sucht, List<Kachel> liste) {
+		tipp = null;
 		if (liste.isEmpty()) {
-			String text = sucht ? "Nichts gefunden." : "Noch keine Favoriten. Rechtsklick auf eine Kachel, dann „Favorit“.";
-			g.textWithWordWrap(this.font, Component.literal(text), ix + 4, iy + 8, ib - 8, GRAU);
+			Stil.mitte(g, sucht ? "Nichts gefunden" : "Noch keine Favoriten", ix + ib / 2F, iy + ih / 2F - 14, 12F, true, TEXT);
+			Stil.mitte(g, sucht ? "Versuch ein anderes Wort." : "Rechtsklick auf eine Karte, dann „Favorit“.", ix + ib / 2F, iy + ih / 2F + 4, GRAU);
 			return;
 		}
 
-		int spalten = Math.max(1, (ib + LUECKE) / (82 + LUECKE));
+		int spalten = Math.max(1, (ib + LUECKE) / (150 + LUECKE));
 		int breite = (ib - (spalten - 1) * LUECKE) / spalten;
 		int zeilen = (liste.size() + spalten - 1) / spalten;
 		int gesamt = zeilen * (KARTE_HOEHE + LUECKE) - LUECKE;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, gesamt - ih)));
-		int oben = iy - (int) scroll;
+		scrollWeich += (scroll - scrollWeich) * 0.35;
+		if (Math.abs(scroll - scrollWeich) < 0.5) {
+			scrollWeich = scroll;
+		}
+		int oben = iy - (int) Math.round(scrollWeich);
 
 		boolean mausImInhalt = mx >= ix && mx < ix + ib && my >= iy && my < iy + ih;
-		Kachel tipp = null;
 
-		g.enableScissor(ix, iy, ix + ib, iy + ih);
+		g.enableScissor(ix - 3, iy - 1, ix + ib + 5, iy + ih);
 		for (int i = 0; i < liste.size(); i++) {
 			Kachel k = liste.get(i);
 			int x = ix + (i % spalten) * (breite + LUECKE);
@@ -667,33 +749,7 @@ public class HelferMenu extends Screen {
 			if (drauf) {
 				tipp = k;
 			}
-			rund(g, x, y, x + breite, y + KARTE_HOEHE, drauf ? KARTE_DRAUF : (an ? KARTE_AN : KARTE));
-			g.item(stapel(k.symbol().get()), x + breite / 2 - 8, y + 6);
-			g.centeredText(this.font, this.font.plainSubstrByWidth(k.name(), breite - 6), x + breite / 2, y + 26, TEXT);
-
-			String unten;
-			int farbe;
-			if (k.wert() != null) {
-				unten = k.wert().get();
-				farbe = "FEHLER".equals(unten) ? ROT : TUERKIS;
-			} else {
-				unten = an ? "AN" : "AUS";
-				farbe = an ? GRUEN : DUNKEL;
-			}
-			g.centeredText(this.font, this.font.plainSubstrByWidth(unten, breite - 6), x + breite / 2, y + 37, farbe);
-
-			if (k.an() != null) {
-				g.fill(x + 8, y + KARTE_HOEHE - 2, x + breite - 8, y + KARTE_HOEHE - 1, an ? AKZENT : RAND);
-			}
-			if (Einstellungen.angepinnt(k.id())) {
-				g.text(this.font, "★", x + breite - 10, y + 3, GOLD);
-			}
-			if (hatEinstellungen(k)) {
-				// Drei kleine Punkte: Rechtsklick hat hier mehr Einstellungen
-				for (int p = 0; p < 3; p++) {
-					g.fill(x + 5 + p * 3, y + 5, x + 6 + p * 3, y + 6, drauf ? TEXT : DUNKEL);
-				}
-			}
+			karte(g, k, x, y, breite, an, drauf);
 
 			int sichtOben = Math.max(y, iy);
 			int sichtH = Math.min(y + KARTE_HOEHE, iy + ih) - sichtOben;
@@ -702,81 +758,181 @@ public class HelferMenu extends Screen {
 			}
 		}
 		g.disableScissor();
-		scrollbalken(g, gesamt);
+		scrollbalken(g, gesamt, iy, ih);
+	}
 
-		if (tipp != null) {
-			List<FormattedCharSequence> zeilenTipp = new ArrayList<>();
-			zeilenTipp.add(Component.literal(tipp.name()).withStyle(ChatFormatting.WHITE).getVisualOrderText());
-			zeilenTipp.addAll(this.font.split(Component.literal(tipp.text()).withStyle(ChatFormatting.GRAY), 170));
-			if (tipp.taste() != null && !tipp.taste().isUnbound()) {
-				zeilenTipp.add(Component.literal("Taste: ").withStyle(ChatFormatting.DARK_GRAY)
-						.append(tipp.taste().getTranslatedKeyMessage().copy().withStyle(ChatFormatting.YELLOW))
-						.getVisualOrderText());
+	private void karte(GuiGraphicsExtractor g, Kachel k, int x, int y, int breite, boolean an, boolean drauf) {
+		float d = Stil.weich("karte_drauf:" + k.id(), drauf, 0.12F);
+		float a = Stil.weich("karte_an:" + k.id(), an, 0.18F);
+		int x2 = x + breite, y2 = y + KARTE_HOEHE;
+		Stil.rund(g, x, y, x2, y2, 9, Stil.mischen(KARTE, KARTE_DRAUF, d));
+		if (a > 0) {
+			Stil.verlauf(g, x, y, x2, y2, 9, Stil.deck(AKZENT, 0.24F * a), Stil.deck(AKZENT2, 0.05F * a));
+		}
+		Stil.rahmen(g, x, y, x2, y2, 9, Stil.mischen(Stil.mischen(RAND, RAND_HELL, d), Stil.deck(AKZENT, 0.75F), a));
+
+		// Bild auf dunklem Feld
+		Stil.rund(g, x + 9, y + 10, x + 37, y + 38, 7, Stil.mischen(0xFF0D0D12, Stil.mischen(0xFF0D0D12, AKZENT, 0.25F), a));
+		symbol(g, k.symbol().get(), x + 14, y + 15, 18);
+
+		boolean schalter = k.an() != null && k.wert() == null;
+		int tx = x + 45;
+		float platz = breite - 45 - (schalter ? 40 : 10);
+		boolean stern = Einstellungen.angepinnt(k.id());
+		String name = Stil.kurz(k.name(), platz - (stern ? 11 : 0), Stil.NORMAL, true);
+		Stil.text(g, name, tx, y + 14, Stil.NORMAL, true, TEXT);
+		if (stern) {
+			Stil.text(g, "★", tx + Stil.breite(name, Stil.NORMAL, true) + 3, y + 14.5F, 8.5F, false, GOLD);
+		}
+		if (k.wert() != null) {
+			String wert = k.wert().get();
+			Stil.text(g, Stil.kurz(wert, platz, Stil.KLEIN, false), tx, y + 28, Stil.KLEIN, false,
+					"FEHLER".equals(wert) ? ROT : Stil.mischen(AKZENT2, 0xFFFFFFFF, 0.25F));
+		} else {
+			boolean taste = k.taste() != null && !k.taste().isUnbound();
+			String unten = taste ? "Taste " + k.taste().getTranslatedKeyMessage().getString() : k.text();
+			Stil.text(g, Stil.kurz(unten, platz, Stil.KLEIN, false), tx, y + 28, Stil.KLEIN, false, GRAU);
+		}
+		if (schalter) {
+			Stil.schalter(g, x2 - 34, y + 17.5F, a, drauf);
+		}
+		if (d > 0 && hatEinstellungen(k)) {
+			// Drei kleine Punkte: Rechtsklick hat hier mehr Einstellungen
+			for (int p = 0; p < 3; p++) {
+				Stil.rund(g, x2 - 15 + p * 3.5F, y + 6, x2 - 13 + p * 3.5F, y + 8, 1, Stil.deck(TEXT, d));
 			}
-			g.setTooltipForNextFrame(zeilenTipp, mx, my);
+		}
+	}
+
+	/** Erklärung neben der Maus. Kommt erst nach einem kurzen Moment, damit sie beim Suchen nicht stört. */
+	private void tippZeichnen(GuiGraphicsExtractor g, int mx, int my) {
+		String jetzt = tipp == null ? "" : tipp.id();
+		if (!jetzt.equals(tippVorher)) {
+			tippVorher = jetzt;
+			tippSeit = System.currentTimeMillis();
+			Stil.vonVorn("tipp");
+		}
+		if (tipp == null || System.currentTimeMillis() - tippSeit < 350) {
+			return;
+		}
+		List<String> zeilen = Stil.umbrechen(tipp.text(), 210, 8.5F);
+		String taste = tipp.taste() != null && !tipp.taste().isUnbound() ? tipp.taste().getTranslatedKeyMessage().getString() : null;
+		tippKasten(g, mx, my, this.width, this.height, tipp.name(), zeilen, taste, Stil.weich("tipp", true, 0.12F));
+	}
+
+	/** Kasten mit Text neben der Maus, bleibt immer im Bild. {@code titel} und {@code taste} dürfen null sein. */
+	static void tippKasten(GuiGraphicsExtractor g, int mx, int my, int bildB, int bildH, String titel, List<String> zeilen,
+			String taste, float t) {
+		float b = titel == null ? 0 : Stil.breite(titel, Stil.NORMAL, true);
+		for (String z : zeilen) {
+			b = Math.max(b, Stil.breite(z, 8.5F, false));
+		}
+		b += 20;
+		float h = 16 + (titel == null ? 0 : 13) + zeilen.size() * 11 - 3 + (taste == null ? 0 : 17);
+		float x = mx + 14 + b > bildB - 4 ? mx - 10 - b : mx + 14;
+		x = Math.max(4, x);
+		float y = Math.max(4, Math.min(my + 10, bildH - h - 4));
+		g.nextStratum();
+		Stil.schatten(g, x, y + 3, x + b, y + h + 3, 12, Stil.deck(0xB0000000, t));
+		Stil.rund(g, x, y, x + b, y + h, 8, Stil.deck(0xFF1B1B23, t));
+		Stil.rahmen(g, x, y, x + b, y + h, 8, Stil.deck(RAND_HELL, t));
+		y += 8;
+		if (titel != null) {
+			Stil.text(g, titel, x + 10, y + 1, Stil.NORMAL, true, Stil.deck(TEXT, t));
+			y += 14;
+		}
+		for (String z : zeilen) {
+			Stil.text(g, z, x + 10, y, 8.5F, false, Stil.deck(titel == null ? TEXT : GRAU_HELL, t));
+			y += 11;
+		}
+		if (taste != null) {
+			y += 1;
+			float w = Stil.breite(taste, 8F, true) + 10;
+			Stil.rund(g, x + 10, y, x + 10 + w, y + 13, 4, Stil.deck(0xFF2E2E3A, t));
+			Stil.text(g, taste, x + 15, y + 3.6F, 8F, true, Stil.deck(TEXT, t));
+			Stil.text(g, "Taste", x + 15 + w, y + 3.6F, 8F, false, Stil.deck(GRAU, t));
 		}
 	}
 
 	private void waypoints(GuiGraphicsExtractor g, int mx, int my) {
-		// Eingabe + Speichern-Knopf
-		rund(g, ix, iy, ix + ib - 102, iy + 20, nameFeld != null && nameFeld.isFocused() ? 0xFF2A3244 : KARTE);
-		flaechen.add(new Flaeche(ix, iy, ib - 102, 20, () -> fokus(nameFeld), null));
-		int kx = ix + ib - 96;
-		boolean drauf = mx >= kx && mx < ix + ib && my >= iy && my < iy + 20;
-		rund(g, kx, iy, ix + ib, iy + 20, drauf ? 0xFF5B9BFF : AKZENT);
-		g.centeredText(this.font, "Hier speichern", kx + 48, iy + 6, 0xFFFFFFFF);
-		flaechen.add(new Flaeche(kx, iy, 96, 20, this::wegpunktSpeichern, null));
+		tipp = null;
+		// Speichern-Knopf neben dem Eingabefeld
+		int kx = ix + ib - 104;
+		boolean drauf = mx >= kx && mx < ix + ib && my >= iy && my < iy + 24;
+		hauptKnopf(g, kx, iy, 104, 24, "Hier speichern", drauf);
+		flaechen.add(new Flaeche(kx, iy, 104, 24, this::wegpunktSpeichern, null));
 
 		List<Waypoints.Punkt> punkte = List.copyOf(Waypoints.alle());
-		int oben0 = iy + 28;
+		int oben0 = iy + 34;
 		int hoehe = iy + ih - oben0;
 		if (punkte.isEmpty()) {
-			g.textWithWordWrap(this.font, Component.literal("Noch keine Waypoints. Gib oben einen Namen ein und klick auf \"Hier speichern\"."),
-					ix + 4, oben0 + 4, ib - 8, GRAU);
+			Stil.mitte(g, "Noch keine Waypoints", ix + ib / 2F, oben0 + hoehe / 2F - 14, 12F, true, TEXT);
+			Stil.mitte(g, "Gib oben einen Namen ein und klick auf „Hier speichern“.", ix + ib / 2F, oben0 + hoehe / 2F + 4, GRAU);
 			return;
 		}
 
-		int zeileH = 24;
-		int gesamt = punkte.size() * zeileH - 4;
+		int zeileH = 38;
+		int gesamt = punkte.size() * zeileH - LUECKE;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, gesamt - hoehe)));
-		int oben = oben0 - (int) scroll;
+		scrollWeich += (scroll - scrollWeich) * 0.35;
+		int oben = oben0 - (int) Math.round(scrollWeich);
 		LocalPlayer player = this.minecraft.player;
 		String dimension = this.minecraft.level != null ? this.minecraft.level.dimension().identifier().toString() : "";
 
-		g.enableScissor(ix, oben0, ix + ib, oben0 + hoehe);
+		int h = zeileH - LUECKE;
+		g.enableScissor(ix - 3, oben0 - 1, ix + ib + 5, oben0 + hoehe);
 		for (int i = 0; i < punkte.size(); i++) {
 			Waypoints.Punkt p = punkte.get(i);
 			int y = oben + i * zeileH;
-			if (y + 20 < oben0 || y > oben0 + hoehe) {
+			if (y + h < oben0 || y > oben0 + hoehe) {
 				continue;
 			}
-			boolean imBild = my >= oben0 && my < oben0 + hoehe;
-			boolean zeileDrauf = imBild && mx >= ix && mx < ix + ib - 24 && my >= y && my < y + 20;
-			boolean loeschenDrauf = imBild && mx >= ix + ib - 20 && mx < ix + ib && my >= y && my < y + 20;
-			rund(g, ix, y, ix + ib - 24, y + 20, zeileDrauf ? KARTE_DRAUF : KARTE);
-			g.fill(ix + 6, y + 6, ix + 14, y + 14, p.aktiv ? TUERKIS : DUNKEL);
-			String name = this.font.plainSubstrByWidth(p.name, ib / 3);
-			g.text(this.font, name, ix + 20, y + 6, p.aktiv ? TEXT : GRAU);
-			String rest = p.x + ", " + p.y + ", " + p.z;
+			boolean imBild = my >= oben0 && my < oben0 + hoehe && my >= y && my < y + h;
+			boolean loeschenDrauf = imBild && mx >= ix + ib - 28 && mx < ix + ib;
+			boolean zeileDrauf = imBild && mx >= ix && mx < ix + ib - 28;
+			float d = Stil.weich("wp_drauf:" + i, zeileDrauf, 0.1F);
+			float a = Stil.weich("wp_an:" + p.name + p.x + p.z, p.aktiv, 0.18F);
+			Stil.rund(g, ix, y, ix + ib, y + h, 9, Stil.mischen(KARTE, KARTE_DRAUF, d));
+			Stil.rahmen(g, ix, y, ix + ib, y + h, 9, Stil.mischen(RAND, RAND_HELL, d));
+			Stil.schalter(g, ix + 10, y + (h - 13) / 2F, a, zeileDrauf);
+			Stil.text(g, Stil.kurz(p.name, ib - 190, Stil.NORMAL, true), ix + 44, y + 8, Stil.NORMAL, true, Stil.mischen(GRAU, TEXT, a));
+			Stil.text(g, p.x + ", " + p.y + ", " + p.z, ix + 44, y + 20.5F, Stil.KLEIN, false, GRAU);
 			if (player != null && dimension.equals(p.dimension)) {
 				double dx = p.x + 0.5 - player.getX();
 				double dz = p.z + 0.5 - player.getZ();
-				rest += "  ·  " + Math.round(Math.sqrt(dx * dx + dz * dz)) + " m";
+				String m = Math.round(Math.sqrt(dx * dx + dz * dz)) + " m";
+				Stil.text(g, m, ix + ib - 36 - Stil.breite(m, Stil.NORMAL, true), y + (h - 7) / 2F, Stil.NORMAL, true,
+						Stil.mischen(AKZENT2, 0xFFFFFFFF, 0.25F));
 			}
-			int restX = ix + 26 + this.font.width(name);
-			g.text(this.font, this.font.plainSubstrByWidth(rest, Math.max(0, ix + ib - 30 - restX)), restX, y + 6, DUNKEL);
-			rund(g, ix + ib - 20, y, ix + ib, y + 20, loeschenDrauf ? 0xFF4A1F24 : KARTE);
-			g.centeredText(this.font, "✕", ix + ib - 10, y + 6, ROT);
+			if (loeschenDrauf) {
+				Stil.rund(g, ix + ib - 27, y + (h - 20) / 2F, ix + ib - 7, y + (h + 20) / 2F, 6, 0xFF4A1F24);
+			}
+			Stil.kreuz(g, ix + ib - 17, y + h / 2F, loeschenDrauf ? ROT : DUNKEL);
 
 			int sichtOben = Math.max(y, oben0);
-			int sichtH = Math.min(y + 20, oben0 + hoehe) - sichtOben;
+			int sichtH = Math.min(y + h, oben0 + hoehe) - sichtOben;
 			if (sichtH > 0) {
-				flaechen.add(new Flaeche(ix, sichtOben, ib - 24, sichtH, () -> Waypoints.umschalten(p), null));
-				flaechen.add(new Flaeche(ix + ib - 20, sichtOben, 20, sichtH, () -> Waypoints.entfernen(p), null));
+				flaechen.add(new Flaeche(ix, sichtOben, ib - 28, sichtH, () -> Waypoints.umschalten(p), null));
+				flaechen.add(new Flaeche(ix + ib - 28, sichtOben, 28, sichtH, () -> Waypoints.entfernen(p), null));
 			}
 		}
 		g.disableScissor();
-		scrollbalken(g, gesamt + 28);
+		scrollbalken(g, gesamt, oben0, hoehe);
+	}
+
+	/** Knopf mit Farbverlauf für die wichtigste Aktion. */
+	static void hauptKnopf(GuiGraphicsExtractor g, int x, int y, int b, int h, String text, boolean drauf) {
+		float d = Stil.weich("knopf:" + text, drauf, 0.12F);
+		Stil.schatten(g, x, y + 2, x + b, y + h + 2, 8, Stil.deck(AKZENT, 0.25F + 0.3F * d));
+		Stil.verlauf(g, x, y, x + b, y + h, 7, Stil.mischen(AKZENT, 0xFFFFFFFF, 0.15F * d), Stil.mischen(AKZENT2, 0xFFFFFFFF, 0.15F * d));
+		Stil.mitte(g, text, x + b / 2F, y + (h - 7) / 2F, Stil.NORMAL, true, 0xFFFFFFFF);
+	}
+
+	/** Einfacher Knopf. */
+	static void nebenKnopf(GuiGraphicsExtractor g, int x, int y, int b, int h, String text, boolean drauf, int farbe) {
+		Stil.rund(g, x, y, x + b, y + h, 6, drauf ? 0xFF2E2E3A : 0xFF22222B);
+		Stil.rahmen(g, x, y, x + b, y + h, 6, drauf ? 0xFF4A4A59 : RAND_HELL);
+		Stil.mitte(g, text, x + b / 2F, y + (h - 7) / 2F, farbe);
 	}
 
 	private void fokus(EditBox feld) {
@@ -803,43 +959,36 @@ public class HelferMenu extends Screen {
 		}
 	}
 
-	private void scrollbalken(GuiGraphicsExtractor g, int gesamt) {
-		if (gesamt <= ih) {
+	private void scrollbalken(GuiGraphicsExtractor g, int gesamt, int y0, int h) {
+		scrollbalken(g, px + pb - 9, y0, h, gesamt, scrollWeich);
+	}
+
+	static void scrollbalken(GuiGraphicsExtractor g, int x, int y0, int h, int gesamt, double stand) {
+		if (gesamt <= h) {
 			return;
 		}
-		int x = px + pb - 6;
-		int laenge = Math.max(16, ih * ih / gesamt);
-		int y = iy + (int) ((ih - laenge) * (scroll / (gesamt - ih)));
-		g.fill(x, iy, x + 2, iy + ih, RAND);
-		g.fill(x, y, x + 2, y + laenge, DUNKEL);
+		int laenge = Math.max(24, h * h / gesamt);
+		float y = y0 + (float) ((h - laenge) * (stand / (gesamt - h)));
+		Stil.rund(g, x, y, x + 3, y + laenge, 1.5F, 0xFF3A3A46);
 	}
 
 	private void hinweis(GuiGraphicsExtractor g, String text) {
-		g.text(this.font, this.font.plainSubstrByWidth(text, ib), ix, py + ph - 13, DUNKEL);
+		Stil.text(g, Stil.kurz(text, ib, Stil.KLEIN, false), ix, py + ph - 15, Stil.KLEIN, false, DUNKEL);
 	}
 
 	private ItemStack stapel(Item item) {
 		return stapel.computeIfAbsent(item, ItemStack::new);
 	}
 
-	/** Rechteck mit abgerundeten Ecken (2 Pixel). Die Teile überlappen sich nicht, damit Durchsichtiges gleich bleibt. */
 	static void rund(GuiGraphicsExtractor g, int x1, int y1, int x2, int y2, int farbe) {
-		if (x2 - x1 < 4 || y2 - y1 < 4) {
-			g.fill(x1, y1, x2, y2, farbe);
-			return;
-		}
-		g.fill(x1 + 2, y1, x2 - 2, y1 + 1, farbe);
-		g.fill(x1 + 1, y1 + 1, x2 - 1, y1 + 2, farbe);
-		g.fill(x1, y1 + 2, x2, y2 - 2, farbe);
-		g.fill(x1 + 1, y2 - 2, x2 - 1, y2 - 1, farbe);
-		g.fill(x1 + 2, y2 - 1, x2 - 2, y2, farbe);
+		Stil.rund(g, x1, y1, x2, y2, 7, farbe);
 	}
 
 	// ------------------------------------------------------------------ Eingaben
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doppelt) {
-		if (super.mouseClicked(event, doppelt)) {
+	protected boolean klick(MouseButtonEvent event, boolean doppelt) {
+		if (super.klick(event, doppelt)) {
 			return true;
 		}
 		// Klick daneben: Eingabefelder verlieren den Fokus
@@ -863,12 +1012,12 @@ public class HelferMenu extends Screen {
 	}
 
 	@Override
-	public boolean mouseScrolled(double x, double y, double sx, double sy) {
+	protected boolean rad(double x, double y, double sx, double sy) {
 		if (x >= ix && x < ix + ib && y >= iy && y < iy + ih) {
-			scroll = Math.max(0, scroll - sy * 20);
+			scroll = Math.max(0, scroll - sy * 40);
 			return true;
 		}
-		return super.mouseScrolled(x, y, sx, sy);
+		return super.rad(x, y, sx, sy);
 	}
 
 	@Override
@@ -884,10 +1033,5 @@ public class HelferMenu extends Screen {
 			return true;
 		}
 		return super.keyPressed(event);
-	}
-
-	@Override
-	public boolean isPauseScreen() {
-		return false;
 	}
 }

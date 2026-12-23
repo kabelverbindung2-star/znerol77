@@ -114,6 +114,20 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.46.0: weniger Lag, schönere Anzeigen, bessere Erkennung, übersichtlicher**
+    - **Viel weniger Lag:** Die Weg-Suche läuft jetzt neben dem Spiel statt mittendrin, Grab-Spuren und Base-ESP merken
+      sich, was sie schon geprüft haben. Im Test (13 Anzeigen an) brauchte die Mod rund 90 % weniger Rechenzeit.
+    - **Schönere ESPs:** glatte, leicht gefüllte Kästen (Doppeltruhe = ein Kasten), glatte Pfeile, Item-ESP mit weichem
+      Lichtstrahl in der Farbe vom Item (Diamant türkis, Netherit lila …), runde Karten.
+    - **Übersichtlicher:** Neue Kachel „Übersicht“ (Aussehen): einfach (6 Schilder, 3 Pfeile, das Wichtigste zuerst),
+      mehr oder alles. Schilder liegen nicht mehr übereinander oder über den Anzeigen am Rand.
+    - **Weg-Linie:** leuchtendes Band am Boden ohne Pfeile; das Licht läuft in die richtige Richtung. Neu: „Nur leichte
+      Wege“ (Rechtsklick auf Base-ESP) zeigt den Weg nur, wenn du weniger als 5 Blöcke abbauen musst (Zahl einstellbar).
+    - **Bessere Erkennung:** neue Chunks werden zuerst geprüft. Neu erkannt: Waldanwesen, Hexenhütte, Iglu, Pfadruine,
+      Schiffswrack, Wüstenbrunnen. Basen auch an Betten, Beton, Äckern, Schienen, Gemälden …; dabei steht, was es ist
+      (Haus, Lager, Feld, Redstone-Anlage, Portal).
+    - **Menü und Launcher** im neuen Aussehen. Das Mausrad verstellt in den Einstellungen keine Regler mehr aus
+      Versehen (nur noch mit Strg).
   - **Neu in 1.45.0: Mace-Helfer genauer und unauffälliger, Hacks bleiben an, Weg-Linie zuverlässiger, Bot dreht wie mit der Maus**
     - **Mace-Helfer:** Nimmt nur noch Gegner, die du beim Fallen wirklich erreichst (nicht den, der weit daneben steht);
       von denen den, bei dem du am wenigsten danebenlandest. Schlägt nur zu, wenn der Schlag jetzt sicher trifft

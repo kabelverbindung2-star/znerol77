@@ -204,18 +204,13 @@ public final class Extras {
 		}
 		if (System.currentTimeMillis() < zoomAnzeigeBis && SurvivalHelferClient.zoomt()) {
 			String text = "Zoom " + (zoomZiel < 10 ? String.format(java.util.Locale.ROOT, "%.1f", zoomZiel) : String.valueOf((int) zoomZiel)) + "x";
-			g.centeredText(font, text, g.guiWidth() / 2, g.guiHeight() / 2 + 14, 0xFFFFFFFF);
+			Stil.mitte(g, text, g.guiWidth() / 2, g.guiHeight() / 2 + 14, 0xFFFFFFFF);
 		}
 	}
 
-	/** Farbe nach Seltenheit: normal weiß, ungewöhnlich gelb, selten türkis, episch pink. */
+	/** Farbe vom Leuchten um das Item selbst (dieselbe wie bei Strahl und Karte). */
 	public static int seltenheitsFarbe(ItemStack s) {
-		return switch (s.getRarity()) {
-			case UNCOMMON -> 0xFFFF55;
-			case RARE -> 0x55FFFF;
-			case EPIC -> 0xFF55FF;
-			default -> 0xFFFFFF;
-		};
+		return itemFarbe(s) & 0xFFFFFF;
 	}
 
 	private static void itemsZeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font, LocalPlayer p) {
@@ -235,14 +230,8 @@ public final class Extras {
 		List<ItemEntity> schon = new ArrayList<>();
 		for (ItemEntity e : items) {
 			ItemStack s = e.getItem();
-			int farbe = 0xFF000000 | seltenheitsFarbe(s);
+			int farbe = itemFarbe(s);
 			Vec3 pos = e.getPosition(mc.getDeltaTracker().getGameTimeDeltaPartialTick(true));
-			if (strahl) {
-				strahl(g, mc, pos, farbe);
-			}
-			if (!namen) {
-				continue;
-			}
 			boolean doppelt = false;
 			for (ItemEntity a : schon) {
 				if (a.getItem().is(s.getItem()) && a.distanceToSqr(e) < 1.5 * 1.5) {
@@ -260,51 +249,47 @@ public final class Extras {
 					anzahl += a.getItem().getCount();
 				}
 			}
-			double[] b = HelferHud.projizieren(g, mc, pos.add(0, 0.5, 0));
+			boolean besonders = farbe != NORMALES_ITEM;
+			if (strahl) {
+				Leinwand.strahl(pos.add(0, 0.05, 0), besonders ? 5 : 2.2, besonders ? 0.09 : 0.05, besonders ? farbe : 0xFFB8BCD0);
+			}
+			double[] b = namen ? HelferHud.projizieren(g, mc, pos.add(0, 0.65, 0)) : null;
 			if (b != null) {
 				int abstand = (int) Math.round(e.distanceTo(p));
-				HelferHud.karte(g, font, (int) b[0], (int) b[1], farbe, s.getHoverName().getString() + (anzahl > 1 ? " ×" + anzahl : ""),
+				HelferHud.karte(g, font, b[0], b[1], farbe, s.getHoverName().getString() + (anzahl > 1 ? "  ×" + anzahl : ""),
 						abstand >= 3 ? abstand + " m" : null, s, -1, 0);
 			}
 		}
 	}
 
-	/** Leuchtender Strahl vom Item nach oben, oben immer durchsichtiger. */
-	private static void strahl(GuiGraphicsExtractor g, Minecraft mc, Vec3 unten, int farbe) {
-		double hoehe = 6;
-		int stuecke = 24;
-		double[] vorher = HelferHud.projizieren(g, mc, unten);
-		for (int i = 1; i <= stuecke; i++) {
-			double[] b = HelferHud.projizieren(g, mc, unten.add(0, hoehe * i / stuecke, 0));
-			if (b != null && vorher != null) {
-				int breite = Mth.clamp((int) Math.round(b[3] / b[2] * 0.12), 1, 10);
-				int alpha = (int) (200 * (1 - (i - 1) / (double) stuecke));
-				int f = (alpha << 24) | (farbe & 0xFFFFFF);
-				int x = (int) Math.round((b[0] + vorher[0]) / 2);
-				int y1 = (int) Math.round(Math.min(b[1], vorher[1]));
-				int y2 = (int) Math.round(Math.max(b[1], vorher[1])) + 1;
-				g.fill(x - breite / 2 - 1, y1, x + breite / 2 + 1, y2, f);
-				if (breite >= 3) {
-					// heller Kern in der Mitte
-					g.fill(x - breite / 6, y1, x + breite / 6 + 1, y2, ((alpha * 3 / 4) << 24) | 0xFFFFFF);
-				}
-			}
-			vorher = b;
+	private static final int NORMALES_ITEM = 0xFFD4D4DC;
+
+	/** Farbe nach Wert: was sich zu holen lohnt, leuchtet in seiner eigenen Farbe, normales Zeug bleibt grau. */
+	private static int itemFarbe(ItemStack s) {
+		String id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+		if (id.contains("netherite") || id.equals("ancient_debris")) {
+			return 0xFFE879F9;
 		}
+		if (id.contains("diamond")) {
+			return 0xFF22D3EE;
+		}
+		if (id.contains("emerald")) {
+			return 0xFF34D399;
+		}
+		if (id.contains("shulker") || id.equals("elytra") || id.equals("totem_of_undying")) {
+			return 0xFFFF77DD;
+		}
+		return switch (s.getRarity()) {
+			case UNCOMMON -> 0xFFFACC15;
+			case RARE -> 0xFF60A5FA;
+			case EPIC -> 0xFFF472F6;
+			default -> s.isEnchanted() ? 0xFFA78BFA : id.contains("gold") ? 0xFFFBBF24 : NORMALES_ITEM;
+		};
 	}
 
 	private static void linie(GuiGraphicsExtractor g, Minecraft mc, Vec3 a, Vec3 b, int farbe) {
-		double[] pa = HelferHud.projizieren(g, mc, a);
-		double[] pb = HelferHud.projizieren(g, mc, b);
-		if (pa == null || pb == null || pa[2] > 20 || pa[2] < 1.2 || pb[2] < 1.2) {
-			return;
-		}
-		int schritte = Math.max(2, (int) (Math.hypot(pb[0] - pa[0], pb[1] - pa[1]) / 2));
-		for (int i = 0; i <= schritte; i++) {
-			double t = i / (double) schritte;
-			int x = (int) Math.round(pa[0] + (pb[0] - pa[0]) * t);
-			int y = (int) Math.round(pa[1] + (pb[1] - pa[1]) * t);
-			g.fill(x, y, x + 1, y + 1, farbe);
+		if (a.distanceToSqr(mc.player.position()) < 20 * 20) {
+			Leinwand.linie3(a, b, 1, farbe, farbe);
 		}
 	}
 }

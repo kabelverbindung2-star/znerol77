@@ -2396,29 +2396,19 @@ final class HolBot {
 			};
 		}
 		String naechstes = art == Art.HERSTELLEN ? "Ziel: " + zielName : "";
-		g.centeredText(font, "Hol-Bot: " + plan, g.guiWidth() / 2, 52, 0xFFFFDD55);
-		if (!naechstes.isEmpty()) {
-			g.centeredText(font, naechstes, g.guiWidth() / 2, 63, 0xFFBBBBBB);
-		}
+		Stil.meldung(g, "Hol-Bot: " + plan, naechstes.isEmpty() ? null : naechstes, g.guiWidth() / 2F, 44, 0xFFFFDD55);
 	}
 
 	private static void linie(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, Vec3 a, Vec3 b, int farbe) {
-		int schritte = Math.max(2, (int) (a.distanceTo(b) * 6));
-		for (int i = 0; i <= schritte; i++) {
-			double[] s = HelferHud.projizieren(g, mc, a.lerp(b, i / (double) schritte));
-			if (s != null) {
-				int x = (int) s[0];
-				int y = (int) s[1];
-				g.fill(x - 1, y - 1, x + 1, y + 1, farbe);
-			}
-		}
+		Leinwand.linie3(a, b, 2.4, 0x70000000, 0x70000000);
+		Leinwand.linie3(a, b, 1.5, farbe, farbe);
 	}
 
 	private static void schild(net.minecraft.client.gui.GuiGraphicsExtractor g, Minecraft mc, net.minecraft.client.gui.Font font,
 			Vec3 wo, String text, int farbe) {
 		double[] s = HelferHud.projizieren(g, mc, wo);
 		if (s != null) {
-			g.centeredText(font, text, (int) s[0], (int) s[1] - 4, farbe);
+			HelferHud.kleinText(g, font, text, s[0], s[1], farbe);
 		}
 	}
 

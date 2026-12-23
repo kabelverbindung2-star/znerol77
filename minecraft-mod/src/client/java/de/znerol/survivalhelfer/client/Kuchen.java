@@ -5,6 +5,10 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.mojang.blaze3d.platform.NativeImage;
+import de.znerol.survivalhelfer.SurvivalHelfer;
+import net.minecraft.client.renderer.texture.DynamicTexture;
+import net.minecraft.resources.Identifier;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -132,56 +136,83 @@ final class Kuchen {
 			return;
 		}
 		int r = 26;
-		int breite = 150;
-		int hoehe = 2 * r + 14 + Math.max(0, stuecke.size() * 10 - 2 * r) + 12;
+		int breite = 154;
+		int hoehe = 14 + Math.max(2 * r, stuecke.size() * 10) + 15;
 		int ecke = Einstellungen.KUCHEN_ECKE.wert();
-		int x0 = ecke == 0 || ecke == 1 ? g.guiWidth() - breite - 6 : 6;
-		int y0 = ecke == 0 || ecke == 2 ? 6 + (ecke == 0 ? 40 : 0) : g.guiHeight() - hoehe - (ecke == 1 ? 40 : 60);
-		g.fill(x0 - 3, y0 - 3, x0 + breite + 3, y0 + hoehe + 3, 0x88000000);
+		int x0 = ecke == 0 || ecke == 1 ? g.guiWidth() - breite - 10 : 10;
+		int y0 = ecke == 0 || ecke == 2 ? 10 + (ecke == 0 ? 40 : 0) : g.guiHeight() - hoehe - (ecke == 1 ? 40 : 60);
+		HelferHud.besetzt(x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3);
+		Stil.rund(g, x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3, 6, 0xD0101014);
+		Stil.rahmen(g, x0 - 6, y0 - 6, x0 + breite + 6, y0 + hoehe + 3, 6, HelferMenu.RAND_HELL);
 		long rest = Math.max(0, (naechstes - System.currentTimeMillis()) / 1000);
-		g.text(font, "Pie-Chart" + (summe != null ? " (zählt …)" : " (neu in " + rest + " s)"), x0, y0, 0xFFFFFFFF);
-		int mx = x0 + r, my = y0 + 12 + r;
+		Stil.text(g, "Pie-Chart", x0, y0, Stil.NORMAL, true, 0xFFFFFFFF);
+		String zeit = summe != null ? "zählt …" : "neu in " + rest + " s";
+		Stil.text(g, zeit, x0 + breite - Stil.breite(zeit, 7.5F, false), y0 + 1.5F, 7.5F, false, HelferMenu.GRAU);
+		int ky = y0 + 14 + Math.max(0, stuecke.size() * 10 - 2 * r) / 2;
+		if (stuecke.isEmpty()) {
+			Stil.mitte(g, "nichts", x0 + r, ky + r - 4, 0xFF888888);
+		} else {
+			if (gemalt != stuecke) {
+				gemalt = stuecke;
+				malen();
+			}
+			Stil.bild(g, BILD, x0, ky, x0 + 2 * r, ky + 2 * r);
+		}
+		// Legende rechts
+		float ly = y0 + 14 + Math.max(0, 2 * r - stuecke.size() * 10) / 2F;
+		for (Stueck s : stuecke) {
+			Stil.rund(g, x0 + 2 * r + 9, ly + 1, x0 + 2 * r + 15, ly + 7, 3, s.farbe());
+			String zahl = s.anzahl() + "×";
+			Stil.text(g, zahl, x0 + 2 * r + 19, ly + 0.5F, 8.5F, true, 0xFFFFFFFF);
+			float nx = x0 + 2 * r + 22 + Stil.breite(zahl, 8.5F, true);
+			Stil.text(g, Stil.kurz(s.name(), x0 + breite - nx, 8.5F, false), nx, ly + 0.5F, 8.5F, false, 0xFFDDDDDD);
+			ly += 10;
+		}
+		Stil.text(g, Stil.kurz(urteil, breite, 8.5F, true), x0, y0 + hoehe - 8, 8.5F, true, urteilFarbe);
+	}
+
+	private static final Identifier BILD = Identifier.fromNamespaceAndPath(SurvivalHelfer.MOD_ID, "stil/pie");
+	private static final int KANTE = 192;
+	private static List<Stueck> gemalt;
+	private static DynamicTexture textur;
+
+	/** Malt den Ring einmal neu, wenn sich die Zahlen ändern (glatte Kanten durch 3x3 Punkte je Pixel). */
+	private static void malen() {
+		if (textur == null) {
+			textur = new DynamicTexture(() -> "pie", new NativeImage(KANTE, KANTE, false));
+			Minecraft.getInstance().getTextureManager().register(BILD, textur);
+		}
 		double gesamt = 0;
 		for (Stueck s : stuecke) {
 			gesamt += s.wert();
 		}
-		if (gesamt > 0) {
-			// Kuchen Zeile für Zeile: gleiche Farbe am Stück füllen
-			for (int dy = -r; dy <= r; dy++) {
-				int halb = (int) Math.sqrt(r * r - dy * dy);
-				int start = -halb;
-				int farbeVorher = 0;
-				for (int dx = -halb; dx <= halb + 1; dx++) {
-					int farbe = 0;
-					if (dx <= halb) {
-						double w = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * gesamt;
-						for (Stueck s : stuecke) {
-							w -= s.wert();
-							if (w <= 0) {
-								farbe = s.farbe();
-								break;
-							}
+		double m = KANTE / 2.0;
+		for (int x = 0; x < KANTE; x++) {
+			for (int y = 0; y < KANTE; y++) {
+				int n = 0, rot = 0, gruen = 0, blau = 0;
+				for (int p = 0; p < 9; p++) {
+					double dx = x + (p % 3 + 0.5) / 3 - m, dy = y + (p / 3 + 0.5) / 3 - m;
+					double a = Math.hypot(dx, dy);
+					if (a > m || a < m * 0.52) {
+						continue;
+					}
+					double w = (Math.atan2(dx, -dy) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI) * gesamt;
+					int f = stuecke.getLast().farbe();
+					for (Stueck s : stuecke) {
+						w -= s.wert();
+						if (w <= 0) {
+							f = s.farbe();
+							break;
 						}
 					}
-					if (farbe != farbeVorher) {
-						if (farbeVorher != 0) {
-							g.fill(mx + start, my + dy, mx + dx, my + dy + 1, farbeVorher);
-						}
-						start = dx;
-						farbeVorher = farbe;
-					}
+					n++;
+					rot += f >> 16 & 255;
+					gruen += f >> 8 & 255;
+					blau += f & 255;
 				}
+				textur.getPixels().setPixel(x, y, n == 0 ? 0 : 255 * n / 9 << 24 | rot / n << 16 | gruen / n << 8 | blau / n);
 			}
-		} else {
-			g.text(font, "nichts", mx - 12, my - 4, 0xFF888888);
 		}
-		// Legende rechts
-		int ly = y0 + 12;
-		for (Stueck s : stuecke) {
-			g.fill(x0 + 2 * r + 6, ly + 1, x0 + 2 * r + 12, ly + 7, s.farbe());
-			g.text(font, font.plainSubstrByWidth(s.anzahl() + "x " + s.name(), breite - 2 * r - 14), x0 + 2 * r + 15, ly, 0xFFDDDDDD);
-			ly += 10;
-		}
-		g.text(font, font.plainSubstrByWidth(urteil, breite), x0, y0 + hoehe - 10, urteilFarbe);
+		textur.upload();
 	}
 }

@@ -284,8 +284,8 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 		if (player.tickCount % 10 == 0) {
 			HelferHud.truhenSuchen(mc);
-			BaseEsp.tick(mc);
 		}
+		BaseEsp.tick(mc);
 		GrabSpuren.tick(mc);
 		BlockEsp.tick(mc);
 		Kuchen.tick(mc);

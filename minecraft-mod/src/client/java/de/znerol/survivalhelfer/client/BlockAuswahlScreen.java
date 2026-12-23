@@ -23,9 +23,9 @@ import net.minecraft.world.level.block.Block;
 import org.lwjgl.glfw.GLFW;
 
 /** Block-ESP: Blöcke aussuchen (Suche oben, Klick schaltet an/aus, gewählte stehen vorne). Esc geht zurück. */
-public class BlockAuswahlScreen extends Screen {
-	private static final int KACHEL_H = 22;
-	private static final int LUECKE = 4;
+public class BlockAuswahlScreen extends SaskiaScreen {
+	private static final int KACHEL_H = 28;
+	private static final int LUECKE = 6;
 
 	private record Eintrag(String id, String name, Item item) {
 	}
@@ -49,13 +49,13 @@ public class BlockAuswahlScreen extends Screen {
 	}
 
 	@Override
-	protected void init() {
-		pb = Math.min(this.width - 16, 460);
-		ph = Math.min(this.height - 16, 300);
+	protected void aufbau() {
+		pb = Math.min(this.width - 16, 640);
+		ph = Math.min(this.height - 16, 420);
 		px = (this.width - pb) / 2;
 		py = (this.height - ph) / 2;
-		iy = py + 54;
-		ih = py + ph - 18 - iy;
+		iy = py + 74;
+		ih = py + ph - 24 - iy;
 		if (alle == null) {
 			List<Eintrag> l = new ArrayList<>();
 			for (Block b : BuiltInRegistries.BLOCK) {
@@ -68,8 +68,7 @@ public class BlockAuswahlScreen extends Screen {
 			l.sort((a, b) -> a.name().compareToIgnoreCase(b.name()));
 			alle = l;
 		}
-		feld = new EditBox(this.font, px + 12, py + 28, Math.min(200, pb - 24), 16, Component.literal("Suche"));
-		feld.setHint(Component.literal("Suchen, z. B. Diamant oder diamond"));
+		feld = new Feld(this.font, px + 16, py + 38, Math.min(260, pb - 32), 24, "Suchen, z. B. Diamant oder diamond");
 		feld.setValue(suche);
 		feld.setResponder(t -> {
 			suche = t;
@@ -94,29 +93,28 @@ public class BlockAuswahlScreen extends Screen {
 	}
 
 	@Override
-	public void extractRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
+	protected void zeichne(GuiGraphicsExtractor g, int mx, int my, float delta) {
 		flaechen.clear();
 		Set<String> an = new HashSet<>(Einstellungen.blockEspBloecke());
-		HelferMenu.rund(g, px - 1, py - 1, px + pb + 1, py + ph + 1, HelferMenu.RAND);
-		HelferMenu.rund(g, px, py, px + pb, py + ph, HelferMenu.HINTERGRUND);
-		int x0 = px + 12;
-		int breiteInnen = pb - 24;
-		g.text(this.font, Component.literal("Block-ESP: Blöcke wählen").withStyle(ChatFormatting.BOLD), x0, py + 13, HelferMenu.TEXT);
+		SaskiaScreen.fenster(g, px, py, pb, ph);
+		Stil.rahmen(g, px, py, px + pb, py + ph, 12, HelferMenu.RAND_HELL);
+		int x0 = px + 16;
+		int breiteInnen = pb - 32;
+		Stil.text(g, "Block-ESP: Blöcke wählen", x0, py + 16, 13F, true, HelferMenu.TEXT);
 		String zahl = an.size() + " gewählt";
-		g.text(this.font, zahl, px + pb - 12 - this.font.width(zahl), py + 13, HelferMenu.GRAU);
-		int bx = x0 + Math.min(200, pb - 24) + 8;
-		knopf(g, bx, py + 28, "Keine", mx, my, () -> setzen(List.of()));
-		g.fill(x0, py + 48, x0 + breiteInnen, py + 49, HelferMenu.RAND);
+		Stil.text(g, zahl, px + pb - 16 - Stil.breite(zahl), py + 18, HelferMenu.GRAU);
+		int bx = x0 + Math.min(260, pb - 32) + 8;
+		knopf(g, bx, py + 38, "Keine", mx, my, () -> setzen(List.of()));
 
 		List<Eintrag> liste = sichtbar();
-		int spalten = Math.max(1, (breiteInnen + LUECKE) / (130 + LUECKE));
+		int spalten = Math.max(1, (breiteInnen + LUECKE) / (145 + LUECKE));
 		int breite = (breiteInnen - (spalten - 1) * LUECKE) / spalten;
 		int zeilen = (liste.size() + spalten - 1) / spalten;
 		int gesamt = zeilen * (KACHEL_H + LUECKE) - LUECKE;
 		scroll = Math.max(0, Math.min(scroll, Math.max(0, gesamt - ih)));
 		int oben = iy - (int) scroll;
 		boolean mausDrin = mx >= x0 && mx < x0 + breiteInnen && my >= iy && my < iy + ih;
-		g.enableScissor(x0, iy, x0 + breiteInnen, iy + ih);
+		g.enableScissor(x0 - 2, iy - 1, x0 + breiteInnen + 3, iy + ih);
 		for (int i = 0; i < liste.size(); i++) {
 			Eintrag e = liste.get(i);
 			int x = x0 + (i % spalten) * (breite + LUECKE);
@@ -127,11 +125,9 @@ public class BlockAuswahlScreen extends Screen {
 			boolean gewaehlt = an.contains(e.id());
 			boolean drauf = mausDrin && mx >= x && mx < x + breite && my >= y && my < y + KACHEL_H;
 			HelferMenu.rund(g, x, y, x + breite, y + KACHEL_H, drauf ? HelferMenu.KARTE_DRAUF : (gewaehlt ? HelferMenu.KARTE_AN : HelferMenu.KARTE));
-			if (gewaehlt) {
-				g.fill(x, y + 4, x + 2, y + KACHEL_H - 4, HelferMenu.AKZENT);
-			}
-			g.item(stapel.computeIfAbsent(e.item(), ItemStack::new), x + 4, y + 3);
-			g.text(this.font, this.font.plainSubstrByWidth(e.name(), breite - 28), x + 24, y + 7, gewaehlt ? HelferMenu.TEXT : HelferMenu.GRAU);
+			Stil.rahmen(g, x, y, x + breite, y + KACHEL_H, 7, gewaehlt ? Stil.deck(HelferMenu.AKZENT, 0.8F) : HelferMenu.RAND);
+			g.item(stapel.computeIfAbsent(e.item(), ItemStack::new), x + 7, y + 6);
+			Stil.text(g, Stil.kurz(e.name(), breite - 38), x + 30, y + 10.5F, gewaehlt ? HelferMenu.TEXT : HelferMenu.GRAU);
 			int sichtOben = Math.max(y, iy);
 			int sichtH = Math.min(y + KACHEL_H, iy + ih) - sichtOben;
 			if (sichtH > 0) {
@@ -141,22 +137,17 @@ public class BlockAuswahlScreen extends Screen {
 		}
 		g.disableScissor();
 		if (gesamt > ih) {
-			int sx = px + pb - 6;
-			int laenge = Math.max(16, ih * ih / gesamt);
-			int sy = iy + (int) ((ih - laenge) * (scroll / (gesamt - ih)));
-			g.fill(sx, iy, sx + 2, iy + ih, HelferMenu.RAND);
-			g.fill(sx, sy, sx + 2, sy + laenge, HelferMenu.DUNKEL);
+			HelferMenu.scrollbalken(g, px + pb - 9, iy, ih, gesamt, scroll);
 		}
-		g.text(this.font, "Gewählte Blöcke werden umrandet (durch Wände). Zurück: Esc", x0, py + ph - 13, HelferMenu.DUNKEL);
-		super.extractRenderState(g, mx, my, delta);
+		Stil.text(g, "Gewählte Blöcke werden umrandet (durch Wände). Zurück: Esc", x0, py + ph - 15, HelferMenu.DUNKEL);
+		super.zeichne(g, mx, my, delta);
 	}
 
 	private void knopf(GuiGraphicsExtractor g, int x, int y, String text, int mx, int my, Runnable aktion) {
-		int b = this.font.width(text) + 12;
-		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 16;
-		HelferMenu.rund(g, x, y, x + b, y + 16, drauf ? HelferMenu.KARTE_DRAUF : HelferMenu.KARTE);
-		g.text(this.font, text, x + 6, y + 4, HelferMenu.TEXT);
-		flaechen.add(new Flaeche(x, y, b, 16, aktion));
+		int b = Stil.breite(text) + 20;
+		boolean drauf = mx >= x && mx < x + b && my >= y && my < y + 24;
+		HelferMenu.nebenKnopf(g, x, y, b, 24, text, drauf, HelferMenu.TEXT);
+		flaechen.add(new Flaeche(x, y, b, 24, aktion));
 	}
 
 	private static void umschalten(String id) {
@@ -173,7 +164,7 @@ public class BlockAuswahlScreen extends Screen {
 	}
 
 	@Override
-	public boolean mouseClicked(MouseButtonEvent event, boolean doppelt) {
+	protected boolean klick(MouseButtonEvent event, boolean doppelt) {
 		if (event.button() == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
 			for (int i = flaechen.size() - 1; i >= 0; i--) {
 				Flaeche f = flaechen.get(i);
@@ -184,22 +175,17 @@ public class BlockAuswahlScreen extends Screen {
 				}
 			}
 		}
-		return super.mouseClicked(event, doppelt);
+		return super.klick(event, doppelt);
 	}
 
 	@Override
-	public boolean mouseScrolled(double x, double y, double sx, double sy) {
-		scroll = Math.max(0, scroll - sy * 20);
+	protected boolean rad(double x, double y, double sx, double sy) {
+		scroll = Math.max(0, scroll - sy * 40);
 		return true;
 	}
 
 	@Override
 	public void onClose() {
 		this.minecraft.setScreenAndShow(new HelferMenu());
-	}
-
-	@Override
-	public boolean isPauseScreen() {
-		return false;
 	}
 }

@@ -58,22 +58,25 @@ public class HudEditor extends Screen {
 
 		float[] info = Einstellungen.infoPos();
 		float[] liste = Einstellungen.listePos();
-		infoKasten = HelferHud.block(g, this.font, infoZeilen(), info[0], info[1], 0xFFFFFF55);
-		listeKasten = HelferHud.block(g, this.font, listeZeilen(), liste[0], liste[1], 0xFF55FFFF);
+		infoKasten = HelferHud.block(g, this.font, infoZeilen(), info[0], info[1], 0xFFF4F4F5);
+		listeKasten = HelferHud.block(g, this.font, listeZeilen(), liste[0], liste[1], 0);
 		float[] radar = Einstellungen.radarPos();
 		radarKasten = HelferHud.block(g, this.font, radarZeilen(), radar[0], radar[1], 0xFFFFAA55);
 		rahmen(g, radarKasten, ziehen == RADAR || drin(radarKasten, mouseX, mouseY));
 		rahmen(g, infoKasten, ziehen == INFO || drin(infoKasten, mouseX, mouseY));
 		rahmen(g, listeKasten, ziehen == LISTE || drin(listeKasten, mouseX, mouseY));
 
-		int mitte = this.height / 2;
-		g.centeredText(this.font, "HUD bearbeiten", this.width / 2, mitte - 20, 0xFFFFFFFF);
-		g.centeredText(this.font, "Zieh die Anzeigen mit der Maus an ihren Platz.", this.width / 2, mitte - 6, 0xFFB8C0D0);
-		g.centeredText(this.font, "R = zurücksetzen   Esc = fertig", this.width / 2, mitte + 8, 0xFF8A93A6);
+		float mx = this.width / 2F, my = this.height / 2F;
+		Stil.schatten(g, mx - 115, my - 26, mx + 115, my + 30, 14, 0xA0000000);
+		Stil.rund(g, mx - 115, my - 28, mx + 115, my + 28, 8, 0xF00E0E13);
+		Stil.rahmen(g, mx - 115, my - 28, mx + 115, my + 28, 8, HelferMenu.RAND_HELL);
+		Stil.mitte(g, "HUD bearbeiten", mx, my - 19, 12F, true, HelferMenu.TEXT);
+		Stil.mitte(g, "Zieh die Anzeigen mit der Maus an ihren Platz.", mx, my - 2, 8.5F, false, HelferMenu.GRAU_HELL);
+		Stil.mitte(g, "R: zurücksetzen  ·  Esc: fertig", mx, my + 13, 8F, false, HelferMenu.GRAU);
 	}
 
 	private static void rahmen(GuiGraphicsExtractor g, int[] k, boolean hell) {
-		g.outline(k[0] - 1, k[1] - 1, k[2] + 2, k[3] + 2, hell ? 0xFFFFFFFF : 0xFF4F7BD9);
+		Stil.rahmen(g, k[0] - 3, k[1] - 3, k[0] + k[2] + 3, k[1] + k[3] + 3, 5, hell ? 0xFFFFFFFF : HelferMenu.AKZENT);
 	}
 
 	private static boolean drin(int[] k, double x, double y) {
