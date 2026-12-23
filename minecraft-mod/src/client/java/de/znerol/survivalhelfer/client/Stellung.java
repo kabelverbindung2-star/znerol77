@@ -40,6 +40,7 @@ final class Stellung {
 	private static int zeit;
 	private static int zuSeit;
 	private static int voll;
+	private static boolean gebaut;
 	private static int draussenSeit;
 	private static boolean tuerAuf;
 	private static int mitten;
@@ -49,13 +50,28 @@ final class Stellung {
 
 	static void vergessen() {
 		ort = null;
+		nest = null;
 	}
 
 	/** Der Platz für die Deckung (oder null, wenn dort keiner passt). */
 	static BlockPos platz(ClientLevel level, BlockPos spawner) {
-		if (ort != null && ort.closerThan(spawner, 4)) {
+		if (ort != null && spawner.equals(nest)) {
 			return ort;
 		}
+		nest = spawner.immutable();
+		BlockPos fern = fernPlatz(level, spawner);
+		if (fern != null) {
+			ort = fern;
+			vorn = Direction.NORTH;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (leer(level, ort.relative(d)) && level.getBlockState(ort.relative(d).below()).isFaceSturdy(level, ort.relative(d).below(), Direction.UP)) {
+					vorn = d; // hier geht es hinaus
+				}
+			}
+			neu();
+			return ort;
+		}
+		ort = null;
 		BlockPos beste = null;
 		int note = Integer.MAX_VALUE;
 		for (int dx = -2; dx <= 2; dx++) {
@@ -84,12 +100,79 @@ final class Stellung {
 			int x = spawner.getX() - ort.getX();
 			int z = spawner.getZ() - ort.getZ();
 			vorn = Math.abs(x) >= Math.abs(z) ? x > 0 ? Direction.EAST : Direction.WEST : z > 0 ? Direction.SOUTH : Direction.NORTH;
-			draussen = false;
-			ruhig = 0;
-			tuerAuf = false;
-			GEHT_NICHT.clear();
+			neu();
 		}
 		return ort;
+	}
+
+	private static BlockPos nest;
+
+	private static void neu() {
+		draussen = false;
+		ruhig = 0;
+		tuerAuf = false;
+		GEHT_NICHT.clear();
+		gebaut = false;
+	}
+
+	/**
+	 * Ein Platz gut 17 Blöcke vom Spawner entfernt und außer Sicht: Bleibt man weiter als 16 Blöcke weg, macht der
+	 * Spawner Pause. Sonst kommen beim Erholen ständig neue Lohen nach. Gesucht wird zu Fuß vom Spawner aus.
+	 */
+	private static BlockPos fernPlatz(ClientLevel level, BlockPos spawner) {
+		Map<BlockPos, Integer> weit = new HashMap<>();
+		java.util.ArrayDeque<BlockPos> offen = new java.util.ArrayDeque<>();
+		for (BlockPos b : BlockPos.betweenClosed(spawner.offset(-3, -2, -3), spawner.offset(3, 0, 3))) {
+			if (begehbar(level, b)) {
+				weit.put(b.immutable(), 0);
+				offen.add(b.immutable());
+			}
+		}
+		BlockPos beste = null;
+		int note = Integer.MAX_VALUE;
+		while (!offen.isEmpty() && weit.size() < 6000) {
+			BlockPos b = offen.poll();
+			int w = weit.get(b);
+			if (w > 45 || w > note) {
+				break;
+			}
+			double d = Math.sqrt(b.distSqr(spawner));
+			if (d > 17.5 && d < 26) {
+				int n = w;
+				for (Direction r : Direction.Plane.HORIZONTAL) {
+					n += (leer(level, b.relative(r)) ? 1 : 0) + (leer(level, b.relative(r).above()) ? 1 : 0);
+					n += leer(level, b.relative(r).below()) ? 3 : 0; // hier geht es hinunter
+				}
+				n += leer(level, b.above(2)) ? 2 : 0;
+				boolean sicht = level.clip(new ClipContext(Vec3.atCenterOf(b.above()), Vec3.atCenterOf(spawner.above(2)), ClipContext.Block.COLLIDER,
+						ClipContext.Fluid.NONE, net.minecraft.world.phys.shapes.CollisionContext.empty())).getType() == HitResult.Type.MISS;
+				n += sicht ? 14 : 0;
+				if (n < note) {
+					note = n;
+					beste = b;
+				}
+			}
+			for (Direction r : Direction.Plane.HORIZONTAL) {
+				for (int dy = 1; dy >= -2; dy--) {
+					BlockPos x = b.relative(r).above(dy);
+					if (begehbar(level, x) && (dy <= 0 || leer(level, b.above(2))) && (dy >= 0 || leer(level, b.relative(r).above()))) {
+						if (weit.putIfAbsent(x, w + 1) == null) {
+							offen.add(x);
+						}
+						break;
+					}
+				}
+			}
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Deckung fern: {} Weg {} Note {} ({} Zellen)", beste, beste == null ? 0 : weit.get(beste), note, weit.size());
+		}
+		return beste;
+	}
+
+	private static boolean begehbar(ClientLevel level, BlockPos b) {
+		return leer(level, b) && leer(level, b.above()) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP)
+				&& !level.getBlockState(b).is(net.minecraft.tags.BlockTags.FIRE);
 	}
 
 	private static boolean leer(ClientLevel level, BlockPos b) {
@@ -115,16 +198,43 @@ final class Stellung {
 
 	/** Mehrere Schützen und die Deckung ist nah: erst dorthin statt draußen zu kämpfen. */
 	static boolean hin(LocalPlayer p) {
-		if (ort == null || steht(p) || !ort.closerThan(p.blockPosition(), 22)) {
+		if (ort == null || steht(p) || !ort.closerThan(p.blockPosition(), 45)) {
 			return false;
 		}
 		int n = schuetzen(p).size();
 		// Lange nichts getroffen: Sie sind so nicht zu erreichen. Hineingehen, essen, dann neu ansetzen
-		boolean patt = BotKampf.ohneSchlag(p) > 20 * 7 && zeitSeit(p) > 20 * 7;
+		boolean patt = BotKampf.ohneSchlag(p) > 20 * 15 && zeitSeit(p) > 20 * 15;
 		if (draussen && n > 0 && (schwach(p, n) || patt)) {
 			draussen = false; // genug, zurück ins Häuschen
 		}
-		return !draussen && n > 0;
+		if (draussen && n == 0 && p.getHealth() <= 12) {
+			draussen = false; // keiner sieht ihn: gute Gelegenheit zum Erholen
+		}
+		// Steht das Häuschen noch nicht, bringt es mitten im Kampf nichts: bei gutem Leben erst kämpfen
+		return !draussen && n > 0 && (gebaut || p.getHealth() < 15);
+	}
+
+	/** Auf den letzten Metern des Rückzugs: nicht mehr für jeden Feuerball stehen bleiben. */
+	static boolean eilig(LocalPlayer p) {
+		if (steht(p) && !draussen && naechsterBlock((ClientLevel) p.level()) != null && Griff.zaehlen(p, Werkbank::bauBlock) > 0) {
+			return true; // eine Wand hält alles ab: erst zumauern, statt hinter dem Schild zu warten
+		}
+		return ort != null && !draussen && gebaut && !steht(p) && ort.closerThan(p.blockPosition(), 5) && !schuetzen(p).isEmpty();
+	}
+
+	/** Auf dem Rückweg: eine Lohe direkt neben ihm bekommt einen Schlag (und fliegt ein Stück weg). true = dieser Tick ist verbraucht. */
+	static boolean imVorbeigehen(Minecraft mc, LocalPlayer p) {
+		if (p.getAttackStrengthScale(0.5F) < 0.9F || !ort.closerThan(p.blockPosition(), 4)) {
+			return false; // weiter weg gilt: rennen, nicht anhalten
+		}
+		for (Entity e : schuetzen(p)) {
+			Vec3 punkt = e.distanceTo(p) < 2.7F ? treffPunkt(p, (ClientLevel) p.level(), e) : null;
+			if (punkt != null) {
+				kaempfen(mc, p, e, punkt);
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static int rausTick;
@@ -139,16 +249,31 @@ final class Stellung {
 	}
 
 	private static boolean schwach(LocalPlayer p, int schuetzen) {
-		return p.getHealth() <= (schuetzen >= 3 ? 16 : schuetzen == 2 ? 13 : 9);
+		// Zwei oder mehr direkt an ihm: das kostet in wenigen Sekunden alle Herzen, sofort weg
+		int dran = um(p, p, 3.4);
+		if (dran >= 3 || dran == 2 && p.getHealth() < 19) {
+			return true;
+		}
+		return p.getHealth() <= (schuetzen >= 3 ? 16 : schuetzen == 2 ? 14 : 10);
 	}
 
 	static boolean istDraussen() {
 		return draussen;
 	}
 
+	/** Wie viele andere Lohen sind so nah an e? */
+	static int um(LocalPlayer p, Entity e, double weite) {
+		return p.level().getEntities(e, e.getBoundingBox().inflate(weite), x -> x instanceof net.minecraft.world.entity.monster.Blaze && x.isAlive() && x.distanceTo(e) < weite).size();
+	}
+
+	/** Nah genug am Häuschen? Weiter weg ist der Rückweg zu lang, wenn es brenzlig wird. */
+	static boolean nah(Entity e) {
+		return nest == null || Math.abs(e.getY() - nest.getY()) < 5 && Vec3.atBottomCenterOf(nest).subtract(e.position()).horizontalDistance() < 7.5;
+	}
+
 	/** Die nächste Lohe, zu der er hinlaufen kann (nicht zu hoch oder zu tief), oder null. */
 	static Entity naechste(LocalPlayer p, boolean weit) {
-		return p.level().getEntities(p, new net.minecraft.world.phys.AABB(ort).inflate(weit ? 15 : 5, 1.5, weit ? 15 : 5), e -> e instanceof net.minecraft.world.entity.monster.Blaze && e.isAlive())
+		return p.level().getEntities(p, new net.minecraft.world.phys.AABB(nest).inflate(weit ? 15 : 5, 1.5, weit ? 15 : 5), e -> e instanceof net.minecraft.world.entity.monster.Blaze && e.isAlive())
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 
@@ -295,6 +420,7 @@ final class Stellung {
 			}
 			return true;
 		}
+		gebaut = true;
 		// Etwas ist mit hereingekommen oder ein Block fehlt noch: zuschlagen
 		for (Entity e : feinde) {
 			Vec3 punkt = treffPunkt(p, level, e);

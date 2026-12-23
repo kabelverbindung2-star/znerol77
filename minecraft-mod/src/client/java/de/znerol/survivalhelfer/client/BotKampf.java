@@ -93,6 +93,10 @@ final class BotKampf {
 		return angreifer;
 	}
 
+	static Entity ziel() {
+		return altesZiel;
+	}
+
 	private static int letzterSchlag;
 
 	/** Ticks seit dem letzten eigenen Schlag. */
@@ -106,7 +110,7 @@ final class BotKampf {
 		gesperrt = true;
 		double d = p.distanceTo(ziel);
 		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("KAMPF {} d={} dy={} schild={} blockt={} taste={} ladung={} brennt={} feuer={} hp={} neben={}", ziel.getType().toShortString(), String.format("%.1f", d),
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("KAMPF {} id={} zhp={} reakt={} d={} dy={} schild={} blockt={} taste={} ladung={} brennt={} feuer={} hp={} neben={}", ziel.getType().toShortString(), ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, reaktion, String.format("%.1f", d),
 					String.format("%.1f", ziel.getY() - p.getEyeY()), p.isUsingItem(), p.isBlocking(), mc.options.keyUse.isDown(), String.format("%.2f", p.getAttackStrengthScale(0.5F)), ziel.isOnFire(), p.isOnFire(), p.getHealth(), p.getOffhandItem().getItem());
 		}
 		boolean spieler = ziel instanceof Player;
@@ -114,7 +118,7 @@ final class BotKampf {
 		// Neues Ziel: kurz "reagieren", wie ein Mensch, der erst hinschauen muss
 		if (ziel != altesZiel) {
 			altesZiel = ziel;
-			reaktion = Mensch.ticks(3, 7);
+			reaktion = ziel instanceof net.minecraft.world.entity.monster.Blaze && ohneSchlag(p) < 60 ? Mensch.ticks(0, 2) : Mensch.ticks(3, 7); // mitten im Getümmel ist er schon wach
 			klickWarten = -1;
 			neuerKoerperPunkt(ziel);
 		}
@@ -217,6 +221,9 @@ final class BotKampf {
 		}
 		mc.gameMode.attack(p, ziel);
 		letzterSchlag = p.tickCount;
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHLAG id={} zhp={} d={} hurt={} ladung={} hand={}", ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, String.format("%.1f", d), ziel instanceof LivingEntity zl2 ? zl2.hurtTime : 0, p.getAttackStrengthScale(0.5F), p.getMainHandItem().getItem());
+		}
 		p.swing(InteractionHand.MAIN_HAND);
 		if (p.isSprinting() && spieler) {
 			wTap = Mensch.ticks(2, 4); // W-Tap: kurz loslassen, damit der nächste Schlag wieder Rückstoß hat

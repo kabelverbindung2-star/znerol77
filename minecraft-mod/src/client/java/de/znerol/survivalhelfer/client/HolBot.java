@@ -1206,7 +1206,7 @@ final class HolBot {
 		}
 
 		// Anfliegende Feuerbälle und Pfeile mit dem Schild abfangen
-		if (!basenLauf && Schutz.schild(mc, p)) {
+		if (!basenLauf && !Stellung.eilig(p) && Schutz.schild(mc, p)) {
 			oben(p, "hält den Schild hoch", ChatFormatting.AQUA);
 			return;
 		}
@@ -2981,7 +2981,17 @@ final class HolBot {
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.
 								&& (p.hasLineOfSight(e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))
-				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+				.stream().min(Comparator.comparingDouble(e -> vorzug(p, e))).orElse(null);
+	}
+
+	/** Entfernung, bei Lohen aber mit Treue: bei der bleiben, die er gerade angreift, und angeschlagene zuerst erledigen. */
+	private static double vorzug(LocalPlayer p, Entity e) {
+		double d = e.distanceTo(p);
+		if (e instanceof net.minecraft.world.entity.monster.Blaze b) {
+			double hoch = Math.max(0, e.getY() - p.getEyeY() - 0.8);
+			d = Math.max(0.1, d + 2 * hoch - (d < 6 ? (20 - b.getHealth()) / 7 : 0) - (d < 6 && e == BotKampf.ziel() ? 1.5 : 0));
+		}
+		return d;
 	}
 
 	/** Weg vom Monster: sprinten und springen (auch unter niedrigen Decken, das ist schneller). */

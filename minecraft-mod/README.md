@@ -117,6 +117,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.52.0: Lohen.** Das Häuschen zum Erholen steht jetzt gut 17 Blöcke vom Lohen-Spawner entfernt und außer Sicht:
+    So macht der Spawner Pause, während der Hol-Bot isst. Er bleibt an einer Lohe dran, bis sie besiegt ist, greift nur
+    einzelne an und läuft weg, sobald zwei direkt an ihm sind. Den Schild hebt er erst kurz vor dem Einschlag.
+    Im Test: 22 besiegte Lohen und 11 Ruten in acht Läufen, mit 1.51.1 eine Lohe und keine Rute in drei Läufen.
+    Ehrlich: Er stirbt am Spawner noch etwa so oft wie vorher, sieben Ruten in einem Leben sind weiter die Ausnahme.
   - **Neu in 1.51.1: Endermen.** Der Hol-Bot lässt gegen wütende Endermen den Schild oben und senkt ihn nur zum Zuschlagen.
     Er isst und baut nicht mehr, während einer neben ihm steht, und bleibt nicht mehr minutenlang auf einem Turm stehen,
     wenn seine Schläge nicht ankommen.

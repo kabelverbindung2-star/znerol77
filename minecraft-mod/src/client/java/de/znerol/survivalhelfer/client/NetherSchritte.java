@@ -216,7 +216,8 @@ final class NetherSchritte {
 					Durchspielen.speichern();
 					return null;
 				}
-				if (d > (Stellung.istDraussen() && ohneLohe > 20 * 8 ? 18 : 8)) {
+				BlockPos deckung = d < 34 && ticks > ohneDeckungBis && Griff.zaehlen(p, Werkbank::bauBlock) >= 6 ? Stellung.platz(level, spawner) : null;
+				if ((deckung == null || Stellung.istDraussen()) && d > (Stellung.istDraussen() && ohneLohe > 20 * 8 ? 18 : 8)) {
 					was = "geht zum Lohen-Spawner (" + (int) d + " m)";
 					if (!Reise.unterwegs()) {
 						Reise.zu(spawner, 5);
@@ -226,7 +227,6 @@ final class NetherSchritte {
 					}
 					return null;
 				}
-				BlockPos deckung = ticks > ohneDeckungBis && Griff.zaehlen(p, Werkbank::bauBlock) >= 6 ? Stellung.platz(level, spawner) : null;
 				if (deckung != null && Stellung.istDraussen()) {
 					// Ausfall: zur nächsten Lohe hin (kämpfen übernimmt der Bot, sobald er sie sieht)
 					Entity e = Stellung.naechste(p, ohneLohe > 20 * 8);
@@ -339,7 +339,7 @@ final class NetherSchritte {
 				}
 			}
 			if (beute == null) {
-				beute = p.level().getEntities(p, p.getBoundingBox().inflate(16, 5, 16), x -> x instanceof Blaze && x.isAlive() && zuSchwer.getOrDefault(x.getId(), 0) < ticks)
+				beute = p.level().getEntities(p, p.getBoundingBox().inflate(16, 5, 16), x -> x instanceof Blaze && x.isAlive() && Stellung.nah(x) && Stellung.um(p, x, 3.5) <= 1 && zuSchwer.getOrDefault(x.getId(), 0) < ticks)
 						.stream().min(Comparator.comparingDouble(x -> x.distanceTo(p) + 3 * Math.abs(x.getY() - p.getY()))).orElse(null);
 				beuteZeit = 0;
 				lohenOrt = null;
@@ -392,13 +392,17 @@ final class NetherSchritte {
 			}
 			if (zurueck && hinZeit < 20 * 12) {
 				hinZeit++;
+				if (Stellung.imVorbeigehen(mc, p)) {
+					was = "schlägt sich in die Deckung durch";
+					return true;
+				}
 				if (Stellung.fastDa(mc, p)) {
 					return true;
 				}
 				BlockPos d = Stellung.platz((ClientLevel) p.level(), spawner);
 				if (!Reise.unterwegs()) {
 					Reise.zu(d, 0.4);
-					Reise.hoechstens(60);
+					Reise.hoechstens(120);
 				}
 				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 					hinZeit = 9999;

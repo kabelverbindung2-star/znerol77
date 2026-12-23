@@ -159,6 +159,13 @@ final class Schutz {
 				}
 				return zuMir.length() < 8;
 			}
+			// Ticks bis zum Einschlag (Feuerbälle werden unterwegs schneller). Der Schild wirkt erst nach 5 Ticks,
+			// viel früher heben kostet nur Zeit zum Zuschlagen
+			double tempo = v.length();
+			double bis = kugel ? (Math.sqrt(tempo * tempo + 0.2 * zuMir.length()) - tempo) / 0.1 : zuMir.length() / tempo;
+			if (bis > 10) {
+				continue;
+			}
 			if (zuMir.length() < beste) {
 				beste = zuMir.length();
 				naechstes = e;
