@@ -197,6 +197,9 @@ final class Graben {
 			if (s.getDestroySpeed(level, z) < 0) {
 				return drehen("Hier ist Grundgestein.");
 			}
+			if (s.hasBlockEntity() || s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN) || s.is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL)) {
+				return drehen("Das mache ich lieber nicht kaputt."); // Kisten, Öfen, Portalrahmen
+			}
 			was = hoch ? "gräbt sich nach oben (Höhe " + fuss.getY() + ")" : strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")"
 					: "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
 			HolBot.tastenLos(mc);

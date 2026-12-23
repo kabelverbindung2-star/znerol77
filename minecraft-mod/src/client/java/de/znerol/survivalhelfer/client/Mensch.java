@@ -59,6 +59,7 @@ final class Mensch {
 	 * leicht drüber und zurück. Gibt true zurück, wenn der Blick ungefähr da ist.
 	 */
 	static boolean drehen(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
+		zielPitch = ohneEnderman(p, zielYaw, zielPitch);
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
 		// Schon fast drauf: ruhig halten, nicht nachzittern (ein Mensch korrigiert kleine Abweichungen nicht)
@@ -80,6 +81,7 @@ final class Mensch {
 	 * werden nicht korrigiert (sonst wackelt der Blick).
 	 */
 	static boolean drehenWeich(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
+		zielPitch = ohneEnderman(p, zielYaw, zielPitch);
 		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
 		float dp = zielPitch - p.getXRot();
 		if (Math.abs(dy) < 2F) {
@@ -90,6 +92,36 @@ final class Mensch {
 		}
 		schwung(p, dy, dp, maxProTick, 0.2F, 0.22F, 0.4F);
 		return Math.abs(dy) < 6F;
+	}
+
+	private static boolean starrt;
+
+	/** Einem Enderman mit Absicht in die Augen schauen (macht ihn wütend). */
+	static void starren(LocalPlayer p, Vec3 augen, float maxProTick) {
+		starrt = true;
+		schauen(p, augen, maxProTick);
+		starrt = false;
+	}
+
+	/** Der Bot schaut ruhigen Endermen nicht aus Versehen in die Augen: er senkt den Blick, wie ein Mensch. */
+	static float ohneEnderman(LocalPlayer p, float yaw, float pitch) {
+		if (starrt || !HolBot.aktiv()) {
+			return pitch;
+		}
+		Vec3 auge = p.getEyePosition();
+		for (var e : p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(48, 24, 48),
+				e -> e.isAlive() && !e.isCreepy())) {
+			Vec3 d = e.getEyePosition().subtract(auge);
+			double weit = Math.max(1, d.length());
+			float ey = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+			float ep = (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()));
+			// So eng muss man hinschauen, damit er es merkt (wie im Spiel gerechnet), plus Reserve
+			float eng = (float) Math.toDegrees(Math.acos(Math.max(-1, 1 - 0.025 / weit))) + 5F;
+			if (Math.abs(Mth.wrapDegrees(ey - yaw)) < eng + 6F && Math.abs(ep - pitch) < eng && p.hasLineOfSight(e)) {
+				pitch = Math.min(80F, ep + eng + 4F);
+			}
+		}
+		return pitch;
 	}
 
 	/** Weich zu einem Punkt schauen. */

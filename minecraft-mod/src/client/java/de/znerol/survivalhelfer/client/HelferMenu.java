@@ -629,7 +629,7 @@ public class HelferMenu extends SaskiaScreen {
 		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
 		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
 		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
-		Stil.text(g, "Version 1.48.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
+		Stil.text(g, "Version 1.49.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
 		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);

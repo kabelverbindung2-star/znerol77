@@ -135,6 +135,9 @@ final class Schutz {
 	/** Nacht und viele Monster in Sicht, er steht unter freiem Himmel und hat Blöcke zum Zumachen. */
 	static boolean sollEingraben(LocalPlayer p) {
 		Level level = p.level();
+		if (level.dimension() != Level.OVERWORLD) {
+			return false; // im Nether und Ende wird es nie Morgen
+		}
 		long zeit = level.getOverworldClockTime() % 24000;
 		boolean nacht = zeit > 12800 && zeit < 23200;
 		if (!p.onGround() || p.isInWater() || !level.canSeeSky(p.blockPosition()) || !Werkbank.hat(p, Werkbank::bauBlock)) {
@@ -143,7 +146,7 @@ final class Schutz {
 		int monster = 0;
 		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(20), x -> x instanceof Enemy && !(x instanceof Player)
 				&& x.isAlive())) {
-			if (p.hasLineOfSight(e)) {
+			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !m.isCreepy())) {
 				monster++;
 			}
 		}

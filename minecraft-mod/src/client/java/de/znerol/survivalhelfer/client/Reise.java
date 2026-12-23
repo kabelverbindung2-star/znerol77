@@ -1,0 +1,1086 @@
+package de.znerol.survivalhelfer.client;
+
+import it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap;
+import it.unimi.dsi.fastutil.longs.Long2LongOpenHashMap;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.PriorityQueue;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.EmptyBlockGetter;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
+import net.minecraft.world.phys.shapes.VoxelShape;
+
+/**
+ * Reisen über jede Strecke (seit 1.49.0): sucht im Hintergrund einen Weg und läuft ihn. Er kann laufen (auch schräg),
+ * springen, über Lücken springen, bis 3 Blöcke fallen, schwimmen, Türen öffnen, sich durchgraben, rückwärts schleichend
+ * Brücken bauen und sich hochbauen. Lava, Feuer und Abgründen geht er aus dem Weg. Ist das Ziel weiter weg als die
+ * geladene Welt, läuft er ein Stück in die Richtung und plant unterwegs schon das nächste.
+ */
+final class Reise {
+	private Reise() {
+	}
+
+	enum Stand { LAEUFT, DA, KEIN_WEG }
+
+	/** Wohin: {@code rest} ist die grobe Entfernung (0 = da), {@code da} sagt, ob dieser Platz reicht. */
+	interface Ziel {
+		double rest(int x, int y, int z);
+
+		boolean da(int x, int y, int z);
+	}
+
+	private static final int GRENZE = 90_000;
+	private static final double WAAGRECHT = 1.2;
+
+	// ------------------------------------------------------------------ Was ein Block für den Weg bedeutet
+
+	/** Frei, Wasser, fest (mit Abbau-Zeit), gefährlich. */
+	private static final int FREI = 0, WASSER = 1, FEST = 2, GEFAHR = 3, LAVA = 4, RAND = 5, TUER = 6;
+
+	private record Art(int typ, boolean boden, double graben, boolean faellt, boolean ersetzbar) {
+	}
+
+	private static final Art UNGELADEN = new Art(RAND, false, -1, false, false);
+
+	/** Eine Suche: läuft in einem eigenen Thread, liest nur. */
+	private static final class Suche implements Runnable {
+		final ClientLevel level;
+		final BlockPos start;
+		final Ziel ziel;
+		final boolean graben;
+		final int bloecke;
+		final List<ItemStack> werkzeug;
+		final Map<Long, Integer> sperren;
+		final boolean nether;
+		final Map<BlockState, Art> arten = new IdentityHashMap<>();
+		volatile boolean fertig;
+		volatile boolean abbrechen;
+		List<BlockPos> weg = List.of();
+		/** Kam er bis ans Ziel, oder nur ein Stück in die Richtung? */
+		boolean ganz;
+		int knoten;
+		double kostet;
+		private LevelChunk letzterChunk;
+
+		Suche(LocalPlayer p, BlockPos start, Ziel ziel, boolean graben, boolean bauen) {
+			this.level = (ClientLevel) p.level();
+			this.start = start;
+			this.ziel = ziel;
+			this.graben = graben;
+			this.werkzeug = new ArrayList<>();
+			int n = 0;
+			for (int i = 0; i < 36; i++) {
+				ItemStack s = p.getInventory().getItem(i);
+				if (s.isEmpty()) {
+					continue;
+				}
+				if (s.isDamageableItem()) {
+					werkzeug.add(s.copy());
+				}
+				if (Werkbank.bauBlock(s)) {
+					n += s.getCount();
+				}
+			}
+			this.bloecke = bauen ? n : 0;
+			this.sperren = new HashMap<>(SPERREN);
+			this.nether = level.dimension() == net.minecraft.world.level.Level.NETHER;
+		}
+
+		private Art art(int x, int y, int z) {
+			if (y < level.getMinY() || y > level.getMaxY()) {
+				return y > level.getMaxY() ? new Art(FREI, false, 0, false, true) : UNGELADEN;
+			}
+			LevelChunk c = letzterChunk;
+			if (c == null || c.getPos().x() != x >> 4 || c.getPos().z() != z >> 4) {
+				c = level.getChunkSource().getChunk(x >> 4, z >> 4, net.minecraft.world.level.chunk.status.ChunkStatus.FULL, false);
+				if (c == null) {
+					return UNGELADEN;
+				}
+				letzterChunk = c;
+			}
+			BlockState s = c.getBlockState(new BlockPos(x, y, z));
+			return arten.computeIfAbsent(s, k -> bestimmen(k, werkzeug));
+		}
+
+		private Art art(BlockPos b) {
+			return art(b.getX(), b.getY(), b.getZ());
+		}
+
+		/** Kosten, diese Zelle frei zu bekommen: 0 = frei, unter 0 = geht nicht. */
+		private double raeumen(int x, int y, int z) {
+			Art a = art(x, y, z);
+			if (a.typ == FREI) {
+				return 0;
+			}
+			if (a.typ == TUER) {
+				return 1;
+			}
+			if (a.typ != FEST || !graben || a.graben < 0) {
+				return -1;
+			}
+			double k = a.graben;
+			for (int i = 0; i < 5; i++) { // oben und an den vier Seiten
+				int t = art(x + SX[i], y + SY[i], z + SZ[i]).typ;
+				if (t == LAVA) {
+					return -1;
+				}
+				if (t == WASSER) {
+					k += 6;
+				}
+			}
+			if (art(x, y + 1, z).faellt) {
+				k += 5;
+			}
+			return k;
+		}
+
+		private static final int[] SX = {0, 1, -1, 0, 0};
+		private static final int[] SY = {1, 0, 0, 0, 0};
+		private static final int[] SZ = {0, 0, 0, 1, -1};
+
+		/** Aufschlag für gefährliche Nachbarn (Lava neben dem Weg) und gesperrte Stellen. */
+		private double aufschlag(int x, int y, int z) {
+			double k = 0;
+			for (int i = 1; i < 5; i++) {
+				if (art(x + SX[i], y - 1, z + SZ[i]).typ == LAVA || art(x + SX[i], y, z + SZ[i]).typ == LAVA) {
+					k += 2.5;
+				}
+			}
+			Integer s = sperren.get(BlockPos.asLong(x, y, z));
+			return s == null ? k : k + s;
+		}
+
+		@Override
+		public void run() {
+			try {
+				suchen();
+			} catch (RuntimeException e) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Reise: Suche abgebrochen", e);
+			} finally {
+				fertig = true;
+			}
+		}
+
+		private PriorityQueue<double[]> offen;
+		private Long2DoubleOpenHashMap kosten;
+		private Long2LongOpenHashMap herkunft;
+		private final List<Long> schluessel = new ArrayList<>();
+
+		private void dazu(long von, double g, int x, int y, int z, double k) {
+			double neu = g + k + aufschlag(x, y, z);
+			long nl = BlockPos.asLong(x, y, z);
+			if (neu < kosten.get(nl) - 0.01) {
+				kosten.put(nl, neu);
+				herkunft.put(nl, von);
+				schluessel.add(nl);
+				offen.add(new double[] {neu + ziel.rest(x, y, z) * WAAGRECHT, schluessel.size() - 1, neu});
+			}
+		}
+
+		private void suchen() {
+			offen = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+			kosten = new Long2DoubleOpenHashMap();
+			kosten.defaultReturnValue(Double.MAX_VALUE);
+			herkunft = new Long2LongOpenHashMap();
+			long s = start.asLong();
+			kosten.put(s, 0);
+			schluessel.add(s);
+			double startRest = ziel.rest(start.getX(), start.getY(), start.getZ());
+			offen.add(new double[] {startRest, 0, 0});
+			long bester = s;
+			double besterWert = Double.MAX_VALUE;
+			long ende = System.currentTimeMillis() + 4000;
+			while (!offen.isEmpty() && knoten < GRENZE && !abbrechen) {
+				double[] kopf = offen.poll();
+				long jetzt = schluessel.get((int) kopf[1]);
+				double g = kosten.get(jetzt);
+				if (kopf[2] > g + 0.01) {
+					continue;
+				}
+				if ((++knoten & 1023) == 0 && System.currentTimeMillis() > ende) {
+					break;
+				}
+				int x = BlockPos.getX(jetzt), y = BlockPos.getY(jetzt), z = BlockPos.getZ(jetzt);
+				if (ziel.da(x, y, z)) {
+					ganz = true;
+					bester = jetzt;
+					break;
+				}
+				double wert = ziel.rest(x, y, z) + g * 0.12 + (art(x, y + 1, z).typ == WASSER ? 40 : 0);
+				if (wert < besterWert) {
+					besterWert = wert;
+					bester = jetzt;
+				}
+				nachbarn(jetzt, g, x, y, z);
+			}
+			if (abbrechen || !ganz && startRest - ziel.rest(BlockPos.getX(bester), BlockPos.getY(bester), BlockPos.getZ(bester)) < 4) {
+				return;
+			}
+			List<BlockPos> l = new ArrayList<>();
+			for (long k = bester; k != s; k = herkunft.get(k)) {
+				l.add(BlockPos.of(k));
+			}
+			l.add(start);
+			Collections.reverse(l);
+			kostet = kosten.get(bester);
+			weg = l;
+		}
+
+		private void nachbarn(long von, double g, int x, int y, int z) {
+			boolean schwimmt = art(x, y, z).typ == WASSER;
+			boolean kannBauen = bloecke > 3 && !schwimmt;
+			boolean[] flach = new boolean[4];
+			for (int d = 0; d < 4; d++) {
+				int nx = x + (d == 0 ? 1 : d == 1 ? -1 : 0), nz = z + (d == 2 ? 1 : d == 3 ? -1 : 0);
+				Art nf = art(nx, y, nz), nk = art(nx, y + 1, nz), nb = art(nx, y - 1, nz);
+				if (nf.typ == RAND || nb.typ == RAND && y > level.getMinY()) {
+					continue;
+				}
+				double kopf = nk.typ == WASSER ? 5 : raeumen(nx, y + 1, nz);
+				// Ins Wasser oder im Wasser weiter
+				if (nf.typ == WASSER) {
+					if (kopf >= 0) {
+						dazu(von, g, nx, y, nz, 2.2 + kopf);
+					}
+					continue;
+				}
+				double fuss = raeumen(nx, y, nz);
+				double grabFaktor = schwimmt ? 5 : 1;
+				// Geradeaus
+				if (kopf >= 0 && fuss >= 0) {
+					if (nb.boden) {
+						flach[d] = kopf + fuss == 0;
+						dazu(von, g, nx, y, nz, 1 + (kopf + fuss) * grabFaktor);
+					} else if (kannBauen && nb.ersetzbar) {
+						dazu(von, g, nx, y, nz, 6 + kopf + fuss + (nb.typ == LAVA ? 3 : 0)); // Brücke
+					}
+				}
+				// Eine Stufe hoch
+				if (nf.boden) {
+					double a = raeumen(x, y + 2, z), b = raeumen(nx, y + 1, nz), c = raeumen(nx, y + 2, nz);
+					if (a >= 0 && b >= 0 && c >= 0) {
+						dazu(von, g, nx, y + 1, nz, 1.7 + (a + b + c) * grabFaktor);
+					}
+				}
+				// Runter: eine Stufe (auch graben) oder bis 3 Blöcke fallen
+				if (kopf >= 0 && fuss >= 0 && !nb.boden || kopf >= 0 && fuss >= 0 && nb.graben >= 0) {
+					double k = kopf + fuss;
+					for (int t = 1; t <= 3; t++) {
+						Art ziel = art(nx, y - t, nz);
+						if (ziel.typ == WASSER) {
+							dazu(von, g, nx, y - t, nz, 1 + 0.6 * t + k);
+							break;
+						}
+						double r = t == 1 ? raeumen(nx, y - 1, nz) : ziel.typ == FREI ? 0 : -1;
+						if (r < 0) {
+							break;
+						}
+						k += r;
+						if (art(nx, y - t - 1, nz).boden) {
+							dazu(von, g, nx, y - t, nz, 1 + 0.6 * t + k * grabFaktor);
+							break;
+						}
+						if (r > 0) {
+							break; // unter dem ausgegrabenen Block ist ein Loch
+						}
+					}
+				}
+				// Über eine Lücke springen (nur wenn der Sturz nicht schlimm wäre)
+				if (!schwimmt && nf.typ == FREI && nk.typ == FREI && nb.typ == FREI) {
+					int wx = nx + (nx - x), wz = nz + (nz - z);
+					if (art(wx, y, wz).typ == FREI && art(wx, y + 1, wz).typ == FREI && art(wx, y - 1, wz).boden
+							&& art(x, y + 2, z).typ == FREI && art(nx, y + 2, nz).typ == FREI && art(wx, y + 2, wz).typ == FREI
+							&& sturzOk(nx, y - 1, nz)) {
+						dazu(von, g, wx, y, wz, 3);
+					}
+				}
+			}
+			// Schräg
+			for (int i = 0; i < 2; i++) {
+				for (int j = 2; j < 4; j++) {
+					if (flach[i] && flach[j]) {
+						int nx = x + (i == 0 ? 1 : -1), nz = z + (j == 2 ? 1 : -1);
+						if (art(nx, y, nz).typ == FREI && art(nx, y + 1, nz).typ == FREI && art(nx, y - 1, nz).boden) {
+							dazu(von, g, nx, y, nz, 1.41);
+						}
+					}
+				}
+			}
+			// Hoch und runter auf der Stelle
+			if (schwimmt) {
+				int o = art(x, y + 1, z).typ;
+				if (o == WASSER) {
+					dazu(von, g, x, y + 1, z, 1.6);
+				}
+				if (art(x, y - 1, z).typ == WASSER) {
+					dazu(von, g, x, y - 1, z, 6); // tauchen nur, wenn es wirklich sein muss (Luft!)
+				}
+			} else {
+				if (kannBauen) { // jeder erreichte Platz hat Boden, echten oder gerade gebauten
+					double o = raeumen(x, y + 2, z);
+					if (o >= 0) {
+						dazu(von, g, x, y + 1, z, 4.5 + o);
+					}
+				}
+				double u = raeumen(x, y - 1, z);
+				if (u > 0 && art(x, y - 2, z).boden && y - 2 > level.getMinY()) {
+					dazu(von, g, x, y - 1, z, 4.5 + u); // senkrecht runter (nur, wenn darunter wieder fester Boden ist)
+				}
+			}
+		}
+
+		/** Ein Sturz hier wäre harmlos: höchstens 4 tief, unten kein Feuer und keine Lava. */
+		private boolean sturzOk(int x, int y, int z) {
+			for (int t = 0; t < 5; t++) {
+				Art a = art(x, y - t, z);
+				if (a.typ == WASSER || a.boden) {
+					return true;
+				}
+				if (a.typ != FREI) {
+					return false;
+				}
+			}
+			return false;
+		}
+	}
+
+	private static Art bestimmen(BlockState s, List<ItemStack> werkzeug) {
+		if (s.isAir()) {
+			return new Art(FREI, false, 0, false, true);
+		}
+		if (s.getFluidState().is(FluidTags.LAVA)) {
+			return new Art(LAVA, false, -1, false, true);
+		}
+		VoxelShape form;
+		try {
+			form = s.getCollisionShape(EmptyBlockGetter.INSTANCE, BlockPos.ZERO, CollisionContext.empty());
+		} catch (RuntimeException e) {
+			return new Art(RAND, false, -1, false, false);
+		}
+		boolean leer = form.isEmpty();
+		if (s.getFluidState().is(FluidTags.WATER) && leer) {
+			return new Art(s.is(Blocks.BUBBLE_COLUMN) ? GEFAHR : WASSER, false, 0, false, true);
+		}
+		if (s.is(BlockTags.FIRE) || s.is(Blocks.SWEET_BERRY_BUSH) || s.is(Blocks.WITHER_ROSE) || s.is(Blocks.POWDER_SNOW)
+				|| s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.END_PORTAL) || s.is(Blocks.END_GATEWAY)) {
+			return new Art(GEFAHR, false, -1, false, s.canBeReplaced());
+		}
+		double hoch = leer ? 0 : form.max(Direction.Axis.Y);
+		if ((s.getBlock() instanceof DoorBlock && !s.is(Blocks.IRON_DOOR) || s.getBlock() instanceof FenceGateBlock)) {
+			return new Art(s.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.OPEN) ? FREI : TUER, false, 1, false, false);
+		}
+		double grab = grabZeit(s, werkzeug);
+		if (s.is(Blocks.COBWEB)) {
+			return new Art(FEST, false, grab, false, false);
+		}
+		if (leer || hoch <= 0.2 && !(s.getBlock() instanceof TrapDoorBlock)) {
+			return new Art(FREI, false, 0, false, s.canBeReplaced());
+		}
+		boolean gefaehrlich = s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CACTUS) || s.is(BlockTags.CAMPFIRES);
+		boolean boden = hoch <= 1.01 && hoch >= 0.4 && !gefaehrlich && !s.is(BlockTags.LEAVES) || s.is(BlockTags.LEAVES);
+		return new Art(FEST, boden, grab, s.getBlock() instanceof FallingBlock, false);
+	}
+
+	/** Abbau-Kosten (eine Einheit = ein Block laufen) mit dem besten Werkzeug, unter 0 = nicht anfassen. */
+	private static double grabZeit(BlockState s, List<ItemStack> werkzeug) {
+		float hart = s.getBlock().defaultDestroyTime();
+		if (hart < 0 || s.hasBlockEntity() || s.is(BlockTags.BEDS) || s.is(Blocks.TNT) || s.is(Blocks.OBSIDIAN) || s.is(Blocks.CRYING_OBSIDIAN)) {
+			return -1;
+		}
+		double ticks = hart * (s.requiresCorrectToolForDrops() ? 100 : 30);
+		for (ItemStack w : werkzeug) {
+			float tempo = w.getDestroySpeed(s);
+			boolean passt = !s.requiresCorrectToolForDrops() || w.isCorrectToolForDrops(s);
+			ticks = Math.min(ticks, hart * (passt ? 30 : 100) / Math.max(1F, tempo));
+		}
+		if (ticks > 400) {
+			return -1;
+		}
+		boolean silberfisch = net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(s.getBlock()).getPath().startsWith("infested_");
+		return (ticks + 8) / 4.5 + (silberfisch ? 20 : 0);
+	}
+
+	// ------------------------------------------------------------------ Aufträge
+
+	private static final java.util.concurrent.ExecutorService THREAD = java.util.concurrent.Executors.newSingleThreadExecutor(r -> {
+		Thread t = new Thread(r, "Survival-Helfer Reise");
+		t.setDaemon(true);
+		t.setPriority(Thread.MIN_PRIORITY + 1);
+		return t;
+	});
+
+	private static Ziel ziel;
+	private static boolean darfGraben = true;
+	private static boolean darfBauen = true;
+	/** Teurer als das (1 = ein Block laufen): lieber lassen. */
+	private static double hoechstens = Double.MAX_VALUE;
+	private static Suche suche;
+	private static Suche voraus;
+	private static List<BlockPos> weg = List.of();
+	private static boolean ganz;
+	private static int i;
+	private static int stecken;
+	private static int fehlversuche;
+	private static int schrittTicks;
+	private static int abseits;
+	private static Vec3 letztePos = Vec3.ZERO;
+	private static float gehBlick = 12F;
+	private static int blickWechsel;
+	private static boolean brueckeRueckwaerts;
+	private static BlockPos turmAb;
+	/** Stellen, die nicht geklappt haben: Aufschlag für die nächste Suche. */
+	private static final Map<Long, Integer> SPERREN = new HashMap<>();
+	private static String was = "";
+	static boolean fehltBau;
+
+	/** Bis auf {@code nah} Blöcke an diese Stelle heran. */
+	static void zu(BlockPos z, double nah) {
+		starten(new Ziel() {
+			@Override
+			public double rest(int x, int y, int zz) {
+				double dx = Math.abs(x - z.getX()), dz = Math.abs(zz - z.getZ()), dy = Math.abs(y - z.getY());
+				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz) + dy * 1.1;
+			}
+
+			@Override
+			public boolean da(int x, int y, int zz) {
+				double dx = x - z.getX(), dz = zz - z.getZ(), dy = y - z.getY();
+				return dx * dx + dy * dy + dz * dz <= nah * nah;
+			}
+		});
+	}
+
+	/** Zu einer Stelle, egal auf welcher Höhe. */
+	static void zuXZ(int zx, int zz, double nah) {
+		starten(new Ziel() {
+			@Override
+			public double rest(int x, int y, int z) {
+				double dx = Math.abs(x - zx), dz = Math.abs(z - zz);
+				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz);
+			}
+
+			@Override
+			public boolean da(int x, int y, int z) {
+				double dx = x - zx, dz = z - zz;
+				return dx * dx + dz * dz <= nah * nah;
+			}
+		});
+	}
+
+	static void starten(Ziel z) {
+		stopp();
+		SPERREN.clear();
+		fehlversuche = 0;
+		fehltBau = false;
+		ziel = z;
+		darfGraben = true;
+		darfBauen = true;
+		hoechstens = Double.MAX_VALUE;
+	}
+
+	/** Nach {@link #zu}: nichts kaputt machen und nichts hinsetzen (z. B. beim Umschauen oben). */
+	static void nurLaufen() {
+		darfGraben = false;
+		darfBauen = false;
+	}
+
+	/** Nach {@link #zu}: aufgeben, wenn der Weg aufwendiger ist. */
+	static void hoechstens(double kosten) {
+		hoechstens = kosten;
+	}
+
+	static boolean unterwegs() {
+		return ziel != null;
+	}
+
+	static void stopp() {
+		if (suche != null) {
+			suche.abbrechen = true;
+		}
+		if (voraus != null) {
+			voraus.abbrechen = true;
+		}
+		suche = null;
+		voraus = null;
+		weg = List.of();
+		i = 0;
+		ziel = null;
+		turmAb = null;
+		brueckeRueckwaerts = false;
+	}
+
+	/** Nach einem Kampf oder Essen: vom jetzigen Platz neu planen (das Ziel bleibt). */
+	static void neuPlanen() {
+		if (suche != null) {
+			suche.abbrechen = true;
+		}
+		if (voraus != null) {
+			voraus.abbrechen = true;
+		}
+		suche = null;
+		voraus = null;
+		weg = List.of();
+		i = 0;
+		turmAb = null;
+		brueckeRueckwaerts = false;
+	}
+
+	/** Was er gerade macht, für die Anzeige. */
+	static String was() {
+		return was;
+	}
+
+	/** Der Rest vom Weg (zum Zeichnen). */
+	static List<BlockPos> rest() {
+		return i < weg.size() ? weg.subList(Math.max(0, i), weg.size()) : List.of();
+	}
+
+	private static BlockPos standort(LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		BlockPos b = p.blockPosition();
+		if (p.getY() - b.getY() > 0.4 && !level.getBlockState(b).getCollisionShape(level, b).isEmpty()) {
+			return b.above(); // steht auf einer Stufe, Truhe …
+		}
+		if (!p.isInWater() && level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty()) {
+			// Steht am Rand: der Block, der ihn wirklich trägt
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos n = b.relative(d);
+				if (!level.getBlockState(n.below()).getCollisionShape(level, n.below()).isEmpty()
+						&& level.getBlockState(n).getCollisionShape(level, n).isEmpty()
+						&& Vec3.atBottomCenterOf(n).subtract(p.position()).horizontalDistance() < 0.85) {
+					return n;
+				}
+			}
+		}
+		return b;
+	}
+
+	/** Ein Tick Reisen. */
+	static Stand tick(Minecraft mc, LocalPlayer p) {
+		if (ziel == null) {
+			return Stand.DA;
+		}
+		ClientLevel level = (ClientLevel) p.level();
+		BlockPos hier = standort(p);
+		if (p.isUnderWater() && p.getAirSupply() < 90) {
+			// Luft wird knapp: erst auftauchen
+			neuPlanen();
+			los(mc);
+			mc.options.keyJump.setDown(true);
+			was = "taucht auf, um Luft zu holen";
+			return Stand.LAEUFT;
+		}
+		if (i >= weg.size()) {
+			if (suche == null) {
+				los(mc);
+				if (ziel.da(hier.getX(), hier.getY(), hier.getZ())) {
+					stopp();
+					return Stand.DA;
+				}
+				if (!p.onGround() && !p.isInWater()) {
+					return Stand.LAEUFT;
+				}
+				if (voraus != null && voraus.fertig && !voraus.weg.isEmpty() && voraus.weg.get(0).distManhattan(hier) <= 2) {
+					suche = voraus;
+				} else {
+					suche = new Suche(p, hier, ziel, darfGraben, darfBauen);
+					THREAD.submit(suche);
+				}
+				voraus = null;
+			}
+			if (!suche.fertig) {
+				bremsen(mc, p);
+				was = "überlegt den Weg";
+				return Stand.LAEUFT;
+			}
+			Suche s = suche;
+			suche = null;
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE weg={} ganz={} knoten={} kosten={} von={} bis={}", s.weg.size(), s.ganz,
+						s.knoten, (int) s.kostet, s.start, s.weg.isEmpty() ? null : s.weg.get(s.weg.size() - 1));
+			}
+			if (s.kostet > hoechstens) {
+				stopp();
+				return Stand.KEIN_WEG;
+			}
+			if (s.weg.isEmpty()) {
+				fehltBau = s.bloecke <= 3;
+				if (++fehlversuche >= 3) {
+					stopp();
+					return Stand.KEIN_WEG;
+				}
+				SPERREN.clear();
+				return Stand.LAEUFT;
+			}
+			weg = s.weg;
+			ganz = s.ganz;
+			i = Math.min(1, weg.size() - 1);
+			schrittTicks = 0;
+			stecken = 0;
+			abseits = 0;
+			letztePos = p.position();
+		}
+		// Unterwegs schon das nächste Stück planen, damit er nicht stehen bleibt
+		if (!ganz && voraus == null && weg.size() - i < 25 && suche == null) {
+			voraus = new Suche(p, weg.get(weg.size() - 1), ziel, darfGraben, darfBauen);
+			THREAD.submit(voraus);
+		}
+		return gehen(mc, p, level);
+	}
+
+	private static void bremsen(Minecraft mc, LocalPlayer p) {
+		HolBot.tastenLos(mc);
+		mc.options.keyShift.setDown(false);
+		if (p.tickCount % 40 == 0) {
+			gehBlick = (float) Mensch.zufall(5, 18);
+		}
+	}
+
+	/** Tasten loslassen und den Abbau beenden. */
+	private static void los(Minecraft mc) {
+		HolBot.tastenLos(mc);
+		mc.options.keyShift.setDown(false);
+	}
+
+	private static Stand misslungen(Minecraft mc, LocalPlayer p, String grund) {
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE neu: {} bei {} nach {}", grund, p.position(), i < weg.size() ? weg.get(i) : null);
+		}
+		if (i < weg.size()) {
+			SPERREN.merge(weg.get(i).asLong(), 25, Integer::sum);
+		}
+		Sicht.loslassen(mc);
+		Sicht.wegVergessen();
+		los(mc);
+		neuPlanen();
+		if (++fehlversuche > 12) {
+			stopp();
+			return Stand.KEIN_WEG;
+		}
+		return Stand.LAEUFT;
+	}
+
+	private static Map<BlockState, Art> jetztArten = new IdentityHashMap<>();
+	private static int artenAlter;
+
+	/** Wie {@link Suche#art}, für die Ausführung (Werkzeug spielt hier keine Rolle). */
+	private static Art art(ClientLevel level, BlockPos b) {
+		return jetztArten.computeIfAbsent(level.getBlockState(b), k -> bestimmen(k, List.of()));
+	}
+
+	private static boolean passt(LocalPlayer p, BlockPos b, double nah) {
+		double d = Vec3.atBottomCenterOf(b).subtract(p.position()).horizontalDistance();
+		if (p.isInWater()) {
+			return d < nah && Math.abs(p.getY() - b.getY()) < 1.1;
+		}
+		ClientLevel level = (ClientLevel) p.level();
+		double dy = p.getY() - bodenHoehe(level, b);
+		int unten = art(level, b.below()).typ;
+		return d < nah && dy > -0.1 && dy < 0.8 && (unten == FEST || art(level, b).typ == WASSER);
+	}
+
+	/** Schritt von a nach b, bei dem gebaut oder senkrecht gearbeitet wird? */
+	private static boolean besonders(ClientLevel level, BlockPos a, BlockPos b) {
+		return a.getX() == b.getX() && a.getZ() == b.getZ() || art(level, b.below()).typ != FEST && art(level, b).typ != WASSER
+				|| a.distManhattan(b) == 2 && a.getY() == b.getY() && (a.getX() == b.getX() || a.getZ() == b.getZ());
+	}
+
+	private static Stand gehen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		schrittTicks++;
+		// Erreichte Wegpunkte abhaken (auch welche, die er schon überholt hat)
+		int vorher = i;
+		for (int k = Math.min(weg.size() - 1, i + 4); k >= i; k--) {
+			BlockPos b = weg.get(k);
+			boolean genau = k + 1 < weg.size() && besonders(level, b, weg.get(k + 1));
+			if (passt(p, b, genau ? 0.3 : k == i ? 0.5 : 0.35) && (p.onGround() || p.isInWater() || !genau)
+					&& (k == i || strecke(level, i, k))) {
+				i = k + 1;
+				break;
+			}
+		}
+		// Abkürzung genommen: Wegpunkte überspringen, an denen er schon vorbei ist
+		for (int k = Math.min(weg.size() - 1, i + 9); i == vorher && k > i; k--) {
+			if (Vec3.atBottomCenterOf(weg.get(k)).subtract(p.position()).horizontalDistance()
+					<= Vec3.atBottomCenterOf(weg.get(i)).subtract(p.position()).horizontalDistance()
+					&& strecke(level, i, k) && geradeFrei(level, p.position(), weg.get(k))) {
+				i = k;
+			}
+		}
+		if (i != vorher) {
+			schrittTicks = 0;
+			stecken = 0;
+			turmAb = null;
+			Sicht.loslassen(mc);
+			fehlversuche = Math.max(0, fehlversuche - 1);
+			letztePos = p.position();
+		}
+		if (i >= weg.size()) {
+			brueckeRueckwaerts = false;
+			boolean amZiel = ganz;
+			weg = List.of();
+			i = 0;
+			if (amZiel) {
+				stopp();
+				los(mc);
+				return Stand.DA;
+			}
+			return Stand.LAEUFT;
+		}
+		BlockPos nach = weg.get(i);
+		BlockPos von = weg.get(Math.max(0, i - 1));
+		int dy = nach.getY() - von.getY();
+		int weite = Math.abs(nach.getX() - von.getX()) + Math.abs(nach.getZ() - von.getZ());
+		boolean schwimmt = p.isInWater() || art(level, nach).typ == WASSER;
+
+		// Weit vom Weg ab (gestoßen, gefallen)? Neu planen
+		Vec3 zu = Vec3.atBottomCenterOf(nach).subtract(p.position());
+		if (zu.horizontalDistance() > 3.2 || Math.abs(zu.y) > 3.5 && p.onGround()) {
+			if (++abseits > 8) {
+				return misslungen(mc, p, "abseits");
+			}
+		} else {
+			abseits = 0;
+		}
+		if (schrittTicks > 20 * 25) {
+			return misslungen(mc, p, "dauert zu lange");
+		}
+
+		// 1. Zellen frei machen
+		BlockPos zelle = blockiert(level, von, nach, dy, weite);
+		if (zelle != null) {
+			Art a = art(level, zelle);
+			if (a.typ == LAVA || a.typ == GEFAHR || a.typ == RAND) {
+				return misslungen(mc, p, "gefährlich: " + level.getBlockState(zelle).getBlock());
+			}
+			mc.options.keyShift.setDown(false);
+			if (a.typ == TUER) {
+				was = "öffnet eine Tür";
+				tuer(mc, p, zelle);
+				return Stand.LAEUFT;
+			}
+			for (Direction d : Direction.values()) {
+				if (d != Direction.DOWN && level.getFluidState(zelle.relative(d)).is(FluidTags.LAVA)) {
+					return misslungen(mc, p, "Lava hinter dem Block");
+				}
+			}
+			was = "gräbt sich durch";
+			// Erst an den Platz gehen, von dem aus er gräbt
+			if (!passt(p, von, weite == 0 && dy < 0 ? 0.24 : 0.75) && !p.isInWater() && schrittTicks < 100) {
+				laufe(mc, p, Vec3.atBottomCenterOf(von), false, false);
+				return Stand.LAEUFT;
+			}
+			HolBot.tastenLos(mc);
+			BlockPos zf = zelle;
+			int r = Sicht.durch(mc, p, zelle, 19F, b -> b.distManhattan(zf) <= 2 && !b.equals(p.blockPosition().below())
+					&& art(level, b).graben >= 0 && art(level, b).typ == FEST);
+			if (r == Sicht.NICHT_ZU_SEHEN || r == Sicht.IM_WEG && Sicht.imWeg != null && art(level, Sicht.imWeg).graben < 0) {
+				return misslungen(mc, p, "Block nicht zu sehen");
+			}
+			return Stand.LAEUFT;
+		}
+		Sicht.loslassen(mc);
+
+		// 2. Senkrecht: hochbauen, oder unten durchgegraben und fallen
+		if (weite == 0 && !schwimmt) {
+			if (dy > 0) {
+				was = "baut sich hoch";
+				return hochbauen(mc, p, level, von);
+			}
+			los(mc);
+			return Stand.LAEUFT; // Block unter den Füßen ist weg: er fällt
+		}
+
+		// 3. Boden fehlt: Brücke bauen
+		BlockPos boden = nach.below();
+		boolean luecke = weite == 2 && dy == 0 && (von.getX() == nach.getX() || von.getZ() == nach.getZ());
+		if (!schwimmt && !luecke && art(level, boden).typ != FEST) {
+			if (dy < 0) {
+				return misslungen(mc, p, "Boden weg");
+			}
+			was = "baut eine Brücke";
+			return bruecke(mc, p, level, von, nach);
+		}
+		// Auf der Brücke rückwärts weiterschleichen, wenn gleich der nächste Brückenblock kommt
+		if (brueckeRueckwaerts) {
+			if (i + 1 < weg.size() && nach.getY() == weg.get(i + 1).getY() && art(level, weg.get(i + 1).below()).typ != FEST
+					&& weg.get(i + 1).getX() - nach.getX() == nach.getX() - von.getX() && weg.get(i + 1).getZ() - nach.getZ() == nach.getZ() - von.getZ()) {
+				rueckwaerts(mc, p, von, nach);
+				return Stand.LAEUFT;
+			}
+			brueckeRueckwaerts = false;
+		}
+
+		// 4. Laufen
+		boolean gefahr = lavaNah(level, p.blockPosition()) || lavaNah(level, nach);
+		mc.options.keyShift.setDown(false);
+		int zielIndex = i;
+		if (!luecke && !gefahr) {
+			for (int k = i + 1; k <= Math.min(weg.size() - 1, i + 7); k++) {
+				if (!strecke(level, i, k) || !geradeFrei(level, p.position(), weg.get(k))) {
+					break;
+				}
+				zielIndex = k;
+			}
+		}
+		Vec3 punkt = Vec3.atBottomCenterOf(weg.get(zielIndex));
+		boolean weit = zielIndex > i + 1 || zielIndex == i && weg.size() - i > 3 && !gefahr && dy >= 0;
+		boolean springen = false;
+		double hoehe = bodenHoehe(level, nach) - p.getY();
+		if (luecke) {
+			// Anlauf und am Rand abspringen
+			double rand = Vec3.atBottomCenterOf(von).subtract(p.position()).horizontalDistance();
+			springen = p.onGround() && rand > 0.35 && zu.horizontalDistance() < 1.75;
+			weit = true;
+		} else if (hoehe > 0.6 && p.onGround()) {
+			springen = zu.horizontalDistance() < 1.35;
+		} else if (p.horizontalCollision && p.onGround() && stecken > 0) {
+			springen = true;
+		}
+		was = schwimmt ? "schwimmt" : "läuft";
+		laufe(mc, p, punkt, weit, springen);
+		boolean watet = schwimmt && p.onGround() && nach.getY() <= p.getY() + 0.3 && art(level, p.blockPosition().above()).typ == FREI;
+		if (schwimmt && !watet) {
+			boolean runter = nach.getY() < p.getY() - 0.8 && weite == 0;
+			mc.options.keyJump.setDown(!runter);
+			mc.options.keyShift.setDown(runter);
+		}
+
+		// Steckt er fest?
+		if (schrittTicks % 25 == 0) {
+			if (p.position().distanceTo(letztePos) < 0.35 && ++stecken >= 3) {
+				return misslungen(mc, p, "steckt fest");
+			}
+			letztePos = p.position();
+		}
+		return Stand.LAEUFT;
+	}
+
+	/** Sind die Schritte von a bis k flach, frei und ohne Bauen? */
+	private static boolean strecke(ClientLevel level, int a, int k) {
+		for (int x = Math.max(1, a); x <= k; x++) {
+			BlockPos n = weg.get(x);
+			BlockPos v = weg.get(x - 1);
+			if (x > a && n.getY() != v.getY() || art(level, n).typ != FREI || art(level, n.above()).typ != FREI || art(level, n.below()).typ != FEST
+					|| x > a && Math.max(Math.abs(n.getX() - v.getX()), Math.abs(n.getZ() - v.getZ())) > 1) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	private static boolean geradeFrei(ClientLevel level, Vec3 von, BlockPos bis) {
+		if (Math.abs(von.y - bis.getY()) > 0.3) {
+			return false;
+		}
+		Vec3 d = Vec3.atBottomCenterOf(bis).subtract(von);
+		double laenge = d.horizontalDistance();
+		if (laenge < 0.01) {
+			return true;
+		}
+		Vec3 quer = new Vec3(-d.z / laenge * 0.32, 0, d.x / laenge * 0.32);
+		for (double t = 0; t <= laenge; t += 0.3) {
+			Vec3 m = von.add(d.scale(t / laenge));
+			for (int s = -1; s <= 1; s += 2) {
+				BlockPos b = BlockPos.containing(m.x + quer.x * s, bis.getY() + 0.1, m.z + quer.z * s);
+				if (art(level, b).typ != FREI || art(level, b.above()).typ != FREI || art(level, b.below()).typ != FEST) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	private static boolean lavaNah(ClientLevel level, BlockPos b) {
+		for (int x = -1; x <= 1; x++) {
+			for (int z = -1; z <= 1; z++) {
+				if (level.getFluidState(b.offset(x, -1, z)).is(FluidTags.LAVA) || level.getFluidState(b.offset(x, 0, z)).is(FluidTags.LAVA)) {
+					return true;
+				}
+				if (art(level, b.offset(x, -1, z)).typ == FREI && !(x == 0 && z == 0)) { // Abgrund daneben (mehr als 4 tief)?
+					boolean tief = true;
+					for (int t = 2; t <= 5 && tief; t++) {
+						tief = art(level, b.offset(x, -t, z)).typ == FREI;
+					}
+					if (tief) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Höhe, auf der er in dieser Zelle steht. */
+	private static double bodenHoehe(ClientLevel level, BlockPos b) {
+		VoxelShape s = level.getBlockState(b.below()).getCollisionShape(level, b.below());
+		return s.isEmpty() ? b.getY() : b.getY() - 1 + s.max(Direction.Axis.Y);
+	}
+
+	/** Welche Zelle muss für diesen Schritt noch frei werden (oben zuerst)? null = alles frei. */
+	private static BlockPos blockiert(ClientLevel level, BlockPos von, BlockPos nach, int dy, int weite) {
+		List<BlockPos> l = new ArrayList<>(5);
+		if (weite == 0) {
+			l.add(dy > 0 ? von.above(2) : nach);
+		} else {
+			if (dy > 0) {
+				l.add(von.above(2));
+			}
+			for (int y = Math.max(von.getY(), nach.getY()) + 1; y >= nach.getY(); y--) {
+				l.add(new BlockPos(nach.getX(), y, nach.getZ()));
+			}
+		}
+		for (BlockPos b : l) {
+			int t = art(level, b).typ;
+			if (t != FREI && t != WASSER) {
+				return b;
+			}
+		}
+		return null;
+	}
+
+	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen) {
+		Vec3 d = punkt.subtract(p.position());
+		double rest = d.horizontalDistance();
+		if (--blickWechsel <= 0) {
+			gehBlick = (float) Mensch.zufall(3, 20);
+			blickWechsel = Mensch.ticks(40, 120);
+		}
+		float yaw = rest < 0.05 ? p.getYRot() : (float) Math.toDegrees(Math.atan2(-d.x, d.z));
+		Mensch.drehenWeich(p, yaw, gehBlick, rest < 1 ? 20F : 16F);
+		float ab = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
+		mc.options.keyUp.setDown(ab < 50F && rest > 0.08);
+		mc.options.keyDown.setDown(false);
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
+		mc.options.keySprint.setDown(sprint && ab < 25F && p.getFoodData().getFoodLevel() > 6);
+		if (!sprint && p.isSprinting()) {
+			p.setSprinting(false);
+		}
+		mc.options.keyJump.setDown(springen && ab < 40F);
+	}
+
+	private static void tuer(Minecraft mc, LocalPlayer p, BlockPos b) {
+		HolBot.tastenLos(mc);
+		Vec3 punkt = Sicht.sichtPunkt(p.level(), p, b);
+		if (punkt == null) {
+			punkt = Vec3.atCenterOf(b);
+		}
+		if (Mensch.schauen(p, punkt, 18F) && schrittTicks % 12 == 5) {
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (h != null) {
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+				p.swing(InteractionHand.MAIN_HAND);
+			}
+		}
+	}
+
+	/** Bau-Block in die Hand. false = noch nicht so weit. */
+	private static boolean bauBlockNehmen(LocalPlayer p) {
+		if (Werkbank.bauBlock(p.getMainHandItem())) {
+			return true;
+		}
+		return HolBot.nimm(p, Werkbank::bauBlock);
+	}
+
+	private static Stand hochbauen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von) {
+		mc.options.keyUp.setDown(false);
+		mc.options.keySprint.setDown(false);
+		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
+			fehltBau = true;
+			return misslungen(mc, p, "keine Blöcke");
+		}
+		if (!bauBlockNehmen(p)) {
+			return Stand.LAEUFT;
+		}
+		if (turmAb == null) {
+			// Zuerst in die Mitte
+			if (Vec3.atBottomCenterOf(von).subtract(p.position()).horizontalDistance() > 0.17 && schrittTicks < 50) {
+				laufe(mc, p, Vec3.atBottomCenterOf(von), false, false);
+				return Stand.LAEUFT;
+			}
+			turmAb = von;
+		}
+		mc.options.keyUp.setDown(false);
+		Mensch.drehen(p, p.getYRot(), 87F, 28F);
+		mc.options.keyJump.setDown(p.onGround() && p.getXRot() > 74F);
+		if (!p.onGround() && p.getY() > von.getY() + 1.02 && level.getBlockState(von).canBeReplaced()) {
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (h != null && (h.getBlockPos().relative(h.getDirection()).equals(von) || h.getBlockPos().equals(von))) {
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+				p.swing(InteractionHand.MAIN_HAND);
+			}
+		}
+		if (schrittTicks > 80) {
+			return misslungen(mc, p, "hochbauen klappt nicht");
+		}
+		return Stand.LAEUFT;
+	}
+
+	/** Rückwärts schleichen, Blick auf die Kante hinter sich. */
+	private static void rueckwaerts(Minecraft mc, LocalPlayer p, BlockPos von, BlockPos nach) {
+		int dx = nach.getX() - von.getX(), dz = nach.getZ() - von.getZ();
+		float yaw = (float) Math.toDegrees(Math.atan2(dx, -dz)); // zurück schauen
+		Mensch.drehen(p, yaw, 79F, 26F);
+		HolBot.tastenLos(mc);
+		mc.options.keyShift.setDown(true);
+		// Seitlich in der Spur bleiben
+		Vec3 mitte = Vec3.atBottomCenterOf(nach);
+		double seitlich = dx != 0 ? p.getZ() - mitte.z : p.getX() - mitte.x;
+		boolean links = false, rechts = false;
+		if (Math.abs(seitlich) > 0.12) {
+			double anteil = dx != 0 ? dx : -dz; // er schaut zurück: links ist dann (-dz, dx)
+			links = anteil * seitlich < 0;
+			rechts = !links;
+		}
+		if (Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) < 40F) {
+			mc.options.keyDown.setDown(true);
+			mc.options.keyLeft.setDown(links);
+			mc.options.keyRight.setDown(rechts);
+		}
+	}
+
+	private static Stand bruecke(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von, BlockPos nach) {
+		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
+			fehltBau = true;
+			return misslungen(mc, p, "keine Blöcke");
+		}
+		if (!bauBlockNehmen(p)) {
+			HolBot.tastenLos(mc);
+			mc.options.keyShift.setDown(true);
+			return Stand.LAEUFT;
+		}
+		brueckeRueckwaerts = true;
+		rueckwaerts(mc, p, von, nach);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below()) && schrittTicks % 3 == 0) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+		}
+		if (schrittTicks > 140) {
+			return misslungen(mc, p, "Brücke klappt nicht");
+		}
+		return Stand.LAEUFT;
+	}
+}

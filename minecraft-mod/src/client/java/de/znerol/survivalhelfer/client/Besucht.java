@@ -51,7 +51,7 @@ final class Besucht {
 		return art.equals("Verlies") ? 10 : art.equals("Base") ? 32 : 64;
 	}
 
-	private static String welt(Minecraft mc) {
+	static String welt(Minecraft mc) {
 		if (mc.getSingleplayerServer() != null) {
 			Path ordner = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
 			return "welt:" + ordner.getFileName();

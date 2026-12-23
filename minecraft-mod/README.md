@@ -102,7 +102,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Skelette, Spinnen …), mit Sprung-Krit. Creepern weicht er aus, Endermen und Zombie-Piglins lässt er in Ruhe.
     Bei 5 Herzen oder weniger läuft er weg und isst. `!hol verteidigen` stellt nur ein, dass er sich wehrt –
     seit 1.22.0 schlägt er dann auch **Spieler zurück, die ihn angreifen**.
-  - `!hol besser` (auch `!hol durchspielen`, seit 1.23.0) – Modus **„Immer besser werden“**: Der Bot plant selbst
+  - `!hol durchspielen` (seit 1.49.0) – der Bot versucht, **das ganze Spiel durchzuspielen**: Ausrüstung, Netherportal,
+    Lohenruten, Enderperlen, Enderaugen, Stronghold, Enderdrache. Er merkt sich pro Welt, wie weit er ist. Stirbt er oder
+    stoppst du ihn, macht er beim nächsten Mal da weiter. Mit `!hol durchspielen neu` fängt er von vorne an.
+  - `!hol besser` (seit 1.23.0) – Modus **„Immer besser werden“**: Der Bot plant selbst
     und macht immer weiter, bis du `!hol stop` schreibst: Holzwerkzeug → Essen → Steinwerkzeug → Eisen holen →
     **im Ofen schmelzen** (Ofen baut er selbst, Brennstoff: Kohle, Bretter oder Holz) → Eisenspitzhacke, -schwert,
     Eisenrüstung, Schild, Eimer → Diamanten → Diamantausrüstung → danach immer weiter Vorräte (Essen, Eisen, Holz,
@@ -114,6 +117,15 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.49.0: Der Hol-Bot kann (fast) alles, was man zum Durchspielen braucht**
+    - **`!hol durchspielen`**: eigener Modus mit 7 Etappen. Er sucht Lava und Obsidian, baut das Portal, sucht eine
+      Netherfestung, sammelt Lohenruten und Enderperlen, stellt Enderaugen her, findet mit zwei Würfen das Stronghold, gräbt
+      sich zum Endportal (auch unter dem Meer), schießt die Endkristalle ab, besiegt den Drachen und geht nach Hause.
+    - **Neue Wegfindung** für lange Strecken: läuft, springt, schwimmt, gräbt, baut Brücken und baut sich hoch.
+    - **Klüger kämpfen**: baut sich gegen starke Gegner einen kleinen Turm und schlägt von oben, schaut Endermen nicht mehr
+      aus Versehen an, trägt im Nether Goldstiefel und lässt Piglins dann in Ruhe.
+    - **Aufräumen**: Wird das Inventar voll, wirft er unnützen Kram weg. Vorher konnten beim Craften Sachen verloren gehen.
+    - Beim Graben macht er keine Kisten, Öfen und Portalrahmen mehr kaputt.
   - **Neu in 1.48.0: Flugbahn mit Treffer-Anzeige, PvP-Optik, weniger voll, Besuchte Orte**
     - **Flugbahnen** neu: Trifft dein Schuss jemanden, leuchtet er grün und es steht „Trifft: …“ dran (Freunde orange). Sonst wird
       der Block markiert, auf dem er landet. Der Bogen fängt an der Hand an. Tränke und Erfahrungsflaschen stimmen jetzt auch.

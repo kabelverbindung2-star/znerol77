@@ -140,6 +140,16 @@ final class BotKampf {
 			spannt = false;
 			mc.options.keyUse.setDown(false);
 		}
+		// Fliegt zu hoch zum Schlagen (Lohe): Schild hoch und warten, bis es herunterkommt
+		if (ziel.getY() - p.getEyeY() > 1.6 && d > p.entityInteractionRange()) {
+			mc.options.keyUp.setDown(false);
+			mc.options.keySprint.setDown(false);
+			mc.options.keyJump.setDown(false);
+			Mensch.schauen(p, punkt, 14F);
+			mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD));
+			schildFrei = 2;
+			return;
+		}
 
 		waffeNehmen(p, ziel);
 		float tempo = (float) Mth.clamp(Mensch.zufall(14, 26) + d * 1.5, 14, 40);
@@ -204,6 +214,28 @@ final class BotKampf {
 		}
 	}
 
+	/** Von einem Turm aus zuschlagen: stehen bleiben, auf den Kopf zielen. */
+	static void vonOben(Minecraft mc, LocalPlayer p, Entity ziel) {
+		waffeNehmen(p, ziel);
+		var b = ziel.getBoundingBox();
+		Vec3 auge = p.getEyePosition();
+		Vec3 punkt = new Vec3(Mth.clamp(auge.x, b.minX + 0.1, b.maxX - 0.1), b.maxY - 0.12, Mth.clamp(auge.z, b.minZ + 0.1, b.maxZ - 0.1));
+		boolean drauf = Mensch.schauen(p, punkt, 26F);
+		if (p.getAttackStrengthScale(0.5F) < 0.95F || auge.distanceTo(punkt) > p.entityInteractionRange() || !drauf) {
+			klickWarten = -1;
+			return;
+		}
+		if (klickWarten < 0) {
+			klickWarten = Mensch.ticks(0, 3);
+		}
+		if (klickWarten-- > 0) {
+			return;
+		}
+		klickWarten = -1;
+		mc.gameMode.attack(p, ziel);
+		p.swing(InteractionHand.MAIN_HAND);
+	}
+
 	private static void neuerKoerperPunkt(Entity ziel) {
 		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * Mensch.zufall(0.5, 0.88), Mensch.zufall(-0.15, 0.15));
 		punktWechsel = Mensch.ticks(60, 120);
@@ -244,6 +276,9 @@ final class BotKampf {
 	private static boolean blockenSinnvoll(LocalPlayer p, Entity ziel, double d, boolean bereit) {
 		if (ziel instanceof Creeper c) {
 			return c.getSwelling(1F) > 0.3F && d < 5;
+		}
+		if (ziel instanceof net.minecraft.world.entity.monster.Blaze && ziel.isOnFire() && d > 3) {
+			return true; // Lohe brennt = gleich kommen Feuerbälle
 		}
 		if (ziel instanceof LivingEntity l && l.isUsingItem() && d > 4) {
 			return true; // spannt den Bogen

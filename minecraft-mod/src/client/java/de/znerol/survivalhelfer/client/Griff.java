@@ -1,0 +1,349 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.function.BiPredicate;
+import java.util.function.Predicate;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.core.SectionPos;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.LevelChunkSection;
+import net.minecraft.world.level.chunk.status.ChunkStatus;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+
+/** Handgriffe für die Schritte beim Durchspielen: Block setzen, anklicken, Eimer, Sachen aufheben, Blöcke suchen. */
+final class Griff {
+	private Griff() {
+	}
+
+	static final int LAEUFT = 0, FEHLT = 1, GEHT_NICHT = 2, GEKLICKT = 3;
+
+	private static BlockPos ort;
+	private static int ticks;
+	private static int pause;
+	private static Vec3 punkt;
+
+	private static boolean warten(BlockPos b) {
+		if (!b.equals(ort)) {
+			ort = b.immutable();
+			ticks = 0;
+			punkt = null;
+		}
+		ticks++;
+		if (pause > 0) {
+			pause--;
+			return true;
+		}
+		return false;
+	}
+
+	/** Punkt auf dieser Seite des Blocks, den man wirklich sieht (oder null). */
+	private static Vec3 seite(ClientLevel level, LocalPlayer p, BlockPos b, Direction d) {
+		Vec3 auge = p.getEyePosition();
+		for (double u : new double[] {0, 0.3, -0.3}) {
+			for (double v : new double[] {0, 0.3, -0.3}) {
+				Vec3 m = Vec3.atCenterOf(b).add(d.getStepX() * 0.5 + (d.getStepX() == 0 ? u : 0), d.getStepY() * 0.5 + (d.getStepY() == 0 ? v : 0),
+						d.getStepZ() * 0.5 + (d.getStepZ() == 0 ? d.getStepX() == 0 ? v : u : 0));
+				if (auge.distanceTo(m) > p.blockInteractionRange() - 0.1) {
+					continue;
+				}
+				Vec3 hinein = m.subtract(d.getStepX() * 0.02, d.getStepY() * 0.02, d.getStepZ() * 0.02);
+				BlockHitResult h = level.clip(new ClipContext(auge, hinein, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+				if (h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(b) && h.getDirection() == d) {
+					return m;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** Setzt einen Block genau an diese Stelle. Ob er da ist, prüft der Aufrufer. */
+	static int setzen(Minecraft mc, LocalPlayer p, BlockPos b, Predicate<ItemStack> was) {
+		HolBot.tastenLos(mc);
+		if (!Werkbank.hat(p, was)) {
+			return FEHLT;
+		}
+		if (warten(b) || !HolBot.nimm(p, was)) {
+			return LAEUFT;
+		}
+		ClientLevel level = (ClientLevel) p.level();
+		if (ticks > 100) {
+			ort = null;
+			return GEHT_NICHT;
+		}
+		BlockState jetzt = level.getBlockState(b);
+		if (!jetzt.isAir() && jetzt.canBeReplaced() && jetzt.getFluidState().isEmpty()) {
+			// Gras, Laub am Boden, Schnee: draufklicken ersetzt es
+			Vec3 da = Sicht.sichtPunkt(level, p, b);
+			if (da != null && da.distanceTo(p.getEyePosition()) < p.blockInteractionRange() - 0.1) {
+				Mensch.schauen(p, da, 22F);
+				BlockHitResult h = Sicht.fadenkreuz(p);
+				if (h != null && h.getBlockPos().equals(b)) {
+					mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+					p.swing(InteractionHand.MAIN_HAND);
+					pause = Mensch.ticks(4, 8);
+					return GEKLICKT;
+				}
+				return LAEUFT;
+			}
+		}
+		BlockPos halt = null;
+		Direction hd = null;
+		Vec3 wo = null;
+		for (Direction d : Direction.values()) {
+			BlockPos n = b.relative(d);
+			if (Graben.offen(level, n)) {
+				continue;
+			}
+			Vec3 s = seite(level, p, n, d.getOpposite());
+			if (s != null && (wo == null || s.distanceToSqr(p.getEyePosition()) < wo.distanceToSqr(p.getEyePosition()))) {
+				wo = s;
+				halt = n;
+				hd = d.getOpposite();
+			}
+		}
+		if (wo == null) {
+			// Gras oder Blumen davor? Kurz wegmachen
+			for (Vec3 ziel : new Vec3[] {Vec3.atBottomCenterOf(b).add(0, 0.05, 0), Vec3.atCenterOf(b)}) {
+				BlockHitResult h = level.clip(new ClipContext(p.getEyePosition(), ziel, ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+				if (h.getType() == HitResult.Type.BLOCK && !h.getBlockPos().equals(b) && p.getEyePosition().distanceTo(h.getLocation()) < p.blockInteractionRange() - 0.1
+						&& level.getBlockState(h.getBlockPos()).getCollisionShape(level, h.getBlockPos()).isEmpty()) {
+					Sicht.abbauen(mc, p, h.getBlockPos(), 22F);
+					ticks = Math.max(1, ticks - 1);
+					return LAEUFT;
+				}
+			}
+			return ticks > 30 ? GEHT_NICHT : LAEUFT;
+		}
+		Sicht.loslassen(mc);
+		if (punkt == null || punkt.distanceTo(wo) > 0.5) {
+			punkt = wo.add(hd.getStepX() == 0 ? Mensch.zufall(-0.08, 0.08) : 0, 0, hd.getStepZ() == 0 ? Mensch.zufall(-0.08, 0.08) : 0);
+		}
+		Mensch.schauen(p, punkt, 22F);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (h != null && h.getBlockPos().equals(halt) && h.getDirection() == hd) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			pause = Mensch.ticks(4, 8);
+			return GEKLICKT;
+		}
+		return LAEUFT;
+	}
+
+	/** Rechtsklick auf eine Seite eines Blocks ({@code d} null = egal welche), mit diesem Item in der Hand (null = egal). */
+	static int klicken(Minecraft mc, LocalPlayer p, BlockPos b, Direction d, Predicate<ItemStack> was) {
+		HolBot.tastenLos(mc);
+		if (was != null && !Werkbank.hat(p, was)) {
+			return FEHLT;
+		}
+		if (warten(b) || was != null && !HolBot.nimm(p, was)) {
+			return LAEUFT;
+		}
+		if (ticks > 100) {
+			ort = null;
+			return GEHT_NICHT;
+		}
+		Vec3 wo = d != null ? seite((ClientLevel) p.level(), p, b, d) : Sicht.sichtPunkt(p.level(), p, b);
+		if (wo == null || wo.distanceTo(p.getEyePosition()) > p.blockInteractionRange() - 0.05) {
+			return ticks > 30 ? GEHT_NICHT : LAEUFT;
+		}
+		if (d == null) {
+			wo = wo.lerp(Vec3.atCenterOf(b), 0.15);
+		}
+		Mensch.schauen(p, wo, 22F);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (h != null && h.getBlockPos().equals(b) && (d == null || h.getDirection() == d)) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			pause = Mensch.ticks(5, 10);
+			return GEKLICKT;
+		}
+		return LAEUFT;
+	}
+
+	/** Wasser- oder Lavaquelle mit dem leeren Eimer aufnehmen. */
+	static int schoepfen(Minecraft mc, LocalPlayer p, BlockPos quelle) {
+		HolBot.tastenLos(mc);
+		if (!Werkbank.hat(p, s -> s.is(Items.BUCKET))) {
+			return FEHLT;
+		}
+		if (warten(quelle) || !HolBot.nimm(p, s -> s.is(Items.BUCKET))) {
+			return LAEUFT;
+		}
+		if (ticks > 80) {
+			ort = null;
+			return GEHT_NICHT;
+		}
+		Mensch.schauen(p, Vec3.atCenterOf(quelle).add(0, 0.2, 0), 22F);
+		Vec3 auge = p.getEyePosition();
+		BlockHitResult h = p.level().clip(new ClipContext(auge, auge.add(p.getViewVector(1F).scale(p.blockInteractionRange())),
+				ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
+		if (h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(quelle)) {
+			mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+			p.swing(InteractionHand.MAIN_HAND);
+			pause = Mensch.ticks(6, 12);
+			return GEKLICKT;
+		}
+		return LAEUFT;
+	}
+
+	private static int aufhebenId = -1;
+	private static int aufhebenTicks;
+
+	/** Liegen gebliebene Sachen einsammeln. true = nichts (mehr) da, was sich lohnt. */
+	static boolean aufheben(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was, double weite) {
+		ItemEntity e = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(weite, weite / 2, weite),
+						i -> i.isAlive() && was.test(i.getItem()) && !(i.getId() == aufhebenId && aufhebenTicks > 20 * 15) && !i.isInLava())
+				.stream().min(Comparator.comparingDouble(i -> i.distanceToSqr(p))).orElse(null);
+		if (e == null) {
+			if (aufhebenId != -1) {
+				aufhebenId = -1;
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+			}
+			return true;
+		}
+		if (e.getId() != aufhebenId) {
+			aufhebenId = e.getId();
+			aufhebenTicks = 0;
+			Reise.stopp();
+		}
+		aufhebenTicks++;
+		if (!Reise.unterwegs()) {
+			if (p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2) {
+				HolBot.gehe(mc, p, e.position(), p.horizontalCollision);
+				return false;
+			}
+			Reise.zu(e.blockPosition(), 1.1);
+			Reise.hoechstens(80);
+		}
+		if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+			aufhebenTicks = 9999;
+		}
+		return false;
+	}
+
+	static int zaehlen(LocalPlayer p, Predicate<ItemStack> passt) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (!s.isEmpty() && passt.test(s)) {
+				n += s.getCount();
+			}
+		}
+		return passt.test(p.getOffhandItem()) && !p.getOffhandItem().isEmpty() ? n + p.getOffhandItem().getCount() : n;
+	}
+
+	// ------------------------------------------------------------------ Blöcke in der geladenen Welt suchen
+
+	/** Sucht im Hintergrund alle passenden Blöcke in den geladenen Chunks, die nächsten zuerst. */
+	static final class Blocksuche implements Runnable {
+		private final ClientLevel level;
+		private final BlockPos mitte;
+		private final int radius;
+		private final Predicate<BlockState> was;
+		private final BiPredicate<ClientLevel, BlockPos> auch;
+		private final int hoechstens;
+		private final List<BlockPos> funde = new ArrayList<>();
+		private volatile boolean fertig;
+
+		private Blocksuche(LocalPlayer p, int radius, int hoechstens, Predicate<BlockState> was, BiPredicate<ClientLevel, BlockPos> auch) {
+			level = (ClientLevel) p.level();
+			mitte = p.blockPosition();
+			this.radius = radius;
+			this.was = was;
+			this.auch = auch;
+			this.hoechstens = hoechstens;
+		}
+
+		/** {@code chunks}: wie viele Chunks weit, {@code auch}: zweite, genauere Prüfung (oder null). */
+		static Blocksuche los(LocalPlayer p, int chunks, int hoechstens, Predicate<BlockState> was, BiPredicate<ClientLevel, BlockPos> auch) {
+			Blocksuche s = new Blocksuche(p, chunks, hoechstens, was, auch);
+			Thread t = new Thread(s, "Survival-Helfer Blocksuche");
+			t.setDaemon(true);
+			t.setPriority(Thread.MIN_PRIORITY);
+			t.start();
+			return s;
+		}
+
+		boolean fertig() {
+			return fertig;
+		}
+
+		List<BlockPos> funde() {
+			return funde;
+		}
+
+		@Override
+		public void run() {
+			try {
+				List<long[]> chunks = new ArrayList<>();
+				int cx = SectionPos.blockToSectionCoord(mitte.getX()), cz = SectionPos.blockToSectionCoord(mitte.getZ());
+				for (int x = -radius; x <= radius; x++) {
+					for (int z = -radius; z <= radius; z++) {
+						chunks.add(new long[] {x, z, x * x + z * z});
+					}
+				}
+				chunks.sort(Comparator.comparingLong(a -> a[2]));
+				int genug = Integer.MAX_VALUE;
+				for (long[] c : chunks) {
+					if (c[2] > genug) {
+						break;
+					}
+					LevelChunk chunk = level.getChunkSource().getChunk(cx + (int) c[0], cz + (int) c[1], ChunkStatus.FULL, false);
+					if (chunk == null) {
+						continue;
+					}
+					LevelChunkSection[] teile = chunk.getSections();
+					for (int i = 0; i < teile.length; i++) {
+						if (teile[i].hasOnlyAir() || !teile[i].maybeHas(was)) {
+							continue;
+						}
+						int y0 = chunk.getSectionYFromSectionIndex(i) << 4;
+						for (int k = 0; k < 4096; k++) {
+							int x = k & 15, y = k >> 8, z = k >> 4 & 15;
+							if (was.test(teile[i].getBlockState(x, y, z))) {
+								BlockPos b = new BlockPos(chunk.getPos().getMinBlockX() + x, y0 + y, chunk.getPos().getMinBlockZ() + z);
+								if (auch == null || auch.test(level, b)) {
+									funde.add(b);
+								}
+							}
+						}
+					}
+					if (funde.size() >= hoechstens && genug == Integer.MAX_VALUE) {
+						genug = (int) c[2] + 6; // noch die Chunks gleich daneben, dann reicht es
+					}
+				}
+				funde.sort(Comparator.comparingDouble(b -> b.distSqr(mitte)));
+			} catch (RuntimeException e) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Blocksuche abgebrochen", e);
+			} finally {
+				fertig = true;
+			}
+		}
+	}
+
+	/** Liegt der Block an Luft (oder Wasser)? Ganz eingeschlossene Blöcke kann er nicht gesehen haben. */
+	static boolean offen(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			BlockState s = level.getBlockState(b.relative(d));
+			if (s.isAir() || !s.canOcclude()) {
+				return true;
+			}
+		}
+		return false;
+	}
+}

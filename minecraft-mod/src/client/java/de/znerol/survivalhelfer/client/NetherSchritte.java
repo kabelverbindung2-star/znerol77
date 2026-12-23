@@ -1,0 +1,445 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/** Die Schritte im Nether: durchs Portal gehen, Festung und Lohen, Enderperlen. */
+final class NetherSchritte {
+	private NetherSchritte() {
+	}
+
+	/** Zum gemerkten (oder einem gesehenen) Netherportal gehen und hineinstellen, bis die Welt wechselt. */
+	static final class DurchPortal extends Durchspielen.Basis {
+		private final boolean hin;
+		private BlockPos portal;
+		private int drin;
+		private int versuche;
+
+		DurchPortal(boolean hin) {
+			this.hin = hin;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			Durchspielen.Merk m = Durchspielen.merk(mc);
+			boolean nether = level.dimension() == Level.NETHER;
+			if (nether == hin) {
+				// Angekommen: das Portal hier merken
+				was = "schaut sich um";
+				HolBot.tastenLos(mc);
+				List<BlockPos> l = finden(p, 1, s -> s.is(Blocks.NETHER_PORTAL), null);
+				if (l == null) {
+					return null;
+				}
+				if (!l.isEmpty()) {
+					if (nether) {
+						m.portalNether = Durchspielen.ort(l.get(0));
+					} else {
+						m.portalOben = Durchspielen.ort(l.get(0));
+					}
+					Durchspielen.speichern();
+				}
+				return nether ? "Ich bin im Nether." : "Ich bin wieder in der Oberwelt.";
+			}
+			if (ticks > 20 * 60 * 20) {
+				return "!Ich komme nicht zum Portal.";
+			}
+			if (portal == null || !level.getBlockState(portal).is(Blocks.NETHER_PORTAL)) {
+				List<BlockPos> l = nebenbei(p, portal == null ? 0 : 60, 1, s -> s.is(Blocks.NETHER_PORTAL),
+						(w, b) -> !w.getBlockState(b.below()).is(Blocks.NETHER_PORTAL));
+				if (l != null && !l.isEmpty()) {
+					portal = l.get(0);
+					Reise.stopp();
+				} else if (l != null) {
+					BlockPos alt = Durchspielen.ort(nether ? m.portalNether : m.portalOben);
+					if (alt == null) {
+						return "!Ich weiß nicht, wo ein Portal ist.";
+					}
+					if (p.blockPosition().closerThan(alt, 24)) {
+						// Es steht nicht mehr (z. B. von einem Ghast ausgeblasen)
+						if (nether) {
+							m.portalNether = null;
+						} else {
+							m.portalOben = null;
+						}
+						Durchspielen.speichern();
+						return "!Das Portal ist aus oder weg.";
+					}
+					portal = alt;
+				} else if (portal == null) {
+					HolBot.tastenLos(mc);
+					was = "sucht das Portal";
+					return null;
+				}
+			}
+			double d = Vec3.atBottomCenterOf(portal).subtract(p.position()).horizontalDistance();
+			if (level.getBlockState(p.blockPosition()).is(Blocks.NETHER_PORTAL)) {
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				mc.options.keyJump.setDown(false);
+				was = "wartet im Portal";
+				if (++drin > 20 * 20) {
+					return "!Das Portal bringt mich nicht hinüber.";
+				}
+				return null;
+			}
+			// Nur von vorne oder hinten kommt man hinein, an den Seiten steht der Rahmen
+			BlockState tor = level.getBlockState(portal);
+			boolean laengsZ = tor.is(Blocks.NETHER_PORTAL)
+					&& tor.getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS) == Direction.Axis.Z;
+			double daneben = Math.abs(laengsZ ? p.getZ() - portal.getZ() - 0.5 : p.getX() - portal.getX() - 0.5);
+			if (d < 2.6 && daneben < 0.75 && Math.abs(p.getY() - portal.getY()) < 2) {
+				Reise.stopp();
+				was = "geht ins Portal";
+				Vec3 z = Vec3.atBottomCenterOf(portal);
+				HolBot.gehe(mc, p, z, p.horizontalCollision || portal.getY() > p.getY() + 0.5 && d < 1.5);
+				if (ticks % 100 == 0 && ++versuche > 4) {
+					return "!Ich komme nicht ins Portal hinein.";
+				}
+				return null;
+			}
+			was = "geht zum Portal";
+			if (!Reise.unterwegs()) {
+				if (d < 40 && tor.is(Blocks.NETHER_PORTAL)) {
+					boolean plus = (laengsZ ? p.getX() > portal.getX() + 0.5 : p.getZ() > portal.getZ() + 0.5) == (versuche % 2 == 0);
+					Direction seite = laengsZ ? plus ? Direction.EAST : Direction.WEST : plus ? Direction.SOUTH : Direction.NORTH;
+					Reise.zu(portal.relative(seite), 0.6);
+				} else {
+					Reise.zu(portal, 6);
+				}
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++versuche > 4) {
+				return "!Ich finde keinen Weg zum Portal.";
+			}
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			super.unterbrochen();
+			drin = 0;
+		}
+	}
+
+	/** Nächste Mitte eines Nether-Gebiets (in jedem steht eine Festung oder Bastion), in dem er noch nicht war. */
+	private static int[] naechstesGebiet(Durchspielen.Merk m, LocalPlayer p) {
+		int gx = Math.floorDiv(p.getBlockX(), 432), gz = Math.floorDiv(p.getBlockZ(), 432);
+		int[] beste = null;
+		double best = 1e18;
+		for (int x = gx - 4; x <= gx + 4; x++) {
+			for (int z = gz - 4; z <= gz + 4; z++) {
+				int fx = x, fz = z;
+				if (m.gebiete.stream().anyMatch(a -> a[0] == fx && a[1] == fz)) {
+					continue;
+				}
+				double d = Mth.square(x * 432 + 184 - p.getX()) + Mth.square(z * 432 + 184 - p.getZ());
+				if (d < best) {
+					best = d;
+					beste = new int[] {x, z};
+				}
+			}
+		}
+		return beste;
+	}
+
+	/** Läuft die Gebiete ab. false = nichts mehr übrig. */
+	private static boolean gebieteAblaufen(Minecraft mc, LocalPlayer p, Durchspielen.Merk m, int[][] jetzt) {
+		if (jetzt[0] == null || !Reise.unterwegs()) {
+			jetzt[0] = naechstesGebiet(m, p);
+			if (jetzt[0] == null) {
+				return false;
+			}
+			Reise.zuXZ(jetzt[0][0] * 432 + 184, jetzt[0][1] * 432 + 184, 40);
+		}
+		if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+			m.gebiete.add(jetzt[0]);
+			Durchspielen.speichern();
+			jetzt[0] = null;
+		}
+		return true;
+	}
+
+	/** Festung suchen, zum Lohen-Spawner gehen und Lohen töten, bis genug Ruten da sind. */
+	static final class Lohen extends Durchspielen.Basis {
+		private final int[][] gebiet = new int[1][];
+		private BlockPos spawner;
+		private BlockPos ziegel;
+		private final List<BlockPos> besucht = new ArrayList<>();
+		private int leer;
+
+		private static int fehlen(LocalPlayer p) {
+			int hab = Durchspielen.hat(p, Items.BLAZE_ROD) * 2 + Durchspielen.hat(p, Items.BLAZE_POWDER) + Durchspielen.hat(p, Items.ENDER_EYE);
+			return Durchspielen.augenZiel() - hab;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			Durchspielen.Merk m = Durchspielen.merk(mc);
+			if (fehlen(p) <= 0) {
+				return "Genug Lohenruten.";
+			}
+			if (ticks > 20 * 60 * 60) {
+				return "!Die Suche nach Lohen dauert zu lange.";
+			}
+			if (!Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 14)) {
+				was = "holt eine Lohenrute";
+				return null;
+			}
+			if (spawner == null && m.spawner != null) {
+				spawner = Durchspielen.ort(m.spawner);
+			}
+			if (spawner != null) {
+				double d = Math.sqrt(p.blockPosition().distSqr(spawner));
+				if (d < 40 && !level.getBlockState(spawner).is(Blocks.SPAWNER)) {
+					spawner = null;
+					m.spawner = null;
+					Durchspielen.speichern();
+					return null;
+				}
+				if (d > 6) {
+					was = "geht zum Lohen-Spawner (" + (int) d + " m)";
+					if (!Reise.unterwegs()) {
+						Reise.zu(spawner, 5);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++leer > 5) {
+						return "!Ich komme nicht zum Lohen-Spawner.";
+					}
+					return null;
+				}
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				was = "wartet auf Lohen (" + Durchspielen.hat(p, Items.BLAZE_ROD) + "/" + (Durchspielen.augenZiel() + 1) / 2 + " Ruten)";
+				Entity lohe = level.getEntities(p, p.getBoundingBox().inflate(20), e -> e instanceof Blaze && e.isAlive()).stream()
+						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+				if (lohe != null) {
+					Mensch.schauen(p, lohe.getEyePosition(), 8F);
+				} else if (ticks % 60 == 0) {
+					umschauen = Mensch.umschauPunkt(p);
+				} else if (umschauen != null) {
+					Mensch.schauen(p, umschauen, 4F);
+				}
+				return null;
+			}
+			// Noch kein Spawner: Festung suchen
+			List<BlockPos> l = nebenbei(p, 60, 400, s -> s.is(Blocks.NETHER_BRICKS) || s.is(Blocks.SPAWNER),
+					(w, b) -> w.getBlockState(b).is(Blocks.SPAWNER) ? ziegelNah(w, b) : (b.getX() & 7) == 0 && (b.getZ() & 7) == 0);
+			if (l != null && !l.isEmpty()) {
+				for (BlockPos b : l) {
+					if (level.getBlockState(b).is(Blocks.SPAWNER)) {
+						spawner = b;
+						m.spawner = Durchspielen.ort(b);
+						Durchspielen.speichern();
+						Reise.stopp();
+						HolBot.melden("Ich habe einen Lohen-Spawner gefunden!", false);
+						return null;
+					}
+				}
+				if (ziegel == null && l.size() >= 12) {
+					// Die Festung ablaufen, damit alle Teile geladen werden
+					ziegel = l.stream().filter(b -> besucht.stream().noneMatch(x -> x.closerThan(b, 28))).findFirst().orElse(null);
+					if (ziegel != null) {
+						Reise.stopp();
+						if (besucht.isEmpty()) {
+							HolBot.melden("Da ist eine Netherfestung. Ich suche den Lohen-Spawner.", false);
+						}
+						Reise.zu(ziegel, 6);
+					}
+				}
+			}
+			if (ziegel != null) {
+				was = "sucht in der Festung den Spawner";
+				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					besucht.add(ziegel);
+					ziegel = null;
+				}
+				return null;
+			}
+			was = "sucht eine Netherfestung";
+			return gebieteAblaufen(mc, p, m, gebiet) ? null : "!Ich habe überall gesucht und keine Festung gefunden.";
+		}
+
+		private Vec3 umschauen;
+
+		private static boolean ziegelNah(ClientLevel w, BlockPos b) {
+			for (BlockPos x : BlockPos.betweenClosed(b.offset(-3, -3, -3), b.offset(3, 1, 3))) {
+				if (w.getBlockState(x).is(Blocks.NETHER_BRICKS)) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		@Override
+		public void unterbrochen() {
+			super.unterbrochen();
+			ziegel = null;
+		}
+	}
+
+	/** Endermen suchen (am besten im Wirrwald), ansehen, damit sie herkommen, und besiegen. */
+	static final class Perlen extends Durchspielen.Basis {
+		private final int[][] gebiet = new int[1][];
+		private BlockPos wald;
+		private Entity ziel;
+		private int zielSeit;
+		private final List<BlockPos> besucht = new ArrayList<>();
+		private final java.util.Set<Integer> lassen = new java.util.HashSet<>();
+		private BlockPos turm;
+		private BlockPos zielOrt;
+		/** Hier stand er schon auf einem Turm: den nächsten woanders bauen. */
+		private final List<BlockPos> tuerme = new ArrayList<>();
+		private Entity gelockt;
+		private int lockZeit;
+
+		/** Vom Turm aus: der nächste ruhige Enderman, den er sehen kann. Reagiert einer lange nicht, nimmt er einen anderen. */
+		Entity locken(LocalPlayer p) {
+			if (Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE) >= Durchspielen.augenZiel()
+					|| liegtPerle(p)) {
+				return null;
+			}
+			if (gelockt == null || !gelockt.isAlive() || gelockt.distanceTo(p) > 32 || !p.hasLineOfSight(gelockt)) {
+				gelockt = p.level().getEntities(p, p.getBoundingBox().inflate(30, 16, 30), e -> e instanceof EnderMan && e.isAlive()
+						&& !lassen.contains(e.getId()) && p.hasLineOfSight(e)).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+				lockZeit = 0;
+			} else if (++lockZeit > 20 * 10) {
+				lassen.add(gelockt.getId());
+				gelockt = null;
+			}
+			return gelockt;
+		}
+
+		/** Lohnt es sich, oben auf Endermen zu warten? */
+		boolean wartet(LocalPlayer p) {
+			return Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE) < Durchspielen.augenZiel() && !liegtPerle(p)
+					&& !p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(40, 20, 40)).isEmpty();
+		}
+
+		private static boolean liegtPerle(LocalPlayer p) {
+			return !p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, p.getBoundingBox().inflate(12),
+					e -> e.getItem().is(Items.ENDER_PEARL)).isEmpty();
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			int hab = Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE);
+			if (hab >= Durchspielen.augenZiel()) {
+				return "Genug Enderperlen.";
+			}
+			if (ticks > 20 * 60 * 60) {
+				return "!Enderperlen sammeln dauert zu lange.";
+			}
+			if (!Griff.aufheben(mc, p, s -> s.is(Items.ENDER_PEARL), 16)) {
+				was = "holt eine Enderperle";
+				return null;
+			}
+			if (ziel == null || !ziel.isAlive() || ziel.distanceTo(p) > 60) {
+				ziel = p.getHealth() < 12 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof EnderMan && e.isAlive()
+						&& !lassen.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+				zielSeit = ticks;
+				if (ziel != null) {
+					Reise.stopp();
+				}
+			}
+			if (ziel != null) {
+				if (ticks - zielSeit > 20 * 40) {
+					lassen.add(ziel.getId());
+					ziel = null;
+					Reise.stopp();
+					return null;
+				}
+				was = "sammelt Enderperlen (" + hab + "/" + Durchspielen.augenZiel() + ")";
+				boolean ruhig = !((EnderMan) ziel).isCreepy();
+				// Erst auf einen kleinen Turm an einer flachen Stelle: da oben kommen Endermen nicht an ihn heran
+				if (turm == null && ruhig && ziel.distanceTo(p) < 26 && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
+						&& tuerme.stream().noneMatch(x -> x.closerThan(p.blockPosition(), 14))) {
+					turm = HolBot.turmStelle(level, p.blockPosition(), 9);
+					if (turm != null) {
+						Reise.zu(turm, 0.4);
+						Reise.hoechstens(70);
+						zielSeit = ticks;
+					}
+				}
+				if (turm != null) {
+					Reise.Stand st = Reise.unterwegs() ? Reise.tick(mc, p) : Reise.Stand.DA;
+					if (st == Reise.Stand.LAEUFT) {
+						return null;
+					}
+					tuerme.add(turm);
+					boolean da = st == Reise.Stand.DA && p.blockPosition().closerThan(turm, 1.2);
+					turm = null;
+					if (da) {
+						HolBot.turmBauen(mc, p, 4);
+					}
+					return null;
+				}
+				if (ziel.distanceTo(p) > 14 || !p.hasLineOfSight(ziel)) {
+					// Nur neu planen, wenn er weit weg gelaufen ist (sonst fängt er beim Graben immer wieder von vorn an)
+					if (!Reise.unterwegs() || zielOrt == null || !zielOrt.closerThan(ziel.blockPosition(), 9)) {
+						zielOrt = ziel.blockPosition();
+						Reise.zu(zielOrt, p.hasLineOfSight(ziel) || ziel.distanceTo(p) > 14 ? 8 : 2.5);
+						Reise.hoechstens(140);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+						lassen.add(ziel.getId());
+						ziel = null;
+					}
+					return null;
+				}
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				// Ohne Turm nur, wenn er fit ist und es ein einzelner ist
+				if (p.getHealth() < 17 || !besucht.isEmpty() || level.getEntities(p, p.getBoundingBox().inflate(20), e -> e instanceof EnderMan).size() > 1) {
+					lassen.add(ziel.getId());
+					ziel = null;
+					return null;
+				}
+				// In die Augen schauen: er wird wütend und kommt. Den Kampf macht dann der Bot.
+				Mensch.starren(p, ziel.getEyePosition(), 20F);
+				return null;
+			}
+			List<BlockPos> l = nebenbei(p, 80, 200, s -> s.is(Blocks.WARPED_NYLIUM), (w, b) -> (b.getX() & 7) == 0 && (b.getZ() & 7) == 0 && w.getBlockState(b.above()).isAir());
+			if (l != null && l.size() >= 4) {
+				if (wald == null) {
+					wald = l.stream().filter(b -> besucht.stream().noneMatch(x -> x.closerThan(b, 24))).findFirst().orElse(null);
+					if (wald == null) {
+						besucht.clear(); // alles abgelaufen: nochmal von vorn, Endermen kommen nach
+					} else {
+						Reise.stopp();
+						Reise.zu(wald, 4);
+					}
+				}
+			}
+			if (wald != null) {
+				was = "sucht Endermen im Wirrwald (" + hab + "/" + Durchspielen.augenZiel() + " Perlen)";
+				if (!Reise.unterwegs()) {
+					Reise.zu(wald, 4);
+				}
+				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					besucht.add(wald);
+					wald = null;
+				}
+				return null;
+			}
+			was = "sucht Endermen (" + hab + "/" + Durchspielen.augenZiel() + " Perlen)";
+			return gebieteAblaufen(mc, p, Durchspielen.merk(mc), gebiet) ? null : "!Ich finde keine Endermen.";
+		}
+	}
+}

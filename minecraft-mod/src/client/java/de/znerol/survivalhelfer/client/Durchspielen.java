@@ -1,0 +1,868 @@
+package de.znerol.survivalhelfer.client;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.reflect.TypeToken;
+import de.znerol.survivalhelfer.CraftPlan;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.function.Predicate;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * "!hol durchspielen" (seit 1.49.0): der ganze Weg bis zum Enderdrachen. Er schaut jedes Mal neu, was er schon hat und
+ * wo er ist, und nimmt den nächsten Schritt: Ausrüstung → Vorräte → Feuerzeug und Obsidian → Netherportal → Festung und
+ * Lohenruten → Enderperlen → zurück → Enderaugen → Stronghold → Endportal → Drache. Stirbt er oder startest du später
+ * neu, geht es da weiter, wo er war (Portale und Bauwerke merkt er sich je Welt).
+ */
+final class Durchspielen {
+	private Durchspielen() {
+	}
+
+	/** Läuft der Modus gerade? Gesetzt von "!hol durchspielen", aus bei jedem anderen Auftrag. */
+	static boolean an;
+
+	/** So viele Enderaugen will er haben: 12 fürs Portal und eins zum Werfen; kennt er das Portal, nur die leeren Rahmen. */
+	static int augenZiel() {
+		Merk m = merk(Minecraft.getInstance());
+		return m.leereRahmen >= 0 ? m.leereRahmen : 13;
+	}
+
+	// ------------------------------------------------------------------ Merken, je Welt
+
+	/** Orte als {x, y, z}; null = noch nicht bekannt. */
+	static final class Merk {
+		int[] portalOben;
+		int[] portalNether;
+		int[] spawner;
+		int[] endportal;
+		int[] stronghold;
+		/** Augen-Würfe: {x, z, Richtung x, Richtung z}. */
+		List<double[]> wuerfe = new ArrayList<>();
+		/** Nether-Gebiete (432er-Raster), in denen er schon war. */
+		List<int[]> gebiete = new ArrayList<>();
+		boolean gewonnen;
+		/** So viele Rahmen am Endportal sind noch leer; -1 = noch nicht gesehen. */
+		int leereRahmen = -1;
+	}
+
+	private static Map<String, Merk> alle;
+	private static int goldVersuche;
+
+	private static Path datei() {
+		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-durchspielen.json");
+	}
+
+	static Merk merk(Minecraft mc) {
+		if (alle == null) {
+			alle = new HashMap<>();
+			try {
+				if (Files.exists(datei())) {
+					Map<String, Merk> da = new Gson().fromJson(Files.readString(datei()), new TypeToken<Map<String, Merk>>() {
+					}.getType());
+					if (da != null) {
+						alle.putAll(da);
+					}
+				}
+			} catch (IOException | JsonParseException e) {
+				alle.clear(); // kaputte Datei: neu anfangen
+			}
+		}
+		String w = Besucht.welt(mc);
+		return alle.computeIfAbsent(w == null ? "?" : w, k -> new Merk());
+	}
+
+	static void speichern() {
+		try {
+			Files.writeString(datei(), new Gson().toJson(alle));
+		} catch (IOException e) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Durchspielen: konnte nicht speichern", e);
+		}
+	}
+
+	/** Alles über diese Welt vergessen und wieder bei null anfangen. */
+	static void vergessen(Minecraft mc) {
+		merk(mc);
+		String w = Besucht.welt(mc);
+		alle.put(w == null ? "?" : w, new Merk());
+		goldVersuche = 0;
+		speichern();
+	}
+
+	static int[] ort(BlockPos b) {
+		return new int[] {b.getX(), b.getY(), b.getZ()};
+	}
+
+	static BlockPos ort(int[] a) {
+		return a == null ? null : new BlockPos(a[0], a[1], a[2]);
+	}
+
+	static int hat(LocalPlayer p, Item i) {
+		return Griff.zaehlen(p, s -> s.is(i));
+	}
+
+	// ------------------------------------------------------------------ Plan
+
+	/** Wie weit er ist, für die Anzeige: {Nummer, Name}. */
+	static String stand(Minecraft mc, LocalPlayer p) {
+		Merk m = merk(mc);
+		int ruten = hat(p, Items.BLAZE_ROD) * 2 + hat(p, Items.BLAZE_POWDER), perlen = hat(p, Items.ENDER_PEARL), augen = hat(p, Items.ENDER_EYE);
+		if (m.gewonnen) {
+			return "Geschafft";
+		}
+		if (p.level().dimension() == Level.END) {
+			return "7/7 Enderdrache";
+		}
+		if (augen >= augenZiel() || sucheEnde(m, augen)) {
+			return "6/7 Stronghold und Endportal";
+		}
+		if (ruten + augen >= augenZiel()) {
+			return perlen + augen >= augenZiel() ? "5/7 Enderaugen" : "4/7 Enderperlen (" + (perlen + augen) + "/" + augenZiel() + ")";
+		}
+		if (p.level().dimension() == Level.NETHER) {
+			return "3/7 Lohenruten (" + hat(p, Items.BLAZE_ROD) + "/" + (augenZiel() + 1) / 2 + ")";
+		}
+		return bereit(p) ? "2/7 Netherportal" : "1/7 Ausrüstung";
+	}
+
+	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
+	private static boolean bereit(LocalPlayer p) {
+		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= 4;
+	}
+
+	private static int nachruesten;
+
+	private static boolean geruestet(LocalPlayer p) {
+		return HolBot.stufe(p, "_helmet") >= 3 && HolBot.stufe(p, "_chestplate") >= 3 && HolBot.stufe(p, "_leggings") >= 3
+				&& HolBot.stufe(p, "_boots") >= 3 && HolBot.stufe(p, "_sword") >= 3;
+	}
+
+	/** Hängt die nächsten sinnvollen Schritte an den Plan ({Name, Befehl oder Runnable}); true = sonst nichts mehr planen. */
+	static boolean planen(Minecraft mc, LocalPlayer p, List<Object[]> plan) {
+		Merk m = merk(mc);
+		var welt = p.level().dimension();
+		int perlen = hat(p, Items.ENDER_PEARL), augen = hat(p, Items.ENDER_EYE);
+		int pulver = hat(p, Items.BLAZE_ROD) * 2 + hat(p, Items.BLAZE_POWDER);
+		if (welt == Level.END) {
+			schritt(plan, "Enderdrache", EndSchritte.Drache::new);
+			return true;
+		}
+		boolean ruten = pulver + augen >= augenZiel(), genugPerlen = perlen + augen >= augenZiel();
+		boolean endeOffen = sucheEnde(m, augen);
+		if (welt == Level.NETHER) {
+			if (augen >= augenZiel() || ruten && genugPerlen || endeOffen) {
+				schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
+				return true;
+			}
+			if (Griff.zaehlen(p, HolBot::istEssen) < 2 && p.getFoodData().getFoodLevel() < 12) {
+				schritt(plan, "Zurück, Essen holen", () -> new NetherSchritte.DurchPortal(false));
+			}
+			if (!ruten) {
+				schritt(plan, "Lohenruten", NetherSchritte.Lohen::new);
+			}
+			if (!genugPerlen) {
+				schritt(plan, "Enderperlen", NetherSchritte.Perlen::new);
+			}
+			schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
+			return true;
+		}
+		// Oberwelt
+		if (p.isInWater() && !endeOffen && p.level().getFluidState(p.blockPosition().below(2)).is(net.minecraft.tags.FluidTags.WATER)) {
+			schritt(plan, "An Land gehen", EndSchritte.AnLand::new);
+			return true;
+		}
+		if (augen >= augenZiel() || endeOffen) {
+			// Ohne Rüstung ist der Drache nicht zu schaffen: erst nachrüsten (aber nicht ewig)
+			if (!geruestet(p) && nachruesten++ < 40) {
+				return false;
+			}
+			endeVorbereiten(p, plan);
+			schritt(plan, "Endportal", EndSchritte.Endportal::new);
+			return true;
+		}
+		if (ruten && genugPerlen) {
+			int fehlt = augenZiel() - augen;
+			plan.add(new Object[] {"Enderaugen", (Runnable) () -> {
+				List<CraftPlan.Wunsch> l = new ArrayList<>();
+				int pu = hat(p, Items.BLAZE_POWDER);
+				if (pu < fehlt) {
+					l.add(new CraftPlan.Wunsch(Items.BLAZE_POWDER, Math.min(fehlt + 1, pu + 2 * hat(p, Items.BLAZE_ROD))));
+				}
+				l.add(new CraftPlan.Wunsch(Items.ENDER_EYE, augen + fehlt));
+				HolBot.herstellen(l, "Enderaugen");
+			}});
+			return true;
+		}
+		if (!bereit(p)) {
+			return false; // erst die Ausrüstung (macht der normale Plan)
+		}
+		// Vorräte für den Nether
+		int essen = Griff.zaehlen(p, HolBot::istEssen);
+		int roh = Griff.zaehlen(p, Ofen::schmelzbar);
+		if (essen < 12) {
+			plan.add(new Object[] {"Essen für die Reise", "jagen 5"});
+		}
+		if (roh > 3 && Werkbank.hat(p, Ofen::brennstoff)) {
+			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+		}
+		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
+			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
+		}
+		// Goldene Stiefel: dann greifen Piglins im Nether nicht an. Klappt es nicht, geht es auch ohne
+		if (hat(p, Items.GOLDEN_BOOTS) == 0 && !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS)) {
+			if (hat(p, Items.GOLD_INGOT) >= 4) {
+				plan.add(new Object[] {"Goldstiefel", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.GOLDEN_BOOTS, 1)), "Goldstiefel")});
+			} else if (hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && Werkbank.hat(p, Ofen::brennstoff)) {
+				plan.add(new Object[] {"Gold schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+			} else if (goldVersuche < 2) {
+				plan.add(new Object[] {"Gold für Goldstiefel (gegen Piglins)", (Runnable) () -> {
+					goldVersuche++;
+					HolBot.goldStarten(4 - hat(p, Items.RAW_GOLD) - hat(p, Items.GOLD_INGOT));
+				}});
+			}
+		}
+		if (m.portalOben == null) {
+			if (hat(p, Items.FLINT_AND_STEEL) == 0) {
+				if (hat(p, Items.FLINT) == 0) {
+					schritt(plan, "Feuerstein", Feuerstein::new);
+				} else if (hat(p, Items.IRON_INGOT) == 0) {
+					plan.add(new Object[] {"Eisen", "eisen 2"});
+				} else {
+					plan.add(new Object[] {"Feuerzeug", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.FLINT_AND_STEEL, 1)), "Feuerzeug")});
+				}
+			}
+			if (hat(p, Items.OBSIDIAN) < 10) {
+				if (hat(p, Items.WATER_BUCKET) == 0) {
+					schritt(plan, "Wassereimer", WasserHolen::new);
+				}
+				schritt(plan, "Obsidian", Obsidian::new);
+			}
+			schritt(plan, "Netherportal bauen", PortalBauen::new);
+		} else {
+			schritt(plan, "In den Nether", () -> new NetherSchritte.DurchPortal(true));
+		}
+		return true;
+	}
+
+	/** Ist er schon auf dem Weg zum Endportal (und hat noch genug Augen dafür)? */
+	private static boolean sucheEnde(Merk m, int augen) {
+		return m.endportal != null ? augen >= Math.max(0, m.leereRahmen) && m.leereRahmen >= 0 || augen >= 12
+				: (m.stronghold != null || !m.wuerfe.isEmpty()) && augen >= 9;
+	}
+
+	/** Vor dem Ende: Bogen und Pfeile, Essen, Blöcke. */
+	private static void endeVorbereiten(LocalPlayer p, List<Object[]> plan) {
+		if (Griff.zaehlen(p, HolBot::istEssen) < 8) {
+			plan.add(new Object[] {"Essen für das Ende", "jagen 5"});
+		}
+		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
+			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
+		}
+		if (hat(p, Items.BOW) == 0 && hat(p, Items.STRING) >= 3) {
+			plan.add(new Object[] {"Bogen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BOW, 1)), "Bogen")});
+		}
+		int pfeile = Griff.zaehlen(p, s -> s.is(ItemTags.ARROWS));
+		if (pfeile < 32 && hat(p, Items.FLINT) > 0 && hat(p, Items.FEATHER) > 0) {
+			int n = Math.min(hat(p, Items.FLINT), hat(p, Items.FEATHER)) * 4;
+			plan.add(new Object[] {"Pfeile", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.ARROW, hat(p, Items.ARROW) + n)), "Pfeile")});
+		}
+		if ((hat(p, Items.BOW) == 0 || pfeile < 16) && !p.level().isBrightOutside()) {
+			plan.add(new Object[] {"Bogen und Pfeile (Skelette, Spinnen)", "monster 6"});
+		}
+	}
+
+	static void schritt(List<Object[]> plan, String name, java.util.function.Supplier<HolBot.Schritt> s) {
+		plan.add(new Object[] {name, (Runnable) () -> HolBot.schrittStarten(name, s.get())});
+	}
+
+	// ------------------------------------------------------------------ Gemeinsames
+
+	/** Ein Schritt mit Anzeige-Text und Blocksuche. */
+	abstract static class Basis implements HolBot.Schritt {
+		protected String was = "";
+		protected int ticks;
+		protected Griff.Blocksuche suche;
+		private int sucheAb;
+
+		@Override
+		public String was() {
+			return was;
+		}
+
+		@Override
+		public void unterbrochen() {
+			suche = null;
+		}
+
+		/** Sucht immer wieder Blöcke in der geladenen Welt; null = sucht noch. */
+		protected List<BlockPos> finden(LocalPlayer p, int hoechstens, Predicate<BlockState> was,
+				java.util.function.BiPredicate<ClientLevel, BlockPos> auch) {
+			if (suche == null) {
+				suche = Griff.Blocksuche.los(p, 16, hoechstens, was, auch);
+				sucheAb = ticks;
+			}
+			if (!suche.fertig()) {
+				return null;
+			}
+			List<BlockPos> l = suche.funde();
+			suche = null;
+			return l;
+		}
+
+		/** Alle {@code alle} Ticks im Vorbeigehen suchen: null = gerade kein neues Ergebnis. */
+		protected List<BlockPos> nebenbei(LocalPlayer p, int alle, int hoechstens, Predicate<BlockState> was,
+				java.util.function.BiPredicate<ClientLevel, BlockPos> auch) {
+			if (suche == null && ticks - sucheAb < alle) {
+				return null;
+			}
+			return finden(p, hoechstens, was, auch);
+		}
+
+		private float winkel = (float) Mensch.zufall(0, 360);
+		private int fehler;
+
+		/** Ein Stück in eine Richtung laufen, wenn hier nichts ist. false = es geht nirgends weiter. */
+		protected boolean weiterziehen(Minecraft mc, LocalPlayer p, int weit) {
+			if (!Reise.unterwegs()) {
+				Vec3 r = Vec3.directionFromRotation(0, winkel);
+				Reise.zuXZ((int) (p.getX() + r.x * weit), (int) (p.getZ() + r.z * weit), 6);
+			}
+			switch (Reise.tick(mc, p)) {
+				case KEIN_WEG -> {
+					winkel += 100;
+					fehler++;
+				}
+				case DA -> fehler = 0;
+				default -> {
+				}
+			}
+			return fehler < 6;
+		}
+	}
+
+	// ------------------------------------------------------------------ Feuerstein
+
+	/** Kies abbauen, bis Feuerstein dabei ist. */
+	static final class Feuerstein extends Basis {
+		private BlockPos kies;
+		private int versuche;
+
+		@Override
+		public void unterbrochen() {
+			super.unterbrochen();
+			kies = null;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			if (hat(p, Items.FLINT) > 0) {
+				return "Feuerstein gefunden.";
+			}
+			if (ticks > 20 * 60 * 8) {
+				return "!Ich finde keinen Kies mit Feuerstein.";
+			}
+			if (kies == null) {
+				if (!Griff.aufheben(mc, p, s -> s.is(Items.FLINT), 5)) {
+					was = "hebt Feuerstein auf";
+					return null;
+				}
+				List<BlockPos> l = nebenbei(p, 40, 40, s -> s.is(Blocks.GRAVEL), (w, b) -> Griff.offen(w, b) && w.getFluidState(b.above()).isEmpty());
+				if (l != null && !l.isEmpty()) {
+					Reise.stopp();
+					// Kies, bei dem er danach nicht so weit laufen muss
+					kies = l.get(0);
+					versuche = 0;
+					Reise.zu(kies, 3.3);
+					return null;
+				}
+				was = "sucht Kies";
+				return weiterziehen(mc, p, 90) ? null : "!Ich komme hier nicht weiter.";
+			}
+			if (!level.getBlockState(kies).is(Blocks.GRAVEL)) {
+				Sicht.loslassen(mc);
+				kies = null;
+				ticks = Math.max(ticks, 41);
+				return null;
+			}
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(kies)) < p.blockInteractionRange() - 0.5 && Sicht.sichtbar(level, p, kies)) {
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				was = "gräbt Kies ab";
+				BlockPos z = kies;
+				Sicht.durch(mc, p, kies, 20F, b -> b.distManhattan(z) <= 2 && level.getBlockState(b).is(Blocks.GRAVEL));
+				if (++versuche > 200) {
+					kies = null;
+				}
+				return null;
+			}
+			was = "geht zum Kies";
+			if (!Reise.unterwegs()) {
+				Reise.zu(kies, 2.5);
+				if (++versuche > 4) {
+					kies = null;
+					return null;
+				}
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				kies = null;
+			}
+			return null;
+		}
+	}
+
+	// ------------------------------------------------------------------ Wasser holen
+
+	/** Eimer an einer Wasserquelle füllen. */
+	static final class WasserHolen extends Basis {
+		private BlockPos quelle;
+		private int versuche;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			if (hat(p, Items.WATER_BUCKET) > 0) {
+				return "Wassereimer ist voll.";
+			}
+			if (hat(p, Items.BUCKET) == 0) {
+				if (hat(p, Items.IRON_INGOT) < 3) {
+					return "!Mir fehlt Eisen für einen Eimer.";
+				}
+				HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BUCKET, 1)), "Eimer");
+				return null;
+			}
+			if (quelle == null) {
+				List<BlockPos> l = nebenbei(p, 60, 60, s -> s.is(Blocks.WATER) && s.getFluidState().isSource(),
+						(w, b) -> w.getBlockState(b.above()).isAir());
+				if (l != null && !l.isEmpty()) {
+					quelle = l.get(Math.min(l.size() - 1, versuche * 7));
+					Reise.zu(quelle, 2.8);
+				} else {
+					was = "sucht Wasser";
+					return weiterziehen(mc, p, 90) ? null : "!Ich komme hier nicht weiter.";
+				}
+			}
+			was = "füllt den Eimer";
+			if (Reise.unterwegs()) {
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					quelle = null;
+					versuche++;
+				}
+				return versuche > 6 ? "!Ich komme an kein Wasser heran." : null;
+			}
+			if (Griff.schoepfen(mc, p, quelle) == Griff.GEHT_NICHT) {
+				quelle = null;
+				if (++versuche > 6) {
+					return "!Das Wasser ließ sich nicht aufnehmen.";
+				}
+			}
+			return null;
+		}
+	}
+
+	// ------------------------------------------------------------------ Obsidian
+
+	/**
+	 * Obsidian: liegt schon welches frei, das abbauen. Sonst einen Lavasee suchen, Wasser an den Rand kippen (die Lava
+	 * wird zu Obsidian) und es abbauen, solange das Wasser läuft. Dann das Wasser wieder mitnehmen.
+	 */
+	static final class Obsidian extends Basis {
+		private enum Stufe { SUCHEN, HIN, KIPPEN, WARTEN, ABBAUEN, EIMER }
+
+		private static final int BRAUCHT = 10;
+		private Stufe stufe = Stufe.SUCHEN;
+		private BlockPos rand;
+		private BlockPos quelle;
+		private BlockPos block;
+		private int seit;
+		private int blockSeit;
+		private final List<BlockPos> schlecht = new ArrayList<>();
+
+		private void zu(Stufe s) {
+			stufe = s;
+			seit = ticks;
+		}
+
+		@Override
+		public void unterbrochen() {
+			super.unterbrochen();
+			block = null;
+		}
+
+		private static boolean see(ClientLevel level, BlockPos b) {
+			if (!level.getBlockState(b.above()).isAir()) {
+				return false;
+			}
+			int n = 0;
+			for (BlockPos x : BlockPos.betweenClosed(b.offset(-2, 0, -2), b.offset(2, 0, 2))) {
+				if (level.getFluidState(x).is(FluidTags.LAVA) && level.getFluidState(x).isSource()) {
+					n++;
+				}
+			}
+			return n >= 4;
+		}
+
+		/** Fester Platz am Ufer, von dem aus Wasser auf die Lava läuft. */
+		private BlockPos ufer(ClientLevel level, BlockPos lava) {
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos fest = lava.relative(d);
+				BlockState s = level.getBlockState(fest);
+				if (s.isFaceSturdy(level, fest, Direction.UP) && level.getBlockState(fest.above()).canBeReplaced()
+						&& level.getFluidState(fest.above()).isEmpty() && level.getBlockState(fest.above(2)).isAir()) {
+					BlockPos u = fest.above();
+					if (schlecht.stream().noneMatch(x -> x.distManhattan(u) < 6)) {
+						return u;
+					}
+				}
+			}
+			return null;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			if (ticks > 20 * 60 * 25) {
+				return "!Obsidian holen dauert zu lange.";
+			}
+			boolean genug = hat(p, Items.OBSIDIAN) >= BRAUCHT;
+			if (genug && stufe != Stufe.EIMER) {
+				if (quelle == null) {
+					return "Genug Obsidian für das Portal.";
+				}
+				Sicht.loslassen(mc);
+				Reise.stopp();
+				zu(Stufe.EIMER);
+			}
+			switch (stufe) {
+				case SUCHEN -> {
+					was = "sucht Obsidian oder Lava";
+					boolean wasser = hat(p, Items.WATER_BUCKET) > 0;
+					List<BlockPos> l = nebenbei(p, 60, 30, s -> s.is(Blocks.OBSIDIAN) || wasser && s.is(Blocks.LAVA) && s.getFluidState().isSource(),
+							(w, b) -> w.getBlockState(b).is(Blocks.OBSIDIAN) ? Griff.offen(w, b) : see(w, b));
+					if (l != null) {
+						for (BlockPos b : l) {
+							if (level.getBlockState(b).is(Blocks.OBSIDIAN)) {
+								if (schlecht.stream().noneMatch(x -> x.distManhattan(b) < 3)) {
+									Reise.stopp();
+									rand = b;
+									zu(Stufe.ABBAUEN);
+									return null;
+								}
+							} else {
+								BlockPos u = ufer(level, b);
+								if (u != null) {
+									Reise.zu(u, 0.4);
+									rand = u;
+									zu(Stufe.HIN);
+									return null;
+								}
+							}
+						}
+					}
+					return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
+				}
+				case HIN -> {
+					was = "geht zur Lava";
+					Reise.Stand s = Reise.tick(mc, p);
+					if (s == Reise.Stand.KEIN_WEG) {
+						schlecht.add(rand);
+						zu(Stufe.SUCHEN);
+					} else if (s == Reise.Stand.DA) {
+						zu(Stufe.KIPPEN);
+					}
+				}
+				case KIPPEN -> {
+					was = "kippt Wasser auf die Lava";
+					HolBot.tastenLos(mc);
+					mc.options.keyShift.setDown(true); // nicht vom Rand rutschen
+					if (level.getFluidState(rand).isSource() && level.getFluidState(rand).is(FluidTags.WATER)) {
+						quelle = rand;
+						mc.options.keyShift.setDown(false);
+						zu(Stufe.WARTEN);
+						return null;
+					}
+					if (ticks - seit > 80) {
+						schlecht.add(rand);
+						zu(Stufe.SUCHEN);
+						return null;
+					}
+					if (HolBot.nimm(p, s -> s.is(Items.WATER_BUCKET))) {
+						boolean unten = Mensch.schauen(p, Vec3.atBottomCenterOf(rand).add(0.1, 0, 0.1), 24F);
+						var h = Sicht.fadenkreuz(p);
+						if (unten && h != null && h.getBlockPos().relative(h.getDirection()).equals(rand) && (ticks - seit) % 10 == 5) {
+							mc.gameMode.useItem(p, net.minecraft.world.InteractionHand.MAIN_HAND);
+							p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+						}
+					}
+				}
+				case WARTEN -> {
+					was = "wartet, bis die Lava zu Obsidian wird";
+					HolBot.tastenLos(mc);
+					if (ticks - seit > 70) {
+						zu(Stufe.ABBAUEN);
+					}
+				}
+				case ABBAUEN -> {
+					return abbauen(mc, p, level);
+				}
+				case EIMER -> {
+					was = "nimmt das Wasser wieder mit";
+					if (!level.getFluidState(quelle).isSource() || ticks - seit > 20 * 30) {
+						quelle = null;
+						Reise.stopp();
+						schlecht.add(rand);
+						zu(Stufe.SUCHEN);
+						return null;
+					}
+					if (p.getEyePosition().distanceTo(Vec3.atCenterOf(quelle)) > 4 && !Reise.unterwegs()) {
+						Reise.zu(quelle, 2.5);
+					}
+					if (Reise.unterwegs()) {
+						if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+							quelle = null;
+						}
+						return null;
+					}
+					if (Griff.schoepfen(mc, p, quelle) == Griff.GEHT_NICHT) {
+						Reise.zu(quelle, 1.2);
+					}
+				}
+			}
+			return null;
+		}
+
+		private String abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (block != null && !level.getBlockState(block).is(Blocks.OBSIDIAN)) {
+				Sicht.loslassen(mc);
+				block = null;
+				seit = ticks;
+			}
+			if (block == null) {
+				if (ticks - seit < 12) {
+					HolBot.tastenLos(mc);
+					return null; // kurz warten, bis das Item liegt
+				}
+				if (!Griff.aufheben(mc, p, s -> s.is(Items.OBSIDIAN), 7)) {
+					was = "hebt Obsidian auf";
+					return null;
+				}
+				double best = 1e9;
+				for (BlockPos b : BlockPos.betweenClosed(rand.offset(-7, -3, -7), rand.offset(7, 2, 7))) {
+					if (level.getBlockState(b).is(Blocks.OBSIDIAN) && Griff.offen(level, b) && !b.equals(p.blockPosition().below())
+							&& schlecht.stream().noneMatch(x -> x.equals(b))) {
+						// Nah dran und lieber weit weg von offener Lava
+						double k = Math.sqrt(b.distToCenterSqr(p.position())) + (lavaDaneben(level, b) ? 4 : 0);
+						if (k < best) {
+							best = k;
+							block = b.immutable();
+						}
+					}
+				}
+				if (block == null) {
+					Reise.stopp();
+					schlecht.add(rand);
+					if (quelle != null) {
+						zu(Stufe.EIMER);
+					} else {
+						zu(Stufe.SUCHEN);
+					}
+					return null;
+				}
+				blockSeit = ticks;
+			}
+			was = "baut Obsidian ab (" + hat(p, Items.OBSIDIAN) + "/" + BRAUCHT + ")";
+			if (ticks - blockSeit > 20 * 40) {
+				schlecht.add(block);
+				block = null;
+				return null;
+			}
+			boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(block)) < p.blockInteractionRange() - 0.4 && Sicht.sichtbar(level, p, block);
+			if (nah && !Reise.unterwegs()) {
+				HolBot.tastenLos(mc);
+				mc.options.keyJump.setDown(false);
+				mc.options.keyShift.setDown(true); // im fließenden Wasser stehen bleiben
+				if (Sicht.abbauen(mc, p, block, 18F) != Sicht.LAEUFT) {
+					schlecht.add(block);
+					block = null;
+				}
+				return null;
+			}
+			if (!Reise.unterwegs()) {
+				Reise.zu(block, 2.6);
+				Reise.hoechstens(120);
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				schlecht.add(block);
+				block = null;
+			}
+			return null;
+		}
+
+		private static boolean lavaDaneben(ClientLevel level, BlockPos b) {
+			for (Direction d : Direction.values()) {
+				if (level.getFluidState(b.relative(d)).is(FluidTags.LAVA)) {
+					return true;
+				}
+			}
+			return false;
+		}
+	}
+
+	// ------------------------------------------------------------------ Portal bauen
+
+	/** Rahmen aus 10 Obsidian mit Ecken aus normalen Blöcken, dann anzünden. */
+	static final class PortalBauen extends Basis {
+		private BlockPos ecke;
+		private Direction lang;
+		private Direction vorn;
+		private int index;
+		private int versuche;
+		private final List<BlockPos> schlecht = new ArrayList<>();
+		private int oben;
+
+		private BlockPos stelle(int seite, int hoch, int davor) {
+			return ecke.relative(lang, seite).above(hoch).relative(vorn, davor);
+		}
+
+		/** {seite, höhe, obsidian?} in der Reihenfolge, in der ein Mensch bauen würde. */
+		private static final int[][] TEILE = {{0, 0, 0}, {1, 0, 1}, {2, 0, 1}, {3, 0, 0}, {0, 1, 1}, {3, 1, 1}, {0, 2, 1}, {3, 2, 1}, {0, 3, 1},
+				{3, 3, 1}, {0, 4, 0}, {3, 4, 0}, {1, 4, 1}, {2, 4, 1}};
+
+		private boolean platz(ClientLevel level, BlockPos e, Direction l, Direction v) {
+			for (int s = 0; s < 4; s++) {
+				for (int d = 0; d <= 2; d++) {
+					BlockPos b = e.relative(l, s).relative(v, d);
+					BlockState u = level.getBlockState(b.below());
+					if (!u.isFaceSturdy(level, b.below(), Direction.UP)) {
+						return false;
+					}
+					for (int h = 0; h < (d == 2 ? 6 : d == 0 ? 5 : 4); h++) {
+						BlockState st = level.getBlockState(b.above(h));
+						if (!st.canBeReplaced() || !st.getFluidState().isEmpty()) {
+							return false;
+						}
+					}
+				}
+			}
+			return true;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			if (ticks > 20 * 60 * 6) {
+				return "!Das Portal zu bauen dauert zu lange.";
+			}
+			if (ecke == null) {
+				was = "sucht einen Platz für das Portal";
+				BlockPos f = p.blockPosition();
+				double best = 1e9;
+				for (BlockPos b : BlockPos.betweenClosed(f.offset(-14, -4, -14), f.offset(14, 4, 14))) {
+					double k = b.distSqr(f);
+					if (k >= best || schlecht.contains(b)) {
+						continue;
+					}
+					for (Direction v : Direction.Plane.HORIZONTAL) {
+						if (platz(level, b, v.getClockWise(), v)) {
+							best = k;
+							ecke = b.immutable();
+							vorn = v;
+							lang = v.getClockWise();
+						}
+					}
+				}
+				if (ecke == null) {
+					return weiterziehen(mc, p, 30) ? null : "!Hier ist kein Platz für ein Portal.";
+				}
+				Reise.stopp();
+				index = 0;
+			}
+			while (index < TEILE.length) {
+				int[] t = TEILE[index];
+				BlockPos b = stelle(t[0], t[1], 0);
+				BlockState s = level.getBlockState(b);
+				if (t[2] == 1 ? s.is(Blocks.OBSIDIAN) : !s.canBeReplaced()) {
+					index++;
+					versuche = 0;
+					continue;
+				}
+				was = "baut das Netherportal (" + index + "/" + TEILE.length + ")";
+				int hoch = Math.max(0, t[1] - 1); // er muss von oben auf den Block darunter schauen können
+				BlockPos platz = stelle(1, hoch, 2);
+				if (hoch != oben || !p.blockPosition().closerThan(platz, 1.5) && !Reise.unterwegs() && versuche == 0) {
+					oben = hoch;
+					Reise.zu(platz, 0.5);
+				}
+				if (Reise.unterwegs()) {
+					Reise.Stand st = Reise.tick(mc, p);
+					if (st == Reise.Stand.KEIN_WEG) {
+						schlecht.add(ecke);
+						ecke = null;
+					}
+					return null;
+				}
+				Predicate<ItemStack> mit = t[2] == 1 ? x -> x.is(Items.OBSIDIAN) : Werkbank::bauBlock;
+				int r = Griff.setzen(mc, p, b, mit);
+				versuche++;
+				if (r == Griff.FEHLT) {
+					return t[2] == 1 ? "!Mir fehlt Obsidian." : "!Mir fehlen Bau-Blöcke.";
+				}
+				if (r == Griff.GEHT_NICHT) {
+					versuche = 0;
+					Reise.zu(platz, 0.5);
+					if (++fehlversuche > 6) {
+						schlecht.add(ecke);
+						return "!Ich konnte den Rahmen nicht fertig bauen.";
+					}
+				}
+				return null;
+			}
+			// Anzünden
+			BlockPos innen = stelle(1, 1, 0);
+			if (level.getBlockState(innen).is(Blocks.NETHER_PORTAL)) {
+				Merk m = merk(mc);
+				m.portalOben = ort(innen);
+				speichern();
+				return "Das Netherportal steht und ist an!";
+			}
+			was = "zündet das Portal an";
+			BlockPos platz = stelle(1, 0, 2);
+			if (!p.blockPosition().closerThan(platz, 1.6) && !Reise.unterwegs()) {
+				Reise.zu(platz, 0.5);
+			}
+			if (Reise.unterwegs()) {
+				Reise.tick(mc, p);
+				return null;
+			}
+			int r = Griff.klicken(mc, p, stelle(1, 0, 0), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL));
+			if (r == Griff.FEHLT) {
+				return "!Mir fehlt ein Feuerzeug.";
+			}
+			if (r == Griff.GEHT_NICHT && ++fehlversuche > 8) {
+				return "!Das Portal geht nicht an.";
+			}
+			return null;
+		}
+
+		private int fehlversuche;
+	}
+}
