@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.62.0: **Bücherregale und Haus am Dorf.** „!haus besser“ holt Leder und Zuckerrohr und baut jedes Mal bis zu 3 Bücherregale in die Wand um den Zaubertisch (höchstens 14, damit gehen Zauber bis Level 29). Dafür muss schon ein Zaubertisch stehen („!haus zaubern“).
+    „!haus dorf“ sucht ein Dorf und baut dein Haus daneben. Die Häuser der Dorfbewohner bleiben ganz.
+    Der Hol-Bot stellt die Werkbank jetzt auch auf Schnee hin und versteht mehr deutsche Blocknamen wie Erde und Kies.
   - **Neu in 1.61.0: **Hol-Bot kämpft klüger.** Im Loch tut er nicht mehr so, als würde er weglaufen: Er wehrt sich, baut sich hoch oder macht das Loch zu. Fernen Pfeilen weicht er aus, im Wasser haut er einmal zu und schwimmt weiter, und mit Blöcken mauert er sich in einer Ecke ein.
     Er kämpft jetzt mit Kill-Aura (Schalter „Kill-Aura im Kampf“ im Rechtsklick-Menü der Kachel) und hüpft nicht mehr herum, wenn er eingebaut ist.
     Er arbeitet weiter, wenn du das Menü (rechte Umschalttaste), den Chat oder ein anderes Fenster offen hast.

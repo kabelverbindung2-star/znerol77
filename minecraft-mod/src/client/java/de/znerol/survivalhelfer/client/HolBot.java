@@ -324,6 +324,9 @@ final class HolBot {
 				return "Du hast hier schon ein Haus. Mit \"!haus dorf neu\" baue ich ein neues neben einem Dorf, das alte bleibt stehen.";
 			}
 			Haus.dorf = dorf;
+			if (dorf && Haus.merk(mc).dorf != null && !mc.player.blockPosition().closerThan(Haus.ort(Haus.merk(mc).dorf), 300)) {
+				Haus.merk(mc).dorf = null; // das war ein anderes, weit weg
+			}
 			fortschritt = true;
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
