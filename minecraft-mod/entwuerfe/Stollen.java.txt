@@ -1,0 +1,533 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.ArrayList;
+import java.util.List;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Ruten von unten holen (seit 1.68.0): Aus der Grube der Lohen-Falle ({@link Stellung}) gräbt er einen Stollen unter dem Boden bis unter eine Rute und
+ * schlägt den Boden darunter weg, dann fällt sie herunter. So muss er nicht hinaus zu den Lohen. Kommt lange keine Lohe an die Falle, jagt
+ * er sie genauso: Boden weg, sie fällt zu ihm herunter. (Gemessen: Das ist sicher, bringt aber weniger Treffer als die Falle.)
+ */
+final class Stollen {
+	private Stollen() {
+	}
+
+	/** Die Felder für die Füße, das erste liegt unter der Grube. */
+	private static List<BlockPos> weg;
+	private static Entity ziel;
+	private static boolean heim;
+	private static int zeit, seit, zuMachen, pause, suche, nichts, jagdBis, jagdPause;
+	private static BlockPos fuss;
+	/** Das Feld des Weges, auf dem er gerade steht. */
+	private static int bei;
+	private static BlockPos grube;
+
+	static boolean aktiv() {
+		return weg != null;
+	}
+
+	/** Auf dem Heimweg durch den geschlossenen Stollen: nicht mit dem Schild stehen bleiben. */
+	static boolean eilt() {
+		return weg != null && heim && loecher == null;
+	}
+
+	static void vergessen() {
+		weg = null;
+		ziel = null;
+		loecher = null;
+		pause = 0;
+		jagdPause = 0;
+	}
+
+	private static boolean rute() {
+		return ziel instanceof ItemEntity;
+	}
+
+	private static void log(String was, Object... x) {
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Stollen: " + was, x);
+		}
+	}
+
+	private static boolean trocken(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			if (!level.getFluidState(b.relative(d)).isEmpty()) {
+				return false;
+			}
+		}
+		return level.getFluidState(b).isEmpty();
+	}
+
+	private static boolean weich(ClientLevel level, BlockPos b) {
+		float hart = level.getBlockState(b).getDestroySpeed(level, b);
+		return (Stellung.leer(level, b) || hart >= 0 && hart <= 5 && !level.getBlockState(b).is(Blocks.SPAWNER)) && trocken(level, b);
+	}
+
+	/** Kann hier ein Stück Stollen sein? Zwei Blöcke hoch, darunter Boden (fehlt er, baut er ihn), darüber ein festes Dach. */
+	private static boolean feld(ClientLevel level, BlockPos b, boolean anfang) {
+		if (!weich(level, b) || !weich(level, b.above())) {
+			return false;
+		}
+		if (anfang) {
+			return Stellung.voll(level, b.below());
+		}
+		return Stellung.voll(level, b.above(2)) && (Stellung.voll(level, b.below()) || Stellung.leer(level, b.below()) && trocken(level, b.below()));
+	}
+
+	/** Auf welcher Höhe steht oder liegt es? */
+	private static int boden(Entity e) {
+		return Mth.floor(e.getY() + 0.1);
+	}
+
+	/** Der Weg unter der Erde von hier bis unter dieses Ziel (erst die eine, dann die andere Richtung), oder null. */
+	private static List<BlockPos> zu(ClientLevel level, BlockPos von, Entity e) {
+		int h = boden(e);
+		BlockPos bis = new BlockPos(Mth.floor(e.getX()), von.getY(), Mth.floor(e.getZ()));
+		int w = bis.distManhattan(von);
+		if (Math.abs(e.getY() - h) > 0.15 || h < von.getY() + 3 || h > von.getY() + (e instanceof ItemEntity ? 4 : 3) || w > 7 || bis.distManhattan(grube) > 8) {
+			return null;
+		}
+		for (boolean zuerstX : new boolean[] {true, false}) {
+			List<BlockPos> l = new ArrayList<>();
+			BlockPos b = von;
+			boolean gut = true;
+			while (gut && !b.equals(bis)) {
+				int dx = Integer.signum(bis.getX() - b.getX());
+				int dz = Integer.signum(bis.getZ() - b.getZ());
+				b = dx != 0 && (zuerstX || dz == 0) ? b.offset(dx, 0, 0) : b.offset(0, 0, dz);
+				gut = feld(level, b, false);
+				l.add(b);
+			}
+			if (gut) {
+				return l;
+			}
+		}
+		return null;
+	}
+
+	private static List<ItemEntity> ruten(LocalPlayer p) {
+		return p.level().getEntitiesOfClass(ItemEntity.class, new AABB(grube).inflate(8, 5, 8), e -> e.getItem().is(Items.BLAZE_ROD) && e.isAlive());
+	}
+
+	/** Der Weg von der Grube bis hierher, ohne Schleifen. */
+	private static List<BlockPos> kuerzen(int i) {
+		List<BlockPos> neu = new ArrayList<>();
+		for (BlockPos b : weg.subList(0, i + 1)) {
+			int k = neu.indexOf(b);
+			if (k >= 0) {
+				neu = new ArrayList<>(neu.subList(0, k + 1));
+			} else {
+				neu.add(b);
+			}
+		}
+		return neu;
+	}
+
+	/** Das nächste Ziel von hier aus: Ruten zuerst, dann einzeln stehende Lohen. true = gefunden, der Weg ist verlängert. */
+	private static boolean waehlen(LocalPlayer p, ClientLevel level, int i, boolean nurRuten) {
+		List<BlockPos> kurz = null;
+		double note = 99;
+		Entity bestes = null;
+		List<Entity> alle = new ArrayList<>(ruten(p));
+		if (!nurRuten && p.getHealth() >= 14) {
+			alle.addAll(Stellung.lohen(p, 9));
+		}
+		for (Entity e : alle) {
+			List<BlockPos> l = zu(level, weg.get(i), e);
+			if (l != null) {
+				double n = l.size() + (e instanceof ItemEntity ? -4 : Stellung.um(p, e, 1.6) * 1.5);
+				if (n < note) {
+					note = n;
+					kurz = l;
+					bestes = e;
+				}
+			}
+		}
+		if (bestes == null) {
+			return false;
+		}
+		weg = kuerzen(i);
+		bei = weg.size() - 1;
+		weg.addAll(kurz);
+		ziel = bestes;
+		nichts = 0;
+		log("{} bei {} Weg {}", rute() ? "Rute" : "Lohe " + ziel.getId(), ziel.blockPosition(), weg.size());
+		return true;
+	}
+
+	/** Aus der Grube heraus anfangen, wenn es sich lohnt. */
+	static void beginnen(LocalPlayer p, ClientLevel level, BlockPos ort, boolean freieBahn) {
+		zeit++;
+		if (zeit < pause || Griff.zaehlen(p, Werkbank::bauBlock) < 8 || !Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES))) {
+			return;
+		}
+		pause = zeit + 10;
+		grube = ort;
+		// Liegt eine Rute tiefer als die Falle, geht der ganze Stollen tiefer
+		for (int tiefe = 3; tiefe <= 5; tiefe++) {
+			BlockPos start = ort.below(tiefe);
+			if (!feld(level, start, true)) {
+				continue;
+			}
+			boolean frei = true;
+			for (BlockPos x = ort.below(2); x.getY() > start.getY() + 1; x = x.below()) {
+				frei &= weich(level, x);
+			}
+			weg = new ArrayList<>(List.of(start));
+			bei = 0;
+			// An der Falle trifft er mehr als hier unten: Lohen jagt er nur kurz, wenn dort lange keine mehr in Reichweite kam
+			boolean jagd = !freieBahn && tiefe == 3 && zeit > jagdPause && BotKampf.ohneSchlag(p) > 20 * 30;
+			if (frei && waehlen(p, level, 0, !jagd)) {
+				jagdBis = jagd ? zeit + 20 * 20 : 0;
+				jagdPause = jagd ? zeit + 20 * 60 : jagdPause;
+				seit = zeit;
+				heim = false;
+				fuss = null;
+				zuMachen = 0;
+				return;
+			}
+			weg = null;
+		}
+	}
+
+	/** Gibt es eine Rute, die gerade noch fällt oder die er von unten holen kann? Dann soll er nicht hinausgehen. */
+	static boolean wartet(LocalPlayer p, ClientLevel level, BlockPos ort) {
+		grube = ort;
+		return ruten(p).stream().anyMatch(e -> !e.onGround() || zu(level, ort.below(3), e) != null);
+	}
+
+	/** Auf welchem Feld des Weges steht er? Ist der Boden darunter weg (geduckt an der Kante), zählt das davor. */
+	private static int feldVon(LocalPlayer p, ClientLevel level) {
+		BlockPos f = p.blockPosition();
+		for (int k : new int[] {bei, bei + 1, bei - 1, bei + 2, bei - 2}) {
+			if (k >= 0 && k < weg.size() && weg.get(k).getX() == f.getX() && weg.get(k).getZ() == f.getZ()) {
+				if (k > 0 && Stellung.leer(level, weg.get(k).below())) {
+					k--;
+				}
+				bei = k;
+				return k;
+			}
+		}
+		return -1;
+	}
+
+	/** Er steht aus irgendeinem Grund zu tief in der Grube: nur wieder hinauf. */
+	static boolean zuTief(LocalPlayer p, BlockPos ort) {
+		return ort != null && p.getBlockX() == ort.getX() && p.getBlockZ() == ort.getZ() && p.getY() < ort.getY() - 1.1 && p.getY() > ort.getY() - 6.5;
+	}
+
+	static void hoch(LocalPlayer p, BlockPos ort) {
+		grube = ort;
+		weg = new ArrayList<>(List.of(p.blockPosition()));
+		bei = 0;
+		ziel = null;
+		loecher = null;
+		heim = true;
+		fuss = null;
+		seit = zeit;
+	}
+
+	private static boolean mitte(Minecraft mc, LocalPlayer p, BlockPos b, double genau) {
+		if (Vec3.atBottomCenterOf(b).subtract(p.position()).horizontalDistance() <= genau) {
+			return true;
+		}
+		Sicht.loslassen(mc);
+		Stellung.schritt(mc, p, Vec3.atBottomCenterOf(b));
+		return false;
+	}
+
+	static void tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		zeit++;
+		HolBot.tastenLos(mc);
+		mc.options.keyUse.setDown(false);
+		int i = feldVon(p, level);
+		if (i < 0 && zuTief(p, grube)) {
+			hoch(p, grube);
+			return;
+		}
+		if (i < 0) {
+			log("vom Weg abgekommen {}", p.blockPosition());
+			vergessen();
+			pause = zeit + 60;
+			return;
+		}
+		// Eine Lohe ist zu ihm heruntergefallen oder schaut herein: zuerst die
+		Entity nah = null;
+		Vec3 punkt = null;
+		for (Entity e : Stellung.lohen(p, 3.5)) {
+			Vec3 t = Stellung.treffPunkt(p, level, e);
+			if (t != null && (nah == null || e == ziel || nah != ziel && ((net.minecraft.world.entity.LivingEntity) e).getHealth() < ((net.minecraft.world.entity.LivingEntity) nah).getHealth())) {
+				nah = e;
+				punkt = t;
+			}
+		}
+		BlockPos start = weg.get(0);
+		boolean unten = p.getY() < start.getY() + 0.3;
+		if (nah != null && unten && !(p.getHealth() < 7)) {
+			nichts = 0;
+			Stellung.kaempfen(mc, p, nah, punkt);
+			return;
+		}
+		HolBot.oben(p, heim ? "geht in Deckung" : rute() ? "holt eine Lohenrute von unten" : "gräbt sich unter eine Lohe", net.minecraft.ChatFormatting.AQUA);
+		if (!unten && !heim) { // in der Grube senkrecht hinunter
+			if (Vec3.atBottomCenterOf(start).subtract(p.position()).horizontalDistance() > 0.18) {
+				Stellung.schritt(mc, p, Vec3.atBottomCenterOf(start));
+				mc.options.keyShift.setDown(true);
+				return;
+			}
+			BlockPos u = BlockPos.containing(p.getX(), p.getY() - 0.2, p.getZ());
+			if (u.getY() >= start.getY() && !Stellung.leer(level, u)) {
+				Stellung.graben(mc, p, u, 32F);
+			}
+			return;
+		}
+		// Ein offenes Loch erst wieder zumachen, bevor er weggeht
+		if (loecher != null) {
+			boolean bleibt = !heim && p.getHealth() >= 9 && (ziel != null && (ziel.isAlive() || !rute()) && !weggegangen(p) && nichts < (rute() ? 60 : 45) || rutenNah(p) && nichts < 100);
+			if (bleibt) {
+				nichts++;
+				if (rute()) {
+					holen(mc, p, level);
+					return;
+				}
+				for (BlockPos b : loecher) {
+					if (!Stellung.leer(level, b.above(2))) {
+						Stellung.graben(mc, p, b.above(2), 40F);
+						nichts = 0;
+						return;
+					}
+				}
+				Sicht.loslassen(mc);
+				HolBot.nimm(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS));
+				Mensch.schauen(p, Vec3.atCenterOf(loecher.get(0).above(2)), 30F);
+				return;
+			}
+			if (zumachen(mc, p, level, i)) {
+				return;
+			}
+			loecher = null;
+			ziel = null;
+		}
+		if (p.getHealth() < 13 && !heim) {
+			// Zugemauert und tief unten: hier findet ihn keiner, in Ruhe essen
+			HolBot.oben(p, "erholt sich im Stollen (" + (int) p.getHealth() / 2 + " Herzen)", net.minecraft.ChatFormatting.AQUA);
+			ziel = null;
+			seit = zeit;
+			if (p.getFoodData().needsFood() && HolBot.nimm(p, HolBot::istEssen)) {
+				Sicht.essen(mc, p);
+				return;
+			}
+			if (p.getFoodData().getFoodLevel() >= 18) {
+				return;
+			}
+		}
+		if (!heim && (ziel == null || !rute() && zeit >= jagdBis || rute() && !ziel.isAlive() || weggegangen(p) || zeit - seit > 20 * 20)) {
+			ziel = null;
+			seit = zeit;
+			boolean genug = Griff.zaehlen(p, Werkbank::bauBlock) < 6;
+			boolean jagd = zeit < jagdBis;
+			if (genug || !waehlen(p, level, i, !jagd)) {
+				if (genug || !jagd || ++suche > 20 * 6) {
+					suche = 0;
+					heim = true;
+					weg = kuerzen(i);
+					bei = weg.size() - 1;
+					log("heim, kein Ziel");
+				}
+				return;
+			}
+			suche = 0;
+		}
+		if (!heim) {
+			int letztes = weg.size() - 1;
+			int halt = letztes; // genau darunter: so kommt er auch an den Nachbarblock, falls sie auf zweien steht
+			if (i < halt) {
+				vor(mc, p, level, i);
+				return;
+			}
+			if (!mitte(mc, p, weg.get(halt), 0.25)) {
+				return;
+			}
+			if (rute()) {
+				loecher = List.of(weg.get(letztes));
+				nichts = 0;
+				return;
+			}
+			lauern(mc, p, level, weg.get(halt), halt > 0 ? weg.get(halt - 1) : null);
+			return;
+		}
+		Sicht.loslassen(mc);
+		if (i > 0) {
+			Stellung.schritt(mc, p, Vec3.atBottomCenterOf(weg.get(i - 1)));
+			return;
+		}
+		hinauf(mc, p, start);
+	}
+
+	/** Neben (Lohe) oder über ihm (Rute) ist die Decke offen oder geht gleich auf. */
+	private static List<BlockPos> loecher;
+
+	/** Das Ziel ist nicht mehr da, wo er hingräbt. Lohen laufen herum: Sind andere in der Nähe, wartet er trotzdem dort auf sie. */
+	private static boolean weggegangen(LocalPlayer p) {
+		BlockPos b = weg.get(weg.size() - 1);
+		if (rute()) {
+			return Math.max(Math.abs(ziel.getX() - b.getX() - 0.5), Math.abs(ziel.getZ() - b.getZ() - 0.5)) > 1.6 || ziel.getY() > b.getY() + 6.5;
+		}
+		return Stellung.lohen(p, 9).stream().noneMatch(e -> Math.max(Math.abs(e.getX() - b.getX() - 0.5), Math.abs(e.getZ() - b.getZ() - 0.5)) < 2.6
+				&& e.getY() > b.getY() && e.getY() < b.getY() + 7);
+	}
+
+	private static boolean rutenNah(LocalPlayer p) {
+		return loecher != null && ruten(p).stream().anyMatch(e -> loecher.stream().anyMatch(b -> Math.abs(e.getX() - b.getX() - 0.5) < 1.2 && Math.abs(e.getZ() - b.getZ() - 0.5) < 1.2) && e.getY() < loecher.get(0).getY() + 4.6);
+	}
+
+	/**
+	 * Unter der Stelle, wo die Lohen herumlaufen: Neben ihm macht er rundherum den oberen Block weg (darüber bleibt der Boden der Lohen).
+	 * Steht eine genau über so einer Kammer, schlägt er ihr den Boden weg.
+	 */
+	private static void lauern(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos hier, BlockPos zurueck) {
+		HolBot.oben(p, "lauert unter den Lohen", net.minecraft.ChatFormatting.AQUA);
+		List<BlockPos> felder = new ArrayList<>();
+		if (weich(level, hier.above(2)) && Stellung.voll(level, hier.above(2))) {
+			felder.add(hier);
+		}
+		BlockPos vorbereiten = null;
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos b = hier.relative(d);
+			if (!b.equals(zurueck) && weich(level, b.above()) && Stellung.voll(level, b) && Stellung.voll(level, b.above(2)) && weich(level, b.above(2))) {
+				felder.add(b);
+				if (vorbereiten == null && !Stellung.leer(level, b.above())) {
+					vorbereiten = b.above();
+				}
+			}
+		}
+		// Eine Lohe fällt nur, wenn alle Blöcke weg sind, auf denen sie steht (das können zwei sein)
+		List<BlockPos> beste = null;
+		for (Entity e : Stellung.lohen(p, 6)) {
+			if (e.getY() < hier.getY() + 2.9 || e.getY() > hier.getY() + 3.4 || e.getDeltaMovement().horizontalDistance() > 0.05) {
+				continue;
+			}
+			AABB k = e.getBoundingBox();
+			List<BlockPos> unter = new ArrayList<>();
+			for (int x = Mth.floor(k.minX); x <= Mth.floor(k.maxX); x++) {
+				for (int z = Mth.floor(k.minZ); z <= Mth.floor(k.maxZ); z++) {
+					unter.add(new BlockPos(x, hier.getY(), z));
+				}
+			}
+			if (unter.size() <= 2 && felder.containsAll(unter) && (beste == null || unter.size() < beste.size())) {
+				beste = unter;
+				ziel = e;
+			}
+		}
+		if (beste != null) {
+			for (BlockPos b : beste) {
+				if (!b.equals(hier) && !Stellung.leer(level, b.above())) {
+					Stellung.graben(mc, p, b.above(), 32F);
+					return;
+				}
+			}
+			loecher = beste;
+			nichts = 0;
+			log("Loch auf unter Lohe {} ({} Blöcke)", ziel.getId(), beste.size());
+			return;
+		}
+		if (vorbereiten != null) {
+			Stellung.graben(mc, p, vorbereiten, 32F);
+		} else {
+			Sicht.loslassen(mc);
+			HolBot.nimm(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES));
+		}
+	}
+
+	/** Unter der Rute: den Boden unter ihr wegschlagen. */
+	private static void holen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		BlockPos loch = loecher.get(0);
+		if (!mitte(mc, p, loch, 0.25)) {
+			return;
+		}
+		if (!Stellung.leer(level, loch.above(2))) {
+			Stellung.graben(mc, p, loch.above(2), 32F);
+		} else if (Stellung.voll(level, loch.above(3))) {
+			Stellung.graben(mc, p, loch.above(3), 32F); // sie liegt auf einem Block obendrauf
+		}
+	}
+
+	/** Loch zu. true = noch dabei. */
+	private static boolean zumachen(Minecraft mc, LocalPlayer p, ClientLevel level, int i) {
+		HolBot.oben(p, "macht das Loch zu", net.minecraft.ChatFormatting.AQUA);
+		BlockPos b = null;
+		for (BlockPos l : loecher) {
+			BlockPos x = weg.get(i).getX() == l.getX() && weg.get(i).getZ() == l.getZ() ? l.above(2) : Stellung.leer(level, l) ? l : l.above();
+			b = b == null && Stellung.leer(level, x) ? x : b;
+		}
+		if (b == null || ++zuMachen > 60 || Griff.zaehlen(p, Werkbank::bauBlock) == 0) {
+			zuMachen = 0;
+			return false;
+		}
+		Griff.eilig = true;
+		Griff.setzen(mc, p, b, Werkbank::bauBlock);
+		Griff.eilig = false;
+		return true;
+	}
+
+	/** Ein Feld weiter: ausräumen, wenn nötig den Boden bauen, einen Schritt machen. */
+	private static void vor(Minecraft mc, LocalPlayer p, ClientLevel level, int i) {
+		BlockPos hier = weg.get(i);
+		BlockPos n = weg.get(i + 1);
+		for (BlockPos x : new BlockPos[] {n.above(), n}) {
+			if (!Stellung.leer(level, x)) {
+				Stellung.graben(mc, p, x, 32F);
+				return;
+			}
+		}
+		Sicht.loslassen(mc);
+		if (Stellung.leer(level, n.below())) {
+			Vec3 kante = Vec3.atBottomCenterOf(hier).add((n.getX() - hier.getX()) * 0.7, 0, (n.getZ() - hier.getZ()) * 0.7);
+			if (kante.subtract(p.position()).horizontalDistance() < 0.2) {
+				Griff.setzen(mc, p, n.below(), Werkbank::bauBlock);
+			} else {
+				Stellung.schritt(mc, p, kante);
+			}
+			mc.options.keyShift.setDown(true);
+			return;
+		}
+		Stellung.schritt(mc, p, Vec3.atBottomCenterOf(n));
+	}
+
+	/** Wieder hinauf in die Grube: springen und unter sich bauen. */
+	private static void hinauf(Minecraft mc, LocalPlayer p, BlockPos start) {
+		if (p.getY() > grube.getY() - 1.1 && p.onGround()) {
+			weg = null;
+			ziel = null;
+			pause = zeit + 10;
+			return;
+		}
+		if (Vec3.atBottomCenterOf(start).subtract(p.position()).horizontalDistance() > 0.2) {
+			Stellung.schritt(mc, p, Vec3.atBottomCenterOf(start));
+			return;
+		}
+		if (p.onGround()) {
+			fuss = BlockPos.containing(p.getX(), p.getY() + 0.1, p.getZ());
+		}
+		BlockPos f = fuss == null ? start : fuss;
+		if (HolBot.nimm(p, Werkbank::bauBlock)) {
+			Mensch.schauen(p, Vec3.atBottomCenterOf(f), 40F);
+			mc.options.keyJump.setDown(p.onGround());
+			if (p.getY() > f.getY() + 1.0) {
+				Griff.setzen(mc, p, f, Werkbank::bauBlock);
+			}
+		}
+	}
+}
