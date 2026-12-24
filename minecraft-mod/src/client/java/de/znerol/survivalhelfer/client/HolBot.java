@@ -3136,21 +3136,27 @@ final class HolBot {
 	 * Im Loch, und die Monster sind schon mit drin: springen und Blöcke unter sich setzen, bis er oben ist. Unten kommen sie
 	 * nicht mehr an ihn heran. true = hat damit angefangen.
 	 */
+	private static boolean monsterNah(LocalPlayer p) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(4), e -> e instanceof Enemy && e.isAlive()).isEmpty();
+	}
+
 	private static boolean hinausbauen(Minecraft mc, LocalPlayer p) {
 		if (!p.onGround() || p.isInWater() || p.tickCount - hinausgebaut < 80 && p.tickCount >= hinausgebaut || !Lage.gefangen(p) || schuetzeDa(p)) {
 			return false;
 		}
+		boolean waffe = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		int drin = 0;
 		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(5), x -> x instanceof Enemy && x.isAlive() && kaempfbar(x))) {
 			if (e.getY() > p.getY() + 1.4) {
 				return false; // oben am Rand wartet noch eins: da käme er ihm genau entgegen
 			}
-			if (e.position().subtract(p.position()).horizontalDistance() < 2.2) {
+			double weg = e.position().subtract(p.position()).horizontalDistance();
+			boolean zurueckgestossen = !waffe && e instanceof net.minecraft.world.entity.LivingEntity l && l.hurtTime > 0;
+			if (weg < (zurueckgestossen ? 1.1 : 2.2)) {
 				return false; // zu nah: es steht im Weg, der Block ließe sich nicht setzen. Dann lieber zuhauen
 			}
 			drin++;
 		}
-		boolean waffe = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		if (drin == 0 || waffe && drin == 1 && p.getHealth() > 9 || waffe && p.getHealth() > 14) {
 			return false; // das schafft er auch so
 		}
@@ -3202,6 +3208,17 @@ final class HolBot {
 				}
 			}
 			int t = Lage.tiefe(p);
+			if (t != 0) {
+				// In einem breiteren Loch geht Zumauern in einer Ecke schneller als tiefer graben
+				List<BlockPos> ecke = Lage.unterschlupf(p, bloecke);
+				if (ecke != null) {
+					Sicht.loslassen(mc);
+					tastenLos(mc);
+					verschanzt = p.tickCount;
+					Schutz.startenEcke(p, ecke);
+					return true;
+				}
+			}
 			if (t < 0 || t > 0 && !Schutz.lochMoeglich(p)) {
 				return false;
 			}
@@ -4100,10 +4117,17 @@ final class HolBot {
 			ticks = 0;
 			return;
 		}
+		if (ticks > 22 && p.onGround() && p.getBlockY() <= turmStartY && Lage.gefangen(p) && monsterNah(p)) {
+			tastenLos(mc); // es steht einer im Weg: wieder zuhauen
+			phase = Phase.SUCHEN;
+			ticks = 0;
+			unterbrochen = true;
+			return;
+		}
 		waehle(p, slot);
 		mc.options.keyUp.setDown(false);
 		mc.options.keySprint.setDown(false);
-		Mensch.drehen(p, p.getYRot(), 88F, 30F);
+		Mensch.drehen(p, p.getYRot(), 88F, monsterNah(p) ? 55F : 30F);
 		if (p.getBlockY() >= turmStartY + turmHoehe && p.onGround()) {
 			tastenLos(mc);
 			turmPlatz = p.blockPosition();

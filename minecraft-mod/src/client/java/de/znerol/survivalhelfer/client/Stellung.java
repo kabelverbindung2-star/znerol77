@@ -153,7 +153,8 @@ final class Stellung {
 				continue; // unten kämen sie sonst seitlich heran
 			}
 			int schlitze = 0;
-			double n = -Math.sqrt(f.distSqr(spawner)) * 0.7 - (loch ? 40 : 0); // im alten Loch zu bauen dauert zu lange
+			double weit = Math.sqrt(f.distSqr(spawner));
+			double n = -Math.abs(weit - 3.6) * 3 - (loch ? 40 : 0); // direkt am Spawner stehen beim Bauen zu viele um ihn herum; im alten Loch zu bauen dauert zu lange
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos b = f.relative(d);
 				if (begehbar(level, b) && begehbar(level, b.relative(d))) {
@@ -189,7 +190,7 @@ final class Stellung {
 	/** Darf an dieser Seite unten ein Schlitz offen sein? */
 	private static boolean schlitz(ClientLevel level, Direction d) {
 		BlockPos b = ort.relative(d);
-		return falle && gebaut && leer(level, ort.below()) && !leer(level, ort.relative(d).above()) && SCHLITZ_ZU.getOrDefault(d, 0) <= zeit && begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
+		return falle && gebaut && leer(level, ort.below()) && !leer(level, ort.above()) && !leer(level, ort.relative(d).above()) && SCHLITZ_ZU.getOrDefault(d, 0) <= zeit && begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
 	}
 
 	/** Abbauen, aber mit der Spitzhacke in der Hand (mit einem Stein in der Hand dauert es ewig). */
@@ -197,6 +198,48 @@ final class Stellung {
 		if (HolBot.nimm(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES)) || !Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.PICKAXES))) {
 			Sicht.abbauen(mc, p, b, tempo);
 		}
+	}
+
+	private static Entity sprungZiel;
+	private static int sprungZeit;
+	private static int kritPause;
+
+	/**
+	 * Im Fallen zuschlagen: das zählt als kritischer Treffer (mit dem Diamantschwert 10,5 statt 7), dann reichen zwei statt drei
+	 * Schläge. Er springt schon, während das Schwert noch lädt. Lohnt nur, wenn es einen Schlag spart.
+	 */
+	private static boolean kritisch(Minecraft mc, LocalPlayer p, ClientLevel level, Entity ziel) {
+		if (sprungZiel != null) {
+			if (!sprungZiel.isAlive() || zeit - sprungZeit > 16 || p.onGround() && zeit - sprungZeit > 3) {
+				sprungZiel = null; // gelandet, ohne zu treffen: der nächste Schlag wieder normal
+				kritPause = zeit + 10;
+				return false;
+			}
+			mc.options.keyUse.setDown(false);
+			BotKampf.waffe(p, sprungZiel);
+			var k = sprungZiel.getBoundingBox();
+			Vec3 t = p.getDeltaMovement().y < 0 ? treffPunkt(p, level, sprungZiel) : null;
+			Mensch.schauen(p, t != null ? t : new Vec3((k.minX + k.maxX) / 2, k.minY + 0.3, (k.minZ + k.maxZ) / 2), 40F);
+			if (t != null && p.fallDistance > 0 && p.getAttackStrengthScale(0.5F) >= 0.95F) {
+				schlagen(mc, p, sprungZiel);
+				sprungZiel = null;
+			}
+			return true;
+		}
+		if (!(ziel instanceof net.minecraft.world.entity.LivingEntity l) || zeit < kritPause || !p.onGround() || p.isInWater()
+				|| p.getAttackStrengthScale(0.5F) < (leer(level, p.blockPosition().above(2)) ? 0.3F : 0.75F)) { // unter dem Deckel ist der Hüpfer ganz kurz
+			return false;
+		}
+		double schaden = p.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+		if (Math.ceil(l.getHealth() / (schaden * 1.5)) >= Math.ceil(l.getHealth() / schaden)) {
+			return false;
+		}
+		sprungZiel = ziel;
+		sprungZeit = zeit;
+		mc.options.keyUse.setDown(false);
+		mc.options.keySprint.setDown(false);
+		mc.options.keyJump.setDown(true);
+		return true;
 	}
 
 	/** Von drinnen auf Füße schlagen, Schlitze auf- und zumachen. true = dieser Tick ist verbraucht. */
@@ -218,18 +261,21 @@ final class Stellung {
 				punkt = t;
 			}
 		}
+		if (kritisch(mc, p, level, ziel)) {
+			return true;
+		}
 		if (ziel != null) {
 			kaempfen(mc, p, ziel, punkt);
 			return true;
-		}
-		if (p.getHealth() < 8) {
-			return false; // erst erholen
 		}
 		if (voll(level, ort.below()) && voll(level, ort.below(2))) {
 			mc.options.keyUse.setDown(false);
 			HolBot.oben(p, "gräbt sich ein", net.minecraft.ChatFormatting.AQUA);
 			graben(mc, p, ort.below(), 26F);
 			return true;
+		}
+		if (p.getHealth() < 8) {
+			return false; // erst erholen
 		}
 		for (Direction d : Direction.Plane.HORIZONTAL) {
 			BlockPos b = ort.relative(d);
@@ -433,15 +479,46 @@ final class Stellung {
 		return leer(level, b) && GEHT_NICHT.getOrDefault(b, -9999) < zeit;
 	}
 
+	/** Könnte auf dieser Seite unten ein Schlitz sein, vor dem Lohen stehen können? */
+	private static boolean schlitzSeite(ClientLevel level, Direction d) {
+		BlockPos b = ort.relative(d);
+		return begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP) && !level.getBlockState(b).is(Blocks.SPAWNER);
+	}
+
+	/** Unter Beschuss reichen oben zwei Seiten (für zwei Schlitze), mit wenig Leben eine: daran hält der Deckel, und eingegraben sieht ihn keiner. */
+	private static boolean obenReicht(ClientLevel level, LocalPlayer p) {
+		if (!falle) {
+			return false;
+		}
+		int gut = 0, oben = 0, moeglich = 0;
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			if (leer(level, ort.relative(d)) && !schlitz(level, d)) {
+				return false; // unten muss erst alles zu sein
+			}
+			boolean zu = !leer(level, ort.above().relative(d));
+			oben += zu ? 1 : 0;
+			gut += zu && schlitzSeite(level, d) ? 1 : 0;
+			moeglich += schlitzSeite(level, d) ? 1 : 0;
+		}
+		return oben > 0 && (gut >= Math.min(2, moeglich) || p.getHealth() < 11) && (p.getY() < ort.getY() - 0.5 || p.hurtTime > 0 || !schuetzen(p).isEmpty());
+	}
+
 	private static BlockPos naechsterBlock(ClientLevel level) {
+		LocalPlayer ich = Minecraft.getInstance().player;
+		if (obenReicht(level, ich)) {
+			return leer(level, ort.below()) && ich.getY() < ort.getY() - 0.5 && fehlt(level, ort.above()) ? ort.above() : null;
+		}
 		if (falle && !gebaut) {
 			// Unter Beschuss: Seite für Seite ganz zu, zuerst da, wo die meisten schießen
 			LocalPlayer p = Minecraft.getInstance().player;
 			List<Entity> s = schuetzen(p);
 			List<Direction> seiten = new ArrayList<>(List.of(vorn, vorn.getClockWise(), vorn.getCounterClockWise(), vorn.getOpposite()));
 			seiten.sort(java.util.Comparator.comparingInt(d -> (int) -s.stream().filter(e -> (e.getX() - p.getX()) * d.getStepX() + (e.getZ() - p.getZ()) * d.getStepZ() > 0.6 * e.distanceTo(p)).count()));
-			for (Direction d : seiten) {
-				for (int h = 0; h <= 1; h++) {
+			for (int h = 0; h <= 1; h++) { // erst unten ringsum, dann oben (zuerst da, wo ein Schlitz hinkommt)
+				if (h == 1) {
+					seiten.sort(java.util.Comparator.comparingInt(d -> schlitzSeite(level, d) ? 0 : 1));
+				}
+				for (Direction d : seiten) {
 					if (fehlt(level, ort.above(h).relative(d)) && !leer(level, ort.above(h).relative(d).below())) {
 						return ort.above(h).relative(d);
 					}
@@ -462,6 +539,11 @@ final class Stellung {
 					return b;
 				}
 			}
+		}
+		if (falle) {
+			// Erst eingraben, dann den Deckel gleich über den Kopf: der hält an den Wänden, das geht mit einem Klick
+			LocalPlayer p = Minecraft.getInstance().player;
+			return leer(level, ort.below()) && p.getY() < ort.getY() - 0.5 && fehlt(level, ort.above()) ? ort.above() : null;
 		}
 		BlockPos dach = ort.above(2);
 		if (fehlt(level, dach)) {
@@ -527,7 +609,7 @@ final class Stellung {
 		float hp = p.getHealth();
 		ohneTreffer = p.hurtTime > 0 ? 0 : ohneTreffer + 1;
 		if (falle && zeit % 100 == 0 && Boolean.getBoolean("holbot.debug")) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: ruhig {} ohneTreffer {} sehen {} dran {} rute {} dach {}", ruhig, ohneTreffer, feinde.size(), um(p, p, 2.2), beute(p) != null, !leer(level, ort.above(2)));
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: ruhig {} ohneTreffer {} sehen {} dran {} rute {} dach {}", ruhig, ohneTreffer, feinde.size(), um(p, p, 2.2), beute(p) != null, !leer(level, ort.above()));
 		}
 		if (draussen) {
 			if (zeit - draussenSeit < 80 && !schwach(p, schuetzen(p).size())) {
@@ -547,7 +629,7 @@ final class Stellung {
 		if (raus && (satt || falle) && (falle || voll > 20 * 7 || voll > 10 && ruhig > 30 && anDerTuer(p, tuer(p, level)) <= 2 || zeit - zuSeit > 20 * 40 && hp > 14) || tuerAuf) {
 			tuerAuf = hp > 10;
 			Direction t = tuer(p, level);
-			for (BlockPos x : new BlockPos[] {ort.above().relative(t), ort.relative(t)}) {
+			for (BlockPos x : falle ? new BlockPos[] {ort.above(), ort.above().relative(t), ort.relative(t)} : new BlockPos[] {ort.above().relative(t), ort.relative(t)}) {
 				if (!leer(level, x) && tuerAuf) {
 					HolBot.tastenLos(mc);
 					mc.options.keyUse.setDown(false);
@@ -590,7 +672,12 @@ final class Stellung {
 		if (Math.max(Math.abs(mitte.x - p.getX()), Math.abs(mitte.z - p.getZ())) > 0.17 && ++mitten < 25) {
 			// Ragt er in den Nachbarblock, geht dort keine Wand hin
 			mc.options.keyUse.setDown(false);
-			HolBot.gehe(mc, p, mitte, false);
+			// Ohne sich umzudrehen, mit der passenden Taste: Umdrehen kostet unter Beschuss zu viel Zeit
+			float zur = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(p.getX() - mitte.x, mitte.z - p.getZ())) - p.getYRot());
+			mc.options.keyUp.setDown(Math.abs(zur) < 67);
+			mc.options.keyDown.setDown(Math.abs(zur) > 113);
+			mc.options.keyRight.setDown(zur > 23 && zur < 157);
+			mc.options.keyLeft.setDown(zur < -23 && zur > -157);
 			mc.options.keySprint.setDown(false);
 			mc.options.keyShift.setDown(true);
 			return true;
@@ -608,7 +695,7 @@ final class Stellung {
 			Griff.eilig = !feinde.isEmpty() || p.hurtTime > 0;
 			int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
 			Griff.eilig = false;
-			if (b.getY() == ort.getY() + 2 && !b.equals(ort.above(2)) || b.getY() == ort.getY() + 1 && p.getY() < ort.getY() + 0.5) {
+			if (b.getY() == ort.getY() + 2 && !b.equals(ort.above(2)) || b.getY() == ort.getY() + 1 && !b.equals(ort.above()) && p.getY() < ort.getY() + 0.5) {
 				mc.options.keyJump.setDown(true); // oben auf die Wand: das sieht er nur im Sprung
 			}
 			amBlock = b.equals(letzterBlock) ? amBlock + 1 : 0;
@@ -617,7 +704,7 @@ final class Stellung {
 				if (Boolean.getBoolean("holbot.debug")) {
 					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Deckung: {} geht nicht (Platz {}, vorn {}) r={} am={} unten={} hand={} bei={} blick={}/{}", b, ort, vorn, r, amBlock, level.getBlockState(b.below()), p.getMainHandItem(), p.position(), (int) p.getYRot(), (int) p.getXRot());
 				}
-				GEHT_NICHT.put(b.immutable(), zeit + 20 * 45);
+				GEHT_NICHT.put(b.immutable(), zeit + 20 * (b.equals(ort.above()) ? 2 : 45));
 				amBlock = 0;
 			}
 			return true;
@@ -688,7 +775,14 @@ final class Stellung {
 			return;
 		}
 		klick = Mensch.ticks(0, 2);
+		schlagen(mc, p, ziel);
+	}
+
+	private static void schlagen(Minecraft mc, LocalPlayer p, Entity ziel) {
 		mc.gameMode.attack(p, ziel);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHLAG id={} zhp={} d={} aus der Deckung krit={}", ziel.getId(), ziel instanceof net.minecraft.world.entity.LivingEntity l ? l.getHealth() : 0, String.format("%.1f", p.distanceTo(ziel)), !p.onGround() && p.fallDistance > 0);
+		}
 		p.swing(InteractionHand.MAIN_HAND);
 	}
 }

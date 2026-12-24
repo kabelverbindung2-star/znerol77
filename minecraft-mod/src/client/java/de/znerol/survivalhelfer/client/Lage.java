@@ -218,7 +218,7 @@ final class Lage {
 				continue;
 			}
 			List<BlockPos> fehlt = luecken(level, b);
-			if (fehlt.size() > Math.min(4, bloecke) || !geht(level, b, fehlt)) {
+			if (fehlt.size() > Math.min(6, bloecke) || !geht(level, b, fehlt)) {
 				continue;
 			}
 			List<BlockPos> weg = new ArrayList<>();
