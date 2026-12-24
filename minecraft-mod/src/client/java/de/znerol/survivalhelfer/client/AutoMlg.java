@@ -424,7 +424,8 @@ final class AutoMlg {
 			}
 			ersatz = null;
 		}
-		if (ticks <= 10 && (toedlich || schaden >= leben * 0.5) && Hand.nimm(s -> s.is(Items.WIND_CHARGE))) {
+		// Früher als der Rest: Er muss beim Werfen schon ganz nach unten schauen
+		if ((ticks <= 10 || !Werkbank.hat(p, AutoMlg::istBesser)) && (toedlich || schaden >= leben * 0.5) && Hand.nimm(s -> s.is(Items.WIND_CHARGE))) {
 			return Mittel.WIND;
 		}
 		// Die Perle selbst kostet 2,5 Herzen
@@ -433,6 +434,12 @@ final class AutoMlg {
 			return Mittel.PERLE;
 		}
 		return null;
+	}
+
+	/** Alles, was zuverlässiger ist als eine Windkugel. */
+	private static boolean istBesser(net.minecraft.world.item.ItemStack s) {
+		return s.is(Items.WATER_BUCKET) || s.is(Items.SWEET_BERRIES) || s.is(Items.LADDER) || s.is(Items.TWISTING_VINES) || s.is(Items.SCAFFOLDING)
+				|| s.is(Items.COBWEB) || s.is(Items.SLIME_BLOCK) || s.is(Items.POWDER_SNOW_BUCKET) || s.is(Items.HAY_BLOCK);
 	}
 
 	private static boolean istErde(net.minecraft.world.item.ItemStack s) {
@@ -454,20 +461,23 @@ final class AutoMlg {
 		double naechsterFall = -(p.getDeltaMovement().y - 0.08) * 0.98;
 		double weit = abstand + p.getEyeHeight();
 		boolean letzte = abstand - naechsterFall < 1.1; // nächsten Tick wäre es zu spät
-		if (p.getXRot() < 45F || weit > p.blockInteractionRange() - 0.2 && !(letzte && weit < p.blockInteractionRange() + 0.8)) {
-			return;
+		boolean drin = mittel == Mittel.BEEREN || mittel == Mittel.NETZ || mittel == Mittel.RANKEN || mittel == Mittel.PULVERSCHNEE;
+		if (p.getXRot() < 45F || weit > p.blockInteractionRange() + (drin || letzte ? 0.8 : -0.2)) {
+			return; // der Server erlaubt beim Hinsetzen einen Block mehr als die normale Reichweite
 		}
-		if (erstErde) {
-			if (abstand < 1.02) {
-				dreht = false;
-				fertig(p);
-				return;
-			}
+		if (drin && ersatz.getDirection() == Direction.UP) {
+			// Er muss einen Tick lang im Busch (Netz …) stecken, bevor er aufkommt. Fällt er daran vorbei, kommt es höher
+			boolean erde = mittel == Mittel.BEEREN;
+			int slot = Werkbank.leisteMit(p, erde ? AutoMlg::istErde : Werkbank::bauBlock);
+			int da = slot < 0 ? 0 : Math.min(2, p.getInventory().getItem(slot).getCount());
+			int n = unterbau(p.getDeltaMovement().y, abstand, erstErde ? 1 : 0, da);
 			int beeren = p.getInventory().getSelectedSlot();
-			p.getInventory().setSelectedSlot(Werkbank.leisteMit(p, AutoMlg::istErde));
-			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
+			for (int i = 0; i < n && abstand > i + 1.02; i++) {
+				p.getInventory().setSelectedSlot(slot);
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
+				ersatz = new BlockHitResult(Vec3.atBottomCenterOf(bodenPos.above(i + 2)), Direction.UP, bodenPos.above(i + 1), false);
+			}
 			p.getInventory().setSelectedSlot(beeren);
-			ersatz = new BlockHitResult(Vec3.atBottomCenterOf(bodenPos.above(2)), Direction.UP, bodenPos.above(), false);
 		}
 		var r = mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, ersatz);
 		if (!r.consumesAction() && mittel == Mittel.PULVERSCHNEE) {
@@ -480,6 +490,21 @@ final class AutoMlg {
 		dreht = false;
 		ersatz = null;
 		fertig(p);
+	}
+
+	/** Wie viele Blöcke unter den Busch müssen, damit er beim Fallen wirklich einen Tick lang darin ist. */
+	private static int unterbau(double vy, double abstand, int mindestens, int da) {
+		for (int n = mindestens; n <= da; n++) {
+			double v = vy, h = abstand;
+			for (int k = 0; k < 8 && h > n; k++) {
+				h += v;
+				v = (v - 0.08) * 0.98;
+				if (h > n + 0.05 && h < n + 0.95) {
+					return n;
+				}
+			}
+		}
+		return Math.min(mindestens, da);
 	}
 
 	/** Windkugel (muss kurz vor der Landung unter den Füßen platzen) oder Enderperle (so früh wie möglich) nach unten werfen. */
@@ -502,27 +527,37 @@ final class AutoMlg {
 	}
 
 	/**
-	 * Rechnet Tick für Tick voraus: platzt die Kugel, wenn er noch in der Luft, aber höchstens gut 2 Blöcke darüber ist?
-	 * Dann zählt der Sturz erst ab dort. Kommt keine bessere Gelegenheit mehr, wirft er sie auf jeden Fall.
+	 * Rechnet jeden möglichen Wurf der nächsten Ticks durch: Die Kugel muss platzen, wenn er noch in der Luft, aber höchstens gut
+	 * 2 Blöcke darüber ist (dann zählt der Sturz erst ab dort). Am besten in der Mitte davon, damit auch ein kleiner Lag nichts ausmacht.
 	 */
 	private static boolean windJetzt(LocalPlayer p, double abstand) {
-		return windPasst(p.getDeltaMovement().y, abstand, p.getEyeHeight()) || abstand + p.getDeltaMovement().y * 2 < 0.1;
-	}
-
-	private static boolean windPasst(double vy, double hoehe, double auge) {
-		double kugel = hoehe + auge - 0.1, tempo = 1.5 - vy, v = vy;
-		for (int k = 1; k < 12; k++) {
+		double v = p.getDeltaMovement().y, h = abstand, auge = p.getEyeHeight();
+		double jetzt = windAbweichung(v, h, auge);
+		for (int k = 0; k < 12 && h > 0; k++) {
+			h += v;
 			v = (v - 0.08) * 0.98;
-			hoehe += v;
-			kugel -= tempo;
-			if (hoehe < 0.05) {
-				return false; // schon unten, bevor sie platzt
-			}
-			if (kugel <= 0) {
-				return hoehe < 2.0;
+			if (h > 0 && windAbweichung(v, h, auge) < jetzt - 0.01) {
+				return false; // später passt es besser
 			}
 		}
-		return false;
+		return jetzt < 5 || abstand + p.getDeltaMovement().y * 2 < 0.1;
+	}
+
+	/** Wie weit er beim Platzen von der besten Höhe (1,25 Blöcke) weg ist, 99 = klappt so gar nicht. */
+	private static double windAbweichung(double vy, double hoehe, double auge) {
+		double kugel = hoehe + auge, tempo = 1.45 - vy, v = vy; // im Spiel nachgemessen
+		for (int k = 1; k < 12; k++) {
+			hoehe += v; // v enthält die Schwerkraft für diesen Tick schon
+			v = (v - 0.08) * 0.98;
+			kugel -= tempo;
+			if (hoehe < 0.05) {
+				return 99; // schon unten, bevor sie platzt
+			}
+			if (kugel <= 0) {
+				return hoehe < 2.2 ? Math.abs(hoehe - 1.25) : 99;
+			}
+		}
+		return 99;
 	}
 
 	/** Oberkante des ersten festen Blocks unter den Füßen, oder NaN. */

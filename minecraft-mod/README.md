@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.57.0: **Auto-MLG ist viel zuverlässiger.** Er rechnet jeden Sturz genau voraus. Windkugel: im Test 28 von 28 Stürzen ohne
+    Schaden (vorher ging es ab 30 Blöcken meistens schief). Süßbeeren, Netz, Ranken und Pulverschnee setzt er früher und legt wenn nötig ein
+    bis zwei Blöcke drunter. Der Hol-Bot nimmt jetzt auch Boote, die herumliegen oder am Ufer schwimmen, und merkt Spawn-Schutz sofort.
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
