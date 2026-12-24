@@ -53,6 +53,11 @@ final class BildKi {
 	private static final Pattern ANFANG = Pattern.compile(
 			"^(?:(?:bitte|kannst|du|sollst|mir|uns|mal|male|malen|zeichne|draw|mach|mache|zeig|zeige|gib|jetzt|noch|ein|eins|anderes|neues|schönes|cooles|bild|von|vom|mit)\\b[ ,:]*)+", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE | Pattern.UNICODE_CHARACTER_CLASS);
 
+	private static final Pattern MENSCH = Pattern.compile(
+			"\\b(?:mann|männer|frau|frauen|mensch|menschen|person|junge|mädchen|könig|königin|prinzessin|ritter|oma|opa)\\b", Pattern.UNICODE_CHARACTER_CLASS);
+	/** Dann soll es kein Foto werden. */
+	private static final Pattern STIL = Pattern.compile("comic|zeichnung|gezeichnet|gemalt|anime|cartoon|minecraft|lego|puppe|spielzeug|statue");
+
 	private static Process prozess;
 	private static volatile boolean malt;
 	private static String letztes;
@@ -135,22 +140,26 @@ final class BildKi {
 		String thema = was.length() > 600 ? was.substring(0, 600) : was;
 		long saat = aendern ? letzteSaat : ThreadLocalRandom.current().nextLong(1, Integer.MAX_VALUE);
 		// Menschen und „von oben bis unten“ im Hochformat, damit alles draufpasst
-		boolean hoch = thema.toLowerCase(Locale.ROOT).matches("(?sU).*\\b(?:mann|frau|mensch|menschen|person|junge|mädchen|könig|königin|ritter|ganz|ganze|ganzen|ganzer|lang|langes|unten|hoch|hohes|turm)\\b.*");
+		String klein = thema.toLowerCase(Locale.ROOT);
+		boolean mensch = MENSCH.matcher(klein).find();
+		boolean hoch = mensch || klein.matches("(?sU).*\\b(?:ganz|ganze|ganzen|ganzer|lang|langes|unten|hoch|hohes|turm)\\b.*");
+		// „Figur“ darf nicht im Text stehen, sonst malt sie eine Puppe
+		String zusatz = !mensch ? hoch ? ", ganz zu sehen von oben bis unten" : ", ein klares Hauptmotiv in der Mitte"
+				: (STIL.matcher(klein).find() ? "" : ", echtes Foto von einem echten Menschen") + ", der ganze Körper von Kopf bis Fuß ist zu sehen";
 		malt = true;
-		Thread t = new Thread(() -> arbeiten(mc, thema, saat, hoch), "Bilder-KI");
+		Thread t = new Thread(() -> arbeiten(mc, thema, zusatz, saat, hoch), "Bilder-KI");
 		t.setDaemon(true);
 		t.start();
 	}
 
-	private static void arbeiten(Minecraft mc, String thema, long saat, boolean hoch) {
+	private static void arbeiten(Minecraft mc, String thema, String zusatz, long saat, boolean hoch) {
 		Path ziel = ordner().resolve("bild.png");
 		long start = System.currentTimeMillis();
 		List<String> ende = new ArrayList<>();
 		try {
 			Files.deleteIfExists(ziel);
 			int b = hoch ? 512 : 768, h = hoch ? 1024 : 768;
-			String text = thema + (hoch ? ", ganze Figur von Kopf bis Fuß sichtbar" : ", ein klares Hauptmotiv in der Mitte")
-					+ ", kräftige Farben, ruhiger Hintergrund, jugendfrei, normal angezogen";
+			String text = thema + zusatz + ", kräftige Farben, ruhiger Hintergrund, jugendfrei, normal angezogen";
 			// Text als Datei und Pfade nur relativ, damit Umlaute (auch im Benutzernamen) heil ankommen
 			Files.writeString(ordner().resolve("text.txt"), text);
 			ProcessBuilder pb = new ProcessBuilder(programm().toString(), "--diffusion-model", "../modelle/z-image-turbo.gguf", "--llm",
