@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.70.0: **Neu in 1.70.0:** Der Hol-Bot lernt aus seinen Fehlern. Stirbt er oder wird es knapp, merkt er sich, woran es lag, und ist dort beim nächsten Mal vorsichtiger.
+Um gefährliche Stellen macht er einen Bogen, und was er zweimal nicht erreicht hat, lässt er aus.
+Ansehen: `!hol was hast du gelernt`. Löschen: `!hol vergiss was du gelernt hast`. Ausschalten geht im Menü mit Rechtsklick auf den Hol-Bot.
   - **Neu in 1.69.0: **Neu in 1.69.0:** Viele neue Hacks: Scaffold, Safe-Walk, Parkour, Schnell-Klettern, No-Slow, Inventar-Laufen, Elytra-Wechsel, Auto-Rüstung, Truhen-Leerer, Nachfüllen, Auto-Angeln, Auto-Ernte, Ader-Abbau, Schnell-Perle, Kein Rückstoß, Reichweite, Anker-Helfer und Kein Nebel.
 Das Menü (Rechts-Shift) zeigt jetzt alle Bereiche nebeneinander als Spalten. Mit Tab wechselst du zur Karten-Ansicht und zurück.
 Neue Anzeigen unter „Aussehen“: Ziel, Rüstung, Tasten mit CPS und eine Status-Leiste. Verschieben geht mit „HUD bearbeiten“.

@@ -78,6 +78,7 @@ final class Reise {
 		final int bloecke;
 		/** Wassereimer dabei (und er verdampft hier nicht): er darf von Klippen springen. */
 		final boolean mlg;
+		private final double lavaKosten;
 		final List<ItemStack> werkzeug;
 		final Map<Long, Integer> sperren;
 		final boolean nether;
@@ -114,9 +115,14 @@ final class Reise {
 				}
 			}
 			this.bloecke = bauen ? n : 0;
-			this.mlg = p.level().dimension() != net.minecraft.world.level.Level.NETHER && p.getHealth() > 6 && !p.isInWater()
+			this.mlg = p.level().dimension() != net.minecraft.world.level.Level.NETHER && p.getHealth() > 6 + 4 * Lernen.gefahr("fall") && Lernen.gefahr("fall") < 2 && !p.isInWater()
 					&& Einstellungen.MLG_AB.wert() <= 8 && Werkbank.hat(p, s -> s.is(net.minecraft.world.item.Items.WATER_BUCKET));
 			this.sperren = new HashMap<>(SPERREN);
+			Map<Long, Integer> gelernt = new HashMap<>();
+			Lernen.wege(gelernt);
+			gelernt.forEach((k, v) -> sperren.merge(k, v, Integer::sum));
+			GELERNT = gelernt.keySet();
+			this.lavaKosten = 2.5 * (1 + Lernen.gefahr("lava"));
 			this.oberwelt = level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
 			this.nether = level.dimension() == net.minecraft.world.level.Level.NETHER;
 		}
@@ -178,7 +184,7 @@ final class Reise {
 			double k = 0;
 			for (int i = 1; i < 5; i++) {
 				if (art(x + SX[i], y - 1, z + SZ[i]).typ == LAVA || art(x + SX[i], y, z + SZ[i]).typ == LAVA) {
-					k += 2.5;
+					k += lavaKosten;
 				}
 			}
 			// Offene Höhle statt Gang: dort warten im Dunkeln Monster, lieber den eigenen Gang nehmen
@@ -546,6 +552,8 @@ final class Reise {
 	private static boolean brueckeRueckwaerts;
 	private static BlockPos turmAb;
 	/** Stellen, die nicht geklappt haben: Aufschlag für die nächste Suche. */
+	/** Zellen, um die er aus Erfahrung einen Bogen macht ({@link Lernen}): auch nicht quer darüber abkürzen. */
+	private static java.util.Set<Long> GELERNT = java.util.Set.of();
 	private static final Map<Long, Integer> SPERREN = new HashMap<>();
 	private static String was = "";
 	static boolean fehltBau;
@@ -1027,6 +1035,9 @@ final class Reise {
 		// Steckt er fest?
 		if (schrittTicks % 25 == 0) {
 			if (p.position().distanceTo(letztePos) < 0.35 && ++stecken >= 3) {
+				if (i < weg.size()) {
+					Lernen.hing(weg.get(i));
+				}
 				return misslungen(mc, p, "steckt fest");
 			}
 			letztePos = p.position();
@@ -1085,7 +1096,7 @@ final class Reise {
 			for (int s = -1; s <= 1; s += 2) {
 				BlockPos b = BlockPos.containing(m.x + quer.x * s, y, m.z + quer.z * s);
 				if (art(level, b.above()).typ != FREI || art(level, b).typ != FREI && !stehbar(level, b.above())
-						|| art(level, b.below()).typ != FEST && art(level, b.below(2)).typ != FEST || SPERREN.containsKey(b.asLong())) {
+						|| art(level, b.below()).typ != FEST && art(level, b.below(2)).typ != FEST || SPERREN.containsKey(b.asLong()) || GELERNT.contains(b.asLong())) {
 					return false;
 				}
 			}

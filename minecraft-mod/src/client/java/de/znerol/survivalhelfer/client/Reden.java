@@ -18,6 +18,12 @@ final class Reden {
 		if (s.matches("(zeig )?(deine )?(notizen|gemerkt|merkliste)|was hast du dir gemerkt.*")) {
 			return Notizen.liste(mc, mc.player);
 		}
+		if (s.matches("(zeig )?gelernt(es)?|was hast du( alles| schon)* gelernt.*")) {
+			return Lernen.liste(mc);
+		}
+		if (s.matches("vergiss (alles )?(was du )?(alles )?gelernt.*|vergiss (das )?gelernte.*")) {
+			return Lernen.vergessen(mc);
+		}
 		if (s.matches("(was|wo) (machst|tust|bist|suchst) du.*|status")) {
 			return HolBot.beschaeftigt() ? "Ich: " + HolBot.wasMachtEr() + "." : "Ich habe gerade nichts zu tun.";
 		}

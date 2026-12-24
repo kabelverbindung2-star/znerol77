@@ -290,6 +290,8 @@ public final class KachelOptionen {
 			case "holbot" -> {
 				l.add(schalter(Einstellungen.BOT_RUHE, "Ruhige Anzeige", "Solange der Hol-Bot arbeitet, siehst du nur Basen: keine Wege, "
 						+ "Pfeile, Bauwerke, Items und Mobs."));
+				l.add(schalter(Einstellungen.BOT_LERNT, "Lernt aus Fehlern", "Merkt sich je Welt, woran er gestorben ist und wo er hängen blieb, und macht es "
+						+ "danach anders. Ansehen: !hol was hast du gelernt. Löschen: !hol vergiss was du gelernt hast."));
 				l.add(schalter(Einstellungen.BOT_ANZEIGE, "Sagt, was er macht", "Zeigt oben, was der Hol-Bot gerade macht, und schreibt Zwischenmeldungen in den Chat (nur für dich). "
 						+ "Aus: Es steht nirgends etwas, nur Antworten und das Ergebnis."));
 				l.add(schalter(Einstellungen.BOT_ZEIGEN, "Plan zeigen", "Zeigt den Weg (orange = hier sprintet er), "

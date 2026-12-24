@@ -1241,6 +1241,9 @@ final class HolBot {
 		LocalPlayer p = mc.player;
 		if (p != null && beschaeftigt()) {
 			Notizen.tick(mc, p);
+			if (uebernahme <= 0) {
+				Lernen.tick(mc, p);
+			}
 		}
 		float yaw = p == null ? 0 : p.getYRot(), pitch = p == null ? 0 : p.getXRot();
 		tick0(mc);
@@ -1379,7 +1382,7 @@ final class HolBot {
 					melden("Meine Sachen liegen direkt am Lohen-Spawner. Ohne Rüstung hole ich sie nicht, ich rüste mich neu aus.", false);
 				}
 			}
-			stoppen(mc, "Gestoppt: Du bist gestorben.");
+			stoppen(mc, "Gestoppt: Du bist gestorben." + Lernen.nachTod());
 			return;
 		}
 		// Du drückst selbst eine Bewegungstaste: nichts anfassen, nach dem Loslassen kurz warten und neu planen
@@ -1730,12 +1733,12 @@ final class HolBot {
 		}
 		// Mit Schild und gutem Schwert ist ein einzelner Creeper kein Problem: schlagen, zurück, blocken
 		// (auch ohne Schild: aus vollem Abstand schlagen, zurück, bis er sich beruhigt, wieder schlagen)
-		boolean creeperKampf = monster instanceof Creeper && modus == 3 && p.getHealth() > 9
+		boolean creeperKampf = monster instanceof Creeper && modus == 3 && p.getHealth() > 9 + Lernen.vorsicht(monster) && Lernen.vorsicht(monster) < 4
 				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES)) && nurEinCreeper(p) && p.hasLineOfSight(monster);
 		boolean creeper = monster instanceof Creeper && nah < 7 && !creeperKampf;
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
-		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10);
+		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10) + (monster != null && nah < 12 ? Lernen.vorsicht(monster) : 0);
 		// Mehrere starke Gegner auf einmal (Witherskelette, Hoglins …): zurückziehen statt mittenrein
 		int starke = fortschritt && monster != null && nah < 10 ? starkeNahe(p, 9) : 0;
 		int wuerfel = fortschritt && monster != null && nah < 10 ? grosseWuerfel(p, 9) : 0;
@@ -1940,7 +1943,7 @@ final class HolBot {
 			essenPruefen = 100;
 			// Im Modus "Immer besser werden" nur bei Hunger nebenbei jagen, nicht ständig
 			int vorrat = basenLauf ? 16 : art == Art.SCHRITT && schritt instanceof Ausflug.Suchen as && as.tier() ? 0 // er soll das Tier nur finden
-					: fortschritt || art == Art.SCHRITT && schritt instanceof Ausflug.Weg ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
+					: fortschritt || art == Art.SCHRITT && schritt instanceof Ausflug.Weg ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert() == 0 ? 0 : Einstellungen.BOT_ESSEN.wert() + Lernen.mehrEssen();
 			if (vorrat > 0 && zaehlen(p, HolBot::istEssen) < vorrat) {
 				Entity tier = level.getEntities(p, p.getBoundingBox().inflate(20), e -> jagbar(e) && p.hasLineOfSight(e)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
@@ -2744,7 +2747,7 @@ final class HolBot {
 			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos)
 					// Das eigene Feld ernten und die eigenen Kisten benutzen darf er
 					&& !(art == Art.FARM || art == Art.VERSTAUEN ? Gemerkt.schutz(pos.getX(), pos.getZ()) : Gemerkt.schutz(pos)) && !(art != Art.VERSTAUEN && Gemerkt.gemieden(pos)) && freiLiegend(level, pos)
-					&& (art == Art.VERSTAUEN || !anLava(level, pos))) {
+					&& (art == Art.VERSTAUEN || !anLava(level, pos) && !Lernen.meiden(pos))) {
 				kandidaten.add(pos.immutable());
 			}
 		}
@@ -2828,6 +2831,7 @@ final class HolBot {
 				return;
 			}
 			UNERREICHBAR.add(ziel);
+			Lernen.unerreicht(ziel);
 		}
 		if (UNERREICHBAR.size() > 60) {
 			stoppen(mc, "Gestoppt: Ich finde keinen Weg zu " + sammelName + ".");
@@ -2994,6 +2998,7 @@ final class HolBot {
 		} else {
 			if (block != null) {
 				UNERREICHBAR.add(block);
+				Lernen.unerreicht(block);
 			}
 			neuSuchen();
 		}
@@ -3804,6 +3809,7 @@ final class HolBot {
 				vergeblich = block;
 				if (vergeblichZahl >= 3) {
 					UNERREICHBAR.add(block); // von hier geht es nie: ein anderes Ziel nehmen
+					Lernen.unerreicht(block);
 				}
 			}
 			neuSuchen();
@@ -3878,6 +3884,7 @@ final class HolBot {
 		}
 		if (block != null) {
 			UNERREICHBAR.add(block);
+			Lernen.unerreicht(block);
 		}
 		neuSuchen();
 	}
@@ -4722,6 +4729,7 @@ final class HolBot {
 		if (!inReichweite(p, block) || ticks > 20 * 25) {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
+			Lernen.unerreicht(block);
 			neuSuchen();
 			return;
 		}
@@ -4753,11 +4761,13 @@ final class HolBot {
 			} else {
 				Sicht.loslassen(mc);
 				UNERREICHBAR.add(block);
+				Lernen.unerreicht(block);
 				neuSuchen();
 			}
 		} else if (r == Sicht.NICHT_ZU_SEHEN) {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
+			Lernen.unerreicht(block);
 			neuSuchen();
 		}
 	}
@@ -5016,7 +5026,8 @@ final class HolBot {
 			ticks = 0;
 			klickPause = Mensch.ticks(6, 14); // erst kurz hineinschauen
 		} else if ((geoeffnet && ticks > 40) || ticks > 20 * 8) {
-			UNERREICHBAR.add(block); // ging nicht auf (z. B. Block obendrauf)
+			UNERREICHBAR.add(block);
+			Lernen.unerreicht(block); // ging nicht auf (z. B. Block obendrauf)
 			neuSuchen();
 		}
 	}
