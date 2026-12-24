@@ -3016,6 +3016,16 @@ final class HolBot {
 			weiterIn = 12;
 			return;
 		}
+		// Die Steinspitzhacke ist zerbrochen: nicht mit der aus Holz weitergraben, damit bekommt er kein Eisen
+		if (fortschritt && art == Art.ERZ && ticks % 40 == 7 && p.onGround() && besteSpitzhacke(p) == 1 && !gesperrt(mc, "Steinwerkzeug")
+				&& zaehlen(p, s -> s.is(ItemTags.STONE_TOOL_MATERIALS)) >= 6
+				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			stoppen(mc, null);
+			weiterIn = 12;
+			return;
+		}
 		if (ticks % 10 == 0) {
 			if (art == Art.ERZ) {
 				List<BlockPos> erz = sichtbareZiele(level, p, 5, 1);

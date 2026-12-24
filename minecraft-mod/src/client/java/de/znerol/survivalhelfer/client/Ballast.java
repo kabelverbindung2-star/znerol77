@@ -29,7 +29,7 @@ final class Ballast {
 			"moss_block", "moss_carpet", "leaf_litter", "short_grass", "fern", "dead_bush", "kelp", "seagrass", "lily_pad", "vine",
 			"glow_lichen", "sugar_cane", "cactus", "bamboo", "ominous_bottle", "nautilus_shell", "amethyst_shard", "glass_bottle",
 			"nether_bricks", "nether_brick_fence", "wither_skeleton_skull", "ghast_tear", "gold_nugget", "copper_nugget", "resin_clump",
-			"firefly_bush", "bush", "wildflowers", "pink_petals", "dandelion", "poppy", "cornflower", "azure_bluet", "oxeye_daisy");
+			"cinnabar", "sulfur", "potent_sulfur", "firefly_bush", "bush", "wildflowers", "pink_petals", "dandelion", "poppy", "cornflower", "azure_bluet", "oxeye_daisy");
 	/** Braucht er für "!haus" (Fenster, Feld, Zaubertisch). */
 	private static final Set<String> FUERS_HAUS = Set.of("leather", "lapis_lazuli", "wheat_seeds", "sugar_cane", "paper", "book", "sand", "glass");
 	/** Nur, wenn es wirklich eng wird. */
