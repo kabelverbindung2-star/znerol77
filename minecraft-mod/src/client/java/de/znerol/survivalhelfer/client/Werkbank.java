@@ -432,6 +432,11 @@ final class Werkbank {
 	// ------------------------------------------------------------------ Werkbank hinstellen
 
 	private static Boolean tischStellen(Minecraft mc, LocalPlayer p) {
+		if (landTicks >= 0) {
+			anLand(mc, p);
+			ticks = 0;
+			return null;
+		}
 		if (tischUnten == null) {
 			tischUnten = platzFuerTisch(p);
 			if (tischUnten == null) {
@@ -458,10 +463,14 @@ final class Werkbank {
 			// Diese Stelle geht nicht: erst andere Stellen daneben versuchen
 			SCHLECHT.add(tischUnten);
 			tischUnten = null;
-			if (SCHLECHT.size() < 4 && platzFuerTisch(p) != null) {
+			if (SCHLECHT.size() < 3 && platzFuerTisch(p) != null) {
 				return null;
 			}
 			SCHLECHT.clear();
+			if (woanders(mc, p)) {
+				ticks = 0;
+				return null;
+			}
 			return fertig(mc, false, "Die Werkbank ließ sich nicht hinstellen.");
 		}
 		int leiste = leisteMit(p, st -> st.is(Items.CRAFTING_TABLE));
@@ -473,7 +482,7 @@ final class Werkbank {
 		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(p.level(), h.getBlockPos())) {
+		if (drauf && h != null && (ersetzt(p, h, ort) || h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(p.level(), h.getBlockPos()))) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = takt(3, 6);
@@ -537,16 +546,27 @@ final class Werkbank {
 
 	/** Unterwegs an Land: so lange schon (-1 = nicht unterwegs). */
 	private static int landTicks = -1;
+	private static int woandersUm = -100000;
 
 	/** Im Wasser geht nichts hinzustellen: erst an Land gehen. false = nichts gefunden oder angekommen und immer noch kein Platz. */
+	/** Höchstens einmal in der Minute ein paar Schritte weitergehen. true = ist unterwegs. */
+	private static boolean woanders(Minecraft mc, LocalPlayer p) {
+		if (p.tickCount - woandersUm < 20 * 60 && p.tickCount >= woandersUm) {
+			return false;
+		}
+		woandersUm = p.tickCount;
+		return anLand(mc, p);
+	}
+
 	private static boolean anLand(Minecraft mc, LocalPlayer p) {
 		var level = p.level();
 		if (landTicks < 0) {
 			BlockPos fuss = p.blockPosition(), best = null;
 			double weit = Double.MAX_VALUE;
+			boolean oben = level.canSeeSky(fuss.above()); // nicht in ein Haus unter ihm
 			for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-20, -4, -20), fuss.offset(20, 8, 20))) {
 				double d = b.distSqr(fuss);
-				if (d >= weit || !trocken(level, b)) {
+				if (d >= weit || d < 3 || !trocken(level, b) || oben && !level.canSeeSky(b)) {
 					continue;
 				}
 				int daneben = 0;
@@ -564,7 +584,7 @@ final class Werkbank {
 			Reise.zu(best, 0.8);
 			landTicks = 0;
 		}
-		if (++landTicks < 20 * 45 && Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
+		if (++landTicks < (p.isInWater() ? 20 * 45 : 20 * 20) && Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
 			return true;
 		}
 		boolean da = !p.isInWater();
@@ -600,7 +620,7 @@ final class Werkbank {
 				for (Direction d : Direction.Plane.HORIZONTAL) {
 					BlockPos b = fuss.above(dy).relative(d);
 					var s = level.getBlockState(b);
-					if (s.isAir() || s.hasBlockEntity() || s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5
+					if (s.isAir() || HolBot.frei(level, b) || s.hasBlockEntity() || s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5
 							|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP)) {
 						continue;
 					}
@@ -614,7 +634,8 @@ final class Werkbank {
 				}
 			}
 			if (nische == null) {
-				return false;
+				// Auf einem Dach, einer Treppe oder einem Weg: ein paar Schritte weiter geht es meistens
+				return woanders(mc, p);
 			}
 		}
 		nischeTicks++;
@@ -629,6 +650,12 @@ final class Werkbank {
 		}
 		Sicht.loslassen(mc);
 		return false;
+	}
+
+	/** Liegt dort eine dünne Schneeschicht? Ein Klick darauf ersetzt sie durch den Block. */
+	static boolean ersetzt(LocalPlayer p, BlockHitResult h, BlockPos ort) {
+		var s = p.level().getBlockState(ort);
+		return h.getBlockPos().equals(ort) && s.is(Blocks.SNOW) && s.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS) == 1;
 	}
 
 	static BlockPos platzFuerTisch(LocalPlayer p) {
@@ -648,7 +675,7 @@ final class Werkbank {
 				continue;
 			}
 			BlockHitResult h = Sicht.strahl(p.level(), p, p.getEyePosition(), oben.add(0, -0.01, 0), unten.immutable());
-			if (h == null || !h.getBlockPos().equals(unten) || h.getDirection() != Direction.UP) {
+			if (h == null || !ersetzt(p, h, ort) && (!h.getBlockPos().equals(unten) || h.getDirection() != Direction.UP)) {
 				continue;
 			}
 			// Lieber vorne als hinten

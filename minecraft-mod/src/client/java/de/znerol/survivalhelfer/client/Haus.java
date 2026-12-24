@@ -51,6 +51,8 @@ final class Haus {
 	static boolean besser;
 	/** "!haus zaubern": Zaubertisch ins Haus und die Ausrüstung verzaubern. */
 	static boolean zaubern;
+	/** "!haus dorf": Das Haus soll neben ein Dorf. */
+	static boolean dorf;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -71,6 +73,8 @@ final class Haus {
 		int[] gehege;
 		/** Zuckerrohrbeet: das Wasserloch in der Mitte. */
 		int[] beet;
+		/** Das Dorf (die Glocke), neben dem das Haus steht oder stehen soll. */
+		int[] dorf;
 		/** Frühere Häuser, Felder und Gehege (nach !haus neu): die baut er auch nicht ab. */
 		List<int[]> alt;
 		long gefuettert = -1000000;
@@ -158,7 +162,7 @@ final class Haus {
 	/** Gehört der Block zum eigenen Haus oder Feld? Dann lässt der Bot ihn bei allem anderen in Ruhe. */
 	static boolean gehoert(BlockPos b) {
 		Kasten k = kasten, f = feldKasten, z = zaunKasten, r = beetKasten;
-		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b);
+		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b) || Dorf.gehoert(b);
 	}
 
 	/** Steht er im oder dicht am eigenen Haus? Dann wohin, bevor er zu graben anfängt (null = weit genug weg). */
@@ -295,7 +299,7 @@ final class Haus {
 	private static boolean passt(BlockState s, Teil t) {
 		return switch (t) {
 			case STAMM -> s.is(BlockTags.LOGS);
-			case WAND -> stein(s) || s.is(BlockTags.IMPERMEABLE);
+			case WAND -> stein(s) || s.is(BlockTags.IMPERMEABLE) || s.is(Blocks.BOOKSHELF);
 			case BRETT -> s.is(BlockTags.PLANKS);
 			case GLAS -> s.is(BlockTags.IMPERMEABLE);
 			case LUFT -> s.isAir() || s.getBlock() instanceof DoorBlock;
@@ -411,11 +415,36 @@ final class Haus {
 				return true;
 			}
 		}
+		if (besser && regaleSoll > 0 && m.mitte != null && !geladen(m, p)) {
+			// Unterwegs erst alles für die Bücher holen, nicht für jede Zutat heimlaufen
+			int fehlt = (regaleSoll - hat(p, s -> s.is(Items.BOOKSHELF))) * 3 - hat(p, s -> s.is(Items.BOOK));
+			List<Object[]> z = new ArrayList<>();
+			if (fehlt > 0) {
+				buecherHolen(p, fehlt, z);
+			}
+			z.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
+			if (!z.isEmpty()) {
+				plan.addAll(z);
+				return true;
+			}
+		}
 		if (m.mitte != null && !geladen(m, p)) {
 			BlockPos o = ort(m.mitte);
 			fehltRechnen(m, p);
 			if (materialDa(p)) {
 				plan.add(new Object[] {"Zurück zum Haus", (Runnable) () -> HolBot.geheZu(o.above(), 12, "zum Haus")});
+			}
+		}
+		if (dorf && m.mitte == null) {
+			// Erst das Dorf, dann Material: Das holt er gleich dort in der Nähe
+			if (m.dorf == null) {
+				if (!HolBot.gesperrt(mc, "Dorf suchen")) {
+					plan.add(new Object[] {"Dorf suchen", (Runnable) () -> HolBot.schrittStarten("Dorf suchen", new Dorf.Suchen())});
+					return true;
+				}
+			} else if (!p.blockPosition().closerThan(ort(m.dorf), 45) && materialDa(p) && !HolBot.gesperrt(mc, "Zurück zum Dorf")) {
+				plan.add(new Object[] {"Zurück zum Dorf", (Runnable) () -> HolBot.geheZu(ort(m.dorf), 20, "zum Dorf")});
+				return true;
 			}
 		}
 		fehltRechnen(m, p);
@@ -464,13 +493,14 @@ final class Haus {
 		if (besser) {
 			verbessern(mc, p, m, plan);
 			beetPlanen(mc, p, m, plan);
+			regalePlanen(p, m, plan);
 			Gehege.planen(mc, p, m, plan);
 		}
-		if (m.tisch != steht(m, p, TISCH)) {
+		if (m.tisch != tischSteht(m, p)) {
 			m.tisch = !m.tisch;
 			speichern();
 		}
-		if (zaubern && !Zaubern.planen(mc, p, steht(m, p, TISCH), welt(m, TISCH.x, TISCH.h, TISCH.z), plan) && plan.isEmpty()) {
+		if (zaubern && !Zaubern.planen(mc, p, tischSteht(m, p), tischOrt(m, p), plan) && plan.isEmpty()) {
 			return false; // erst eine Eisenspitzhacke
 		}
 		// Das Haus steht: Was gerade nicht geht (keine Kohle, kein Sand), hält ihn nicht auf
@@ -519,11 +549,11 @@ final class Haus {
 	}
 
 	private static final Set<String> ZUHAUSE = Set.of("Holzkohle brennen", "Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer", "Zaubertisch", "Brot backen",
-			"Bretter für den Boden", "Zaun und Tor", "Nacht abwarten");
+			"Bücher", "Bücherregale craften", "Bretter für den Boden", "Zaun und Tor", "Nacht abwarten");
 
-	private static final Set<String> IM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Ersatz-Spitzhacken", "Holzboden", "Bett aufstellen", "Fertig", "Verzaubern", "Schild", "Sachen für das Haus craften");
+	private static final Set<String> IM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Bücherregale aufstellen", "Zaubertisch umstellen", "Ersatz-Spitzhacken", "Holzboden", "Bett aufstellen", "Fertig", "Verzaubern", "Schild", "Sachen für das Haus craften");
 
-	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern", "Zuckerrohrbeet anlegen");
+	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Bücherregale aufstellen", "Zaubertisch umstellen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern", "Zuckerrohrbeet anlegen");
 
 	private static boolean drinnen(Merk m, LocalPlayer p) {
 		BlockPos o = ort(m.mitte);
@@ -532,7 +562,7 @@ final class Haus {
 
 	private static String ende(Merk m, LocalPlayer p) {
 		if (zaubern) {
-			if (!steht(m, p, TISCH)) {
+			if (!tischSteht(m, p)) {
 				return "GESCHAFFT! Den Zaubertisch bekomme ich gerade nicht fertig. Sag später nochmal !haus zaubern.";
 			}
 			List<ItemStack> l = Zaubern.offen(p);
@@ -540,7 +570,7 @@ final class Haus {
 					+ (Zaubern.zuTeuer > p.experienceLevel ? " (mir fehlen Level: ich brauche mindestens " + Zaubern.zuTeuer + ")" : "") + ". Sag später nochmal !haus zaubern.");
 		}
 		if (!besser) {
-			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohr).";
+			return "GESCHAFFT! Das Haus steht" + (m.dorf != null && ort(m.dorf).closerThan(ort(m.mitte), 80) ? " neben dem Dorf" : "") + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohr).";
 		}
 		List<String> offen = new ArrayList<>();
 		if (!umbauOffen(m, p, FENSTER).isEmpty()) {
@@ -555,6 +585,10 @@ final class Haus {
 		String g = Gehege.offen(m, p);
 		if (g != null) {
 			offen.add(g);
+		}
+		int regale = regale(m, p);
+		if (regale < REGALE.size()) {
+			offen.add(tischSteht(m, p) ? "Bücherregale (" + regale + "/" + REGALE.size() + ")" : "Bücherregale (erst !haus zaubern für den Zaubertisch)");
 		}
 		return "GESCHAFFT! " + (offen.isEmpty() ? "Das Haus ist ausgebaut." : "Mehr geht gerade nicht. Offen: " + String.join(", ", offen) + ". Sag später nochmal !haus besser.");
 	}
@@ -582,10 +616,149 @@ final class Haus {
 		}
 	}
 
-	private static final Moebel TISCH = new Moebel("Zaubertisch", s -> s.is(Items.ENCHANTING_TABLE), Zaubern::tischDa, -2, 1, 2, -2, 0);
+	private static final Moebel TISCH = new Moebel("Zaubertisch", s -> s.is(Items.ENCHANTING_TABLE), Zaubern::tischDa, -1, 1, 1, 0, 0);
+	/** Bis 1.61 stand er hier in der Ecke, dort wirken aber keine Bücherregale. */
+	private static final int[] TISCH_ALT = {-2, 1, 2};
+
+	/**
+	 * Bücherregale in der Wand, genau zwei Blöcke vom Zaubertisch entfernt (Luft dazwischen). 14 passen hinein, damit gehen Zauber
+	 * bis Level 29. Zuerst die Stellen ohne Fenster, zuletzt die, an denen draußen eine Fackel hängt.
+	 */
+	private static final List<int[]> REGALE = List.of(new int[] {-3, 1, 1}, new int[] {-3, 1, 0}, new int[] {-3, 1, 2}, new int[] {-3, 1, -1}, new int[] {-2, 1, 3},
+			new int[] {-1, 1, 3}, new int[] {1, 1, 3}, new int[] {-3, 2, 2}, new int[] {-3, 2, -1}, new int[] {-3, 2, 0}, new int[] {-3, 2, 1}, new int[] {-2, 2, 3},
+			new int[] {-1, 2, 3}, new int[] {1, 2, 3});
+	/** So viele Regale baut er höchstens je {@code !haus besser} (drei Bücher pro Regal, das dauert). */
+	private static final int REGALE_JE_LAUF = 3;
+	private static int regaleAmAnfang = -1;
+	/** So viele Regale sind in diesem Durchgang noch dran (gemerkt für unterwegs, wenn das Haus nicht geladen ist). */
+	private static int regaleSoll;
+	private static int kuhRunden, rohrRunden;
+
+	static void neuerLauf() {
+		regaleAmAnfang = -1;
+		regaleSoll = 0;
+		kuhRunden = 0;
+		rohrRunden = 0;
+	}
+
+	private static boolean tischSteht(Merk m, LocalPlayer p) {
+		return steht(m, p, TISCH) || tischAlt(m, p);
+	}
+
+	private static boolean tischAlt(Merk m, LocalPlayer p) {
+		return Zaubern.tischDa(p.level().getBlockState(welt(m, TISCH_ALT[0], TISCH_ALT[1], TISCH_ALT[2])));
+	}
+
+	private static BlockPos tischOrt(Merk m, LocalPlayer p) {
+		return tischAlt(m, p) && !steht(m, p, TISCH) ? welt(m, TISCH_ALT[0], TISCH_ALT[1], TISCH_ALT[2]) : welt(m, TISCH.x, TISCH.h, TISCH.z);
+	}
+
+	private static int regale(Merk m, LocalPlayer p) {
+		return REGALE.size() - umbauOffen(m, p, REGALE).size();
+	}
+
+	/** So viele Bücher fehlen noch: Leder und Zuckerrohr dafür holen. */
+	private static void buecherHolen(LocalPlayer p, int fehlt, List<Object[]> plan) {
+		int leder = hat(p, s -> s.is(Items.LEATHER)), rohr = hat(p, s -> s.is(Items.SUGAR_CANE)), papier = hat(p, s -> s.is(Items.PAPER));
+		// Nach zwei Runden reicht es auch für ein Regal weniger, sonst sucht er ewig
+		if (leder < fehlt && (leder < Math.min(3, fehlt) || kuhRunden < 2)) {
+			plan.add(new Object[] {"Kühe für die Bücher", (Runnable) () -> {
+				kuhRunden++;
+				nurKuehe = true;
+				HolBot.jagenStarten(Math.min(4, fehlt - leder));
+			}});
+		}
+		int brauche = Math.min(fehlt, leder) * 3 - papier;
+		if (rohr < brauche && (papier + rohr < Math.min(3, fehlt) * 3 || rohrRunden < 2)) {
+			plan.add(new Object[] {"Zuckerrohr für die Bücher", (Runnable) () -> {
+				rohrRunden++;
+				HolBot.schrittStarten("Zuckerrohr", Zaubern.rohr(brauche));
+			}});
+		}
+	}
+
+	/** Bücherregale: Leder und Zuckerrohr holen, Bücher und Regale craften, einbauen. Nur, wenn schon ein Zaubertisch da ist. */
+	private static void regalePlanen(LocalPlayer p, Merk m, List<Object[]> plan) {
+		if (!tischSteht(m, p)) {
+			return;
+		}
+		int da = regale(m, p);
+		if (regaleAmAnfang < 0) {
+			regaleAmAnfang = da;
+		}
+		int soll = Math.min(REGALE.size() - da, REGALE_JE_LAUF - (da - regaleAmAnfang));
+		regaleSoll = soll;
+		if (soll <= 0) {
+			return;
+		}
+		if (tischAlt(m, p)) {
+			plan.add(new Object[] {"Zaubertisch umstellen", (Runnable) () -> HolBot.schrittStarten("Zaubertisch umstellen", new Umstellen())});
+			return;
+		}
+		int regal = hat(p, s -> s.is(Items.BOOKSHELF)), buch = hat(p, s -> s.is(Items.BOOK)), fehlt = (soll - regal) * 3 - buch;
+		if (fehlt > 0) {
+			int leder = hat(p, s -> s.is(Items.LEATHER)), rohr = hat(p, s -> s.is(Items.SUGAR_CANE)), papier = hat(p, s -> s.is(Items.PAPER));
+			buecherHolen(p, fehlt, plan);
+			int geht = Math.min(fehlt, Math.min(leder, (papier + rohr) / 3));
+			if (geht > 0) {
+				plan.add(new Object[] {"Bücher", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BOOK, buch + geht)), "Bücher")});
+			}
+		}
+		int neu = Math.min(buch / 3, soll - regal);
+		if (neu > 0) {
+			int brett = hat(p, item(Teil.BRETT)), stamm = hat(p, item(Teil.STAMM));
+			if (brett + stamm * 4 < neu * 6 + 3) {
+				plan.add(new Object[] {"Holz für die Regale", "holz " + ((neu * 6 + 3 - brett + 3) / 4 - stamm)});
+			} else {
+				plan.add(new Object[] {"Bücherregale craften", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BOOKSHELF, regal + neu)), "Bücherregale")});
+			}
+		}
+		if (regal > 0) {
+			plan.add(new Object[] {"Bücherregale aufstellen", (Runnable) () -> HolBot.schrittStarten("Bücherregale", new Umbau(REGALE, "Bücherregale", s -> s.is(Items.BOOKSHELF)))});
+		}
+	}
+
+	/** Den alten Zaubertisch aus der Ecke holen. An den neuen Platz stellt ihn {@link Einrichten}. */
+	private static final class Umstellen implements HolBot.Schritt {
+		private int ticks;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60) {
+				return "!Den Zaubertisch bekomme ich nicht umgestellt.";
+			}
+			if (tischAlt(m, p)) {
+				if (HolBot.stufe(p, "_pickaxe") < 1) {
+					return "!Mir fehlt eine Spitzhacke.";
+				}
+				if (hin(mc, p, welt(m, -1, 1, 0), 0.45) && Sicht.durch(mc, p, tischOrt(m, p), 20F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
+					return "!Ich komme nicht an den Zaubertisch.";
+				}
+				return null;
+			}
+			Sicht.loslassen(mc);
+			if (hat(p, TISCH.item) > 0) {
+				HolBot.tastenLos(mc);
+				return "Der Zaubertisch kommt an einen besseren Platz.";
+			}
+			Griff.aufheben(mc, p, TISCH.item, 5);
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "stellt den Zaubertisch um";
+		}
+	}
 
 	private static boolean umbauPasst(List<int[]> was, BlockState s) {
-		return was == FENSTER ? s.is(BlockTags.IMPERMEABLE) : s.is(BlockTags.PLANKS);
+		return was == REGALE ? s.is(Blocks.BOOKSHELF) : was == FENSTER ? s.is(BlockTags.IMPERMEABLE) || s.is(Blocks.BOOKSHELF) : s.is(BlockTags.PLANKS);
 	}
 
 	/** Was vom Umbau noch fehlt (ohne die Stellen, auf denen etwas steht). */
@@ -787,6 +960,14 @@ final class Haus {
 			BlockPos ziel = welt(m, jetzt[0], jetzt[1], jetzt[2]);
 			// Beim Boden nicht auf der Stelle stehen, die er gerade austauscht
 			int sx = was == BODEN ? jetzt[0] == 0 && jetzt[2] == 0 ? 1 : 0 : Integer.signum(jetzt[0]), sz = 0;
+			if (was == REGALE && jetzt[2] == 3) {
+				sx = 0; // am Zaubertisch vorbei
+				sz = 1;
+			}
+			if (was == REGALE && hat(p, mit) == 0 && !level.getBlockState(ziel).isAir()) {
+				HolBot.tastenLos(mc);
+				return "Bücherregale: " + regale(m, p) + " von " + REGALE.size() + ".";
+			}
 			if (!hin(mc, p, welt(m, sx, 1, sz), 0.45)) {
 				return null;
 			}
@@ -1630,7 +1811,7 @@ final class Haus {
 		if (!steht(m, p, BETT) && hat(p, BETT.item) > 0) {
 			l.add(BETT);
 		}
-		if (zaubern && !steht(m, p, TISCH) && hat(p, TISCH.item) > 0) {
+		if ((zaubern || besser) && !tischSteht(m, p) && hat(p, TISCH.item) > 0) {
 			l.add(TISCH);
 		}
 		return l;
@@ -1757,6 +1938,15 @@ final class Haus {
 			}
 			int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1;
 			double wert = um.distSqr(new BlockPos(x, um.getY(), z)) > 0 ? Math.sqrt(um.distSqr(new BlockPos(x, y, z))) * 0.4 : 0;
+			for (int i = -5; i <= 5; i++) {
+				for (int k = -5; k <= 5; k++) {
+					for (int h = 0; h <= 3; h++) {
+						if (Dorf.gehoert(new BlockPos(x + i, y + h, z + k))) {
+							return; // zu dicht an einem Dorfhaus oder Weg
+						}
+					}
+				}
+			}
 			int[][] hoehe = new int[13][13];
 			for (int i = -6; i <= 6; i++) {
 				for (int k = -6; k <= 6; k++) {

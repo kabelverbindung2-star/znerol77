@@ -105,7 +105,7 @@ final class Auftraege {
 			}
 		}
 		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*")) {
-			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : "haus";
+			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : w.matches(".*\\bdorf\\b.*") ? "haus dorf" : "haus";
 		}
 		if (w.matches(".*(?:zaubertisch|verzauber|enchant).*")) {
 			return "haus zaubern";

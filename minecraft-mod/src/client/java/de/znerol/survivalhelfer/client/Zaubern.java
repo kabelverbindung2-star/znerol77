@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /**
  * "!haus zaubern" (seit 1.58.0): Zaubertisch besorgen (Leder, Zuckerrohr, Diamanten, Obsidian), ins Haus stellen und die gute
- * Ausrüstung verzaubern. Bücherregale baut er nicht, deshalb gibt es nur die einfachen Verzauberungen.
+ * Ausrüstung verzaubern. Bücherregale für die starken Verzauberungen baut {@code !haus besser} in die Wand (Haus.REGALE).
  */
 final class Zaubern {
 	private Zaubern() {

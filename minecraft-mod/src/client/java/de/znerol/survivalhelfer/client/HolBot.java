@@ -313,13 +313,17 @@ final class HolBot {
 					+ "Ich bin bei " + Durchspielen.stand(mc, mc.player) + ". Sterbe ich oder stoppst du mich, geht es beim nächsten Mal da weiter. "
 					+ "Stoppen: !hol stop";
 		}
-		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu|zaubern|verzaubern|zaubertisch))?")) {
+		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu|zaubern|verzaubern|zaubertisch|((im|am|beim|neben dem|in einem|in ein) )?dorf( neu)?))?")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
 			}
+			boolean dorf = w.contains("dorf");
 			if (w.endsWith(" neu")) {
 				Haus.vergessen(mc);
+			} else if (dorf && Haus.merk(mc).mitte != null) {
+				return "Du hast hier schon ein Haus. Mit \"!haus dorf neu\" baue ich ein neues neben einem Dorf, das alte bleibt stehen.";
 			}
+			Haus.dorf = dorf;
 			fortschritt = true;
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
@@ -327,6 +331,7 @@ final class HolBot {
 			hausFehler = 0;
 			Haus.bauLaeufe = 0;
 			Haus.ernten = 0;
+			Haus.neuerLauf();
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
 			Haus.zaubern = w.matches(".*(zaubern|zaubertisch)");
 			Zaubern.zuTeuer = 0;
@@ -338,8 +343,11 @@ final class HolBot {
 				return "Modus \"Haus zaubern\": Steht das Haus noch nicht, baue ich es zuerst. Dann hole ich alles für einen Zaubertisch (Leder, Zuckerrohr, "
 						+ "Diamanten, Obsidian), Lapislazuli dazu, und verzaubere deine gute Ausrüstung. Das dauert. Stoppen: !hol stop";
 			}
+			if (Haus.dorf) {
+				return "Modus \"Haus am Dorf\": Ich suche ein Dorf und baue mein Haus daneben. Die Häuser der Dorfbewohner lasse ich ganz. Das kann dauern. Stoppen: !hol stop";
+			}
 			if (Haus.besser) {
-				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster, ein Bett, ein Gehege mit Kühen und (mit einem Eimer) ein Zuckerrohrbeet. "
+				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster, ein Bett, ein Gehege mit Kühen, (mit einem Eimer) ein Zuckerrohrbeet und, wenn schon ein Zaubertisch steht, jedes Mal bis zu 3 Bücherregale. "
 						+ "Stoppen: !hol stop";
 			}
 			return "Modus \"Haus\": Ich hole Holz und Bruchstein, suche einen flachen Platz und baue ein Haus mit Dach, Tür, Kisten, Ofen und "
@@ -1207,6 +1215,7 @@ final class HolBot {
 
 	private static void tick0(Minecraft mc) {
 		Haus.kastenPruefen(mc);
+		Dorf.tick(mc);
 		if (!aktiv) {
 			fortschrittWarten(mc);
 			return;
@@ -4872,6 +4881,27 @@ final class HolBot {
 			sammelName = "Stein";
 			return s -> s.is(Blocks.STONE) || s.is(Blocks.COBBLESTONE) || s.is(Blocks.DEEPSLATE) || s.is(Blocks.COBBLED_DEEPSLATE);
 		}
+		if (w.matches("(erde|dreck|dirt|gras|grasblock|grass_block)")) {
+			sammelName = "Erde";
+			return s -> s.is(Blocks.DIRT) || s.is(Blocks.GRASS_BLOCK);
+		}
+		// Die Namen im Spiel gibt es nur in der eingestellten Sprache: die häufigen gehen immer auch auf Deutsch
+		w = switch (w) {
+			case "kies" -> "gravel";
+			case "ton", "lehm" -> "clay";
+			case "sandstein" -> "sandstone";
+			case "schnee" -> "snow_block";
+			case "kürbis" -> "pumpkin";
+			case "melone" -> "melon";
+			case "kaktus" -> "cactus";
+			case "zuckerrohr" -> "sugar_cane";
+			case "netherstein" -> "netherrack";
+			case "moos" -> "moss_block";
+			case "tiefenschiefer" -> "deepslate";
+			case "granit" -> "granite";
+			case "andesit" -> "andesite";
+			default -> w;
+		};
 		String id = w.replace("minecraft:", "").replace(' ', '_');
 		Block gefunden = null;
 		Block enthalten = null;
