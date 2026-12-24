@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.59.0: **`!haus besser` baut ein Gehege mit Kühen:** Der Hol-Bot baut einen Zaun mit Doppeltor, lockt zwei Kühe mit Weizen hinein, füttert sie und schlachtet nur, was zu viel ist.
+    **`!haus zaubern`** holt sich jetzt auch ohne Vorrat alles selbst. Findet er Schafe, baut er ein Bett. Sonst wartet er die Nacht im Haus ab.
+    **Er lebt länger:** Kommt im engen Gang eine Gruppe Monster, mauert er hinter sich zu. Er fällt nicht mehr beim Hochbauen in Höhlen, macht sich früh einen Schild und gräbt sich nicht mehr im Wasser ein.
+    **Kein Ruckeln mehr:** Minecraft hat die Bildrate nach einer Minute ohne Maus auf 30 und nach zehn Minuten auf 10 gebremst. Solange der Bot läuft, passiert das nicht mehr.
+    Dazu viele kleine Hänger behoben (Dach, Werkbank im Dschungel, volles Inventar, Samen am Hang, Wasser im Feld).
   - **Neu in 1.58.0: **Neuer Modus `!haus`.** Der Hol-Bot sucht einen Platz, holt das Material und baut ein Haus
     mit Tür, Kisten, Ofen, Fackeln und Weizenfeld. `!haus besser` macht es schöner (Holzboden, Fenster, Licht, Bett; nachts schläft er
     dort). `!haus zaubern` baut einen Zaubertisch und verzaubert deine Ausrüstung (einfache Verzauberungen, noch ohne Bücherregale).

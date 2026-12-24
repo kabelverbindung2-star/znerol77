@@ -411,6 +411,18 @@ final class Haus {
 		plan.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
 		// Schmelzen und Craften zu Hause: da stehen Werkbank und Ofen
 		BlockPos o = ort(m.mitte);
+		// Schon tief unten? Dann erst fertig machen, was es hier gibt, statt für Kleinkram nach Hause und wieder herunter zu laufen
+		if (zaubern && p.getY() < o.getY() - 25 && !plan.isEmpty() && !"Essen".equals(plan.get(0)[0])) {
+			boolean eimer = plan.stream().noneMatch(x -> "Eimer füllen".equals(x[0]) || "Wassereimer".equals(x[0]));
+			for (Object[] x : plan) {
+				String n = (String) x[0];
+				if (n.startsWith("Diamant") || n.startsWith("Lapis") || n.startsWith("Obsidian") && eimer && hat(p, s -> s.is(Items.WATER_BUCKET)) > 0) {
+					plan.remove(x);
+					plan.add(0, x);
+					break;
+				}
+			}
+		}
 		// Nachts ohne Bett und ohne Rüstung nicht draußen herumlaufen: im Haus warten, bis es hell ist
 		if (!plan.isEmpty() && nachtWarten(p, m) && !(plan.get(0)[1] instanceof String s && s.startsWith("eisen")) && !IM_HAUS.contains((String) plan.get(0)[0])
 				&& !ZUHAUSE.contains((String) plan.get(0)[0]) && !HolBot.gesperrt(mc, "Nacht abwarten")) {

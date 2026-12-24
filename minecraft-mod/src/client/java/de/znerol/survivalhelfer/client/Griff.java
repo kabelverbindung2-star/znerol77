@@ -243,8 +243,12 @@ final class Griff {
 
 	/** Liegen gebliebene Sachen einsammeln. true = nichts (mehr) da, was sich lohnt. */
 	static boolean aufheben(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was, double weite) {
+		if (aufhebenId != -1 && aufhebenTicks > 20 * 15) {
+			LASSEN.put(aufhebenId, p.level().getGameTime() + 20 * 90); // kommt er nicht hin, eine Weile nicht mehr versuchen
+		}
+		LASSEN.values().removeIf(t -> t < p.level().getGameTime());
 		ItemEntity e = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(weite, weite / 2, weite),
-						i -> i.isAlive() && was.test(i.getItem()) && !(i.getId() == aufhebenId && aufhebenTicks > 20 * 15) && !i.isInLava())
+						i -> i.isAlive() && was.test(i.getItem()) && !LASSEN.containsKey(i.getId()) && !i.isInLava())
 				.stream().min(Comparator.comparingDouble(i -> i.distanceToSqr(p))).orElse(null);
 		if (e == null) {
 			if (aufhebenId != -1) {
@@ -265,11 +269,29 @@ final class Griff {
 				HolBot.gehe(mc, p, e.position(), p.horizontalCollision);
 				return false;
 			}
+			// Liegt es im Wasser in einem Loch, treibt ihn die Strömung wieder weg: direkt hin und abtauchen
+			if (aufhebenTicks > 60 && aufhebenTicks % 60 < 40 && p.distanceTo(e) < 3.5 && p.isInWater() && !lavaBei(p.level(), e.blockPosition())) {
+				HolBot.gehe(mc, p, e.position(), false);
+				mc.options.keyJump.setDown(false);
+				mc.options.keyShift.setDown(e.getY() < p.getY() - 0.3);
+				return false;
+			}
 			Reise.zu(e.blockPosition(), 1.1);
 			Reise.hoechstens(80);
 		}
 		if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 			aufhebenTicks = 9999;
+		}
+		return false;
+	}
+
+	private static final java.util.Map<Integer, Long> LASSEN = new java.util.HashMap<>();
+
+	private static boolean lavaBei(net.minecraft.world.level.Level level, BlockPos m) {
+		for (BlockPos b : BlockPos.betweenClosed(m.offset(-1, -2, -1), m.offset(1, 1, 1))) {
+			if (level.getFluidState(b).is(net.minecraft.tags.FluidTags.LAVA)) {
+				return true;
+			}
 		}
 		return false;
 	}
