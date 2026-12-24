@@ -141,8 +141,9 @@ final class Gemerkt {
 		return false;
 	}
 
+	/** Geschützter Bereich oder das eigene Haus. */
 	static boolean schutz(BlockPos b) {
-		return !SCHUTZ.isEmpty() && schutz(b.getX(), b.getZ());
+		return !SCHUTZ.isEmpty() && schutz(b.getX(), b.getZ()) || Haus.gehoert(b);
 	}
 
 	/** Um diesen Ort eine Weile einen Bogen machen (dort steht ein Monster). */

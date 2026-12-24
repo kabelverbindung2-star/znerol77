@@ -97,9 +97,14 @@ final class Sicht {
 		if (!(mc.hitResult instanceof BlockHitResult h) || h.getType() != net.minecraft.world.phys.HitResult.Type.BLOCK || p.isSecondaryUseActive()) {
 			return false;
 		}
-		BlockState s = p.level().getBlockState(h.getBlockPos());
+		return geht(p.level(), h.getBlockPos());
+	}
+
+	/** Geht dieser Block bei Rechtsklick auf (Ofen, Kiste, Tür, Bett …)? */
+	static boolean geht(Level level, BlockPos pos) {
+		BlockState s = level.getBlockState(pos);
 		var b = s.getBlock();
-		return s.hasBlockEntity() || s.getMenuProvider(p.level(), h.getBlockPos()) != null || b instanceof net.minecraft.world.level.block.DoorBlock
+		return s.hasBlockEntity() || s.getMenuProvider(level, pos) != null || b instanceof net.minecraft.world.level.block.DoorBlock
 				|| b instanceof net.minecraft.world.level.block.TrapDoorBlock || b instanceof net.minecraft.world.level.block.FenceGateBlock
 				|| b instanceof net.minecraft.world.level.block.ButtonBlock || b instanceof net.minecraft.world.level.block.LeverBlock
 				|| b instanceof net.minecraft.world.level.block.BedBlock || b instanceof net.minecraft.world.level.block.CakeBlock;

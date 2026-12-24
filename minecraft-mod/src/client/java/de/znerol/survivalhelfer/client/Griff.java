@@ -122,8 +122,8 @@ final class Griff {
 		Vec3 wo = null;
 		for (Direction d : Direction.values()) {
 			BlockPos n = b.relative(d);
-			if (Graben.offen(level, n)) {
-				continue;
+			if (Graben.offen(level, n) || Sicht.geht(level, n)) {
+				continue; // Luft, oder etwas, das beim Klicken aufgeht
 			}
 			Vec3 s = seite(level, p, n, d.getOpposite());
 			if (s != null && (wo == null || s.distanceToSqr(p.getEyePosition()) < wo.distanceToSqr(p.getEyePosition()))) {

@@ -237,7 +237,7 @@ final class HolBot {
 	static boolean chat(String nachricht) {
 		String n = nachricht.strip();
 		String klein = n.toLowerCase(Locale.ROOT);
-		for (String kurz : new String[] {"!farm", "!jagen", "!verstauen"}) {
+		for (String kurz : new String[] {"!farm", "!jagen", "!verstauen", "!haus"}) {
 			if (klein.equals(kurz) || klein.startsWith(kurz + " ")) {
 				melden(starten(Minecraft.getInstance(), n.substring(1)), false);
 				return false;
@@ -269,6 +269,7 @@ final class HolBot {
 			fortschritt = false;
 			Durchspielen.an = false;
 			Durchspielen.netherit = 0;
+			Haus.an = false;
 			weiterIn = 0;
 		}
 		Float richtungWort = null;
@@ -311,6 +312,22 @@ final class HolBot {
 			return "Modus \"Durchspielen\": Ausrüstung, Netherportal, Lohenruten, Enderperlen, Enderaugen, Stronghold, Enderdrache. "
 					+ "Ich bin bei " + Durchspielen.stand(mc, mc.player) + ". Sterbe ich oder stoppst du mich, geht es beim nächsten Mal da weiter. "
 					+ "Stoppen: !hol stop";
+		}
+		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu))?")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			if (w.endsWith(" neu")) {
+				Haus.vergessen(mc);
+			}
+			fortschritt = true;
+			Haus.an = true;
+			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
+			GESPERRT.clear();
+			runde = 0;
+			weiterIn = 1;
+			return "Modus \"Haus\": Ich hole Holz und Bruchstein, suche einen flachen Platz und baue ein Haus mit Dach, Tür, Kisten, Ofen und "
+					+ "Fackeln. Stoppst du mich, geht es beim nächsten !haus da weiter. Stoppen: !hol stop";
 		}
 		if (w.matches("(besser|immer besser|fortschritt|endlos|progress|auto)")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
@@ -644,7 +661,8 @@ final class HolBot {
 		Reise.stopp();
 		mc.options.keyShift.setDown(false);
 		if (r.startsWith("GESCHAFFT!")) {
-			Durchspielen.an = false; // Spiel durchgespielt: nichts mehr planen
+			Durchspielen.an = false; // Spiel durchgespielt (oder Haus fertig): nichts mehr planen
+			Haus.an = false;
 			fortschritt = false;
 			stoppen(mc, r);
 		} else if (r.startsWith("!")) {
@@ -963,6 +981,7 @@ final class HolBot {
 	}
 
 	private static void tick0(Minecraft mc) {
+		Haus.kastenPruefen(mc);
 		if (!aktiv) {
 			fortschrittWarten(mc);
 			return;
@@ -1782,7 +1801,7 @@ final class HolBot {
 				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
 			}});
 		}
-		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan);
+		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
@@ -1913,7 +1932,7 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
-			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : "Immer besser werden") + " – nächster Schritt: " + name, false);
+			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : "Immer besser werden") + " – nächster Schritt: " + name, false);
 			intern = true;
 			try {
 				if (schritt[1] instanceof Runnable r) {
@@ -2806,7 +2825,7 @@ final class HolBot {
 
 	/** Er steht in einem Bereich, in dem Blöcke wiederkommen: hinausgehen, bevor er irgendetwas abbaut. */
 	private static boolean schutzVerlassen(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		if (!Gemerkt.schutz(p.blockPosition())) {
+		if (!Gemerkt.schutz(p.getBlockX(), p.getBlockZ())) {
 			if (hinaus != null) {
 				hinaus = null;
 				Reise.stopp();
