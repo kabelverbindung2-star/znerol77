@@ -421,18 +421,27 @@ final class Werkbank {
 				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
 			}
 			ticks = 0; // erst ab jetzt zählt die Zeit fürs Hinstellen
-			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(0.25, 0.75), tischUnten.getY() + 1,
-					tischUnten.getZ() + Mensch.zufall(0.25, 0.75));
+			double rand = SCHLECHT.isEmpty() ? 0.25 : 0.4;
+			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(rand, 1 - rand), tischUnten.getY() + 1,
+					tischUnten.getZ() + Mensch.zufall(rand, 1 - rand));
 		}
 		BlockPos ort = tischUnten.above();
 		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {
 			tisch = ort;
+			SCHLECHT.clear();
 			stufe = Stufe.TISCH_OEFFNEN;
 			pause = takt(3, 8);
 			ticks = Math.min(ticks, 20 * 60);
 			return null;
 		}
 		if (ticks > 20 * 4) {
+			// Diese Stelle geht nicht: erst andere Stellen daneben versuchen
+			SCHLECHT.add(tischUnten);
+			tischUnten = null;
+			if (SCHLECHT.size() < 4 && platzFuerTisch(p) != null) {
+				return null;
+			}
+			SCHLECHT.clear();
 			return fertig(mc, false, "Die Werkbank ließ sich nicht hinstellen.");
 		}
 		int leiste = leisteMit(p, st -> st.is(Items.CRAFTING_TABLE));
@@ -448,9 +457,21 @@ final class Werkbank {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = takt(3, 6);
+		} else if (drauf && h != null) {
+			// Gras, Ranken oder Blumen davor: wegschlagen
+			BlockPos b = h.getBlockPos();
+			var s = p.level().getBlockState(b);
+			if (s.getCollisionShape(p.level(), b).isEmpty() && s.getDestroySpeed(p.level(), b) >= 0 && s.getDestroySpeed(p.level(), b) < 0.1F) {
+				mc.gameMode.startDestroyBlock(b, h.getDirection());
+				p.swing(InteractionHand.MAIN_HAND);
+				pause = takt(3, 6);
+			}
 		}
 		return null;
 	}
+
+	/** Stellen, an denen das Hinstellen gerade nicht ging. */
+	private static final java.util.Set<BlockPos> SCHLECHT = new java.util.HashSet<>();
 
 	/** Beim Hinstellen ist aus Versehen ein Ofen oder eine Kiste aufgegangen: zumachen. */
 	static boolean falschesFenster(Minecraft mc, LocalPlayer p) {
@@ -599,7 +620,7 @@ final class Werkbank {
 			BlockPos ort = unten.above();
 			if (!p.level().getBlockState(ort).canBeReplaced() || !p.level().getBlockState(ort).getFluidState().isEmpty()
 					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP) || Sicht.geht(p.level(), unten)
-					|| new AABB(ort).intersects(p.getBoundingBox())) {
+					|| SCHLECHT.contains(unten) || new AABB(ort).intersects(p.getBoundingBox())) {
 				continue;
 			}
 			Vec3 oben = new Vec3(unten.getX() + 0.5, unten.getY() + 1, unten.getZ() + 0.5);

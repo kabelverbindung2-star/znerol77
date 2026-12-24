@@ -392,6 +392,9 @@ final class Haus {
 		if (plan.isEmpty() && aufraeumenNoetig(m, p)) {
 			plan.add(new Object[] {"Haus fertig machen", (Runnable) () -> HolBot.schrittStarten("Haus fertig machen", new Bauen())});
 		}
+		if (!besser) {
+			bettPlanen(m, p, plan);
+		}
 		feldPlanen(mc, p, m, plan);
 		if (besser) {
 			verbessern(mc, p, m, plan);
@@ -408,6 +411,11 @@ final class Haus {
 		plan.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
 		// Schmelzen und Craften zu Hause: da stehen Werkbank und Ofen
 		BlockPos o = ort(m.mitte);
+		// Nachts ohne Bett und ohne Rüstung nicht draußen herumlaufen: im Haus warten, bis es hell ist
+		if (!plan.isEmpty() && nachtWarten(p, m) && !(plan.get(0)[1] instanceof String s && s.startsWith("eisen")) && !IM_HAUS.contains((String) plan.get(0)[0])
+				&& !ZUHAUSE.contains((String) plan.get(0)[0]) && !HolBot.gesperrt(mc, "Nacht abwarten")) {
+			plan.add(0, new Object[] {"Nacht abwarten", (Runnable) () -> HolBot.schrittStarten("Nacht abwarten", new Nacht())});
+		}
 		if (!plan.isEmpty() && ZUHAUSE.contains((String) plan.get(0)[0]) && !drinnen(m, p) && !HolBot.gesperrt(mc, "Ins Haus gehen")) {
 			plan.add(0, new Object[] {"Ins Haus gehen", (Runnable) () -> HolBot.geheZu(o.above(), 1.0, "ins Haus")});
 		}
@@ -433,7 +441,9 @@ final class Haus {
 	}
 
 	private static final Set<String> ZUHAUSE = Set.of("Holzkohle brennen", "Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer", "Zaubertisch", "Brot backen",
-			"Bretter für den Boden", "Zaun und Tor");
+			"Bretter für den Boden", "Zaun und Tor", "Nacht abwarten");
+
+	private static final Set<String> IM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Ersatz-Spitzhacken", "Holzboden", "Bett aufstellen", "Fertig", "Verzaubern", "Schild", "Sachen für das Haus craften");
 
 	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern");
 
@@ -574,6 +584,11 @@ final class Haus {
 				plan.add(new Object[] {"Sand für die Fenster", "sand " + (fenster - glas - sand)});
 			}
 		}
+		bettPlanen(m, p, plan);
+	}
+
+	/** Mit Bett muss er die Nächte nicht abwarten. Ohne !haus besser nur, wenn Wolle da ist oder ein Schaf in der Nähe steht. */
+	private static void bettPlanen(Merk m, LocalPlayer p, List<Object[]> plan) {
 		if (!bettDa(m, p)) {
 			if (hat(p, BETT.item) > 0) {
 				plan.add(new Object[] {"Bett aufstellen", (Runnable) () -> HolBot.schrittStarten("Bett aufstellen", new Einrichten())});
@@ -588,7 +603,7 @@ final class Haus {
 				if (wolle != null) {
 					Item bett = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(BuiltInRegistries.ITEM.getKey(wolle).getPath().replace("_wool", "_bed")));
 					plan.add(new Object[] {"Bett", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(bett, 1)), "Bett")});
-				} else {
+				} else if (besser || schafDa(p)) {
 					plan.add(new Object[] {"Schafe für ein Bett", (Runnable) () -> {
 						nurSchafe = true;
 						HolBot.jagenStarten(3);
@@ -596,6 +611,14 @@ final class Haus {
 				}
 			}
 		}
+	}
+
+	private static boolean schafDa(LocalPlayer p) {
+		int n = 0;
+		for (net.minecraft.world.entity.Entity e : ((ClientLevel) p.level()).entitiesForRendering()) {
+			n += e instanceof net.minecraft.world.entity.animal.sheep.Sheep a && a.isAlive() && !a.isBaby() && !a.hasCustomName() && !Gehege.drin(a) && a.distanceTo(p) < 60 ? 1 : 0;
+		}
+		return n + hat(p, x -> x.is(ItemTags.WOOL)) >= 3;
 	}
 
 	/** Ist ein Tier ins Haus gelaufen, steht es im Weg: weg damit (Wolle und Fleisch nimmt er mit). true = noch dabei. */
@@ -845,15 +868,19 @@ final class Haus {
 			int eisen = hat(p, s -> s.is(Items.IRON_INGOT)), roh = hat(p, s -> s.is(Items.RAW_IRON));
 			if (hat(p, s -> s.is(Items.BUCKET)) > 0 || eisen >= 3) {
 				plan.add(new Object[] {hat(p, s -> s.is(Items.BUCKET)) > 0 ? "Eimer füllen" : "Wassereimer", (Runnable) () -> HolBot.schrittStarten("Wassereimer", new Durchspielen.WasserHolen())});
-			} else if (eisen + roh >= 3) {
+			} else if (eisen + roh >= (schildDa(p) ? 3 : 4)) {
 				if (Werkbank.hat(p, Ofen::brennstoff)) {
 					plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
 				} else {
 					plan.add(new Object[] {"Brennstoff", "holz 4"});
 				}
 			} else {
-				plan.add(new Object[] {"Eisen für einen Eimer", "eisen " + (3 - eisen - roh)});
+				ersatzPicken(p, plan);
+				plan.add(new Object[] {"Eisen für einen Eimer", "eisen " + ((schildDa(p) ? 3 : 4) - eisen - roh)});
 			}
+		}
+		if (!schildDa(p) && hat(p, s -> s.is(Items.IRON_INGOT)) > 0) {
+			plan.add(new Object[] {"Schild", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.SHIELD, 1)), "Schild")});
 		}
 		if (o[1] > 0 && hat(p, s -> s.is(ItemTags.HOES)) == 0) {
 			plan.add(new Object[] {"Hacke", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_HOE, 1)), "Hacke")});
@@ -921,7 +948,7 @@ final class Haus {
 	private static final class Samen extends Durchspielen.Basis {
 		private final int genug;
 		private BlockPos gras;
-		private int dran;
+		private int dran, weit;
 		private final Set<BlockPos> schlecht = new HashSet<>();
 
 		Samen(int genug) {
@@ -970,9 +997,15 @@ final class Haus {
 				}
 				Reise.stopp();
 				dran = 0;
+				weit = 0;
 			}
 			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(gras)) > 3.8 || Reise.unterwegs()) {
-				if (naehern(mc, p, gras, 2.4) < 0) {
+				// Steht er schon nah und kommt trotzdem nicht hin (Gras viel tiefer): ganz heran, sonst eine andere Stelle
+				boolean dicht = p.position().distanceTo(Vec3.atBottomCenterOf(gras)) <= 3.3;
+				int r = naehern(mc, p, gras, dicht ? 0.9 : 2.4);
+				if (r < 0 || r == 1 || ++weit > 20 * 20) {
+					weit = 0;
+					Reise.stopp();
 					schlecht.add(gras);
 					gras = null;
 				}
@@ -1091,7 +1124,12 @@ final class Haus {
 					was = "gießt das Wasser hinein";
 					Sicht.loslassen(mc);
 					if (HolBot.nimm(p, s -> s.is(Items.WATER_BUCKET))) {
-						boolean unten = Mensch.schauen(p, Vec3.atBottomCenterOf(ziel).add(0, 0.05, 0), 24F);
+						Vec3 punkt = insLoch(level, p, ziel);
+						if (punkt == null) { // vom Rand aus nicht zu sehen: näher heran
+							Reise.zu(ziel.relative(Direction.from2DDataValue(proTeil / 40 & 3)).above(), 0.4);
+							return null;
+						}
+						boolean unten = Mensch.schauen(p, punkt, 24F);
 						BlockHitResult h = Sicht.fadenkreuz(p);
 						if (unten && h != null && h.getBlockPos().relative(h.getDirection()).equals(ziel) && proTeil % 10 == 5) {
 							mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
@@ -1113,6 +1151,25 @@ final class Haus {
 			if (r == Griff.GEHT_NICHT) {
 				fehler.merge(ziel, 1, Integer::sum);
 				letztes = null;
+			}
+			return null;
+		}
+
+		/** Eine Stelle im Loch (Boden oder Wand), die er von hier aus sieht. */
+		private static Vec3 insLoch(ClientLevel level, LocalPlayer p, BlockPos loch) {
+			List<Vec3> l = new ArrayList<>(List.of(Vec3.atBottomCenterOf(loch).add(0, 0.02, 0)));
+			for (double h : new double[] {0.3, 0.6, 0.8}) {
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					l.add(Vec3.atBottomCenterOf(loch).add(d.getStepX() * 0.49, h, d.getStepZ() * 0.49));
+				}
+			}
+			Vec3 auge = p.getEyePosition();
+			for (Vec3 v : l) {
+				BlockHitResult h = level.clip(new net.minecraft.world.level.ClipContext(auge, v.add(v.subtract(auge).normalize().scale(0.1)),
+						net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+				if (h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && h.getBlockPos().relative(h.getDirection()).equals(loch)) {
+					return v;
+				}
 			}
 			return null;
 		}
@@ -1225,6 +1282,46 @@ final class Haus {
 		}
 	}
 
+	private static boolean nachtWarten(LocalPlayer p, Merk m) {
+		long zeit = p.level().getOverworldClockTime() % 24000;
+		BlockPos o = ort(m.mitte);
+		return zeit > 12800 && p.getArmorValue() < 8 && p.getFoodData().getFoodLevel() > 6 && p.level().getDifficulty() != net.minecraft.world.Difficulty.PEACEFUL
+				&& Math.abs(p.getX() - o.getX()) < 24 && Math.abs(p.getZ() - o.getZ()) < 24 && p.getY() > o.getY() - 10;
+	}
+
+	/** Im Haus bleiben, Tür zu, bis es hell ist. */
+	private static final class Nacht implements HolBot.Schritt {
+		private int ticks;
+		private boolean gesagt;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (!nachtWarten(p, m) || ++ticks > 20 * 60 * 10) {
+				return "Es ist hell, ich mache weiter.";
+			}
+			if (!tuerZu(mc, p, level, m)) {
+				return null;
+			}
+			if (!gesagt) {
+				gesagt = true;
+				HolBot.melden("Es ist Nacht und ich habe weder Bett noch Rüstung. Ich warte im Haus, bis es hell ist.", false);
+			}
+			hin(mc, p, ort(m.mitte).above(), 0.8);
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "wartet im Haus, bis es hell ist";
+		}
+	}
+
 	/** Nachts im eigenen Bett schlafen. Klappt es nicht (Monster, andere Spieler wach), geht es nach einer Weile weiter. */
 	private static final class Schlafen implements HolBot.Schritt {
 		private int ticks, versuche;
@@ -1263,6 +1360,21 @@ final class Haus {
 		@Override
 		public String was() {
 			return "geht schlafen";
+		}
+	}
+
+	private static boolean schildDa(LocalPlayer p) {
+		return p.getOffhandItem().is(Items.SHIELD) || hat(p, s -> s.is(Items.SHIELD)) > 0;
+	}
+
+	/** Vor dem Erzsuchen: drei Steinspitzhacken, damit er nicht mittendrin ohne dasteht. */
+	private static void ersatzPicken(LocalPlayer p, List<Object[]> plan) {
+		if (HolBot.stufe(p, "_pickaxe") <= 2 && hat(p, s -> s.is(ItemTags.LOGS)) * 4 + hat(p, s -> s.is(ItemTags.PLANKS)) < 12) {
+			plan.add(new Object[] {"Holz für unterwegs", "holz 6"}); // für neue Werkzeuge unten im Gang
+		}
+		if (HolBot.stufe(p, "_pickaxe") == 2 && hat(p, s -> s.is(Items.STONE_PICKAXE)) < 3
+				&& hat(p, s -> s.is(net.minecraft.tags.ItemTags.STONE_TOOL_MATERIALS)) >= 6) {
+			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
 		}
 	}
 
@@ -1357,7 +1469,7 @@ final class Haus {
 				l.add(t);
 			}
 		}
-		if (besser && !steht(m, p, BETT) && hat(p, BETT.item) > 0) {
+		if (!steht(m, p, BETT) && hat(p, BETT.item) > 0) {
 			l.add(BETT);
 		}
 		if (zaubern && !steht(m, p, TISCH) && hat(p, TISCH.item) > 0) {

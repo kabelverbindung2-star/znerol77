@@ -239,7 +239,7 @@ final class Schutz {
 		for (int dy = 1; dy <= 4; dy++) {
 			BlockPos b = fuss.below(dy);
 			BlockState s = level.getBlockState(b);
-			if (s.isAir() || s.getBlock() instanceof FallingBlock || !s.getFluidState().isEmpty()
+			if (p.isInWater() || s.isAir() || s.getBlock() instanceof FallingBlock || !s.getFluidState().isEmpty()
 					|| s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5) {
 				return false;
 			}
@@ -285,11 +285,17 @@ final class Schutz {
 		}
 		HolBot.tastenLos(mc);
 		return switch (stufe) {
-			case RUNTER -> runter(mc, p);
+			case RUNTER -> p.isInWater() ? imWasser() : runter(mc, p);
 			case DECKEL -> deckel(mc, p);
 			case WARTEN -> warten(mc, p);
 			case AUF -> auf(mc, p);
 		};
+	}
+
+	/** Im Wasser kann man sich nicht eingraben. */
+	private static Boolean imWasser() {
+		laeuft = false;
+		return false;
 	}
 
 	private static Boolean runter(Minecraft mc, LocalPlayer p) {

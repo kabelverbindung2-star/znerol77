@@ -23,6 +23,9 @@ final class Luft {
 	private static List<BlockPos> weg = List.of();
 	private static int alter;
 	private static boolean holt;
+	private static int stillstand;
+	private static int bester = 999;
+	private static int gerade;
 
 	/** Muss er jetzt Luft holen? Dann steuert er selbst und gibt true zurück. */
 	static boolean tick(Minecraft mc, LocalPlayer p) {
@@ -30,6 +33,9 @@ final class Luft {
 		if (!p.isUnderWater() && (!holt || luft >= p.getMaxAirSupply() - 60 || p.onGround() && !p.isInWater())) {
 			holt = false;
 			weg = List.of();
+			stillstand = 0;
+			gerade = 0;
+			bester = 999;
 			return false;
 		}
 		if (p.getMaxAirSupply() - luft < 30 && !holt) {
@@ -55,6 +61,9 @@ final class Luft {
 
 	/** Zur nächsten Luft schwimmen (ein Tick). */
 	static void schwimmen(Minecraft mc, LocalPlayer p) {
+		if (p.tickCount % 10 == 0 && Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("LUFT {} weg={} nach={} bei={} pose={} v={}", p.getAirSupply(), weg.size(), weg.size() > 1 ? weg.get(1) : null, p.position(), p.getPose(), p.getDeltaMovement());
+		}
 		HolBot.tastenLos(mc);
 		mc.options.keyUse.setDown(false);
 		mc.options.keyShift.setDown(false);
@@ -65,7 +74,17 @@ final class Luft {
 		if (++alter % 8 == 0 || weg.isEmpty()) {
 			suchen(p);
 		}
-		if (weg.size() < 2) {
+		// Kein Fortschritt (z. B. weil Welt und Server gerade nicht zusammenpassen): eine Zeit lang gerade nach oben,
+		// was im Weg ist, abbauen – das gleicht den Block auch wieder mit dem Server ab
+		if (weg.size() < bester && !weg.isEmpty()) {
+			bester = weg.size();
+			stillstand = 0;
+		} else if (++stillstand > 25) {
+			stillstand = 0;
+			bester = 999;
+			gerade = 30;
+		}
+		if (weg.size() < 2 || --gerade > 0) {
 			// Nirgends Luft: nach oben graben
 			BlockPos oben = BlockPos.containing(p.getEyePosition()).above();
 			if (!passt(p.level(), oben)) {

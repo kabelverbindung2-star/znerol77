@@ -430,7 +430,7 @@ final class Gehege {
 			}
 			// Vor das Tor stellen, aufmachen, geradeaus durch
 			BlockPos start = g.relative(v, rein ? R + 1 : R - 1).above(), ziel = g.relative(v, rein ? R - 2 : R + 2).above();
-			if (imTor || auf && seite < 0.35 && Math.abs(tiefe - (rein ? R + 1 : R - 1)) < 0.9) {
+			if (imTor && auf || auf && seite < 0.35 && Math.abs(tiefe - (rein ? R + 1 : R - 1)) < 0.9) {
 				Reise.stopp();
 				HolBot.gehe(mc, p, Vec3.atBottomCenterOf(ziel), false);
 				mc.options.keyJump.setDown(false);

@@ -1151,7 +1151,7 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
-		if (startSortieren && p.onGround() && mc.gui.screen() == null && !Werkbank.laeuft()) {
+		if (startSortieren && p.onGround() && mc.gui.screen() == null && !Werkbank.laeuft() && nah > 12 && p.hurtTime == 0) {
 			startSortieren = false;
 			if (Werkbank.sortieren(p)) {
 				schlussText = null;
@@ -1271,6 +1271,9 @@ final class HolBot {
 		}
 		if (Gemerkt.tick(mc, p) && (art == Art.SAMMELN || art == Art.ERZ) && abgebaut > 0) {
 			abgebaut--; // kam wieder zurück, zählt nicht
+		}
+		if (ticks % 20 == 0) {
+			mc.getFramerateLimitTracker().onInputReceived(); // sonst bremst Minecraft nach 1/10 Minuten ohne Maus auf 30/10 Bilder
 		}
 		if (ticks % 20 == 0 && p.isAlive()) {
 			letzterOrt = p.blockPosition();
@@ -1413,7 +1416,7 @@ final class HolBot {
 			}
 			fliehTicks++;
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
-			if (fortschritt && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround()
+			if (fortschritt && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -4166,9 +4169,9 @@ final class HolBot {
 			}
 			if (!spielerJagd && !monsterJagd && unterErde(p) && ausgrabenStarten(mc, p, level)) {
 				erkundet = 0; // Tiere gibt es oben: erst nach oben, dann umschauen und herumlaufen
-			} else if (erkundet < maxErkunden()) {
-				erkunden(mc, p, level);
-			} else if (ausgrabenStarten(mc, p, level)) {
+			} else if (erkundet < (Haus.an && erlegt > 0 && !monsterJagd && !spielerJagd ? 4 : maxErkunden())) {
+				erkunden(mc, p, level); // beim Hausbau reicht auch weniger, wenn weit und breit kein Tier mehr ist
+			} else if (!(Haus.an && erlegt > 0) && ausgrabenStarten(mc, p, level)) {
 				erkundet = 0;
 			} else if (spielerJagd) {
 				fertig(mc, erlegt > 0 ? "Fertig: " + erlegt + "x gewonnen. Mehr Gegner sehe ich gerade nicht."
