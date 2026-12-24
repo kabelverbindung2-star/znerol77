@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.68.0: **Der Hol-Bot macht jetzt, was du sagst.** `!hol such ein Dorf` (auch Fluss, Meer, Strand, Wald, Wüste, Berge, Dschungel … oder Tiere: `such Schafe`), `!hol geh im Fluss schwimmen`, `!hol geh schlafen`, `!hol geh nach hause`. Bisher sagte die KI Ja, und es passierte nichts.
+    Mit `!ki` geht dasselbe, klare Sätze starten sofort ohne langes Nachdenken. Kann er etwas nicht, sagt er das jetzt ehrlich.
+    Lange Suche: Nachts gräbt er sich ein (wenn er keine gute Rüstung hat) und sucht am Morgen weiter. Alle 3 Minuten sagt er, wie weit er ist.
+    „Ich bin da“ kommt nicht mehr, wenn er noch gar nicht da ist.
   - **Neu in 1.67.0: **`!sauber`: Vom Client ist nichts mehr zu sehen.** Keine Anzeigen, Markierungen und Meldungen, kein X-Ray. Der Hol-Bot arbeitet weiter. Nochmal `!sauber`: alles wieder da (auch als Kachel unter Aussehen, mit eigener Taste). Das ändert nur dein Bild, für den Server bleibt alles gleich.
     Hol-Bot: bridgt etwa viermal so schnell (über Lava weiter vorsichtig) und springt mit einem Wassereimer von Klippen, statt außen herum zu laufen.
     Kill-Aura: legt erst los, wenn du die Angriffstaste länger als 0,5 Sekunden hältst, und hört beim Loslassen auf (Rechtsklick auf die Kachel: Zeit ändern, ganz links = haut immer).

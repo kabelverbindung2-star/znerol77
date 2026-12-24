@@ -81,9 +81,24 @@ final class Auftraege {
 
 	/** Ein Teil in Alltagssprache → Befehl für den Hol-Bot, oder null, wenn er nicht klar ist. */
 	static String erkennen(String teil) {
+		String ausflug = Ausflug.erkennen(teil);
+		if (ausflug != null) {
+			return ausflug;
+		}
 		String w = " " + teil.toLowerCase(Locale.ROOT).replaceAll("[.!\"„“]", " ") + " ";
 		Matcher m = Pattern.compile("\\b(\\d{1,3})\\b").matcher(w);
 		String zahl = m.find() ? " " + m.group(1) : "";
+		// "geh 300 Blöcke nach Westen", "lauf zu 100 -200"
+		if (w.matches(".*\\b(?:geh|gehe|gehen|lauf|laufe|laufen|reise|flieg|fliege)\\b.*")) {
+			Matcher ort = Pattern.compile("(-?\\d{1,8})[ ,/]+(?:(-?\\d{1,4})[ ,/]+)?(-?\\d{1,8})").matcher(w);
+			if (ort.find()) {
+				return "geh " + ort.group(1) + (ort.group(2) != null ? " " + ort.group(2) : "") + " " + ort.group(3);
+			}
+			Matcher weit = Pattern.compile("\\b(\\d{1,6})\\b").matcher(w), wohin = Pattern.compile("\\b(nord|süd|sued|ost|west)(?:en)?\\b").matcher(w);
+			if (wohin.find()) {
+				return "geh " + wohin.group(1) + (weit.find() ? " " + weit.group(1) : "");
+			}
+		}
 		for (Map.Entry<String, String> e : BUECHER.entrySet()) {
 			if (w.matches(".*\\b(?:" + e.getKey() + ")\\b.*")) {
 				return "buch " + e.getValue() + zahl;
@@ -119,6 +134,10 @@ final class Auftraege {
 	/** Für "!ki …": ist es ein klarer Auftrag an den Hol-Bot, gleich starten. null = die KI soll antworten. */
 	static String ausSatz(Minecraft mc, String satz) {
 		String s = satz.toLowerCase(Locale.ROOT).strip();
+		// "Such ein Dorf", "kannst du im Fluss schwimmen?": das ist klar, auch ohne "Hol-Bot" davor
+		if (teilen(s).size() == 1 && Ausflug.erkennen(s) != null) {
+			return HolBot.starten(mc, Ausflug.erkennen(s));
+		}
 		if (s.contains("?") || s.matches("(?:wie|was|wo|wer|warum|wieso|wann|welche\\w*|kann|gibt|erklär\\w*)\\b.*")) {
 			return null;
 		}
@@ -126,7 +145,8 @@ final class Auftraege {
 		String rest;
 		if (m.matches()) {
 			rest = m.group(1);
-		} else if (s.matches("(?:hol|hole|besorg|besorge)\\b.*")) {
+		} else if (s.matches("(?:bitte )?(?:hole?|besorge?|gehe?|laufe?|suche?|finde?|jage?|töte|ernte|farme?|handel|handle|baue?|sammel|sammle)\\b.*")
+				&& !s.matches(".*(?:\\besp\\b|x-?ray|menü|kachel|karte|skript|einstell|waypoint|wegpunkt|\\bbild).*")) {
 			rest = s;
 		} else {
 			return null;
@@ -156,8 +176,16 @@ final class Auftraege {
 		List<String> teile = teilen(text);
 		if (teile.size() <= 1) {
 			String b = erkennen(text);
-			return b != null && (b.startsWith("buch ") || b.startsWith("netherit")) && !text.toLowerCase(Locale.ROOT).matches(".*(spitzhacke|pickaxe).*")
-					? starten(mc, List.of(b)) : HolBot.starten(mc, text);
+			boolean spitzhacke = text.toLowerCase(Locale.ROOT).matches(".*(spitzhacke|pickaxe).*");
+			if (b != null && !spitzhacke && (b.startsWith("buch ") || b.startsWith("netherit"))) {
+				return starten(mc, List.of(b));
+			}
+			if (b != null && b.startsWith("geh ")) {
+				return HolBot.starten(mc, b);
+			}
+			String direkt = HolBot.starten(mc, text);
+			// "bau mir bitte ein Haus": den Satz kennt er so nicht, aber was gemeint ist, ist klar
+			return b != null && !spitzhacke && direkt.startsWith("Diesen Block kenne ich nicht") ? HolBot.starten(mc, b) : direkt;
 		}
 		List<String> befehle = new ArrayList<>();
 		for (String t : teile) {

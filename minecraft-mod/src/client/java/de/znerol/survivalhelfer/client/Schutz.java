@@ -440,7 +440,7 @@ final class Schutz {
 		if (!p.level().getBlockState(deckel).canBeReplaced()) {
 			stufe = Stufe.WARTEN;
 			ticks = 0;
-			HolBot.melden(lang ? "Ich habe mich eingegraben und warte." : kurz ? "Ich habe mich eingegraben und erhole mich kurz." : "Draußen sind zu viele Monster. Ich habe mich eingegraben und warte bis zum Morgen.", false);
+			HolBot.melden(lang ? "Ich habe mich eingegraben und warte." : kurz ? "Ich habe mich eingegraben und erhole mich kurz." : "Ich habe mich eingegraben und warte bis zum Morgen.", false);
 			return null;
 		}
 		if (ticks > 20 * 8 || !HolBot.nimm(p, Werkbank::bauBlock)) {

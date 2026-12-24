@@ -290,6 +290,9 @@ public final class Ki {
 
 	private static void zeigen(Component text) {
 		Minecraft mc = Minecraft.getInstance();
+		if (Boolean.getBoolean("holbot.debug")) {
+			SurvivalHelfer.LOGGER.info("CHAT [KI] {}", text.getString());
+		}
 		if (mc.player != null) {
 			mc.player.sendSystemMessage(Component.literal("[KI] ").withStyle(ChatFormatting.LIGHT_PURPLE).append(text));
 		}
@@ -310,6 +313,7 @@ public final class Ki {
 		// Vor der ersten Änderung dieser Frage wird der Stand gemerkt (für Rückgängig)
 		gesichert = false;
 		letzteFrage = frage;
+		getan = false;
 		seit = System.currentTimeMillis();
 		zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
 		Set<Thema> themen = themen(frage);
@@ -360,6 +364,12 @@ public final class Ki {
 					VERLAUF.remove(0);
 				}
 			}
+			if (nurGeredet(frage)) {
+				zeigen(Component.literal("Ich habe nichts gestartet: Das kann ich nicht, oder ich habe es nicht verstanden. Der Hol-Bot kann Sachen holen und craften, "
+						+ "Essen besorgen, jagen, ernten, ein Haus bauen, handeln, Orte und Tiere suchen (z. B. such ein Dorf, geh zum Fluss, such Schafe), schwimmen, "
+						+ "schlafen und zu Koordinaten gehen. Alle Befehle: !c").withStyle(ChatFormatting.YELLOW));
+				return;
+			}
 			Bild.Teile bild = Bild.zerlegen(antwort);
 			if (bild == null) {
 				zeigen(Component.literal(antwort).withStyle(ChatFormatting.WHITE));
@@ -377,6 +387,17 @@ public final class Ki {
 
 	private static volatile boolean gesichert;
 	private static volatile String letzteFrage = "";
+	/** Hat die KI bei dieser Frage wirklich etwas gestartet oder geändert? */
+	private static volatile boolean getan;
+
+	private static final java.util.regex.Pattern AUFTRAG = java.util.regex.Pattern.compile("^(?:(?:hey|bitte|jetzt|mal|also|kannst du|könntest du|kannst|du sollst|ich will,? dass du"
+			+ "|(?:der |mein )?(?:hol[- ]?)?bot,?(?: soll)?)\\s+)*(?:geh|lauf|such|find|hol|besorg|schwimm|tauch|bau|jag|töte|sammel|sammle|ernt|grab|bring|flieg|kletter|komm|spring|reit|angel|fang"
+			+ "|zähm|züchte|pflanz|leg|stell|folg|warte|schlaf|craft|farm|handel|kämpf|greif|fahr|öffne|wirf|iss|trink|crafte|starte|renn|mach (?!.*\\bbild))[a-zäöü]*\\b.*");
+
+	/** Ein Auftrag, aber die KI hat nichts gestartet: ehrlich sagen, statt "Ja, mache ich" stehen zu lassen. */
+	private static boolean nurGeredet(String frage) {
+		return !getan && AUFTRAG.matcher(frage.toLowerCase(Locale.ROOT).strip()).matches();
+	}
 
 	/** Merkt den Stand vor der ersten Änderung einer Frage. Eine Frage = ein Schritt Rückgängig. */
 	private static void sichernEinmal() {
@@ -554,11 +575,15 @@ public final class Ki {
 					case "bibliothekar" -> Bibliothekar.warten(mc, text(argumente, "verzauberung"), stufe(argumente));
 					case "holen" -> mc.submit(() -> {
 						String r = Auftraege.ausText(mc, text(argumente, "was"));
-						zeigen(Component.literal(r).withStyle(ChatFormatting.GREEN));
-						return r;
+						boolean los = HolBot.beschaeftigt() || !Auftraege.leer()
+								|| text(argumente, "was").toLowerCase(Locale.ROOT).matches(".*(stop|weglauf|flieh|flücht|anhalt|weiter|verteidig|angreif|wehr).*");
+						zeigen(Component.literal(r).withStyle(los ? ChatFormatting.GREEN : ChatFormatting.YELLOW));
+						getan = true; // was los ist, steht jetzt im Chat
+						return los ? r : "NICHT GESTARTET, der Bot tut nichts: " + r + " Sag dem Spieler ehrlich, dass es nicht läuft.";
 					}).join();
 					default -> mc.submit(() -> ausfuehren(mc, name, argumente)).join();
 				};
+				getan |= !name.equals("skript_anleitung");
 				JsonObject werkzeug = nachricht("tool", ergebnis);
 				werkzeug.addProperty("tool_name", name);
 				weiter.add(werkzeug);
@@ -671,7 +696,7 @@ public final class Ki {
 		XRAY("x-?ray|\\berze?\\b"),
 		MOBS("\\bmob\\w*|esp\\b|radar|warnung"),
 		WERTE("einstell|\\bstell|\\bsetz|\\bzeit\\b|\\bnacht\\b|\\btag\\b|sichtfeld|\\bfov\\b|fadenkreuz|abstand|höhe|größe|größer|kleiner|höher|\\bwert\\b|\\bauf \\d"),
-		BOT("\\bhol|\\bbot\\b|craft|\\bbau|besorg|sammel|sammle|\\bbuch|bibliothekar|mending|\\bjag|\\bfarm|ernte|verstau|\\bkiste|netherit|durchspiel|werkzeug|hacke\\b|axt\\b|schwert|schaufel|rüstung|\\bhelm|fackel|\\b(?:mach|gib|bring|brauch)\\w* (?:mir|uns|ich)\\b"),
+		BOT("\\b(?:such|find|geh|lauf|schwimm|schlaf|reise)|\\bdorf|\\btöte|\\bhol|\\bbot\\b|craft|\\bbau|besorg|sammel|sammle|\\bbuch|bibliothekar|mending|\\bjag|\\bfarm|ernte|verstau|\\bkiste|netherit|durchspiel|werkzeug|hacke\\b|axt\\b|schwert|schaufel|rüstung|\\bhelm|fackel|\\b(?:mach|gib|bring|brauch)\\w* (?:mir|uns|ich)\\b"),
 		SKRIPT("skript|script|\\blua\\b|programmier|automatisch|\\bimmer wenn\\b"),
 		MENUE("menü|menue|\\bkarten?\\b|\\bkachel|\\bbereich|rückgängig|\\bfarbe");
 
@@ -784,9 +809,9 @@ public final class Ki {
 						.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
 						.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
 						.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
-				s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10.\n")
+				s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10, such dorf (auch fluss, meer, wald, wüste, berge, schafe, kühe …), schwimmen, schlafen, geh westen 300, haus, handeln.\n")
 						.append("WICHTIG beim Hol-Bot: Will der Spieler etwas holen, craften oder abbauen, rufe SOFORT holen oder craften ")
-						.append("auf. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
+						.append("auf. Sag NIE, dass du etwas machst oder der Bot etwas macht, ohne vorher das Werkzeug zu benutzen. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
 						.append("Minecraft-Grundwissen (so spielt der Bot): Werkzeug braucht eine Werkbank. Holz → Bretter → Stöcke. ")
 						.append("Stein braucht eine Holzspitzhacke, Eisen eine Steinspitzhacke, Diamant eine Eisenspitzhacke. ")
 						.append("Nie senkrecht nach unten graben, immer als Treppe. Lava und Löcher mit Blöcken zubauen. ")
@@ -862,7 +887,7 @@ public final class Ki {
 		liste.add(werkzeug("holen", "Startet den Hol-Bot: Er läuft los, baut ab, sammelt auf und craftet (z. B. eine Spitzhacke). "
 				+ "Kann auch ernten (farm), Tiere fürs Essen jagen (jagen 3) und Sachen in eine Kiste bringen (verstauen). "
 				+ "Monster töten (monster 5: Zombies, Skelette, Spinnen; Creepern weicht er aus). Nie gegen Spieler.",
-				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, monster 5, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen. Auch: netherit 1, buch mending (Buch beim Bibliothekar im Dorf), durchspielen. Mehrere nacheinander mit Strichpunkt: buch mending; netherit 1", null)));
+				eigenschaft("was", "string", "z. B. pickaxe, steinpickaxe, starter, diamanten, eisen, holz 10, dirt 64, farm, jagen 3, monster 5, verstauen, holz 64 verstauen, stop, weglaufen, anhalten, weiter oder verteidigen. Orte und Tiere suchen und hingehen: such dorf, such fluss, such wald, such wüste, such schafe. schwimmen, schwimmen fluss, schlafen, geh westen 300, geh 100 -200, haus, handeln. Auch: netherit 1, buch mending (Buch beim Bibliothekar im Dorf), durchspielen. Mehrere nacheinander mit Strichpunkt: buch mending; netherit 1", null)));
 		if (themen.contains(Thema.SKRIPT)) {
 			liste.add(werkzeug("skript_anleitung", "Gibt die Anleitung für Lua-Skripte zurück (welche Befehle und Ereignisse es gibt)."));
 		}

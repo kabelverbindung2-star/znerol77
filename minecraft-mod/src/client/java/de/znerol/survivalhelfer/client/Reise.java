@@ -611,6 +611,10 @@ final class Reise {
 		hoechstens = kosten;
 	}
 
+	static Ziel ziel() {
+		return ziel;
+	}
+
 	static boolean unterwegs() {
 		return ziel != null;
 	}

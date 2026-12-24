@@ -25,7 +25,7 @@ import net.minecraft.world.level.block.state.BlockState;
  * später dorthin, statt planlos zu suchen. Ist dort nichts mehr, streicht er den Ort wieder.
  */
 final class Notizen {
-	static final String TIERE = "Tiere", FELD = "Feld", HEU = "Heu", MELONE = "Melonen", BEEREN = "Beeren", BAMBUS = "Bambus";
+	static final String TIERE = "Tiere", FELD = "Feld", HEU = "Heu", MELONE = "Melonen", BEEREN = "Beeren", BAMBUS = "Bambus", DORF = "Dorf";
 	private static final int MAX = 80;
 
 	static final class Ort {
@@ -68,7 +68,7 @@ final class Notizen {
 	}
 
 	private static String art(BlockState s) {
-		return s.is(Blocks.HAY_BLOCK) ? HEU : s.is(Blocks.MELON) ? MELONE : s.is(Blocks.SWEET_BERRY_BUSH) ? BEEREN : s.is(Blocks.BAMBOO) ? BAMBUS
+		return s.is(Blocks.HAY_BLOCK) ? HEU : s.is(Blocks.MELON) ? MELONE : s.is(Blocks.SWEET_BERRY_BUSH) ? BEEREN : s.is(Blocks.BAMBOO) ? BAMBUS : s.is(Blocks.BELL) ? DORF
 				: s.getBlock() instanceof net.minecraft.world.level.block.CropBlock ? FELD : null;
 	}
 
@@ -116,8 +116,8 @@ final class Notizen {
 		// Stimmt nicht mehr: streichen
 		String welt = level.dimension().identifier().toString();
 		neu |= orte(mc).removeIf(o -> {
-			if (!o.welt.equals(welt)) {
-				return false;
+			if (!o.welt.equals(welt) || o.was.equals(DORF)) {
+				return false; // ein Dorf läuft nicht weg
 			}
 			long alt = level.getGameTime() - o.zeit;
 			if (o.was.equals(TIERE)) {

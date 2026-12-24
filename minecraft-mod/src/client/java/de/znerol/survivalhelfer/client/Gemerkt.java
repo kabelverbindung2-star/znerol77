@@ -104,6 +104,10 @@ final class Gemerkt {
 		for (Iterator<Map.Entry<BlockPos, Bruch>> it = BRUECHE.entrySet().iterator(); it.hasNext();) {
 			var e = it.next();
 			Bruch b = e.getValue();
+			if (Math.abs(p.tickCount - Math.max(b.angefasst, b.wegSeit)) > 80) {
+				it.remove(); // von früher (der Bot war zwischendurch aus): Dort kann inzwischen jemand gebaut haben
+				continue;
+			}
 			BlockState jetzt = p.level().getBlockState(e.getKey());
 			if (jetzt.isAir()) {
 				b.gesehen = true;

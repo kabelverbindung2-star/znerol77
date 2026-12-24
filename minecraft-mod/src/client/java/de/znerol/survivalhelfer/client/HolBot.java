@@ -308,6 +308,16 @@ final class HolBot {
 					+ "und warte. Spieler in der Nähe: verstecken, kommt er näher: ausloggen (nicht in den 20 s nach einem Kampf). "
 					+ "Stoppen: !hol stop";
 		}
+		String ausflug = Ausflug.starten(mc, w);
+		if (ausflug != null) {
+			return ausflug;
+		}
+		// "such Holz", "bring mir 10 Sand", "Kies suchen": nur das Wort selbst zählt
+		w = w.replaceFirst("^(?:bitte )?(?:such|find|hol|besorg|sammel|sammle|bring)e? (?:mir |uns )?(?:mal |bitte |jetzt )*(?:ein paar |etwas |bisschen )?(?=\\S)", "")
+				.replaceFirst("(?<=\\S) (?:suchen|finden|holen|besorgen|sammeln|abbauen)$", "");
+		if (w.matches("(?:\\d+x? )?(?:wasser|water|lava)")) {
+			return "Flüssigkeiten kann ich nicht abbauen. Zum Wasser gehen: !hol such wasser. Schwimmen: !hol schwimmen";
+		}
 		if (w.matches(".*\\b(handel\\w*|trade\\w*|verkauf\\w*|smaragde?|emeralds?)\\b.*") && !w.matches(".*(erz|block|ore).*")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
@@ -749,6 +759,7 @@ final class HolBot {
 		art = Art.REISE;
 		danachVerstauen = false;
 		DANACH.clear();
+		reiseZiel = Reise.ziel();
 		sammelBlock = null;
 		sammelName = "Ziel";
 		steinSuche = false;
@@ -756,7 +767,15 @@ final class HolBot {
 		beginnen();
 	}
 
+	private static Reise.Ziel reiseZiel;
+	private static int nachtPause = -9999;
+
 	private static void reisen(Minecraft mc, LocalPlayer p) {
+		if (Reise.unterwegs()) {
+			reiseZiel = Reise.ziel();
+		} else if (reiseZiel != null && !reiseZiel.da(p.getBlockX(), p.getBlockY(), p.getBlockZ())) {
+			Reise.starten(reiseZiel); // etwas anderes hat den Weg abgebrochen: das heißt nicht, dass er da ist
+		}
 		switch (Reise.tick(mc, p)) {
 			case LAEUFT -> {
 			}
@@ -1627,6 +1646,16 @@ final class HolBot {
 			Schutz.starten(p);
 			return;
 		}
+		// Die Suche nach einem Dorf dauert oft länger als einen Tag: Ohne gute Rüstung die Nacht im Loch abwarten statt draußen zu sterben
+		if (phase == Phase.SUCHEN && art == Art.SCHRITT && schritt instanceof Ausflug.Suchen as && ticks % 20 == 0 && Math.abs(p.tickCount - nachtPause) > 20 * 15 && as.nachtWarten(p)) {
+			nachtPause = p.tickCount;
+			Sicht.loslassen(mc);
+			Reise.stopp();
+			tastenLos(mc);
+			melden("Es wird Nacht. Ich grabe mich ein und suche morgen früh weiter.", true);
+			Schutz.starten(p);
+			return;
+		}
 		if (phase != Phase.TURM) {
 			Schutz.ausweichen(mc, p); // Pfeilen ausweichen
 		}
@@ -1910,7 +1939,8 @@ final class HolBot {
 		if (!jagt() && art != Art.VERSTAUEN && phase == Phase.SUCHEN && --essenPruefen <= 0) {
 			essenPruefen = 100;
 			// Im Modus "Immer besser werden" nur bei Hunger nebenbei jagen, nicht ständig
-			int vorrat = basenLauf ? 16 : fortschritt ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
+			int vorrat = basenLauf ? 16 : art == Art.SCHRITT && schritt instanceof Ausflug.Suchen as && as.tier() ? 0 // er soll das Tier nur finden
+					: fortschritt || art == Art.SCHRITT && schritt instanceof Ausflug.Weg ? (p.getFoodData().getFoodLevel() <= 10 ? 1 : 0) : Einstellungen.BOT_ESSEN.wert();
 			if (vorrat > 0 && zaehlen(p, HolBot::istEssen) < vorrat) {
 				Entity tier = level.getEntities(p, p.getBoundingBox().inflate(20), e -> jagbar(e) && p.hasLineOfSight(e)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
@@ -5218,7 +5248,7 @@ final class HolBot {
 			}
 		}
 		Block b = gefunden != null ? gefunden : enthalten;
-		if (b == null || b == Blocks.AIR || b.defaultDestroyTime() < 0) {
+		if (b == null || b.defaultBlockState().isAir() || b instanceof net.minecraft.world.level.block.LiquidBlock || b.defaultDestroyTime() < 0) {
 			return null;
 		}
 		Item item = b.asItem();
