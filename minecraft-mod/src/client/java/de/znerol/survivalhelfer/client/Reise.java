@@ -49,6 +49,11 @@ final class Reise {
 		double rest(int x, int y, int z);
 
 		boolean da(int x, int y, int z);
+
+		/** Ein Ziel, zu dem er auch fliegen darf (nur x und z zählen), sonst null. */
+		default Vec3 fern() {
+			return null;
+		}
 	}
 
 	private static final int GRENZE = 90_000;
@@ -529,6 +534,11 @@ final class Reise {
 	static void zuXZ(int zx, int zz, double nah) {
 		starten(new Ziel() {
 			@Override
+			public Vec3 fern() {
+				return new Vec3(zx, 0, zz);
+			}
+
+			@Override
 			public double rest(int x, int y, int z) {
 				double dx = Math.abs(x - zx), dz = Math.abs(z - zz);
 				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz);
@@ -634,6 +644,11 @@ final class Reise {
 	static Stand tick(Minecraft mc, LocalPlayer p) {
 		if (ziel == null) {
 			return Stand.DA;
+		}
+		Vec3 fern = ziel.fern();
+		if (fern != null && p.tickCount % 10 == 0 && Flug.starten(p, fern.x, fern.z)) {
+			los(mc);
+			return Stand.LAEUFT; // weite Strecke und Elytra dabei: ab hier fliegt er
 		}
 		ClientLevel level = (ClientLevel) p.level();
 		BlockPos hier = standort(p);

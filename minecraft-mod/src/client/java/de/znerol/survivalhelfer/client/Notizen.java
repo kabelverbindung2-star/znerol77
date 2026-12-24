@@ -102,7 +102,7 @@ final class Notizen {
 
 	/** Läuft mit, solange der Bot arbeitet. */
 	static void tick(Minecraft mc, LocalPlayer p) {
-		if (p.tickCount % 200 != 37 || mc.level == null) {
+		if (p.tickCount % (p.isFallFlying() ? 40 : 200) != 37 || mc.level == null) {
 			return;
 		}
 		ClientLevel level = mc.level;

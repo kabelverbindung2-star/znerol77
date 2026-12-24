@@ -638,7 +638,7 @@ final class HolBot {
 
 	/** "!hol geh 100 -200", "!hol geh 100 64 -200" oder "!hol lauf nach westen 300". null = war kein Geh-Befehl. */
 	private static String reiseBefehl(Minecraft mc, String w) {
-		var m = java.util.regex.Pattern.compile("(?:geh|gehe|lauf|laufe|reise|goto)(?: (?:zu|nach|bis))? (.+)").matcher(w);
+		var m = java.util.regex.Pattern.compile("(?:flieg|fliege|geh|gehe|lauf|laufe|reise|goto)(?: (?:zu|nach|bis))? (.+)").matcher(w);
 		if (!m.matches()) {
 			return null;
 		}
@@ -882,6 +882,7 @@ final class HolBot {
 		hoehlenPlan = null;
 		hoehlenLeer = 0;
 		HOEHLEN_WAR.clear();
+		Flug.landen(); // fliegt er noch zum alten Ziel: hier runter
 		nebenJagd = false;
 		UNERREICHBAR.clear();
 		VERSCHONT.clear();
@@ -999,6 +1000,7 @@ final class HolBot {
 		Schutz.abbrechen(mc);
 		Duenger.abbrechen();
 		Reise.stopp();
+		Flug.stopp();
 		mc.options.keyShift.setDown(false);
 		if (fortschritt && grund != null && mc.level != null) {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
@@ -1315,6 +1317,9 @@ final class HolBot {
 		Haus.kastenPruefen(mc);
 		Dorf.tick(mc);
 		if (!aktiv) {
+			if (mc.player != null && mc.gameMode != null && Erlaubt.hier(mc)) {
+				Flug.nachher(mc, mc.player);
+			}
 			fortschrittWarten(mc);
 			return;
 		}
@@ -1365,6 +1370,11 @@ final class HolBot {
 			}
 			uebernommen = false;
 			unterbrochen = true;
+		}
+		if (Flug.tick(mc, p)) {
+			oben(p, Flug.was(), ChatFormatting.AQUA);
+			unterbrochen = false;
+			return;
 		}
 		if (Reise.unterwegs() && !basenLauf) {
 			mc.options.keyShift.setDown(false); // Reise drückt sie gleich wieder, wenn er schleichen muss
@@ -2367,7 +2377,7 @@ final class HolBot {
 					w = Float.isNaN(kurs) ? (float) Mensch.zufall(0, 360) : kurs;
 				}
 				kurs = w;
-				Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(110));
+				Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(Flug.weite(p, 110)));
 				Reise.zuXZ((int) z.x, (int) z.z, 10);
 			}
 			Reise.Stand s = Reise.tick(mc, p);

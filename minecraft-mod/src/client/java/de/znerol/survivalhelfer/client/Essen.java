@@ -38,6 +38,12 @@ final class Essen {
 	private Essen() {
 	}
 
+	/** Gibt es an so einem gemerkten Ort etwas für ihn? */
+	static boolean passt(String w) {
+		return !w.equals(Notizen.BAMBUS) && (!w.equals(Notizen.TIERE) || !nurBrot && !Regeln.gilt(Regeln.KEINE_TIERE))
+				&& (!nurBrot || w.equals(Notizen.FELD) || w.equals(Notizen.HEU));
+	}
+
 	/** Oben an der Oberfläche (oder unter einem Baum, einem Dach): Pflanzen tief in Höhlen zählen nicht. */
 	static boolean oberirdisch(ClientLevel level, BlockPos b) {
 		return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()) <= b.getY() + 7;
@@ -74,12 +80,20 @@ final class Essen {
 		return n;
 	}
 
+	/** Tiere, zu denen er keinen Weg findet. */
+	private static final java.util.Set<Integer> OHNE_WEG = new java.util.HashSet<>();
+
+	/** Nah genug und zu sehen: ab hier jagt er. */
+	private static boolean jagdbereit(LocalPlayer p, Entity e) {
+		return p.distanceTo(e) < 20 && p.hasLineOfSight(e);
+	}
+
 	/** Das nächste Tier, das er von hier aus bemerkt. */
 	private static Entity tier(LocalPlayer p) {
 		if (nurBrot || Regeln.gilt(Regeln.KEINE_TIERE)) {
 			return null;
 		}
-		return p.level().getEntities(p, p.getBoundingBox().inflate(64, 24, 64), e -> HolBot.schlachtbar(e) && (p.distanceTo(e) < 16 || p.hasLineOfSight(e)))
+		return p.level().getEntities(p, p.getBoundingBox().inflate(64, 24, 64), e -> HolBot.schlachtbar(e) && !OHNE_WEG.contains(e.getId()) && (p.distanceTo(e) < 16 || p.hasLineOfSight(e)))
 				.stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 
@@ -88,6 +102,7 @@ final class Essen {
 		nurBrot = brot;
 		ziel = menge > 0 ? hat(Minecraft.getInstance().player) + menge : 0;
 		LASSEN.clear();
+		OHNE_WEG.clear();
 	}
 
 	static boolean planen(Minecraft mc, LocalPlayer p, List<Object[]> plan) {
@@ -120,7 +135,7 @@ final class Essen {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
 		}
 		Entity tier = tier(p);
-		if (tier != null && p.distanceTo(tier) < 20) {
+		if (tier != null && jagdbereit(p, tier)) {
 			plan.add(new Object[] {"Tiere jagen", "jagen 3"});
 		}
 		// Mit Knochen wächst Weizen sofort: ein Acker, ein Samen, düngen, ernten, wieder von vorne
@@ -157,7 +172,8 @@ final class Essen {
 
 	/** Läuft dahin, wo es etwas gibt: gemerkte Orte zuerst, sonst in eine neue Gegend. Sieht er unterwegs etwas, ist er da. */
 	private static final class Suchen implements HolBot.Schritt {
-		private int ticks, versuche;
+		private int ticks, versuche, tier = -1, tierSeit;
+		private BlockPos tierOrt;
 		private Notizen.Ort gemerkt;
 		private String was = "sucht Essen";
 
@@ -172,23 +188,36 @@ final class Essen {
 			}
 			Entity t = ticks % 20 == 0 ? tier(p) : null;
 			if (t != null) {
-				if (p.distanceTo(t) < 20) {
+				if (jagdbereit(p, t)) {
 					Reise.stopp();
 					return "";
 				}
 				was = "hat Tiere gesehen";
-				Reise.zu(t.blockPosition(), 12);
+				gemerkt = null;
+				if (tier != t.getId()) {
+					tier = t.getId();
+					tierSeit = ticks;
+					tierOrt = null;
+				}
+				if (ticks - tierSeit > 20 * 30) { // kommt nicht hin
+					OHNE_WEG.add(tier);
+					tier = -1;
+					Reise.stopp();
+				} else if (tierOrt == null || !Reise.unterwegs() || tierOrt.distManhattan(t.blockPosition()) > 6) {
+					tierOrt = t.blockPosition();
+					Reise.zu(tierOrt, p.hasLineOfSight(t) ? 12 : 3);
+				}
 			}
 			if (!Reise.unterwegs()) {
-				gemerkt = Notizen.naechster(mc, p, 500, w -> !w.equals(Notizen.BAMBUS) && (!w.equals(Notizen.TIERE) || !nurBrot && !Regeln.gilt(Regeln.KEINE_TIERE))
-						&& (!nurBrot || w.equals(Notizen.FELD) || w.equals(Notizen.HEU)));
+				tier = -1;
+				gemerkt = Notizen.naechster(mc, p, 500, Essen::passt);
 				if (gemerkt != null) {
 					was = "geht zu einem gemerkten Ort (" + gemerkt.was + ")";
 					Reise.zuXZ(gemerkt.x, gemerkt.z, 12);
 				} else {
 					was = "sucht Essen";
 					float w = Gemerkt.richtung(level, p, true, null);
-					Vec3 z = p.position().add(Vec3.directionFromRotation(0, Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w).scale(120));
+					Vec3 z = p.position().add(Vec3.directionFromRotation(0, Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w).scale(Flug.weite(p, 120)));
 					Reise.zuXZ((int) z.x, (int) z.z, 10);
 				}
 			}
@@ -199,7 +228,10 @@ final class Essen {
 					Notizen.streichen(mc, gemerkt); // war er da und ist noch nicht fertig, gibt es hier nichts mehr (oder keinen Weg)
 					gemerkt = null;
 				}
-				if (s == Reise.Stand.KEIN_WEG && ++versuche >= 4) {
+				if (tier >= 0) {
+					OHNE_WEG.add(tier); // kein Weg, oder da und trotzdem nicht zu sehen
+					tier = -1;
+				} else if (s == Reise.Stand.KEIN_WEG && ++versuche >= 4) {
 					return "!Gestoppt: Hier komme ich nicht weg.";
 				}
 			}
@@ -270,7 +302,7 @@ final class Essen {
 			}
 			BlockState s = level.getBlockState(ziel);
 			was = s.is(Blocks.HAY_BLOCK) ? "holt Heu" : s.is(Blocks.MELON) ? "holt Melonen" : s.is(Blocks.SWEET_BERRY_BUSH) ? "pflückt Beeren" : "erntet";
-			if (++dran > 20 * 45) {
+			if (++dran > 20 * 25) {
 				LASSEN.add(ziel);
 				ziel = null;
 				Reise.stopp();

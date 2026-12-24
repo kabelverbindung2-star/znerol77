@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.65.0: **Der Hol-Bot kann fliegen.** Hat er eine Elytra und mindestens 4 Raketen (ohne Sterne) dabei, fliegt er in der Oberwelt Strecken ab 150 Blöcken: Er zieht die Elytra an, startet, gleitet weit, landet und zieht den Brustpanzer wieder an. Beim Essensuchen landet er, wenn er unterwegs Tiere oder Felder sieht.
+    `!hol flieg 100 200` schickt ihn zu x=100 z=200. `!hol benutz nicht die Elytra` verbietet es, `!hol du darfst die Elytra wieder benutzen` erlaubt es wieder.
+    Behoben: Bei `!hol essen` blieb er manchmal stehen, wenn ein Tier hinter einer Wand war.
   - **Neu in 1.64.0: **Der Hol-Bot denkt mehr mit.** `!hol essen` nimmt jetzt Felder, Heu, Melonen, Beeren und Tiere, backt Brot und zieht mit Knochen selbst Weizen. Er macht weiter, bis das Inventar voll ist oder du `!hol stop` schreibst; mit Zahl (`!hol essen 30`, `!hol brot 20`) hört er dort auf.
     Mit ihm reden: `!hol keine Tiere töten`, `!hol keine Höhlen`, `!hol du darfst wieder Tiere jagen`, `!hol was machst du`, `!hol notizen`. Er merkt sich je Welt, wo er Tiere und Felder gesehen hat.
     Für Erz geht er zuerst durch Höhlen und gräbt nur, wenn es keine gibt. Liegt das Eisen im Loch, macht er sich den Weg frei. Klappt ein klarer Auftrag an einer Stelle nicht, geht er woanders hin.
