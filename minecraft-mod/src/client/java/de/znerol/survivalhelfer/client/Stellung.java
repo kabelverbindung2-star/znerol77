@@ -190,7 +190,7 @@ final class Stellung {
 	/** Darf an dieser Seite unten ein Schlitz offen sein? */
 	private static boolean schlitz(ClientLevel level, Direction d) {
 		BlockPos b = ort.relative(d);
-		return falle && gebaut && leer(level, ort.below()) && !leer(level, ort.above()) && !leer(level, ort.relative(d).above()) && SCHLITZ_ZU.getOrDefault(d, 0) <= zeit && begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
+		return falle && gebaut && !erholen && leer(level, ort.below()) && !leer(level, ort.above()) && !leer(level, ort.relative(d).above()) && SCHLITZ_ZU.getOrDefault(d, 0) <= zeit && begehbar(level, b.relative(d)) && level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
 	}
 
 	/** Abbauen, aber mit der Spitzhacke in der Hand (mit einem Stein in der Hand dauert es ewig). */
@@ -286,10 +286,43 @@ final class Stellung {
 				return true;
 			}
 		}
+		locken(p, level, gesehen);
 		return false;
 	}
 
+	private static int lockPause;
+	/** Wenig Leben: alle Schlitze zu, in Ruhe essen und heilen, erst dann wieder lauern. */
+	private static boolean erholen;
+
+	/**
+	 * Eine Lohe, die ihn sieht, bleibt stehen und schießt. Verliert sie ihn aus den Augen, fliegt sie eine Viertelsekunde lang genau auf
+	 * ihn zu (Blaze.BlazeAttackGoal). Also den Schlitz, durch den sie hereinsieht, kurz zu- und gleich wieder aufmachen: so kommt sie
+	 * Stück für Stück näher, und die Feuerbälle treffen die Wand.
+	 */
+	private static void locken(LocalPlayer p, ClientLevel level, List<Entity> gesehen) {
+		if (zeit < lockPause || Griff.zaehlen(p, Werkbank::bauBlock) < 2) {
+			return;
+		}
+		for (Entity e : gesehen) {
+			if (!(e instanceof net.minecraft.world.entity.monster.Blaze) || e.distanceTo(p) < 3.4F) {
+				continue;
+			}
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos b = ort.relative(d);
+				if (leer(level, b) && new net.minecraft.world.phys.AABB(b).clip(p.getEyePosition(), e.getEyePosition()).isPresent()) {
+					SCHLITZ_ZU.put(d, zeit + 9);
+					lockPause = zeit + 28;
+				}
+			}
+		}
+	}
+
 	private static void neu() {
+		lockPause = 0;
+		erholen = false;
+		holSeite = null;
+		holPause = 0;
+		holFehler = 0;
 		draussen = false;
 		ruhig = 0;
 		tuerAuf = false;
@@ -364,7 +397,92 @@ final class Stellung {
 	}
 
 	static boolean steht(LocalPlayer p) {
-		return ort != null && (p.blockPosition().equals(ort) || falle && p.blockPosition().equals(ort.below()));
+		return ort != null && (p.blockPosition().equals(ort) || falle && p.blockPosition().equals(ort.below())
+				|| falle && holSeite != null && p.blockPosition().equals(ort.below().relative(holSeite)));
+	}
+
+	/** In diese Richtung holt er gerade eine Rute (siehe {@link #ruteHolen}). */
+	private static Direction holSeite;
+	private static int holSeit;
+	private static int holPause;
+	private static int holFehler;
+	private static boolean holZurueck;
+
+	/** Liegt eine Rute so, dass er sie von dem Graben auf dieser Seite aus einsammeln kann? */
+	private static boolean ruteBei(ClientLevel level, Direction d) {
+		Vec3 m = Vec3.atBottomCenterOf(ort.relative(d));
+		return !level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(m.x - 1.5, m.y - 1.2, m.z - 1.5, m.x + 1.5, m.y + 0.6, m.z + 1.5),
+				e -> e.getItem().is(Items.BLAZE_ROD)).isEmpty();
+	}
+
+	/** Kann er auf dieser Seite einen Block weit vorgraben? Darunter muss Boden sein, und oben bleibt der Block als Dach. */
+	private static boolean grabenGeht(ClientLevel level, Direction d) {
+		BlockPos boden = ort.below().relative(d);
+		return voll(level, boden.below()) && !leer(level, ort.above().relative(d)) && !level.getBlockState(ort.relative(d)).is(Blocks.SPAWNER)
+				&& (leer(level, boden) || level.getBlockState(boden).getDestroySpeed(level, boden) >= 0 && level.getBlockState(boden).getDestroySpeed(level, boden) < 5)
+				&& (leer(level, ort.relative(d)) || Werkbank.bauBlock(new net.minecraft.world.item.ItemStack(level.getBlockState(ort.relative(d)).getBlock())));
+	}
+
+	/**
+	 * Eine Rute gleich vor dem Schlitz: Er gräbt aus der Grube heraus einen Block weit vor (der obere Block bleibt sein Dach), macht einen
+	 * Schritt, sammelt sie ein und geht zurück. So muss er nicht hinaus zu den Lohen. true = dieser Tick ist verbraucht.
+	 */
+	private static boolean ruteHolen(Minecraft mc, LocalPlayer p, ClientLevel level, int sehen) {
+		if (holSeite == null) {
+			if (zeit < holPause || !gebaut || leer(level, ort.above()) || p.getY() > ort.getY() - 0.5 || !p.onGround() || p.getHealth() < 14 || sehen > 3 || um(p, p, 2.8) > 0) {
+				return false;
+			}
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (ruteBei(level, d) && grabenGeht(level, d)) {
+					holSeite = d;
+					holSeit = zeit;
+					holZurueck = false;
+					break;
+				}
+			}
+			if (holSeite == null) {
+				return false;
+			}
+		}
+		HolBot.tastenLos(mc);
+		mc.options.keyUse.setDown(false);
+		HolBot.oben(p, holZurueck ? "geht in Deckung" : "holt eine Lohenrute", net.minecraft.ChatFormatting.AQUA);
+		Vec3 mitte = Vec3.atBottomCenterOf(ort.below());
+		boolean da = ruteBei(level, holSeite);
+		if (!holZurueck && (!da || zeit - holSeit > 90 || p.getHealth() < 9 || !grabenGeht(level, holSeite))) {
+			holFehler = da ? holFehler + 1 : 0;
+			holPause = zeit + (da ? 200 : 20);
+			holZurueck = true;
+			holSeit = zeit;
+		}
+		if (holZurueck) {
+			if (mitte.subtract(p.position()).horizontalDistance() < 0.2 || zeit - holSeit > 40) {
+				holSeite = null;
+				Sicht.loslassen(mc);
+				return false;
+			}
+			schritt(mc, p, mitte);
+			return true;
+		}
+		for (BlockPos b : new BlockPos[] {ort.relative(holSeite), ort.below().relative(holSeite)}) {
+			if (!leer(level, b)) {
+				graben(mc, p, b, 32F);
+				return true;
+			}
+		}
+		Sicht.loslassen(mc);
+		schritt(mc, p, mitte.add(holSeite.getStepX() * 1.15, 0, holSeite.getStepZ() * 1.15));
+		return true;
+	}
+
+	/** Ein Schritt in diese Richtung, ohne sich umzudrehen (Umdrehen kostet unter Beschuss zu viel Zeit). */
+	private static void schritt(Minecraft mc, LocalPlayer p, Vec3 ziel) {
+		float zur = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(p.getX() - ziel.x, ziel.z - p.getZ())) - p.getYRot());
+		mc.options.keyUp.setDown(Math.abs(zur) < 67);
+		mc.options.keyDown.setDown(Math.abs(zur) > 113);
+		mc.options.keyRight.setDown(zur > 23 && zur < 157);
+		mc.options.keyLeft.setDown(zur < -23 && zur > -157);
+		mc.options.keySprint.setDown(false);
 	}
 
 	/** Der letzte halbe Schritt: genau in die Mitte des Platzes. */
@@ -625,7 +743,7 @@ final class Stellung {
 		voll = hp >= 19F ? voll + 1 : 0; // je länger er drin sitzt, desto mehr Lohen kommen dazu
 		boolean satt = p.getFoodData().getFoodLevel() >= 18 || !Werkbank.hat(p, HolBot::istEssen);
 		boolean raus = !falle || // Lohen, die ihn neu sehen, laden erst 3 Sekunden auf: hat ihn lange keine gesehen, kann er kurz hinausflitzen
-				beute(p) != null && (ruhig > 65 || ohneTreffer > 100 && feinde.size() <= 4) && hp >= 18 && um(p, p, 2.2) == 0 && zeit - ausfall > 20 * 5 || BotKampf.ohneSchlag(p) > 20 * 240 && voll > 20 * 240;
+				beute(p) != null && holSeite == null && (holFehler >= 3 || Direction.Plane.HORIZONTAL.stream().noneMatch(d -> ruteBei(level, d) && grabenGeht(level, d))) && (ruhig > 65 || ohneTreffer > 100 && feinde.size() <= 4) && hp >= 18 && um(p, p, 2.2) == 0 && zeit - ausfall > 20 * 5 || BotKampf.ohneSchlag(p) > 20 * 240 && voll > 20 * 240;
 		if (raus && (satt || falle) && (falle || voll > 20 * 7 || voll > 10 && ruhig > 30 && anDerTuer(p, tuer(p, level)) <= 2 || zeit - zuSeit > 20 * 40 && hp > 14) || tuerAuf) {
 			tuerAuf = hp > 10;
 			Direction t = tuer(p, level);
@@ -659,6 +777,10 @@ final class Stellung {
 				return true;
 			}
 		}
+		erholen = p.getHealth() < 9 || erholen && p.getHealth() < 17;
+		if (falle && ruteHolen(mc, p, level, feinde.size())) {
+			return true;
+		}
 		HolBot.tastenLos(mc);
 		// Steht eine Lohe direkt neben ihm, bringt Mauern nichts (sie steht im Weg und schlägt zu): erst sie erledigen
 		for (Entity e : feinde) {
@@ -672,13 +794,7 @@ final class Stellung {
 		if (Math.max(Math.abs(mitte.x - p.getX()), Math.abs(mitte.z - p.getZ())) > 0.17 && ++mitten < 25) {
 			// Ragt er in den Nachbarblock, geht dort keine Wand hin
 			mc.options.keyUse.setDown(false);
-			// Ohne sich umzudrehen, mit der passenden Taste: Umdrehen kostet unter Beschuss zu viel Zeit
-			float zur = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(p.getX() - mitte.x, mitte.z - p.getZ())) - p.getYRot());
-			mc.options.keyUp.setDown(Math.abs(zur) < 67);
-			mc.options.keyDown.setDown(Math.abs(zur) > 113);
-			mc.options.keyRight.setDown(zur > 23 && zur < 157);
-			mc.options.keyLeft.setDown(zur < -23 && zur > -157);
-			mc.options.keySprint.setDown(false);
+			schritt(mc, p, mitte);
 			mc.options.keyShift.setDown(true);
 			return true;
 		}

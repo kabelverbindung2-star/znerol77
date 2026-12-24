@@ -1127,6 +1127,11 @@ final class HolBot {
 			}
 		}
 		kante(mc);
+		// Solange ein angefangener Block noch als "wird abgebaut" gilt, nimmt Minecraft kein Essen und keinen Schild an
+		if (aktiv && uebernahme <= 0 && mc.gameMode != null && mc.gameMode.isDestroying() && mc.options.keyUse.isDown() && !mc.options.keyAttack.isDown()) {
+			Sicht.loslassen(mc);
+			mc.gameMode.stopDestroyBlock();
+		}
 		fensterDanach(mc);
 	}
 

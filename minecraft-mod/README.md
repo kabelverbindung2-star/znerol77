@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.63.0: **Der Hol-Bot überlebt mehr.** Am Lohen-Spawner baut er schneller eine Deckung, schlägt mit kritischen Treffern zu, lockt die Lohen an und holt die Ruten, ohne hinauszulaufen. Das dauert aber noch lange.
+    Behoben: Hatte er einen Block nur angefangen abzubauen, konnte er manchmal weder essen noch den Schild heben.
+    Im Loch mauert er sich jetzt auch in einer Ecke ein, wenn die Monster noch weit genug weg sind.
   - **Neu in 1.62.0: **Bücherregale und Haus am Dorf.** „!haus besser“ holt Leder und Zuckerrohr und baut jedes Mal bis zu 3 Bücherregale in die Wand um den Zaubertisch (höchstens 14, damit gehen Zauber bis Level 29). Dafür muss schon ein Zaubertisch stehen („!haus zaubern“).
     „!haus dorf“ sucht ein Dorf und baut dein Haus daneben. Die Häuser der Dorfbewohner bleiben ganz.
     Der Hol-Bot stellt die Werkbank jetzt auch auf Schnee hin und versteht mehr deutsche Blocknamen wie Erde und Kies.
