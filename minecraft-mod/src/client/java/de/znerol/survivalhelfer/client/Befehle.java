@@ -30,6 +30,7 @@ final class Befehle {
 			{"!hol durchspielen neu", "noch einmal von vorne anfangen"},
 			{"!hol gold [Anzahl]", "Gold abbauen"},
 			{"!hol netherit [Barren]", "Netherit holen (Ausrüstung, Nether, graben, schmelzen, craften)"},
+			{"!hol handeln", "mit Dorfbewohnern handeln: Übriges verkaufen, bessere Ausrüstung, Essen und Enderperlen kaufen"},
 			{"!hol mending", "Buch beim Bibliothekar im Dorf suchen (nur eigene Welt)"},
 			{"!hol eisen 8 dann diamanten", "mehrere Aufträge nacheinander"},
 			{"!ki der Hol-Bot soll …", "dasselbe in eigenen Worten, z. B. Mending holen und danach Netherit"},

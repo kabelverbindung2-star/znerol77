@@ -308,6 +308,14 @@ final class HolBot {
 					+ "und warte. Spieler in der Nähe: verstecken, kommt er näher: ausloggen (nicht in den 20 s nach einem Kampf). "
 					+ "Stoppen: !hol stop";
 		}
+		if (w.matches(".*\\b(handel\\w*|trade\\w*|verkauf\\w*|smaragde?|emeralds?)\\b.*") && !w.matches(".*(erz|block|ore).*")) {
+			if (mc.player.isCreative() || mc.player.isSpectator()) {
+				return "Der Hol-Bot geht nur im Überleben-Modus.";
+			}
+			schrittStarten("Handeln", Handel.neu());
+			return "Ich handle mit den Dorfbewohnern: verkaufe, was übrig ist (Weizen, Karotten, Stöcke …), und kaufe bessere Ausrüstung, Essen, Enderperlen und Pfeile. "
+					+ "Stoppen: !hol stop";
+		}
 		if (w.matches("(das )?(spiel )?(durchspielen|durchzocken|beat|speedrun|enderdrache|drache|dragon)( (neu|nochmal|von vorne))?")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
@@ -1510,7 +1518,7 @@ final class HolBot {
 			}
 		}
 		if (mc.gui.screen() != null) {
-			if (Zaubern.fenster(mc, p)) {
+			if (Zaubern.fenster(mc, p) || Handel.fenster(mc, p)) {
 				return;
 			}
 			if (phase == Phase.KISTE && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> fenster) {
@@ -2321,6 +2329,7 @@ final class HolBot {
 
 	/** Den ersten Schritt starten, der nicht gerade gesperrt ist. */
 	private static void ausfuehren(Minecraft mc, List<Object[]> plan) {
+		Bambus.vorher(mc.player, plan);
 		for (Object[] schritt : plan) {
 			String name = (String) schritt[0];
 			if (gesperrt(mc, name)) {
@@ -2365,11 +2374,43 @@ final class HolBot {
 	private static final class Umziehen implements Schritt {
 		private static float kurs = Float.NaN;
 		private int ticks, versuche;
+		private boolean nass, land;
+
+		/** Das nächste trockene Stück Land in den geladenen Chunks (oder null). */
+		private static BlockPos landInSicht(ClientLevel level, BlockPos hier) {
+			for (int r = 8; r <= 176; r += 8) {
+				BlockPos beste = null;
+				for (int x = -r; x <= r; x += 8) {
+					for (int z = -r; z <= r; z += Math.abs(x) == r ? 8 : 2 * r) {
+						int bx = hier.getX() + x, bz = hier.getZ() + z;
+						int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+						BlockPos b = new BlockPos(bx, y, bz);
+						if (y > level.getMinY() + 1 && y >= level.getSeaLevel() && level.getFluidState(b.below()).isEmpty()
+								&& (beste == null || b.distSqr(hier) < beste.distSqr(hier))) {
+							beste = b;
+						}
+					}
+				}
+				if (beste != null) {
+					return beste;
+				}
+			}
+			return null;
+		}
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
-			if (++ticks > 20 * 90) {
+			if (++ticks > (nass ? 20 * 300 : 20 * 90)) {
 				return "Hier versuche ich es nochmal.";
+			}
+			nass |= p.isInWater();
+			// Im Meer: hält er unterwegs Ausschau nach Land und schwimmt dorthin
+			if (nass && !land && ticks % 40 == 1) {
+				BlockPos l = landInSicht(level, p.blockPosition());
+				if (l != null) {
+					land = true;
+					Reise.zu(l, 2);
+				}
 			}
 			if (!Reise.unterwegs()) {
 				float w = Gemerkt.richtung(level, p, true, null);
@@ -2381,6 +2422,12 @@ final class HolBot {
 				Reise.zuXZ((int) z.x, (int) z.z, 10);
 			}
 			Reise.Stand s = Reise.tick(mc, p);
+			if (s != Reise.Stand.LAEUFT) {
+				land = false;
+			}
+			if (s == Reise.Stand.DA && p.isInWater()) {
+				return null; // noch kein Land: weiter
+			}
 			if (s == Reise.Stand.DA || s == Reise.Stand.KEIN_WEG && ++versuche >= 4) {
 				Reise.stopp();
 				return "Hier versuche ich es nochmal.";
@@ -3035,7 +3082,16 @@ final class HolBot {
 	private static Hoehlen.Plan hoehlenPlan;
 	private static int hoehlenIndex;
 	private static int hoehlenLeer;
-	private static int hoehlenLeerY;
+	private static BlockPos hoehlenOrt;
+
+	/** Ist um ihn herum viel mehr Luft als in seinem eigenen Gang? */
+	private static boolean offeneHoehle(ClientLevel level, BlockPos fuss) {
+		int luft = 0;
+		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-3, 0, -3), fuss.offset(3, 2, 3))) {
+			luft += level.getBlockState(b).isAir() ? 1 : 0;
+		}
+		return luft > 50;
+	}
 	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
 
 	private static boolean hoehlenErlaubt(LocalPlayer p, ClientLevel level) {
@@ -3079,7 +3135,7 @@ final class HolBot {
 		hoehlenLeer++;
 		if (ziel == null) {
 			hoehlenLeer = 99;
-			hoehlenLeerY = p.getBlockY();
+			hoehlenOrt = p.blockPosition();
 			return false;
 		}
 		// Nur wenn er wirklich am Wasser steht (aus einer Höhle läuft er nicht wieder hoch)
@@ -3581,8 +3637,10 @@ final class HolBot {
 			weiterIn = 12;
 			return;
 		}
-		if (art == Art.ERZ && hoehlenLeer == 99 && hoehlenLeerY - p.getBlockY() >= 12 && p.onGround()) {
-			hoehlenLeer = 0; // weiter unten nochmal schauen, ob eine Höhle in der Nähe ist
+		if (art == Art.ERZ && hoehlenLeer == 99 && p.onGround() && ticks % 10 == 3 && hoehlenOrt != null
+				&& (Math.abs(hoehlenOrt.getY() - p.getBlockY()) >= 12 || !hoehlenOrt.closerThan(p.blockPosition(), 40)
+				|| !hoehlenOrt.closerThan(p.blockPosition(), 8) && offeneHoehle(level, p.blockPosition()))) {
+			hoehlenLeer = 0; // ein Stück weiter (oder in eine Höhle durchgebrochen): nochmal schauen
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			phase = Phase.SUCHEN;

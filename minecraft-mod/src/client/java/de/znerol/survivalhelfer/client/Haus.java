@@ -494,6 +494,9 @@ final class Haus {
 			verbessern(mc, p, m, plan);
 			beetPlanen(mc, p, m, plan);
 			regalePlanen(p, m, plan);
+			if (m.dorf != null) {
+				Handel.planen(p, plan);
+			}
 			Gehege.planen(mc, p, m, plan);
 		}
 		if (m.tisch != tischSteht(m, p)) {

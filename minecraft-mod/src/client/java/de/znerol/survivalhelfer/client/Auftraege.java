@@ -95,13 +95,13 @@ final class Auftraege {
 		String[][] worte = {
 				{"diamant\\w*|diamond\\w*|dias?", "diamanten"}, {"eisen\\w*|iron", "eisen"}, {"gold\\w*", "gold"},
 				{"kohle|coal", "kohle"}, {"holz|wood", "holz"}, {"steine?|bruchsteine?|cobble\\w*", "stein"},
-				{"brot", "brot 16"}, {"essen|nahrung|futter", "essen 16"}, {"fleisch|jag\\w*", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
+				{"handel\\w*|trade\\w*|tausch\\w*|verkauf\\w*|smaragde?|emeralds?", "handeln"}, {"brot", "brot 16"}, {"essen|nahrung|futter", "essen 16"}, {"fleisch|jag\\w*", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
 				{"verstau\\w*|einlager\\w*|kisten?|truhen?", "verstauen"}, {"holzwerkzeug|starter", "starter"},
 				{"durchspiel\\w*|enderdrachen?", "durchspielen"}, {"monster|zombies?|skelette?", "monster"},
 				{"besser werden|immer besser", "besser"}};
 		for (String[] x : worte) {
 			if (w.matches(".*\\b(?:" + x[0] + ")\\b.*") && !w.matches(".*(spitzhacke|schwert|rüstung|axt|schaufel|pickaxe|haus|base|basis).*")) {
-				return x[1] + (x[1].matches("farm|verstauen|starter|durchspielen|besser") ? "" : zahl);
+				return x[1] + (x[1].matches("handeln|farm|verstauen|starter|durchspielen|besser") ? "" : zahl);
 			}
 		}
 		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*")) {

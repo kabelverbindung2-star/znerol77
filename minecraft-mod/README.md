@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.66.0: **`!hol handeln`: Der Hol-Bot handelt im Dorf.** Er geht von einem Dorfbewohner zum nächsten, verkauft, was übrig ist (Weizen, Karotten, Kartoffeln, Stöcke, Kohle …), und kauft dafür bessere Rüstung und besseres Werkzeug, Essen, Enderperlen und Pfeile. Neue Rüstung zieht er gleich an. Diamanten, Werkzeug und Bücher verkauft er nie. Steht dein Haus neben einem Dorf (`!haus dorf`), macht er das bei `!haus besser` mit.
+    Bambus: Braucht er bei `!hol besser` oder `!hol durchspielen` Holz und steht Bambus näher als ein Baum, macht er daraus Bretter. Den allerersten Stamm holt er immer vom Baum, denn Bambusblöcke gehen nur an der Werkbank.
+    Im Meer schwimmt er jetzt zum nächsten Land, statt im Wasser zu graben.
   - **Neu in 1.65.0: **Der Hol-Bot kann fliegen.** Hat er eine Elytra und mindestens 4 Raketen (ohne Sterne) dabei, fliegt er in der Oberwelt Strecken ab 150 Blöcken: Er zieht die Elytra an, startet, gleitet weit, landet und zieht den Brustpanzer wieder an. Beim Essensuchen landet er, wenn er unterwegs Tiere oder Felder sieht.
     `!hol flieg 100 200` schickt ihn zu x=100 z=200. `!hol benutz nicht die Elytra` verbietet es, `!hol du darfst die Elytra wieder benutzen` erlaubt es wieder.
     Behoben: Bei `!hol essen` blieb er manchmal stehen, wenn ein Tier hinter einer Wand war.
