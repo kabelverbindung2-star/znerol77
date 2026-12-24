@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.60.0: **`!haus besser` legt ein Zuckerrohrbeet an:** Hat der Hol-Bot einen Eimer, gräbt er neben dem Haus ein Wasserloch und pflanzt vier Zuckerrohre rundherum.
+    **Sicherer im Wasser:** Vor Ertrunkenen schwimmt er sofort weg, statt im tiefen Wasser zu kämpfen. Beim Suchen läuft er nicht mehr hinaus aufs Meer.
+    **Hausbau am Hang:** Er füllt jetzt auch Löcher direkt an der Kante und baut nicht mehr dreimal hintereinander am selben Haus.
+    **Dein altes Haus bleibt stehen:** Nach `!haus neu` nimmt er es nicht mehr als Steinbruch. Und er gräbt nicht mehr im Haus oder direkt vor der Tür los.
+    Das Gehege baut er dreimal so schnell, und statt „Gestoppt“ steht da jetzt, dass er erst etwas anderes macht.
   - **Neu in 1.59.0: **`!haus besser` baut ein Gehege mit Kühen:** Der Hol-Bot baut einen Zaun mit Doppeltor, lockt zwei Kühe mit Weizen hinein, füttert sie und schlachtet nur, was zu viel ist.
     **`!haus zaubern`** holt sich jetzt auch ohne Vorrat alles selbst. Findet er Schafe, baut er ein Bett. Sonst wartet er die Nacht im Haus ab.
     **Er lebt länger:** Kommt im engen Gang eine Gruppe Monster, mauert er hinter sich zu. Er fällt nicht mehr beim Hochbauen in Höhlen, macht sich früh einen Schild und gräbt sich nicht mehr im Wasser ein.

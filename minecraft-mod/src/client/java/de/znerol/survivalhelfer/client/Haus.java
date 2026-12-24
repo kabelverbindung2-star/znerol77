@@ -161,6 +161,18 @@ final class Haus {
 		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b);
 	}
 
+	/** Steht er im oder dicht am eigenen Haus? Dann wohin, bevor er zu graben anfängt (null = weit genug weg). */
+	static BlockPos hinausZumGraben(Minecraft mc, LocalPlayer p) {
+		Kasten k = kasten;
+		if (k == null || p.getY() < k.a.getY() - 1 || p.getY() > k.b.getY() + 2 || p.getX() < k.a.getX() - 6 || p.getX() > k.b.getX() + 7
+				|| p.getZ() < k.a.getZ() - 6 || p.getZ() > k.b.getZ() + 7) {
+			return null;
+		}
+		Merk m = merk(mc);
+		BlockPos o = ort(m.mitte);
+		return o == null ? null : o.relative(tuer(m), 24);
+	}
+
 	private static boolean alt(BlockPos b) {
 		for (Kasten k : alte) {
 			if (k.drin(b)) {

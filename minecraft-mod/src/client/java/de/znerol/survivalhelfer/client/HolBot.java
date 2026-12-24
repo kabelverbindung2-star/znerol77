@@ -324,6 +324,7 @@ final class HolBot {
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
 			Haus.beetLaeufe = 0;
+			hausFehler = 0;
 			Haus.bauLaeufe = 0;
 			Haus.ernten = 0;
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
@@ -3004,9 +3005,35 @@ final class HolBot {
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4;
 	}
 
+	private static boolean hausWeg;
+	private static int hausFehler;
+
 	private static void graben(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		if (besteSpitzhacke(p) < 1) { // beim Graben kaputt gegangen
 			spitzhackeFehlt(mc, p, Blocks.STONE.defaultBlockState());
+			return;
+		}
+		// Nicht im eigenen Haus oder direkt davor graben, sonst fällt die Tür heraus: erst ein Stück weggehen
+		BlockPos hinausHaus = hausFehler < 3 ? Haus.hinausZumGraben(mc, p) : null;
+		if (hinausHaus != null || hausWeg) {
+			if (hinausHaus == null) {
+				hausWeg = false;
+				Reise.stopp();
+				tastenLos(mc);
+				Graben.neuPlanen();
+				return;
+			}
+			if (!hausWeg || !Reise.unterwegs()) {
+				Sicht.loslassen(mc);
+				hausWeg = true;
+				Reise.zuXZ(hinausHaus.getX(), hinausHaus.getZ(), 6);
+			}
+			oben(p, "geht vom Haus weg", ChatFormatting.AQUA);
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				hausFehler++;
+				hausWeg = false;
+				Reise.stopp();
+			}
 			return;
 		}
 		if (fortschritt && ticks % 40 == 7 && p.onGround() && steinpickenNoetig(p) && !gesperrt(mc, STEINPICKEN)) {
