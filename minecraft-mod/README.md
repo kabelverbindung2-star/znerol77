@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.64.0: **Der Hol-Bot denkt mehr mit.** `!hol essen` nimmt jetzt Felder, Heu, Melonen, Beeren und Tiere, backt Brot und zieht mit Knochen selbst Weizen. Er macht weiter, bis das Inventar voll ist oder du `!hol stop` schreibst; mit Zahl (`!hol essen 30`, `!hol brot 20`) hört er dort auf.
+    Mit ihm reden: `!hol keine Tiere töten`, `!hol keine Höhlen`, `!hol du darfst wieder Tiere jagen`, `!hol was machst du`, `!hol notizen`. Er merkt sich je Welt, wo er Tiere und Felder gesehen hat.
+    Für Erz geht er zuerst durch Höhlen und gräbt nur, wenn es keine gibt. Liegt das Eisen im Loch, macht er sich den Weg frei. Klappt ein klarer Auftrag an einer Stelle nicht, geht er woanders hin.
+    Es steht nirgends mehr, was er gerade macht (wieder einschalten: Rechtsklick auf die Kachel oder `!hol anzeige an`).
   - **Neu in 1.63.0: **Der Hol-Bot überlebt mehr.** Am Lohen-Spawner baut er schneller eine Deckung, schlägt mit kritischen Treffern zu, lockt die Lohen an und holt die Ruten, ohne hinauszulaufen. Das dauert aber noch lange.
     Behoben: Hatte er einen Block nur angefangen abzubauen, konnte er manchmal weder essen noch den Schild heben.
     Im Loch mauert er sich jetzt auch in einer Ecke ein, wenn die Monster noch weit genug weg sind.

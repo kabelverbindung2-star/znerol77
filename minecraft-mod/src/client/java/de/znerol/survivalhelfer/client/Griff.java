@@ -240,6 +240,7 @@ final class Griff {
 
 	private static int aufhebenId = -1;
 	private static int aufhebenTicks;
+	private static int nahSeit;
 
 	/** Liegen gebliebene Sachen einsammeln. true = nichts (mehr) da, was sich lohnt. */
 	static boolean aufheben(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was, double weite) {
@@ -265,7 +266,13 @@ final class Griff {
 		}
 		aufhebenTicks++;
 		if (!Reise.unterwegs()) {
-			if (p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2) {
+			boolean nah = p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2;
+			nahSeit = nah ? nahSeit + 1 : 0;
+			if (nah && nahSeit > 18) {
+				nahSeit = 0; // liegt in einem Loch oder hinter einer Ecke: nicht dagegen springen, sondern den Weg freimachen
+				Reise.zu(e.blockPosition(), 0.7);
+				Reise.hoechstens(40);
+			} else if (nah) {
 				HolBot.gehe(mc, p, e.position(), p.horizontalCollision);
 				return false;
 			}
@@ -276,8 +283,10 @@ final class Griff {
 				mc.options.keyShift.setDown(e.getY() < p.getY() - 0.3);
 				return false;
 			}
-			Reise.zu(e.blockPosition(), 1.1);
-			Reise.hoechstens(80);
+			if (!Reise.unterwegs()) {
+				Reise.zu(e.blockPosition(), 1.1);
+				Reise.hoechstens(80);
+			}
 		}
 		if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 			aufhebenTicks = 9999;

@@ -6,10 +6,12 @@ import java.util.Collections;
 import java.util.Comparator;
 import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.PriorityQueue;
+import java.util.Set;
 import java.util.function.Predicate;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -869,6 +871,7 @@ final class HolBot {
 		spielerJagd = naechsteSpielerJagd;
 		naechsteSpielerJagd = false;
 		abgebaut = 0;
+		umgezogen = 0;
 		erlegt = 0;
 		verstaut = 0;
 		craftFehler = 0;
@@ -876,6 +879,9 @@ final class HolBot {
 		grabenLaeuft = false;
 		ausgraben = false;
 		hoehlen.clear();
+		hoehlenPlan = null;
+		hoehlenLeer = 0;
+		HOEHLEN_WAR.clear();
 		nebenJagd = false;
 		UNERREICHBAR.clear();
 		VERSCHONT.clear();
@@ -942,7 +948,49 @@ final class HolBot {
 	/** Gesetzt, während er am Ende noch die Hotbar ordnet. */
 	private static String schlussText;
 
+	/** Wie oft er bei diesem Auftrag schon woanders neu angefangen hat. */
+	private static int umgezogen;
+
+	/**
+	 * Ein klarer Auftrag ("!hol eisen 8") wird nicht nach dem ersten Problem aufgegeben: Er geht ein Stück weiter und macht dort weiter, wo er
+	 * war. false = darf oder soll er hier nicht (Modus mit eigenem Plan, zu oft probiert, anderer Auftrag).
+	 */
+	private static boolean dranbleiben(String grund) {
+		if (fortschritt || intern || umgezogen >= 8 || spielerJagd || monsterJagd || art != Art.ERZ && art != Art.SAMMELN && art != Art.JAGEN
+				|| grund.matches(".*(Spitzhacke|gestorben|Fehler|Kreativ|Werkzeug).*")) {
+			return false;
+		}
+		Art a = art;
+		Predicate<BlockState> was = sammelBlock;
+		String name = sammelName, ziel = zielName;
+		int menge = sammelZiel, hoehe = grabHoehe, jagd = jagdZiel, hab = abgebaut, tot = erlegt, nr = umgezogen + 1;
+		boolean stein = steinSuche;
+		melden(grund.replace("Gestoppt: ", "") + " Ich gehe woanders hin und mache dort weiter.", false);
+		Reise.stopp();
+		Sicht.loslassen(Minecraft.getInstance());
+		tastenLos(Minecraft.getInstance());
+		DANACH.addFirst(() -> {
+			art = a;
+			sammelBlock = was;
+			sammelName = name;
+			zielName = ziel;
+			sammelZiel = menge;
+			grabHoehe = hoehe;
+			jagdZiel = jagd;
+			steinSuche = stein;
+			beginnen();
+			abgebaut = hab;
+			erlegt = tot;
+			umgezogen = nr;
+		});
+		schrittStarten("Umziehen", new Umziehen());
+		return true;
+	}
+
 	static void stoppen(Minecraft mc, String grund) {
+		if (aktiv && grund != null && grund.startsWith("Gestoppt: ") && dranbleiben(grund)) {
+			return;
+		}
 		aktiv = false;
 		basenLauf = false;
 		Boot.abbrechen(mc);
@@ -2305,6 +2353,7 @@ final class HolBot {
 
 	/** Ein gutes Stück weiter weg gehen, dahin, wo er noch nicht war. */
 	private static final class Umziehen implements Schritt {
+		private static float kurs = Float.NaN;
 		private int ticks, versuche;
 
 		@Override
@@ -2314,9 +2363,10 @@ final class HolBot {
 			}
 			if (!Reise.unterwegs()) {
 				float w = Gemerkt.richtung(level, p, true, null);
-				if (Float.isNaN(w)) {
-					w = (float) Mensch.zufall(0, 360);
+				if (Float.isNaN(w)) { // überall Wasser: in einer Richtung bleiben, sonst schwimmt er im Kreis
+					w = Float.isNaN(kurs) ? (float) Mensch.zufall(0, 360) : kurs;
 				}
+				kurs = w;
 				Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(110));
 				Reise.zuXZ((int) z.x, (int) z.z, 10);
 			}
@@ -2446,12 +2496,9 @@ final class HolBot {
 			schauPunkt = null;
 			return;
 		}
-		pause = Mensch.ticks(von, bis);
-		if (Mensch.chance(0.08)) {
-			pause += Mensch.ticks(20, 45); // manchmal länger herumschauen
-		}
+		pause = Mensch.ticks(von / 3, bis / 3);
 		schauPunkt = null;
-		if (Mensch.chance(0.25)) { // nicht jedes Mal herumschauen
+		if (von >= 12 && Mensch.chance(0.3)) { // nur, wenn er irgendwo neu ankommt, nicht nach jedem Block
 			Entity e = p.level().getEntities(p, p.getBoundingBox().inflate(12), x -> x.isAlive() && !(x instanceof ItemEntity) && p.hasLineOfSight(x))
 					.stream().findAny().orElse(null);
 			schauPunkt = e != null && Mensch.chance(0.6) ? e.getEyePosition() : Mensch.umschauPunkt(p);
@@ -2640,7 +2687,9 @@ final class HolBot {
 						: "Hier sehe ich nichts Reifes. Versuch es später nochmal.");
 			} else if (art == Art.VERSTAUEN) {
 				stoppen(mc, "Gestoppt: Keine Kiste oder kein Fass in der Nähe, an das ich drankomme.");
-			} else if (art == Art.ERZ && hoehleStarten(p, level)) {
+			} else if (art == Art.ERZ && vordenken(p, level)) {
+				return;
+			} else if (art == Art.ERZ && hoehlenPlan == null && !hoehlenErlaubt(p, level) && hoehleStarten(p, level)) {
 				if (hoehlen.size() <= 1) {
 					melden("Da ist eine Höhle. Ich schaue dort nach Erz (geht schneller als graben).", false);
 				}
@@ -2652,9 +2701,9 @@ final class HolBot {
 				erkunden(mc, p, level);
 			} else if (ausgrabenStarten(mc, p, level)) {
 				erkundet = 0; // erst nach oben, dort nochmal suchen
-			} else if (abgebaut > 0 && art == Art.SAMMELN) {
+			} else if (abgebaut > 0 && art == Art.SAMMELN && !dranbleiben("Hier ist nichts mehr.")) {
 				fertig(mc, "Nur " + abgebaut + "x " + sammelName + " gefunden. Ich habe mich überall umgeschaut, mehr ist hier nicht.");
-			} else {
+			} else if (art != Art.SCHRITT) {
 				stoppen(mc, "Gestoppt: Ich habe mich " + maxErkunden() + "-mal umgeschaut und kein " + sammelName + " gefunden.");
 			}
 			return;
@@ -2973,6 +3022,73 @@ final class HolBot {
 	 * Erz suchen: eine Höhle in der Nähe (offen erreichbar, ohne Himmel, etwas tiefer, viel Luft) ist schneller als
 	 * graben. Höchstens 6 Höhlen pro Aufgabe, jede nur einmal.
 	 */
+	private static Hoehlen.Plan hoehlenPlan;
+	private static int hoehlenIndex;
+	private static int hoehlenLeer;
+	private static int hoehlenLeerY;
+	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
+
+	private static boolean hoehlenErlaubt(LocalPlayer p, ClientLevel level) {
+		return !Regeln.gilt(Regeln.KEINE_HOEHLEN) && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !(Durchspielen.an && stufe(p, "_chestplate") < 3);
+	}
+
+	/**
+	 * Erst denken, dann graben: Durch welche Höhle kommt er zu Fuß an Erz? Dorthin geht er. Gibt es keine offene Höhle, gräbt er sich zur
+	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
+	 */
+	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
+		if (hoehlenLeer >= 4 || !hoehlenErlaubt(p, level)) {
+			return false;
+		}
+		// Nach jedem Erz von hier aus neu rechnen: sonst läuft er quer durch die Höhle und wieder zurück
+		if (hoehlenPlan == null || hoehlenIndex > 0) {
+			hoehlenPlan = new Hoehlen.Plan(p, stehPlatz(level, p), sammelBlock, grabHoehe, HOEHLEN_WAR);
+			hoehlenIndex = 0;
+		}
+		if (!hoehlenPlan.fertig()) {
+			return true;
+		}
+		while (hoehlenIndex < hoehlenPlan.funde.size()) {
+			Hoehlen.Fund f = hoehlenPlan.funde.get(hoehlenIndex++);
+			BlockPos b = f.erz();
+			if (!sammelBlock.test(level.getBlockState(b)) || UNERREICHBAR.contains(b)) {
+				continue;
+			}
+			hoehlenLeer = 0;
+			Reise.zu(f.steh(), 0.9);
+			Reise.nurLaufen();
+			block = b;
+			erkunden = false;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
+		}
+		BlockPos ziel = hoehlenPlan.tief != null ? hoehlenPlan.tief : hoehlenPlan.zu;
+		boolean laufen = hoehlenPlan.tief != null;
+		hoehlenPlan = null;
+		hoehlenLeer++;
+		if (ziel == null) {
+			hoehlenLeer = 99;
+			hoehlenLeerY = p.getBlockY();
+			return false;
+		}
+		// Nur wenn er wirklich am Wasser steht (aus einer Höhle läuft er nicht wieder hoch)
+		if (!laufen && level.canSeeSky(p.blockPosition()) && insTrockene(p)) {
+			return true;
+		}
+		HOEHLEN_WAR.add(ziel);
+		melden(laufen ? "Da ist eine Höhle. Ich schaue dort nach Erz." : "Unter mir ist eine Höhle, zu der grabe ich mich durch.", false);
+		Reise.zu(ziel, 1.5);
+		if (laufen) {
+			Reise.nurLaufen();
+		}
+		grabenLaeuft = false;
+		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
 	private static boolean hoehleStarten(LocalPlayer p, ClientLevel level) {
 		if (hoehlen.size() >= 6 || level.dimension() == net.minecraft.world.level.Level.NETHER || Durchspielen.an && stufe(p, "_chestplate") < 3) {
 			return false; // ohne Rüstung nicht in Höhlen
@@ -3034,24 +3150,35 @@ final class HolBot {
 		return null;
 	}
 
+	/** Nicht am Wasser anfangen zu graben, sonst läuft die Treppe voll. true = er geht erst ein Stück weg. */
+	private static boolean insTrockene(LocalPlayer p) {
+		if (unterErde(p) || trockenVersuche >= 4) {
+			return false;
+		}
+		BlockPos t = trockenerPlatz((ClientLevel) p.level(), p.blockPosition());
+		if (t == null && p.isInWater()) {
+			return dranbleiben("Hier ist nur Wasser."); // erst an Land
+		}
+		if (t == null || t.equals(p.blockPosition())) {
+			return false;
+		}
+		trockenVersuche++;
+		Reise.zu(t, 2);
+		Reise.hoechstens(120);
+		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
 			stoppen(mc, "Gestoppt: Zum Graben brauche ich eine Spitzhacke (!hol pickaxe).");
 			return;
 		}
-		if (!grabenLaeuft && !unterErde(p) && trockenVersuche < 4) {
-			// Nicht am Wasser anfangen, sonst läuft die Treppe voll
-			BlockPos t = trockenerPlatz((ClientLevel) p.level(), p.blockPosition());
-			if (t != null && !t.equals(p.blockPosition())) {
-				trockenVersuche++;
-				Reise.zu(t, 2);
-				Reise.hoechstens(120);
-				erkunden = true;
-				phase = Phase.REISEN;
-				ticks = 0;
-				return;
-			}
+		if (!grabenLaeuft && insTrockene(p)) {
+			return;
 		}
 		if (!grabenLaeuft) {
 			grabenLaeuft = true;
@@ -3442,6 +3569,13 @@ final class HolBot {
 			tastenLos(mc);
 			stoppen(mc, null);
 			weiterIn = 12;
+			return;
+		}
+		if (art == Art.ERZ && hoehlenLeer == 99 && hoehlenLeerY - p.getBlockY() >= 12 && p.onGround()) {
+			hoehlenLeer = 0; // weiter unten nochmal schauen, ob eine Höhle in der Nähe ist
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			phase = Phase.SUCHEN;
 			return;
 		}
 		if (ticks % 10 == 0) {
@@ -4528,7 +4662,7 @@ final class HolBot {
 	private static void aufsammeln(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		ItemEntity item = level.getEntitiesOfClass(ItemEntity.class, new AABB(block).inflate(art == Art.RUECKWEG ? 8 : 4), e -> e.isAlive())
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
-		if (item == null || ticks > (jagt() ? 80 : art == Art.RUECKWEG ? 400 : 60)) {
+		if (item == null || ticks > (jagt() ? 80 : art == Art.RUECKWEG ? 400 : art == Art.FARM ? 60 : 260)) {
 			tastenLos(mc);
 			if (jagt() && item == null && ticks < 25) {
 				return; // Beim Jagen fallen die Sachen erst kurz nach dem Tod
@@ -4544,7 +4678,15 @@ final class HolBot {
 			}
 			return;
 		}
-		gehe(mc, p, item.position(), p.horizontalCollision);
+		if (jagt() || art == Art.FARM || art == Art.RUECKWEG) {
+			gehe(mc, p, item.position(), p.horizontalCollision);
+			return;
+		}
+		// Liegt es im Loch hinter dem abgebauten Block, kommt er nur hin, wenn er sich Platz macht: das plant der Wegfinder
+		if (!Griff.aufheben(mc, p, s -> s.is(item.getItem().getItem()), 5)) {
+			return;
+		}
+		ticks = 1000; // dieses hier lohnt sich nicht
 	}
 
 	// ------------------------------------------------------------------ Farm
