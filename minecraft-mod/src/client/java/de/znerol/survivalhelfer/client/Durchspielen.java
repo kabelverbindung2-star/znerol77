@@ -493,6 +493,9 @@ final class Durchspielen {
 				}
 			}
 			if (!Reise.unterwegs()) {
+				if (p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && p.level().canSeeSky(p.blockPosition())) {
+					winkel = Meer.trocken((ClientLevel) p.level(), p.position(), winkel, 90); // nicht hinaus aufs Meer
+				}
 				Vec3 r = Vec3.directionFromRotation(0, winkel);
 				Reise.zuXZ((int) (p.getX() + r.x * weit), (int) (p.getZ() + r.z * weit), 6);
 			}

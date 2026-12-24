@@ -323,6 +323,7 @@ final class HolBot {
 			fortschritt = true;
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
+			Haus.beetLaeufe = 0;
 			Haus.ernten = 0;
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
 			Haus.zaubern = w.matches(".*(zaubern|zaubertisch)");
@@ -336,7 +337,7 @@ final class HolBot {
 						+ "Diamanten, Obsidian), Lapislazuli dazu, und verzaubere deine gute Ausrüstung. Das dauert. Stoppen: !hol stop";
 			}
 			if (Haus.besser) {
-				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster, ein Bett und ein Gehege mit Kühen. "
+				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster, ein Bett, ein Gehege mit Kühen und (mit einem Eimer) ein Zuckerrohrbeet. "
 						+ "Stoppen: !hol stop";
 			}
 			return "Modus \"Haus\": Ich hole Holz und Bruchstein, suche einen flachen Platz und baue ein Haus mit Dach, Tür, Kisten, Ofen und "
@@ -919,6 +920,9 @@ final class HolBot {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
 			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (Durchspielen.an ? 45 : 180)));
 			weiterIn = 60;
+			if (grund.startsWith("Gestoppt: ") && !grund.contains("gestorben") && !grund.contains("Fehler")) {
+				grund = "Das ging gerade nicht (" + grund.substring(10).replaceAll("[.!]$", "") + "). Ich mache erst etwas anderes.";
+			}
 		}
 		sortiertNur = false;
 		Sicht.loslassen(mc);
@@ -1349,6 +1353,12 @@ final class HolBot {
 		}
 		// Ein Creeper im Getümmel ist das Gefährlichste: zuerst um ihn kümmern, egal wer sonst noch zuschlägt
 		if (!basenLauf && (monsterJagd || fortschritt || Einstellungen.BOT_MONSTER.wert() == 3) && creeperZuerst(mc, p)) {
+			unterbrochen = true;
+			return;
+		}
+		// Ertrunkene im tiefen Wasser: nicht kämpfen, sofort zum nächsten Land schwimmen
+		if (!monsterJagd && !spielerJagd && Meer.tick(mc, p, level)) {
+			oben(p, "schwimmt vor Ertrunkenen weg", ChatFormatting.RED);
 			unterbrochen = true;
 			return;
 		}

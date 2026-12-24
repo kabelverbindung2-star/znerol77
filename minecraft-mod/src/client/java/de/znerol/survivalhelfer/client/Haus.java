@@ -69,6 +69,8 @@ final class Haus {
 		boolean start;
 		/** Tiergehege: Bodenblock in der Mitte, und wann die Tiere zuletzt Weizen bekommen haben. */
 		int[] gehege;
+		/** Zuckerrohrbeet: das Wasserloch in der Mitte. */
+		int[] beet;
 		long gefuettert = -1000000;
 	}
 
@@ -110,10 +112,15 @@ final class Haus {
 		m.mitte = null;
 		m.feld = null;
 		m.fehlt = null;
+		m.gehege = null;
+		m.beet = null;
+		m.start = false;
 		m.tisch = false;
 		m.fertig = false;
 		kasten = null;
 		feldKasten = null;
+		zaunKasten = null;
+		beetKasten = null;
 		speichern();
 	}
 
@@ -130,13 +137,13 @@ final class Haus {
 	}
 
 	/** Liest auch der Wegfinder in seinem eigenen Thread. */
-	private static volatile Kasten kasten, feldKasten, zaunKasten;
+	private static volatile Kasten kasten, feldKasten, zaunKasten, beetKasten;
 	private static Object kastenWelt;
 
 	/** Gehört der Block zum eigenen Haus oder Feld? Dann lässt der Bot ihn bei allem anderen in Ruhe. */
 	static boolean gehoert(BlockPos b) {
-		Kasten k = kasten, f = feldKasten, z = zaunKasten;
-		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b);
+		Kasten k = kasten, f = feldKasten, z = zaunKasten, r = beetKasten;
+		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b);
 	}
 
 	static void kastenPruefen(Minecraft mc) {
@@ -144,6 +151,7 @@ final class Haus {
 			kasten = null;
 			feldKasten = null;
 			zaunKasten = null;
+			beetKasten = null;
 			kastenWelt = null;
 			return;
 		}
@@ -154,6 +162,7 @@ final class Haus {
 		kasten = null;
 		feldKasten = null;
 		zaunKasten = null;
+		beetKasten = null;
 		if (mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
 			kastenSetzen(merk(mc));
 		}
@@ -161,6 +170,8 @@ final class Haus {
 
 	static void kastenSetzen(Merk m) {
 		BlockPos h = ort(m.mitte), f = ort(m.feld), g = ort(m.gehege);
+		BlockPos z = ort(m.beet);
+		beetKasten = z == null ? null : new Kasten(z.offset(-1, -1, -1), z.offset(1, 1, 1));
 		zaunKasten = g == null ? null : new Kasten(g.offset(-3, 0, -3), g.offset(3, 1, 3));
 		kasten = h == null ? null : new Kasten(h.offset(-4, 0, -4), h.offset(4, 8, 4));
 		feldKasten = f == null ? null : new Kasten(f.offset(-3, -1, -3), f.offset(3, 1, 3));
@@ -326,6 +337,12 @@ final class Haus {
 		if (p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
 			return false;
 		}
+		// Mitten im See oder Meer: erst an Land, dort gibt es Holz, Stein und Tiere
+		if (p.isInWater() && !HolBot.unterErde(p) && p.level().getFluidState(p.blockPosition().below(2)).is(net.minecraft.tags.FluidTags.WATER)
+				&& !HolBot.gesperrt(mc, "An Land gehen")) {
+			plan.add(new Object[] {"An Land gehen", (Runnable) () -> HolBot.schrittStarten("An Land gehen", new EndSchritte.AnLand())});
+			return true;
+		}
 		nurSchafe = false;
 		nurKuehe = false;
 		int essen = hat(p, HolBot::istEssen);
@@ -398,6 +415,7 @@ final class Haus {
 		feldPlanen(mc, p, m, plan);
 		if (besser) {
 			verbessern(mc, p, m, plan);
+			beetPlanen(mc, p, m, plan);
 			Gehege.planen(mc, p, m, plan);
 		}
 		if (m.tisch != steht(m, p, TISCH)) {
@@ -457,7 +475,7 @@ final class Haus {
 
 	private static final Set<String> IM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Ersatz-Spitzhacken", "Holzboden", "Bett aufstellen", "Fertig", "Verzaubern", "Schild", "Sachen für das Haus craften");
 
-	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern");
+	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern", "Zuckerrohrbeet anlegen");
 
 	private static boolean drinnen(Merk m, LocalPlayer p) {
 		BlockPos o = ort(m.mitte);
@@ -474,7 +492,7 @@ final class Haus {
 					+ (Zaubern.zuTeuer > p.experienceLevel ? " (mir fehlen Level: ich brauche mindestens " + Zaubern.zuTeuer + ")" : "") + ". Sag später nochmal !haus zaubern.");
 		}
 		if (!besser) {
-			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen).";
+			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohr).";
 		}
 		List<String> offen = new ArrayList<>();
 		if (!umbauOffen(m, p, FENSTER).isEmpty()) {
@@ -933,6 +951,12 @@ final class Haus {
 				for (int i = -r; i <= r && wert < bestWert; i++) {
 					for (int k = -r; k <= r; k++) {
 						BlockPos b = c.offset(i, 0, k);
+						if (zaunKasten != null && r != 3 && b.getX() >= zaunKasten.a.getX() - 1 && b.getX() <= zaunKasten.b.getX() + 1 && b.getZ() >= zaunKasten.a.getZ() - 1
+								&& b.getZ() <= zaunKasten.b.getZ() + 1 || beetKasten != null && r != 1 && b.getX() >= beetKasten.a.getX() - 1 && b.getX() <= beetKasten.b.getX() + 1
+								&& b.getZ() >= beetKasten.a.getZ() - 1 && b.getZ() <= beetKasten.b.getZ() + 1) {
+							wert += 99; // da ist schon das Gehege oder das Beet
+							break;
+						}
 						if (feldKasten != null && b.getX() >= feldKasten.a.getX() - 1 && b.getX() <= feldKasten.b.getX() + 1 && b.getZ() >= feldKasten.a.getZ() - 1
 								&& b.getZ() <= feldKasten.b.getZ() + 1) {
 							wert += 99; // da ist schon das Feld
@@ -1050,29 +1074,83 @@ final class Haus {
 	}
 
 	/** 5x5 Feld: ebnen, Wasser in die Mitte, hacken, säen. */
+	/** Was am Beet noch fehlt: 5 = Wasser und vier Rohre, 0 = fertig. */
+	private static int beetOffen(Merk m, LocalPlayer p) {
+		BlockPos b = ort(m.beet);
+		int n = p.level().getBlockState(b).getFluidState().isSource() ? 0 : 3; // ohne Wasser wächst nichts
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			n += p.level().getBlockState(b.relative(d).above()).is(Blocks.SUGAR_CANE) ? 0 : 1;
+		}
+		return n;
+	}
+
+	static int beetLaeufe;
+
+	/** Zuckerrohrbeet neben dem Haus: für Papier und Bücher. Nur, wenn er Eimer und Zuckerrohr bekommt. */
+	private static void beetPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		if (m.beet != null && beetOffen(m, p) <= 2 || beetLaeufe > 3 || HolBot.gesperrt(mc, "Zuckerrohrbeet anlegen")) {
+			return;
+		}
+		boolean wasser = m.beet != null && p.level().getBlockState(ort(m.beet)).getFluidState().isSource();
+		boolean eimer = hat(p, s -> s.is(Items.BUCKET)) > 0 || hat(p, s -> s.is(Items.WATER_BUCKET)) > 0;
+		if (!wasser && !eimer) {
+			return; // ohne Eimer lohnt es sich nicht
+		}
+		if (m.beet == null) {
+			BlockPos b = wieseSuchen((ClientLevel) p.level(), m, 1, 40);
+			if (b == null) {
+				return;
+			}
+			m.beet = new int[] {b.getX(), b.getY(), b.getZ()};
+			speichern();
+			kastenSetzen(m);
+		}
+		if (hat(p, s -> s.is(Items.SUGAR_CANE)) < Math.min(2, beetOffen(m, p) - (wasser ? 2 : 5))) {
+			plan.add(new Object[] {"Zuckerrohr für das Beet", (Runnable) () -> HolBot.schrittStarten("Zuckerrohr", Zaubern.rohr(4))});
+		}
+		if (!wasser && hat(p, s -> s.is(Items.WATER_BUCKET)) == 0) {
+			plan.add(new Object[] {"Eimer füllen", (Runnable) () -> HolBot.schrittStarten("Wassereimer", new Durchspielen.WasserHolen())});
+		}
+		plan.add(new Object[] {"Zuckerrohrbeet anlegen", (Runnable) () -> {
+			beetLaeufe++;
+			HolBot.schrittStarten("Zuckerrohrbeet", new Feld(true));
+		}});
+	}
+
 	private static final class Feld implements HolBot.Schritt {
 		private int ticks, proTeil;
 		private String was = "legt das Feld an";
 		private final Map<BlockPos, Integer> fehler = new HashMap<>();
 		private BlockPos letztes;
+		/** Statt Weizen: ein Wasserloch mit vier Zuckerrohren rundherum. */
+		private final boolean beet;
+
+		Feld() {
+			this(false);
+		}
+
+		Feld(boolean beet) {
+			this.beet = beet;
+			was = beet ? "legt das Zuckerrohrbeet an" : was;
+		}
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			Merk m = merk(mc);
-			if (++ticks > 20 * 60 * 6 || m.feld == null) {
+			if (++ticks > 20 * 60 * 6 || (beet ? m.beet : m.feld) == null) {
 				return "!Das Feld dauert zu lange.";
 			}
 			if (ticks % 40 == 0 && insBett(mc, p)) {
 				Reise.stopp();
 				return "Es wird dunkel, ich gehe schlafen.";
 			}
-			BlockPos f = ort(m.feld), ziel = null;
+			BlockPos f = ort(beet ? m.beet : m.feld), ziel = null;
 			int art = 9;
 			double nah = 1e9;
 			for (int x = -2; x <= 2; x++) {
 				for (int z = -2; z <= 2; z++) {
 					BlockPos b = f.offset(x, 0, z);
-					if (fehler.getOrDefault(b, 0) > 2) {
+					if (fehler.getOrDefault(b, 0) > 2 || beet && Math.abs(x) + Math.abs(z) > 1) {
 						continue;
 					}
 					int a = arbeit(level, p, b, x == 0 && z == 0);
@@ -1086,6 +1164,9 @@ final class Haus {
 			}
 			if (ziel == null || art == 9) {
 				HolBot.tastenLos(mc);
+				if (beet) {
+					return beetOffen(m, p) <= 2 ? "Das Zuckerrohrbeet ist fertig." : "!Das Zuckerrohrbeet klappt hier nicht richtig.";
+				}
 				int[] o = feldOffen(m, p);
 				return o[0] + o[1] <= 3 ? "Das Feld ist fertig." : "!Das Feld klappt hier nicht richtig.";
 			}
@@ -1160,9 +1241,9 @@ final class Haus {
 					r = Griff.klicken(mc, p, ziel, Direction.UP, s -> s.is(ItemTags.HOES));
 				}
 				default -> {
-					was = "sät Weizen";
+					was = beet ? "pflanzt Zuckerrohr" : "sät Weizen";
 					Sicht.loslassen(mc);
-					r = Griff.klicken(mc, p, ziel, Direction.UP, s -> s.is(Items.WHEAT_SEEDS));
+					r = Griff.klicken(mc, p, ziel, Direction.UP, s -> s.is(beet ? Items.SUGAR_CANE : Items.WHEAT_SEEDS));
 				}
 			}
 			if (r == Griff.GEHT_NICHT) {
@@ -1197,6 +1278,9 @@ final class Haus {
 			if (o.blocksMotion() || level.getBlockState(b.above(2)).blocksMotion()) {
 				return 0;
 			}
+			if (beet && !mitte && o.is(Blocks.SUGAR_CANE)) {
+				return 9;
+			}
 			if (!o.isAir() && !(o.getBlock() instanceof net.minecraft.world.level.block.CropBlock) && !s.is(Blocks.FARMLAND)) {
 				return 0; // Gras und Blumen
 			}
@@ -1211,6 +1295,9 @@ final class Haus {
 			}
 			if (s.isAir() || s.canBeReplaced()) {
 				return 1;
+			}
+			if (beet) {
+				return acker(s) && o.isAir() && hat(p, x -> x.is(Items.SUGAR_CANE)) > 0 ? 5 : 9;
 			}
 			if (acker(s) && !s.is(Blocks.FARMLAND)) {
 				return hat(p, x -> x.is(ItemTags.HOES)) > 0 ? 4 : 9;
@@ -1389,7 +1476,7 @@ final class Haus {
 		if (HolBot.stufe(p, "_pickaxe") <= 2 && hat(p, s -> s.is(ItemTags.LOGS)) * 4 + hat(p, s -> s.is(ItemTags.PLANKS)) < 12) {
 			plan.add(new Object[] {"Holz für unterwegs", "holz 6"}); // für neue Werkzeuge unten im Gang
 		}
-		if (HolBot.stufe(p, "_pickaxe") == 2 && hat(p, s -> s.is(Items.STONE_PICKAXE)) < 3
+		if (HolBot.stufe(p, "_pickaxe") <= 2 && hat(p, s -> s.is(Items.STONE_PICKAXE)) < 3
 				&& hat(p, s -> s.is(net.minecraft.tags.ItemTags.STONE_TOOL_MATERIALS)) >= 6) {
 			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
 		}

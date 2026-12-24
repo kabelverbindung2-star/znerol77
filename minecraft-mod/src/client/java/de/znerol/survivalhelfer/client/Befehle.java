@@ -18,7 +18,7 @@ final class Befehle {
 			{"!hol monster [Anzahl]", "Monster töten"},
 			{"!hol pvp / !hol spieler <Name>", "gegen Spieler kämpfen (nur freigegebene Server)"},
 			{"!haus", "baut ein Haus mit Kisten, Ofen, Fackeln und Weizenfeld (holt alles selbst)"},
-			{"!haus besser", "macht das Haus schöner: Holzboden, Fenster, Bett, mehr Licht, Gehege mit Kühen"},
+			{"!haus besser", "macht das Haus schöner: Holzboden, Fenster, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohrbeet"},
 			{"!haus zaubern", "baut einen Zaubertisch ins Haus und verzaubert deine gute Ausrüstung"},
 			{"!haus neu", "vergisst das alte Haus und baut woanders ein neues"},
 			{"!hol besser", "Modus \"Immer besser werden\" (plant selbst, bis du stoppst)"},

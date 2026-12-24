@@ -159,6 +159,10 @@ final class Zaubern {
 	// ------------------------------------------------------------------ Zuckerrohr
 
 	/** Zuckerrohr abbauen; das unterste Stück bleibt stehen, dann wächst es nach. */
+	static HolBot.Schritt rohr(int genug) {
+		return new Rohr(genug);
+	}
+
 	private static final class Rohr extends Durchspielen.Basis {
 		private final int genug;
 		private final Set<BlockPos> schlecht = new HashSet<>();
