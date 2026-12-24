@@ -169,7 +169,7 @@ final class Pfeile {
 			}
 			double g = gefahr(p, bahnen, ich(p, w, false));
 			float bezug = Float.isNaN(wunsch) ? lauf : wunsch;
-			g += i < 0 ? 0.3 : Float.isNaN(bezug) ? 0.2 : Math.abs(Mth.wrapDegrees(w - bezug)) / 180 * 0.6;
+			g += i < 0 ? 0.8 : Float.isNaN(bezug) ? 0.2 : Math.abs(Mth.wrapDegrees(w - bezug)) / 180 * 1.6;
 			if (g < beste) {
 				beste = g;
 				richtung = w;

@@ -200,33 +200,23 @@ final class MaceHelfer {
 		return false;
 	}
 
+	/** So viele Ticks schaut er voraus. Genau so weit hinkt die weiche Drehung hinterher, beides hebt sich auf. */
+	private static final int VORAUS = 3;
+
 	/**
-	 * Schaut nicht dem Gegner hinterher, sondern gleich dorthin, wo er beim Aufprall ist: eigenen Fall und seinen Weg Tick für
-	 * Tick vorausrechnen, bis er in Reichweite kommt, und den Blick in genau dieser Zeit weich dorthin bringen.
+	 * Schaut dem Gegner nicht hinterher, sondern dorthin, wo er (von deiner Augenhöhe aus) in ein paar Ticks zu sehen ist,
+	 * höchstens bis zu dem Moment, in dem er in Reichweite kommt. Deshalb kommt der Blick beim tiefen Fallen rechtzeitig an.
 	 */
 	private static void vorausZielen(LocalPlayer p, Vec3 jetzt, int staerke) {
-		Vec3 auge = p.getEyePosition();
+		Vec3 besteAuge = p.getEyePosition();
 		Vec3 v = p.getDeltaMovement();
 		AABB box = ziel.getBoundingBox();
 		double weit = p.entityInteractionRange() - 0.25;
-		Vec3 besteAuge = auge, besterOrt = jetzt;
-		double beste = 1e9;
-		int n = 0;
-		for (int t = 0; t <= 30; t++) {
-			double lauf = Math.min(t, 12) * 0.9; // so lange geht er wohl kaum genau geradeaus weiter
-			Vec3 weg = new Vec3(zielTempo.x * lauf, 0, zielTempo.z * lauf);
-			double d = Math.sqrt(box.move(weg).distanceToSqr(auge));
-			if (d < beste) {
-				beste = d;
-				besteAuge = auge;
-				besterOrt = jetzt.add(weg);
-				n = t;
-			}
-			if (d <= weit) {
-				break;
-			}
+		Vec3 besterOrt = jetzt;
+		for (int t = 0; t < VORAUS && Math.sqrt(box.move(besterOrt.subtract(jetzt)).distanceToSqr(besteAuge)) > weit; t++) {
 			v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
-			auge = auge.add(v);
+			besteAuge = besteAuge.add(v);
+			besterOrt = besterOrt.add(zielTempo.x, 0, zielTempo.z);
 		}
 		Vec3 r = besterOrt.add(wackelX, ziel.getBbHeight() * 0.65 + wackelY, -wackelX * 0.7).subtract(besteAuge);
 		double seitlich = r.horizontalDistance();
@@ -234,7 +224,7 @@ final class MaceHelfer {
 		// Fast genau unter dir ist die Richtung beliebig: dann nur nach unten schauen, nicht im Kreis drehen
 		yaw = p.getYRot() + Mth.wrapDegrees(yaw - p.getYRot()) * (float) Mth.clamp((seitlich - 0.25) / 0.6, 0, 1);
 		float pitch = (float) -Math.toDegrees(Math.atan2(r.y, seitlich));
-		Zielhilfe.ziel(p, yaw, pitch, Mth.clamp(n - 2, 2, 12) * 0.05, 100 + staerke * 130);
+		Zielhilfe.ziel(p, yaw, pitch, 4.7 * VORAUS * 0.05 / 2, 100 + staerke * 130);
 	}
 
 	private static void zielVergessen() {

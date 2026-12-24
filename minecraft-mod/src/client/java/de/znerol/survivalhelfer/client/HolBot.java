@@ -1617,6 +1617,10 @@ final class HolBot {
 			if (allein && !creeper && (fliehTicks % 5 == 1) && verschanzen(mc, p)) {
 				return;
 			}
+			if (allein && !creeper && hinausbauen(mc, p)) {
+				oben(p, "baut sich aus dem Loch", ChatFormatting.RED);
+				return;
+			}
 			if (Lage.gefangen(p)) {
 				// Eingebaut oder im Loch: Weglaufen geht nicht. Nicht so tun, als ob, sondern zuhauen
 				oben(p, "kommt hier nicht weg und kämpft gegen " + monster.getName().getString(), ChatFormatting.RED);
@@ -1670,6 +1674,10 @@ final class HolBot {
 			}
 			kampfTicks++;
 			unterbrochen = true;
+			if (!monsterJagd && !(monster instanceof Creeper) && hinausbauen(mc, p)) {
+				oben(p, "baut sich aus dem Loch", ChatFormatting.RED);
+				return;
+			}
 			kaempfen(mc, p, monster);
 			return;
 		}
@@ -3048,6 +3056,9 @@ final class HolBot {
 			boolean noetig = monster != null && (!bewaffnet || p.getHealth() <= 7) && nah < ab
 					&& (kaempfbar(monster) || monster instanceof Creeper) && level.canSeeSky(p.blockPosition());
 			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2 || Lage.gefangen(p)) {
+				if (noetig && Lage.gefangen(p) && !(monster instanceof Creeper) && (verschanzen(mc, p) || hinausbauen(mc, p))) {
+					return true;
+				}
 				return false; // im Loch kann er nicht weglaufen, da muss er sich wehren
 			}
 			if (verschanzen(mc, p)) {
@@ -3109,6 +3120,54 @@ final class HolBot {
 		return false;
 	}
 
+	/**
+	 * Im Loch, und die Monster sind schon mit drin: springen und Blöcke unter sich setzen, bis er oben ist. Unten kommen sie
+	 * nicht mehr an ihn heran. true = hat damit angefangen.
+	 */
+	private static boolean hinausbauen(Minecraft mc, LocalPlayer p) {
+		if (!p.onGround() || p.isInWater() || p.tickCount - hinausgebaut < 80 && p.tickCount >= hinausgebaut || !Lage.gefangen(p) || schuetzeDa(p)) {
+			return false;
+		}
+		int drin = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(5), x -> x instanceof Enemy && x.isAlive() && kaempfbar(x))) {
+			if (e.getY() > p.getY() + 1.4) {
+				return false; // oben am Rand wartet noch eins: da käme er ihm genau entgegen
+			}
+			if (e.position().subtract(p.position()).horizontalDistance() < 2.2) {
+				return false; // zu nah: es steht im Weg, der Block ließe sich nicht setzen. Dann lieber zuhauen
+			}
+			drin++;
+		}
+		boolean waffe = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
+		if (drin == 0 || waffe && drin == 1 && p.getHealth() > 9 || waffe && p.getHealth() > 14) {
+			return false; // das schafft er auch so
+		}
+		ClientLevel level = (ClientLevel) p.level();
+		BlockPos f = p.blockPosition();
+		int hoch = 0;
+		// So hoch, dass er über den Rand sieht (mindestens drei, dann reicht kein Zombie mehr hinauf)
+		for (int i = 1; i <= 6; i++) {
+			if (!frei(level, f.above(i + 1))) {
+				return false;
+			}
+			boolean wand = false;
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				wand |= !frei(level, f.above(i - 1).relative(d));
+			}
+			hoch = i;
+			if (!wand && i >= 3) {
+				break;
+			}
+		}
+		if (zaehlen(p, Werkbank::bauBlock) < hoch) {
+			return false;
+		}
+		hinausgebaut = p.tickCount;
+		turmStarten(mc, p, hoch, null);
+		return true;
+	}
+
+	private static int hinausgebaut = -9999;
 	private static int verschanzt = -9999;
 
 	/**
@@ -3133,6 +3192,12 @@ final class HolBot {
 			int t = Lage.tiefe(p);
 			if (t < 0 || t > 0 && !Schutz.lochMoeglich(p)) {
 				return false;
+			}
+			// Graben dauert: nur, wenn er fertig ist, bevor das erste Monster herunterspringt
+			for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(12), x -> x instanceof Enemy && x.isAlive())) {
+				if (t > 0 && (e.distanceTo(p) - 1.5) / 0.2 < 12 + t * 16) {
+					return false;
+				}
 			}
 			Sicht.loslassen(mc);
 			tastenLos(mc);
