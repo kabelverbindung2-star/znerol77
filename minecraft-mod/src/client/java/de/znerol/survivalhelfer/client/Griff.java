@@ -396,6 +396,13 @@ final class Griff {
 		}
 	}
 
+	/** Wie {@link Blocksuche}, aber gleich jetzt (nur für wenige Chunks). */
+	static List<BlockPos> sofort(LocalPlayer p, int chunks, int hoechstens, Predicate<BlockState> was, BiPredicate<ClientLevel, BlockPos> auch) {
+		Blocksuche s = new Blocksuche(p, chunks, hoechstens, was, auch);
+		s.run();
+		return s.funde;
+	}
+
 	/** Liegt der Block an Luft (oder Wasser)? Ganz eingeschlossene Blöcke kann er nicht gesehen haben. */
 	static boolean offen(ClientLevel level, BlockPos b) {
 		for (Direction d : Direction.values()) {

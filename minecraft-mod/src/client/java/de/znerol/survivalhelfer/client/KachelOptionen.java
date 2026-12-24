@@ -270,6 +270,8 @@ public final class KachelOptionen {
 			case "holbot" -> {
 				l.add(schalter(Einstellungen.BOT_RUHE, "Ruhige Anzeige", "Solange der Hol-Bot arbeitet, siehst du nur Basen: keine Wege, "
 						+ "Pfeile, Bauwerke, Items und Mobs."));
+				l.add(schalter(Einstellungen.BOT_ANZEIGE, "Sagt, was er macht", "Zeigt oben, was der Hol-Bot gerade macht, und schreibt Zwischenmeldungen in den Chat (nur für dich). "
+						+ "Aus: Es steht nirgends etwas, nur Antworten und das Ergebnis."));
 				l.add(schalter(Einstellungen.BOT_ZEIGEN, "Plan zeigen", "Zeigt den Weg (orange = hier sprintet er), "
 						+ "das Ziel, Monster und oben, was er gleich macht."));
 				l.add(regler(Einstellungen.BOT_MONSTER, "Bei Monstern", "Was der Hol-Bot macht, wenn ein Monster "

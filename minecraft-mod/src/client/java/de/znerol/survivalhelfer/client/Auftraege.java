@@ -95,7 +95,7 @@ final class Auftraege {
 		String[][] worte = {
 				{"diamant\\w*|diamond\\w*|dias?", "diamanten"}, {"eisen\\w*|iron", "eisen"}, {"gold\\w*", "gold"},
 				{"kohle|coal", "kohle"}, {"holz|wood", "holz"}, {"steine?|bruchsteine?|cobble\\w*", "stein"},
-				{"essen|fleisch|jag\\w*|nahrung", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
+				{"brot", "brot 16"}, {"essen|nahrung|futter", "essen 16"}, {"fleisch|jag\\w*", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
 				{"verstau\\w*|einlager\\w*|kisten?|truhen?", "verstauen"}, {"holzwerkzeug|starter", "starter"},
 				{"durchspiel\\w*|enderdrachen?", "durchspielen"}, {"monster|zombies?|skelette?", "monster"},
 				{"besser werden|immer besser", "besser"}};

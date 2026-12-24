@@ -211,8 +211,8 @@ final class HolBot {
 				net.fabricmc.fabric.api.client.command.v2.ClientCommands.literal("holbot").then(
 						net.fabricmc.fabric.api.client.command.v2.ClientCommands.argument("was",
 								com.mojang.brigadier.arguments.StringArgumentType.word()).executes(c -> {
-							melden(starten(Minecraft.getInstance(),
-									com.mojang.brigadier.arguments.StringArgumentType.getString(c, "was")), false);
+							antworten(starten(Minecraft.getInstance(),
+									com.mojang.brigadier.arguments.StringArgumentType.getString(c, "was")));
 							return 1;
 						}))));
 	}
@@ -239,7 +239,7 @@ final class HolBot {
 		String klein = n.toLowerCase(Locale.ROOT);
 		for (String kurz : new String[] {"!farm", "!jagen", "!verstauen", "!haus"}) {
 			if (klein.equals(kurz) || klein.startsWith(kurz + " ")) {
-				melden(starten(Minecraft.getInstance(), n.substring(1)), false);
+				antworten(starten(Minecraft.getInstance(), n.substring(1)));
 				return false;
 			}
 		}
@@ -248,14 +248,24 @@ final class HolBot {
 		}
 		String rest = n.substring(4).strip();
 		if (rest.equalsIgnoreCase("nein")) {
-			melden(BasenSuche.nein() ? "Okay, ich ziehe die Ersatz-Rüstung nicht an." : "Gerade gibt es nichts, wozu ich nein sagen könnte.", false);
+			antworten(BasenSuche.nein() ? "Okay, ich ziehe die Ersatz-Rüstung nicht an." : "Gerade gibt es nichts, wozu ich nein sagen könnte.");
+			return false;
+		}
+		String antwort = Reden.antwort(Minecraft.getInstance(), rest);
+		if (antwort != null) {
+			antworten(antwort);
 			return false;
 		}
 		if (rest.isEmpty()) {
-			melden("Sag dazu, was ich holen soll, z. B. !hol durchspielen. Alle Befehle stehen in !c", false);
+			antworten("Sag dazu, was ich holen soll, z. B. !hol durchspielen. Alle Befehle stehen in !c");
 			return false;
 		}
-		melden(Auftraege.ausText(Minecraft.getInstance(), rest), false);
+		String text = Auftraege.ausText(Minecraft.getInstance(), rest);
+		if (text.startsWith("Diesen Block kenne ich nicht") && rest.split("\\s+").length >= 3) {
+			Ki.fragen(Minecraft.getInstance(), "Der Hol-Bot soll das machen: " + rest); // einen ganzen Satz versteht die KI vielleicht
+			return false;
+		}
+		antworten(text);
 		return false;
 	}
 
@@ -270,6 +280,7 @@ final class HolBot {
 			Durchspielen.an = false;
 			Durchspielen.netherit = 0;
 			Haus.an = false;
+			Essen.an = false;
 			weiterIn = 0;
 		}
 		Float richtungWort = null;
@@ -563,7 +574,18 @@ final class HolBot {
 			return "Hol-Bot gräbt eine Treppe bis Höhe 16 und macht dort Strip-Mining. Nur Eisen, das ich wirklich sehe."
 					+ danach + " Stoppen: !hol stop";
 		}
-		if (w.matches(".*(jag|fleisch|essen|nahrung|food|tiere).*")) {
+		if (w.matches(".*\\b(essen|nahrung|food|futter|brot|weizen)\\b.*") && !w.contains("jag")) {
+			boolean brot = w.matches(".*\\b(brot|weizen)\\b.*");
+			Essen.los(anzahl, brot);
+			fortschritt = true;
+			GESPERRT.clear();
+			runde = 0;
+			weiterIn = 1;
+			return "Okay, ich hole " + (brot ? "Brot" : "Essen") + ": " + (brot ? "reifen Weizen und Heu" : "reife Felder, Heu, Melonen, Beeren und Tiere")
+					+ ", und habe ich Knochen, ziehe ich selbst Weizen. " + (anzahl > 0 ? "Ich höre bei " + anzahl + " auf." : "Ich mache weiter, bis das Inventar voll ist oder du stoppst.")
+					+ " Stoppen: !hol stop";
+		}
+		if (w.matches(".*(jag|fleisch|tiere).*")) {
 			jagenStarten(anzahl > 0 ? anzahl : 3);
 			return "Hol-Bot jagt " + jagdZiel + " Tiere (Kuh, Schwein, Schaf, Huhn, Hase). Babys und Tiere mit Namen lasse ich "
 					+ "in Ruhe. Sehe ich keine, gehe ich nach oben und laufe herum." + danach + " Stoppen: !hol stop";
@@ -698,6 +720,7 @@ final class HolBot {
 		if (r.startsWith("GESCHAFFT!")) {
 			Durchspielen.an = false; // Spiel durchgespielt (oder Haus fertig): nichts mehr planen
 			Haus.an = false;
+			Essen.an = false;
 			fortschritt = false;
 			stoppen(mc, r);
 		} else if (r.startsWith("!")) {
@@ -893,7 +916,7 @@ final class HolBot {
 	/** Auftrag erledigt: nächster Teil, verstauen oder fertig melden. */
 	private static void fertig(Minecraft mc, String text) {
 		if (!DANACH.isEmpty()) {
-			melden(text, true);
+			melden(text, false);
 			DANACH.poll().run();
 			return;
 		}
@@ -950,7 +973,21 @@ final class HolBot {
 		}
 	}
 
+	/** Antwort auf etwas, das du geschrieben hast: immer zeigen. */
+	static void antworten(String text) {
+		zeigen(text, false);
+	}
+
+	/** Zwischenmeldungen ({@code wichtig} = false) nur, wenn er sagen soll, was er macht. */
 	static void melden(String text, boolean wichtig) {
+		if (wichtig || Einstellungen.BOT_ANZEIGE.an()) {
+			zeigen(text, wichtig);
+		} else if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("Hol-Bot] (still) {}", text);
+		}
+	}
+
+	private static void zeigen(String text, boolean wichtig) {
 		Skripte.nachricht(Component.literal("[Hol-Bot] ").withStyle(ChatFormatting.GOLD)
 				.append(Component.literal(text).withStyle(wichtig ? ChatFormatting.YELLOW : ChatFormatting.WHITE)));
 	}
@@ -964,7 +1001,9 @@ final class HolBot {
 
 	static void oben(LocalPlayer p, String text, ChatFormatting farbe) {
 		zuletztOben = text;
-		p.sendOverlayMessage(Component.literal("Hol-Bot: " + text).withStyle(farbe));
+		if (Einstellungen.BOT_ANZEIGE.an()) {
+			p.sendOverlayMessage(Component.literal("Hol-Bot: " + text).withStyle(farbe));
+		}
 	}
 
 	/** Vom Bot selbst abgebaut (für das Zählen beim Graben). */
@@ -1118,6 +1157,9 @@ final class HolBot {
 		}
 		fensterMerken(mc);
 		LocalPlayer p = mc.player;
+		if (p != null && beschaeftigt()) {
+			Notizen.tick(mc, p);
+		}
 		float yaw = p == null ? 0 : p.getYRot(), pitch = p == null ? 0 : p.getXRot();
 		tick0(mc);
 		if (aktiv && uebernahme <= 0 && p != null && p == mc.player && p.isAlive() && !blockiert(mc) && !AutoMlg.beschaeftigt() && !Reise.imSprung(p)) {
@@ -2095,7 +2137,7 @@ final class HolBot {
 				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
 			}});
 		}
-		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan);
+		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
@@ -2227,7 +2269,7 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
-			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : "Immer besser werden") + " – nächster Schritt: " + name, false);
+			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Essen.an ? "Essen" : "Immer besser werden") + " – nächster Schritt: " + name, false);
 			intern = true;
 			try {
 				if (schritt[1] instanceof Runnable r) {
@@ -4300,7 +4342,7 @@ final class HolBot {
 		}
 		String naechstes = art == Art.HERSTELLEN ? "Ziel: " + zielName : "";
 		zuletztOben = plan;
-		if (BotSicht.sichtbar(Minecraft.getInstance())) {
+		if (!Einstellungen.BOT_ANZEIGE.an() || BotSicht.sichtbar(Minecraft.getInstance())) {
 			return; // steht schon im Bot-Fenster
 		}
 		if (!Einstellungen.BOT_ZEIGEN.an()) {
@@ -4580,8 +4622,16 @@ final class HolBot {
 				|| (e instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())) {
 			return false;
 		}
+		if (Regeln.gilt(Regeln.KEINE_TIERE)) {
+			return false;
+		}
 		// Früher blieben die letzten 2 jeder Art übrig. Das lohnt sich nur mit einer Tierfarm (die baut er noch nicht).
 		return true;
+	}
+
+	/** Ein Tier, das er für Essen schlachten darf (egal, was er gerade macht). */
+	static boolean schlachtbar(Entity e) {
+		return e instanceof net.minecraft.world.entity.animal.Animal && !spielerJagd && !monsterJagd && jagbar(e);
 	}
 
 	private static Entity sichtbaresTier(LocalPlayer p) {
@@ -4597,6 +4647,10 @@ final class HolBot {
 		if (tiere.isEmpty()) {
 			if (nebenJagd) {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen
+				return;
+			}
+			if (Essen.an) {
+				fertig(mc, "Hier sehe ich keine Tiere mehr."); // Essen gibt es auch anders: neu planen
 				return;
 			}
 			if (!spielerJagd && !monsterJagd && unterErde(p) && ausgrabenStarten(mc, p, level)) {
