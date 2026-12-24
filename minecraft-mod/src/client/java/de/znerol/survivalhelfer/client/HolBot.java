@@ -997,14 +997,78 @@ final class HolBot {
 
 	private static boolean kante;
 
+	/** So viele Ticks passt er nach dem Ende noch auf, dass er nicht von einer Kante rutscht. */
+	private static int nachlauf;
+	private static boolean geht;
+
+	/** Steht er so weit über die Kante hinaus, dass unter seiner Mitte tief nichts oder Lava ist? */
+	private static boolean haengtUeber(LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		for (int i = 1; i <= 4; i++) {
+			BlockPos b = BlockPos.containing(p.getX(), p.getY() + 0.1 - i, p.getZ());
+			if (level.getBlockState(b).getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+				return true;
+			}
+			if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Der Bot ist genau an der Kante fertig geworden: schleichend zurück auf den Block, der ihn trägt. true = noch dabei. */
+	private static boolean zurueckVonKante(Minecraft mc, LocalPlayer p) {
+		boolean selbst = physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft) || physisch(mc, mc.options.keyRight)
+				|| physisch(mc, mc.options.keyJump);
+		Vec3 halt = null;
+		if (p != null && p.isAlive() && !selbst && p.onGround() && !p.isInWater() && !p.getAbilities().flying && haengtUeber(p)) {
+			ClientLevel level = (ClientLevel) p.level();
+			for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-1, -1, -1), p.blockPosition().offset(1, -1, 1))) {
+				Vec3 m = new Vec3(b.getX() + 0.5, p.getY(), b.getZ() + 0.5);
+				if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty() && (halt == null || m.distanceToSqr(p.position()) < halt.distanceToSqr(p.position()))) {
+					halt = m;
+				}
+			}
+		}
+		if (halt == null || nachlauf <= 0) {
+			if (geht) {
+				geht = false;
+				tastenWieDu(mc);
+			}
+			return false;
+		}
+		geht = true;
+		Vec3 zu = halt.subtract(p.position());
+		Vec3 r = Vec3.directionFromRotation(0, p.getYRot());
+		double vor = zu.x * r.x + zu.z * r.z, links = zu.x * r.z - zu.z * r.x;
+		mc.options.keyShift.setDown(true);
+		mc.options.keyUp.setDown(vor > 0.15);
+		mc.options.keyDown.setDown(vor < -0.15);
+		mc.options.keyLeft.setDown(links > 0.15);
+		mc.options.keyRight.setDown(links < -0.15);
+		return true;
+	}
+
 	/** Nach jedem Tick: rutscht er gerade (ohne festen Weg) auf einen Abgrund oder Lava zu, schleicht er. */
 	private static void kante(Minecraft mc) {
 		LocalPlayer p = mc.player;
-		if (kante) {
-			kante = false;
-			mc.options.keyShift.setDown(false);
+		if (aktiv) {
+			nachlauf = 30;
+		} else if (nachlauf > 0) {
+			nachlauf--;
+			if (zurueckVonKante(mc, p)) {
+				return;
+			}
 		}
-		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || Reise.unterwegs() || p.getAbilities().flying) {
+		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || p.getAbilities().flying) {
+			return;
+		}
+		if (Reise.unterwegs()) {
+			// Der Weg passt selbst auf. Nur wenn er an der Kante steht und noch überlegt, hält er sich fest
+			if (!mc.options.keyUp.isDown() && !mc.options.keyJump.isDown() && !mc.options.keyShift.isDown() && haengtUeber(p)) {
+				kante = true;
+				mc.options.keyShift.setDown(true);
+			}
 			return;
 		}
 		Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
@@ -1017,7 +1081,17 @@ final class HolBot {
 				v = r;
 			}
 		}
-		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize())) {
+		// Steht er schleichend an der Kante, ist er nicht schnell: dann zählt, wohin die Tasten ihn schieben.
+		// Sonst ließe er das Schleichen los und fiele im nächsten Tick hinunter
+		if (v.lengthSqr() <= 0.004) {
+			int vor = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
+			int links = (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0);
+			if (vor != 0 || links != 0) {
+				Vec3 r = Vec3.directionFromRotation(0, p.getYRot());
+				v = r.scale(vor).add(new Vec3(r.z, 0, -r.x).scale(links));
+			}
+		}
+		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize()) || haengtUeber(p)) {
 			kante = true;
 			mc.options.keyShift.setDown(true);
 			mc.options.keySprint.setDown(false);
@@ -1026,6 +1100,11 @@ final class HolBot {
 	}
 
 	static void tick(Minecraft mc) {
+		// Vor dem Tick loslassen, nicht danach: sonst ginge auch das Schleichen verloren, das der nächste Weg gerade selbst will
+		if (kante) {
+			kante = false;
+			mc.options.keyShift.setDown(false);
+		}
 		tick0(mc);
 		kante(mc);
 	}
