@@ -16,6 +16,8 @@ public final class PvpOptik {
 	public static final Einstellungen.Zahl KEIN_TOTEM = new Einstellungen.Zahl("kein_totem_bild", 0, 1, 0);
 	public static final Einstellungen.Zahl KEIN_WACKELN = new Einstellungen.Zahl("kein_wackeln", 0, 1, 0);
 
+	public static final Einstellungen.Zahl KEIN_NEBEL = new Einstellungen.Zahl("kein_nebel", 0, 1, 0);
+
 	private PvpOptik() {
 	}
 

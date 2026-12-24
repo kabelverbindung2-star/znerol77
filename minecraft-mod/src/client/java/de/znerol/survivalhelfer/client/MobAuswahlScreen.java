@@ -187,6 +187,6 @@ public class MobAuswahlScreen extends SaskiaScreen {
 
 	@Override
 	public void onClose() {
-		this.minecraft.setScreenAndShow(new HelferMenu());
+		this.minecraft.setScreenAndShow(HelferMenu.neu());
 	}
 }

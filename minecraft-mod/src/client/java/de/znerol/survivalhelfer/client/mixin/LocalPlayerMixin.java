@@ -19,6 +19,16 @@ public abstract class LocalPlayerMixin {
 		return original || MehrspielerHilfen.amBodenMelden((LocalPlayer) (Object) this);
 	}
 
+	@com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "itemUseSpeedMultiplier", at = @At("RETURN"))
+	private float survivalhelfer$nichtBremsen(float original) {
+		return de.znerol.survivalhelfer.client.Bewegung.nichtBremsen() ? 1F : original;
+	}
+
+	@com.llamalad7.mixinextras.injector.ModifyReturnValue(method = "isSlowDueToUsingItem", at = @At("RETURN"))
+	private boolean survivalhelfer$sprintBleibt(boolean original) {
+		return original && !de.znerol.survivalhelfer.client.Bewegung.nichtBremsen();
+	}
+
 	/** Sauberer Bildschirm: Meldungen der Mod nicht zeigen (was der Server schickt, kommt nicht hier vorbei). */
 	@Inject(method = {"sendSystemMessage", "sendOverlayMessage"}, at = @At("HEAD"), cancellable = true)
 	private void survivalhelfer$sauber(Component text, CallbackInfo ci) {

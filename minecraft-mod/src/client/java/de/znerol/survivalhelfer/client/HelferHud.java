@@ -170,6 +170,7 @@ public final class HelferHud {
 			if (!ruhe) {
 				MobRadar.zeichnen(g, font, player);
 			}
+			HudMehr.zeichnen(g, mc, player, ruhe);
 			HolBot.zeichnen(g, mc);
 			BasenSuche.zeichnen(g, mc, font);
 			List<String> liste = listeZeilen();

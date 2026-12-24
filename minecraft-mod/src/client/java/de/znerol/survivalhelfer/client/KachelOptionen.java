@@ -250,6 +250,24 @@ public final class KachelOptionen {
 						() -> Einstellungen.FADENKREUZ_NAMEN[Einstellungen.fadenkreuz()], Einstellungen::naechstesFadenkreuz));
 				l.add(new Knopf("Farbe", "Farbe vom Fadenkreuz.", Einstellungen::farbName, Einstellungen::naechsteFarbe));
 			}
+			case "kristall_aura" -> {
+				l.add(regler(Kampf.KRISTALL_SELBST, "Eigener Schaden", "So viele Herzen darf ein Kristall dir höchstens abziehen. Würde er dich töten, zündet sie ihn nie.",
+						h -> "bis " + h + " ♥"));
+				l.add(schalter(Kampf.KRISTALL_MONSTER, "Auch Monster", "Geht auch auf Monster in der Nähe, wenn kein Spieler da ist."));
+			}
+			case "reichweite" -> l.add(regler(Bewegung.REICHWEITE, "Schlag-Reichweite", "Normal sind 3 Blöcke, über 6 lehnt jeder Server ab.",
+					w -> String.format(java.util.Locale.GERMANY, "%.1f Blöcke", w / 10.0)));
+			case "kein_rueckstoss" -> l.add(regler(Bewegung.RUECKSTOSS, "Rückstoß", "Wie viel vom Stoß noch ankommt. Ganz links: gar nichts.", w -> w + " %"));
+			case "truhen_leerer" -> {
+				l.add(regler(Alltag.TRUHE_TEMPO, "Pause", "Pause zwischen zwei Items.", w -> w * 50 + " ms"));
+				l.add(schalter(Alltag.TRUHE_ZU, "Danach zumachen", "Schließt die Truhe, wenn alles raus ist."));
+			}
+			case "ader_abbau" -> {
+				l.add(regler(Alltag.ADER_MAX, "Höchstens", "So viele Blöcke baut er nach dem ersten von selbst ab.", w -> w + " Blöcke"));
+				l.add(schalter(Alltag.ADER_BAUM, "Auch Bäume", "Baut auch Baumstämme als Ader ab."));
+			}
+			case "ziel_anzeige", "ruestung_anzeige", "tasten_anzeige", "status_leiste" -> l.add(new Knopf("Verschieben",
+					"Im HUD-Editor mit der Maus dahin ziehen, wo du sie haben willst.", () -> "HUD bearbeiten  ›", () -> mc.setScreenAndShow(new HudEditor())));
 			case "kill_aura" -> {
 				l.add(schalter(Einstellungen.AURA_EIN_ZIEL, "Nur ein Ziel", "An: bleibt bei einem Gegner, bis er tot "
 						+ "oder außer Reichweite ist. Aus: haut immer den nächsten."));

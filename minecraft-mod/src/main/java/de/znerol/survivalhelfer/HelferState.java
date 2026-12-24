@@ -67,6 +67,21 @@ public final class HelferState {
 	public static volatile boolean fastUse;
 	public static volatile boolean wetterMelder;
 	public static volatile boolean autoSchleichen;
+	public static volatile boolean scaffold;
+	public static volatile boolean safeWalk;
+	public static volatile boolean parkour;
+	public static volatile boolean schnellKlettern;
+	public static volatile boolean noSlow;
+	public static volatile boolean invLaufen;
+	public static volatile boolean keinRueckstoss;
+	public static volatile boolean reichweite;
+	public static volatile boolean autoRuestung;
+	public static volatile boolean truhenLeerer;
+	public static volatile boolean nachfuellen;
+	public static volatile boolean autoAngeln;
+	public static volatile boolean autoErnte;
+	public static volatile boolean aderAbbau;
+	public static volatile boolean ankerHelfer;
 	/** Bleibt auch nach dem Rausfliegen an (sonst könnte es nie neu verbinden). */
 	public static volatile boolean autoReconnect;
 
@@ -134,6 +149,21 @@ public final class HelferState {
 		fastUse = false;
 		wetterMelder = false;
 		autoSchleichen = false;
+		scaffold = false;
+		safeWalk = false;
+		parkour = false;
+		schnellKlettern = false;
+		noSlow = false;
+		invLaufen = false;
+		keinRueckstoss = false;
+		reichweite = false;
+		autoRuestung = false;
+		truhenLeerer = false;
+		nachfuellen = false;
+		autoAngeln = false;
+		autoErnte = false;
+		aderAbbau = false;
+		ankerHelfer = false;
 	}
 
 	public static boolean irgendwasAn() {
@@ -143,6 +173,8 @@ public final class HelferState {
 				|| spawnAnzeige || todespunkt || haltbarkeit
 				|| schildBrecher || autoTotem || killAura || triggerBot || kritisch || spielerEsp
 				|| autoLaufen || jesus || spider || speed || elytraFly || bootFly || aimAssist
-				|| tracers || nametags || lochEsp || flugbahn || zielEsp || kristallAura || maceSwap || maceHelfer || baseEsp || grabSpuren || blockEsp || kuchen || wTap || jumpReset || autoClicker || trefferPartikel || fastUse || wetterMelder || autoSchleichen;
+				|| tracers || nametags || lochEsp || flugbahn || zielEsp || kristallAura || maceSwap || maceHelfer || baseEsp || grabSpuren || blockEsp || kuchen || wTap || jumpReset || autoClicker || trefferPartikel || fastUse || wetterMelder || autoSchleichen
+				|| scaffold || safeWalk || parkour || schnellKlettern || noSlow || invLaufen || keinRueckstoss || reichweite
+				|| autoRuestung || truhenLeerer || nachfuellen || autoAngeln || autoErnte || aderAbbau || ankerHelfer;
 	}
 }

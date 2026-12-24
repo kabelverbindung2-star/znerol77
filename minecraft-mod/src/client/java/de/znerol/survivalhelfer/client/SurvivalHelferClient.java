@@ -88,7 +88,10 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Kampf-Hilfen", Kampf::tick));
 		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Bewegung", Bewegung::tick));
 		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Sonstiges", Sonstiges::tick));
+		ClientTickEvents.START_CLIENT_TICK.register(Fangnetz.anfang("Scaffold", Geruest::tick));
 		Sonstiges.registrieren();
+		Alltag.registrieren();
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("HUD", HudMehr::tick));
 		MehrspielerHilfen.registrieren();
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Grundfunktionen", SurvivalHelferClient::tick));
 		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)
@@ -176,7 +179,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 				} else {
 					neinFuer = ip;
 				}
-				mc.setScreenAndShow(new HelferMenu());
+				mc.setScreenAndShow(HelferMenu.neu());
 			}, Component.literal("Darfst du hier Mods benutzen?"),
 					Component.literal(Einstellungen.serverAdresse(ip) + " ist noch nicht freigegeben. Gib ihn nur frei, wenn Mods "
 							+ "und Hacks hier erlaubt sind (z. B. dein eigener Server). Sonst ist es gegen die Regeln und du kannst "
@@ -184,7 +187,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 					Component.literal("Ja, hier erlaubt – freigeben"), Component.literal("Nein")));
 			return;
 		}
-		mc.setScreenAndShow(new HelferMenu());
+		mc.setScreenAndShow(HelferMenu.neu());
 	}
 
 	/** Tasten des Saskia Clients unter Optionen → Steuerung verstecken? (Umschalten im Menü, Bereich Aussehen.) */
@@ -232,7 +235,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			default -> {
 			}
 		}
-		if (imChat && mc.player != null) {
+		if (imChat && mc.player != null && !(an && !hack.istAn())) { // Einmal-Tasten (Schnell-Perle …) melden sich selbst
 			mc.player.sendSystemMessage(Component.literal("[Helfer] " + hack.name() + ": ")
 					.append(an ? Component.literal("AN").withStyle(ChatFormatting.GREEN)
 							: Component.literal("AUS").withStyle(ChatFormatting.RED)));
@@ -351,7 +354,9 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	/** Diese Hilfen greifen in Tasten, Maus oder Bewegung ein. Solange der Hol-Bot steuert, stören sie ihn (z. B. liefe er mit „Jesus“ auf dem Wasser). */
 	private static final java.util.Set<String> STOERT_DEN_BOT = java.util.Set.of("fliegen", "auto_sprint", "sprung_ohne_pause", "auto_laufen", "speed", "jesus",
 			"spider", "elytra_fly", "boot_fly", "auto_schleichen", "auto_tool", "abbau_3x3", "auto_essen", "fast_use", "schild_brecher", "kill_aura",
-			"trigger_bot", "kristall_aura", "mace_helfer", "mace_swap", "w_tap", "jump_reset", "auto_clicker", "aim_assist");
+			"trigger_bot", "kristall_aura", "mace_helfer", "mace_swap", "w_tap", "jump_reset", "auto_clicker", "aim_assist", "scaffold", "safe_walk",
+			"parkour", "schnell_klettern", "no_slow", "auto_ruestung", "truhen_leerer", "nachfuellen", "auto_angeln", "auto_ernte", "ader_abbau", "reichweite",
+			"anker_helfer");
 	private static final java.util.List<Hacks.Hack> HACKS_PAUSE = new java.util.ArrayList<>();
 
 	/** Beim Hol-Bot pausieren die störenden Hilfen, danach gehen sie wieder an. */

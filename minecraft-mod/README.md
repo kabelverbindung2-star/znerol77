@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.69.0: **Neu in 1.69.0:** Viele neue Hacks: Scaffold, Safe-Walk, Parkour, Schnell-Klettern, No-Slow, Inventar-Laufen, Elytra-Wechsel, Auto-Rüstung, Truhen-Leerer, Nachfüllen, Auto-Angeln, Auto-Ernte, Ader-Abbau, Schnell-Perle, Kein Rückstoß, Reichweite, Anker-Helfer und Kein Nebel.
+Das Menü (Rechts-Shift) zeigt jetzt alle Bereiche nebeneinander als Spalten. Mit Tab wechselst du zur Karten-Ansicht und zurück.
+Neue Anzeigen unter „Aussehen“: Ziel, Rüstung, Tasten mit CPS und eine Status-Leiste. Verschieben geht mit „HUD bearbeiten“.
+Die Crystal-Aura rechnet den Schaden aus und passt auf dein Leben auf.
   - **Neu in 1.68.0: **Der Hol-Bot macht jetzt, was du sagst.** `!hol such ein Dorf` (auch Fluss, Meer, Strand, Wald, Wüste, Berge, Dschungel … oder Tiere: `such Schafe`), `!hol geh im Fluss schwimmen`, `!hol geh schlafen`, `!hol geh nach hause`. Bisher sagte die KI Ja, und es passierte nichts.
     Mit `!ki` geht dasselbe, klare Sätze starten sofort ohne langes Nachdenken. Kann er etwas nicht, sagt er das jetzt ehrlich.
     Lange Suche: Nachts gräbt er sich ein (wenn er keine gute Rüstung hat) und sucht am Morgen weiter. Alle 3 Minuten sagt er, wie weit er ist.

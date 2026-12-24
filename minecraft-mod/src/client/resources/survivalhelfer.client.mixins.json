@@ -10,6 +10,8 @@
 		"ClientClockManagerMixin",
 		"ClientPacketListenerMixin",
 		"EntityMixin",
+		"FishingHookAccessor",
+		"FogRendererMixin",
 		"FontTextureMixin",
 		"GameRendererMixin",
 		"GlyphRenderStateMixin",
@@ -25,6 +27,7 @@
 		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",
+		"PlayerMixin",
 		"ScreenEffectRendererMixin",
 		"SectionCompilerMixin",
 		"VisGraphMixin"

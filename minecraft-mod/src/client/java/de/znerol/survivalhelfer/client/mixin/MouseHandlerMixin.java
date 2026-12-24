@@ -39,4 +39,12 @@ public abstract class MouseHandlerMixin {
 			ci.cancel(); // sonst wechselt das Mausrad den Slot
 		}
 	}
+
+	/** Klicks zählen (Tasten-Anzeige, CPS). */
+	@Inject(method = "onButton", at = @At("HEAD"))
+	private void survivalhelfer$klicks(long fenster, net.minecraft.client.input.MouseButtonInfo knopf, int aktion, CallbackInfo ci) {
+		if (aktion == 1) {
+			de.znerol.survivalhelfer.client.HudMehr.geklickt(knopf.button());
+		}
+	}
 }

@@ -100,6 +100,24 @@ public final class Hacks {
 			new Hack("boot_fly", "Boot-Fly", BEWEGEN, KEINE, () -> HelferState.bootFly, v -> HelferState.bootFly = v,
 					() -> Items.OAK_BOAT, "Im Boot (oder auf dem Pferd): Leertaste hoch, Schleichen runter."),
 
+			new Hack("scaffold", "Scaffold", BEWEGEN, KEINE, () -> HelferState.scaffold, v -> HelferState.scaffold = v,
+					() -> Items.SCAFFOLDING, "Setzt beim Laufen Blöcke unter deine Füße (Brücke). Im Stehen springen: Turm. Nimmt Blöcke aus Leiste und Inventar. Schleichen: Pause."),
+			new Hack("safe_walk", "Safe-Walk", BEWEGEN, KEINE, () -> HelferState.safeWalk, v -> HelferState.safeWalk = v,
+					() -> Items.CHAINMAIL_BOOTS, "Du fällst nicht von Kanten, läufst aber normal schnell. Springen geht weiter."),
+			new Hack("parkour", "Parkour", BEWEGEN, KEINE, () -> HelferState.parkour, v -> HelferState.parkour = v,
+					() -> Items.RABBIT_HIDE, "Springt genau an der Kante von selbst ab."),
+			new Hack("schnell_klettern", "Schnell-Klettern", BEWEGEN, KEINE, () -> HelferState.schnellKlettern, v -> HelferState.schnellKlettern = v,
+					() -> Items.LADDER, "Leitern und Ranken doppelt so schnell hoch."),
+			new Hack("no_slow", "No-Slow", BEWEGEN, KEINE, () -> HelferState.noSlow, v -> HelferState.noSlow = v,
+					() -> Items.HONEY_BLOCK, "Beim Essen, Blocken und Bogenspannen läufst du normal schnell weiter."),
+			new Hack("inv_laufen", "Inventar-Laufen", BEWEGEN, KEINE, () -> HelferState.invLaufen, v -> HelferState.invLaufen = v,
+					() -> Items.CHEST_MINECART, "Im Inventar, in Truhen und in diesem Menü weiterlaufen und springen."),
+			new Hack("elytra_wechsel", "Elytra-Wechsel", BEWEGEN, KEINE, () -> false, v -> {
+						if (v) {
+							Alltag.elytraWechsel(net.minecraft.client.Minecraft.getInstance());
+						}
+					},
+					() -> Items.PHANTOM_MEMBRANE, "Ein Druck: Brustpanzer gegen Elytra tauschen und zurück. Am besten eine Taste geben (Rechtsklick)."),
 			new Hack("auto_schleichen", "Auto-Schleichen", BEWEGEN, KEINE, () -> HelferState.autoSchleichen, v -> HelferState.autoSchleichen = v,
 					() -> Items.LEATHER_LEGGINGS, "Du schleichst die ganze Zeit (fällst nicht von Kanten)."),
 
@@ -124,6 +142,30 @@ public final class Hacks {
 			new Hack("haltbarkeit", "Haltbarkeits-Warnung", UEBERLEBEN, KEINE, () -> HelferState.haltbarkeit, v -> HelferState.haltbarkeit = v,
 					() -> Items.ANVIL, "Warnt mit Ton, bevor dein Werkzeug oder deine Waffe kaputtgeht."),
 
+			new Hack("auto_ruestung", "Auto-Rüstung", UEBERLEBEN, KEINE, () -> HelferState.autoRuestung, v -> HelferState.autoRuestung = v,
+					() -> Items.DIAMOND_CHESTPLATE, "Zieht immer die beste Rüstung aus deinem Inventar an. Eine Elytra lässt er an."),
+			new Hack("truhen_leerer", "Truhen-Leerer", UEBERLEBEN, KEINE, () -> HelferState.truhenLeerer, v -> HelferState.truhenLeerer = v,
+					() -> Items.HOPPER, "Machst du eine Truhe, ein Fass oder eine Shulkerkiste auf, holt er schnell alles raus. Endertruhen nicht. Tempo: Rechtsklick."),
+			new Hack("nachfuellen", "Nachfüllen", UEBERLEBEN, KEINE, () -> HelferState.nachfuellen, v -> HelferState.nachfuellen = v,
+					() -> Items.BUNDLE, "Ist ein Stapel in der Hand leer oder dein Werkzeug kaputt, kommt sofort Nachschub aus dem Inventar."),
+			new Hack("auto_angeln", "Auto-Angeln", UEBERLEBEN, KEINE, () -> HelferState.autoAngeln, v -> HelferState.autoAngeln = v,
+					() -> Items.FISHING_ROD, "Einmal selbst auswerfen: Beißt ein Fisch, holt er ihn ein und wirft neu aus."),
+			new Hack("auto_ernte", "Auto-Ernte", UEBERLEBEN, KEINE, () -> HelferState.autoErnte, v -> HelferState.autoErnte = v,
+					() -> Items.GOLDEN_HOE, "Lauf übers Feld: Reife Pflanzen werden geerntet und gleich neu gepflanzt."),
+			new Hack("ader_abbau", "Ader-Abbau", UEBERLEBEN, KEINE, () -> HelferState.aderAbbau, v -> HelferState.aderAbbau = v,
+					() -> Items.DIAMOND_PICKAXE, "Baust du ein Erz oder einen Stamm ab, folgt der Rest der Ader in Reichweite von selbst. Schleichen: nur ein Block."),
+			new Hack("schnell_perle", "Schnell-Perle", KAMPF, KEINE, () -> false, v -> {
+						if (v) {
+							Alltag.perle(net.minecraft.client.Minecraft.getInstance());
+						}
+					},
+					() -> Items.ENDER_PEARL, "Ein Druck wirft eine Enderperle, egal wo sie liegt, und wechselt zurück. Am besten eine Taste geben (Rechtsklick)."),
+			new Hack("kein_rueckstoss", "Kein Rückstoß", KAMPF, KEINE, () -> HelferState.keinRueckstoss, v -> HelferState.keinRueckstoss = v,
+					() -> Items.ANVIL, "Treffer und Explosionen stoßen dich nicht weg. Wie viel übrig bleibt: Rechtsklick."),
+			new Hack("reichweite", "Reichweite", KAMPF, KEINE, () -> HelferState.reichweite, v -> HelferState.reichweite = v,
+					() -> Items.TRIDENT, "Du haust und baust weiter als normal. Schläge bis 6 Blöcke (Rechtsklick), Blöcke 1 weiter."),
+			new Hack("anker_helfer", "Anker-Helfer", KAMPF, KEINE, () -> HelferState.ankerHelfer, v -> HelferState.ankerHelfer = v,
+					() -> Items.RESPAWN_ANCHOR, "Rechtsklick auf einen Seelenanker halten: lädt ihn mit Leuchtstein und zündet ihn. Nicht im Nether. Vorsicht, trifft dich auch!"),
 			new Hack("schild_brecher", "Shield-Breaker", KAMPF, KEINE, () -> HelferState.schildBrecher, v -> HelferState.schildBrecher = v,
 					() -> Items.SHIELD, "Blockt dein Gegner mit dem Schild, nimmt der Mod deine Axt (aus der Leiste): Ein Schlag und sein Schild ist 5 Sekunden aus. Danach zurück zum Schwert."),
 			new Hack("auto_totem", "Auto-Totem", KAMPF, KEINE, () -> HelferState.autoTotem, v -> HelferState.autoTotem = v,
@@ -137,7 +179,7 @@ public final class Hacks {
 			new Hack("spieler_esp", "Spieler-ESP", KAMPF, KEINE, () -> HelferState.spielerEsp, v -> HelferState.spielerEsp = v,
 					() -> Items.PLAYER_HEAD, "Andere Spieler leuchten durch Wände."),
 			new Hack("kristall_aura", "Crystal-Aura", KAMPF, KEINE, () -> HelferState.kristallAura, v -> HelferState.kristallAura = v,
-					() -> Items.END_CRYSTAL, "Setzt End-Kristalle (aus der Leiste) auf Obsidian/Bedrock neben Gegner und zerschlägt sie. Vorsicht: Explosionen treffen dich auch!"),
+					() -> Items.END_CRYSTAL, "Setzt End-Kristalle (aus der Leiste) auf Obsidian/Bedrock neben Gegner und zerschlägt sie. Sucht die Stelle mit dem meisten Schaden und passt auf dein Leben auf (Rechtsklick)."),
 			new Hack("mace_helfer", "Mace-Helfer", KAMPF, KEINE, () -> HelferState.maceHelfer, v -> HelferState.maceHelfer = v,
 					() -> Items.MACE, "Fällst du mit dem Streitkolben in der Hand, dreht er deinen Blick leicht und weich zum Gegner unter dir "
 							+ "und haut, sobald er im Fadenkreuz ist. Nur Gegner, die schon fast vor dir sind. Rechtsklick: Stärke, Auto-Schlag."),
@@ -154,6 +196,16 @@ public final class Hacks {
 			new Hack("aim_assist", "Aim-Assist", KAMPF, KEINE, () -> HelferState.aimAssist, v -> HelferState.aimAssist = v,
 					() -> Items.TARGET, "Zieht dein Fadenkreuz langsam auf den Gegner, der schon fast im Fadenkreuz ist."),
 
+			new Hack("ziel_anzeige", "Ziel-Anzeige", AUSSEHEN, KEINE, HudMehr.ZIEL::an, v -> HudMehr.ZIEL.setzen(v ? 1 : 0),
+					() -> Items.PLAYER_HEAD, "Karte vom Gegner: Bild, Name, Leben, Rüstung, Abstand und wer gewinnt."),
+			new Hack("ruestung_anzeige", "Rüstungs-Anzeige", AUSSEHEN, KEINE, HudMehr.RUESTUNG::an, v -> HudMehr.RUESTUNG.setzen(v ? 1 : 0),
+					() -> Items.NETHERITE_CHESTPLATE, "Deine Rüstung und das Item in der Hand mit Haltbarkeit."),
+			new Hack("tasten_anzeige", "Tasten-Anzeige", AUSSEHEN, KEINE, HudMehr.TASTEN::an, v -> HudMehr.TASTEN.setzen(v ? 1 : 0),
+					() -> Items.STONE_BUTTON, "Zeigt W A S D, Leertaste und Maus-Klicks pro Sekunde (CPS)."),
+			new Hack("status_leiste", "Status-Leiste", AUSSEHEN, KEINE, HudMehr.LEISTE::an, v -> HudMehr.LEISTE.setzen(v ? 1 : 0),
+					() -> Items.NAME_TAG, "Kleine Leiste mit FPS, Ping und deinem Tempo."),
+			new Hack("kein_nebel", "Kein Nebel", AUSSEHEN, KEINE, PvpOptik.KEIN_NEBEL::an, v -> PvpOptik.KEIN_NEBEL.setzen(v ? 1 : 0),
+					() -> Items.GLASS, "Klare Sicht im Nether, unter Wasser und in Lava."),
 			new Hack("kleine_offhand", "Kleine Offhand", AUSSEHEN, KEINE, PvpOptik.KLEINE_OFFHAND::an, v -> PvpOptik.KLEINE_OFFHAND.setzen(v ? 1 : 0),
 					() -> Items.SHIELD, "Schild, Totem oder was du sonst in der zweiten Hand hast, ist kleiner und tiefer. Größe: Rechtsklick."),
 			new Hack("low_fire", "Low Fire", AUSSEHEN, KEINE, PvpOptik.LOW_FIRE::an, v -> PvpOptik.LOW_FIRE.setzen(v ? 1 : 0),

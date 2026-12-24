@@ -18,6 +18,10 @@ public class HudEditor extends Screen {
 	private static final int LISTE = 1;
 	private static final int RADAR = 2;
 
+	/** Ab hier: die Anzeigen aus HudMehr. */
+	private static final int MEHR = 10;
+	private final int[][] mehrKasten = new int[HudMehr.TEILE.size()][];
+
 	private int ziehen = -1;
 	private double greifX;
 	private double greifY;
@@ -66,7 +70,18 @@ public class HudEditor extends Screen {
 		rahmen(g, infoKasten, ziehen == INFO || drin(infoKasten, mouseX, mouseY));
 		rahmen(g, listeKasten, ziehen == LISTE || drin(listeKasten, mouseX, mouseY));
 
-		float mx = this.width / 2F, my = this.height / 2F;
+		for (int i = 0; i < HudMehr.TEILE.size(); i++) {
+			HudMehr.Teil t = HudMehr.TEILE.get(i);
+			mehrKasten[i] = null;
+			if (t.an().an() && this.minecraft.player != null) {
+				int[] k = t.kasten(this.width, this.height);
+				t.malen().malen(g, this.minecraft, this.minecraft.player, k[0], k[1], true);
+				mehrKasten[i] = k;
+				rahmen(g, k, ziehen == MEHR + i || drin(k, mouseX, mouseY));
+			}
+		}
+
+		float mx = this.width / 2F, my = this.height * 0.78F;
 		Stil.schatten(g, mx - 115, my - 26, mx + 115, my + 30, 14, 0xA0000000);
 		Stil.rund(g, mx - 115, my - 28, mx + 115, my + 28, 8, 0xF00E0E13);
 		Stil.rahmen(g, mx - 115, my - 28, mx + 115, my + 28, 8, HelferMenu.RAND_HELL);
@@ -98,6 +113,12 @@ public class HudEditor extends Screen {
 				ziehen = INFO;
 				kasten = infoKasten;
 			}
+			for (int i = 0; i < mehrKasten.length; i++) {
+				if (mehrKasten[i] != null && drin(mehrKasten[i], event.x(), event.y())) {
+					ziehen = MEHR + i;
+					kasten = mehrKasten[i];
+				}
+			}
 			if (kasten != null) {
 				greifX = event.x() - kasten[0];
 				greifY = event.y() - kasten[1];
@@ -112,12 +133,16 @@ public class HudEditor extends Screen {
 		if (ziehen < 0) {
 			return super.mouseDragged(event, dx, dy);
 		}
-		int[] kasten = ziehen == INFO ? infoKasten : (ziehen == LISTE ? listeKasten : radarKasten);
+		int[] kasten = ziehen >= MEHR ? mehrKasten[ziehen - MEHR] : ziehen == INFO ? infoKasten : (ziehen == LISTE ? listeKasten : radarKasten);
 		double x = event.x() - greifX;
 		double y = event.y() - greifY;
 		float fx = anteil(x, this.width, kasten[2]);
 		float fy = anteil(y, this.height, kasten[3]);
-		if (ziehen == INFO) {
+		if (ziehen >= MEHR) {
+			HudMehr.Teil t = HudMehr.TEILE.get(ziehen - MEHR);
+			t.x().setzen(Math.round(fx * 1000));
+			t.y().setzen(Math.round(fy * 1000));
+		} else if (ziehen == INFO) {
 			Einstellungen.infoPos(fx, fy);
 		} else if (ziehen == LISTE) {
 			Einstellungen.listePos(fx, fy);
@@ -156,7 +181,7 @@ public class HudEditor extends Screen {
 	@Override
 	public void onClose() {
 		Einstellungen.speichern();
-		this.minecraft.setScreenAndShow(new HelferMenu());
+		this.minecraft.setScreenAndShow(HelferMenu.neu());
 	}
 
 	@Override

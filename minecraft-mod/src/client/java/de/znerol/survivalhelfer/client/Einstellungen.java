@@ -527,6 +527,7 @@ public final class Einstellungen {
 		infoPos(0F, 0F);
 		listePos(1F, 0F);
 		radarPos(0F, 0.5F);
+		HudMehr.zuruecksetzen();
 	}
 
 	private static float klemmen(float wert) {

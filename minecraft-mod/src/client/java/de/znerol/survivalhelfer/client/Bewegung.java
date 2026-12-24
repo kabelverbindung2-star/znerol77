@@ -9,13 +9,45 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Bewegungs-Hacks: Auto-Laufen, Jesus, Spider, Speed, Elytra-Fly, Boot-Fly.
+ * Bewegungs-Hacks: Auto-Laufen, Jesus, Spider, Speed, Elytra-Fly, Boot-Fly,
+ * Safe-Walk, Parkour, Schnell-Klettern, Reichweite.
  * Nur in der eigenen Welt und auf Servern aus der Liste "Mod-Server" (Erlaubt.hier).
  */
 public final class Bewegung {
+	/** Reichweite: Schläge (in Zehnteln). Der Server lässt höchstens 6 zu. Kein Rückstoß: so viel Prozent bleiben. */
+	public static final Einstellungen.Zahl REICHWEITE = new Einstellungen.Zahl("reichweite", 31, 60, 40);
+	public static final Einstellungen.Zahl RUECKSTOSS = new Einstellungen.Zahl("rueckstoss", 0, 100, 0);
+
 	private static boolean laufGesetzt;
 
 	private Bewegung() {
+	}
+
+	private static boolean ich(net.minecraft.world.entity.player.Player p) {
+		Minecraft mc = Minecraft.getInstance();
+		return p == mc.player && Erlaubt.hier(mc);
+	}
+
+	/** Safe-Walk und Scaffold: an der Kante stehen bleiben (wie beim Schleichen, nur ohne langsam zu sein). */
+	public static boolean anKanteHalten(net.minecraft.world.entity.player.Player p) {
+		return (HelferState.safeWalk || HelferState.scaffold) && ich(p) && (HelferState.safeWalk || Geruest.haelt((LocalPlayer) p));
+	}
+
+	public static double reichweite(net.minecraft.world.entity.player.Player p, double normal, boolean schlag) {
+		if (!HelferState.reichweite || !ich(p)) {
+			return normal;
+		}
+		return schlag ? Math.max(normal, REICHWEITE.wert() / 10.0) : normal + 1; // Blöcke: mehr als 1 weiter nimmt der Server nicht an
+	}
+
+	/** Kein Rückstoß: wie viel vom Stoß übrig bleibt (1 = normal). */
+	public static double stoss() {
+		return HelferState.keinRueckstoss && Erlaubt.hier(Minecraft.getInstance()) ? RUECKSTOSS.wert() / 100.0 : 1;
+	}
+
+	/** No-Slow: beim Essen, Blocken und Bogenspannen normal laufen. */
+	public static boolean nichtBremsen() {
+		return HelferState.noSlow && Erlaubt.hier(Minecraft.getInstance());
 	}
 
 	/** Am Anfang jedes Ticks. */
@@ -72,6 +104,17 @@ public final class Bewegung {
 		// Spider: Wände hochklettern
 		if (HelferState.spider && p.horizontalCollision && o.keyUp.isDown() && !p.onClimbable()) {
 			p.setDeltaMovement(v.x, 0.22, v.z);
+			v = p.getDeltaMovement();
+		}
+		// Schnell-Klettern: Leitern und Ranken doppelt so schnell hoch
+		if (HelferState.schnellKlettern && p.onClimbable() && (p.horizontalCollision && o.keyUp.isDown() || o.keyJump.isDown())) {
+			p.setDeltaMovement(v.x, 0.42, v.z);
+			v = p.getDeltaMovement();
+		}
+		// Parkour: genau an der Kante abspringen
+		if (HelferState.parkour && !HelferState.scaffold && p.onGround() && laeuft && !o.keyShift.isDown() && !o.keyJump.isDown() && v.horizontalDistance() > 0.05
+				&& p.level().noCollision(p, p.getBoundingBox().move(v.x, -0.6, v.z).deflate(0.01, 0, 0.01))) {
+			p.jumpFromGround();
 			v = p.getDeltaMovement();
 		}
 		// Speed: am Boden schneller laufen

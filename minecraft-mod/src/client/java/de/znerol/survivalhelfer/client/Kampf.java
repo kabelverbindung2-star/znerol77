@@ -349,12 +349,55 @@ public final class Kampf {
 	// ---------------------------------------------------------------- Crystal-Aura
 
 	/** Zerstört End-Kristalle nahe Gegnern und setzt neue auf Obsidian/Bedrock neben sie. */
+	/** Crystal-Aura: so viele Herzen Schaden darf sie dir höchstens machen, und ob sie auch auf Monster geht. */
+	public static final Einstellungen.Zahl KRISTALL_SELBST = new Einstellungen.Zahl("kristall_selbst", 1, 10, 6);
+	public static final Einstellungen.Zahl KRISTALL_MONSTER = new Einstellungen.Zahl("kristall_monster", 0, 1, 0);
+
+	private static boolean vertragen(LocalPlayer p, float schaden) {
+		return schaden <= KRISTALL_SELBST.wert() * 2 && schaden + 2 < p.getHealth() + p.getAbsorptionAmount();
+	}
+
+	/** Ungefährer Schaden, den ein Kristall an dieser Stelle macht (wie im Spiel gerechnet, mit Rüstung und Schutz). */
+	private static float schaden(Vec3 knall, LivingEntity e) {
+		double weit = Math.sqrt(e.distanceToSqr(knall)) / 12;
+		if (weit >= 1) {
+			return 0;
+		}
+		double w = (1 - weit) * net.minecraft.world.level.ServerExplosion.getSeenPercent(knall, e);
+		float d = (float) ((w * w + w) / 2 * 7 * 12 + 1);
+		float ruestung = e.getArmorValue();
+		float haerte = (float) e.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.ARMOR_TOUGHNESS);
+		float schutz = Math.max(ruestung / 5, Math.min(20, ruestung - 4 * d / (haerte + 8)));
+		if (e instanceof Player) { // Mobs trifft es unabhängig von der Schwierigkeit
+			d = switch (e.level().getDifficulty()) {
+				case PEACEFUL -> 0;
+				case EASY -> Math.min(d / 2 + 1, d);
+				case HARD -> d * 1.5F;
+				default -> d;
+			};
+		}
+		d *= 1 - Math.min(20, schutz) / 25;
+		int zauber = 0;
+		for (var teil : net.minecraft.world.entity.EquipmentSlot.values()) {
+			if (!teil.isArmor()) {
+				continue;
+			}
+			for (var z : net.minecraft.world.item.enchantment.EnchantmentHelper.getEnchantmentsForCrafting(e.getItemBySlot(teil)).entrySet()) {
+				String name = z.getKey().getRegisteredName();
+				zauber += name.endsWith(":protection") ? z.getIntValue() : name.endsWith(":blast_protection") ? z.getIntValue() * 2 : 0;
+			}
+		}
+		d *= 1 - Math.min(20, zauber) / 25F;
+		var widerstand = e.getEffect(net.minecraft.world.effect.MobEffects.RESISTANCE);
+		return widerstand == null ? d : d * Math.max(0, 1 - (widerstand.getAmplifier() + 1) * 0.2F);
+	}
+
 	private static void kristallAura(Minecraft mc, LocalPlayer p) {
 		if (kristallPause > 0) {
 			kristallPause--;
 			return;
 		}
-		Player gegner = null;
+		LivingEntity gegner = null;
 		double best = 12 * 12;
 		for (Player s : mc.level.players()) {
 			if (s != p && gegner(p, s) && p.distanceToSqr(s) < best) {
@@ -362,12 +405,22 @@ public final class Kampf {
 				gegner = s;
 			}
 		}
+		if (gegner == null && KRISTALL_MONSTER.an()) {
+			best = 7 * 7;
+			for (Entity e : mc.level.entitiesForRendering()) {
+				if (e instanceof net.minecraft.world.entity.monster.Enemy && e instanceof LivingEntity l && l.isAlive() && p.distanceToSqr(l) < best) {
+					best = p.distanceToSqr(l);
+					gegner = l;
+				}
+			}
+		}
 		if (gegner == null) {
 			return;
 		}
 		// 1. Kristalle in Reichweite zerschlagen
 		for (Entity e : mc.level.entitiesForRendering()) {
-			if (e instanceof EndCrystal k && p.distanceToSqr(k) < 4.5 * 4.5 && k.distanceToSqr(gegner) < 6 * 6 && p.hasLineOfSight(k)) {
+			if (e instanceof EndCrystal k && p.distanceToSqr(k) < 4.5 * 4.5 && k.distanceToSqr(gegner) < 6 * 6 && p.hasLineOfSight(k)
+					&& vertragen(p, schaden(k.position(), p))) {
 				mc.gameMode.attack(p, k);
 				p.swing(InteractionHand.MAIN_HAND);
 				kristallPause = 2;
@@ -387,7 +440,7 @@ public final class Kampf {
 			return;
 		}
 		BlockPos bester = null;
-		double besteDist = 3.5 * 3.5;
+		float meister = 4; // weniger lohnt sich nicht
 		for (BlockPos pos : BlockPos.betweenClosed(p.blockPosition().offset(-4, -3, -4), p.blockPosition().offset(4, 2, 4))) {
 			var b = mc.level.getBlockState(pos).getBlock();
 			if ((b != Blocks.OBSIDIAN && b != Blocks.BEDROCK) || !mc.level.getBlockState(pos.above()).isAir()
@@ -398,9 +451,13 @@ public final class Kampf {
 			if (!mc.level.getEntities((Entity) null, platz, e -> !(e instanceof EndCrystal)).isEmpty()) {
 				continue;
 			}
-			double d = Vec3.atCenterOf(pos.above()).distanceToSqr(gegner.position());
-			if (d < besteDist) {
-				besteDist = d;
+			Vec3 knall = Vec3.atBottomCenterOf(pos.above());
+			if (knall.distanceToSqr(gegner.position()) > 6 * 6) {
+				continue;
+			}
+			float d = schaden(knall, gegner);
+			if (d > meister && vertragen(p, schaden(knall, p))) {
+				meister = d;
 				bester = pos.immutable();
 			}
 		}

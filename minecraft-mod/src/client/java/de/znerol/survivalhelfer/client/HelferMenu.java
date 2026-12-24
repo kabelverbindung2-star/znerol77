@@ -154,7 +154,8 @@ public class HelferMenu extends SaskiaScreen {
 
 	private static final List<Farbe> FARBEN = List.of(new Farbe("Violett", 0x8B5CF6, 0x22D3EE), new Farbe("Blau", 0x3B82F6, 0x38BDF8),
 			new Farbe("Grün", 0x16A34A, 0xA3E635), new Farbe("Gold", 0xD97706, 0xFACC15), new Farbe("Rosa", 0xDB2777, 0xFB7185),
-			new Farbe("Rot", 0xDC2626, 0xFB923C));
+			new Farbe("Rot", 0xDC2626, 0xFB923C), new Farbe("Glut", 0xFF5A1F, 0xFF2E63), new Farbe("Smaragd", 0x0F9D76, 0x34D399),
+			new Farbe("Flieder", 0x7C6BB0, 0xC4B5FD), new Farbe("Weiß", 0x8A8A99, 0xF4F4F5));
 
 	private static int farbNummer() {
 		for (int i = 0; i < FARBEN.size(); i++) {
@@ -278,6 +279,13 @@ public class HelferMenu extends SaskiaScreen {
 				case Hacks.AUSSEHEN -> Bereich.AUSSEHEN;
 				default -> Bereich.SEHEN;
 			};
+			if (hack.id().equals("elytra_wechsel") || hack.id().equals("schnell_perle")) { // kein An/Aus, nur ein Druck
+				KeyMapping einmal = SurvivalHelferClient.tasteVon(hack);
+				liste.add(new Kachel(hack.id(), hack.name(), bereich, hack.symbol(), null,
+						() -> einmal.isUnbound() ? "keine Taste" : "Taste " + einmal.getTranslatedKeyMessage().getString(), hack.text(), einmal,
+						() -> einstellungen(alleKacheln().stream().filter(x -> x.id().equals(hack.id())).findFirst().orElseThrow())));
+				continue;
+			}
 			liste.add(new Kachel(hack.id(), hack.name(), bereich, hack.symbol(), hack.an(), null, hack.text(),
 					SurvivalHelferClient.tasteVon(hack),
 					() -> SurvivalHelferClient.setzen(this.minecraft, hack, !hack.istAn(), false)));
@@ -506,12 +514,43 @@ public class HelferMenu extends SaskiaScreen {
 		return k.original();
 	}
 
+	/** 0 = Karten, 1 = Spalten (alle Bereiche nebeneinander). */
+	static final Einstellungen.Zahl ANSICHT = new Einstellungen.Zahl("menue_ansicht", 0, 1, 1);
+
+	/** Das Menü in der eingestellten Ansicht. */
+	static net.minecraft.client.gui.screens.Screen neu() {
+		return ANSICHT.an() ? new SpaltenMenue() : new HelferMenu();
+	}
+
+	static void ansichtWechseln(net.minecraft.client.Minecraft mc) {
+		ANSICHT.setzen(ANSICHT.an() ? 0 : 1);
+		mc.setScreenAndShow(neu());
+	}
+
+	/** Karten-Ansicht mit diesem Bereich öffnen (Skripte, KI, Waypoints, Mods gibt es nur dort). */
+	static void oeffnen(net.minecraft.client.Minecraft mc, String bereich) {
+		offen = bereich;
+		scroll = 0;
+		scrollWeich = 0;
+		sucheMerken = "";
+		mc.setScreenAndShow(new HelferMenu());
+	}
+
+	List<Kachel> kachelnMitAnpassung() {
+		return anpassen(alleKacheln());
+	}
+
+	static String bereichName(String schluessel) {
+		Seite s = seite(schluessel);
+		return s == null ? schluessel : s.name();
+	}
+
 	private boolean hatEinstellungen(Kachel k) {
 		return !KachelOptionen.fuer(k.id(), this.minecraft).isEmpty();
 	}
 
 	/** Rechtsklick: das Einstellungs-Fenster dieser Kachel. */
-	private void einstellungen(Kachel k) {
+	void einstellungen(Kachel k) {
 		List<KachelOptionen.Option> optionen = new ArrayList<>(KachelOptionen.fuer(k.id(), this.minecraft));
 		String id = k.id();
 		if (id.startsWith("eigen:")) {
@@ -519,7 +558,7 @@ public class HelferMenu extends SaskiaScreen {
 					() -> "Löschen", () -> {
 						MenueAnpassung.sichern("Karte " + k.name() + " gelöscht");
 						MenueAnpassung.eigeneLoeschen(id);
-						this.minecraft.setScreenAndShow(new HelferMenu());
+						this.minecraft.setScreenAndShow(HelferMenu.neu());
 					}));
 		} else {
 			optionen.add(new KachelOptionen.Schalter("Im Menü zeigen",
@@ -611,7 +650,7 @@ public class HelferMenu extends SaskiaScreen {
 							? "Im Chat: !ki Frage  ·  !ki neu  ·  !ki rückgängig"
 							: offen(Bereich.MODS) && !sucht
 									? "Klick: laden, dann neu starten  ·  Aus: im Launcher"
-							: "Linksklick: an/aus  ·  Rechtsklick: Einstellungen");
+							: "Linksklick: an/aus  ·  Rechtsklick: Einstellungen  ·  Tab: Spalten-Ansicht");
 		}
 
 		// Die Eingabefelder kommen über alles andere
@@ -629,13 +668,13 @@ public class HelferMenu extends SaskiaScreen {
 		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
 		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
 		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
-		Stil.text(g, "Version 1.68.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
+		Stil.text(g, "Version 1.69.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
 		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);
 		boolean platzFuerSpieler = this.minecraft.player != null;
 		int unten = py + ph - (platzFuerSpieler ? 44 : 8) - 26;
-		int hoehe = Math.max(15, Math.min(ZEILE, (unten - y) / Math.max(1, seiten.size())));
+		int hoehe = Math.max(15, Math.min(ZEILE, (unten - 23 - y) / Math.max(1, seiten.size())));
 		Map<String, Integer> aktive = new HashMap<>();
 		for (Kachel k : anpassen(alleKacheln())) {
 			if (k.an() != null && k.an().getAsBoolean() && !k.bereich().equals(Bereich.KI.name())) {
@@ -655,6 +694,7 @@ public class HelferMenu extends SaskiaScreen {
 				rebuildWidgets();
 			});
 		}
+		zeile(g, x, unten - 21, b, 22, () -> Items.BOOKSHELF, "Spalten-Ansicht", false, 0, mx, my, () -> ansichtWechseln(this.minecraft));
 		zeile(g, x, unten + 2, b, 22, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, 0, mx, my,
 				() -> this.minecraft.setScreenAndShow(new HudEditor()));
 
@@ -1025,6 +1065,10 @@ public class HelferMenu extends SaskiaScreen {
 	public boolean keyPressed(KeyEvent event) {
 		if (nameFeld != null && nameFeld.isFocused() && event.key() == GLFW.GLFW_KEY_ENTER) {
 			wegpunktSpeichern();
+			return true;
+		}
+		if (event.key() == GLFW.GLFW_KEY_TAB) {
+			ansichtWechseln(this.minecraft);
 			return true;
 		}
 		boolean tippt = (suche != null && suche.isFocused()) || (nameFeld != null && nameFeld.isFocused());
