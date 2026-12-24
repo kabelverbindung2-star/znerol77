@@ -114,6 +114,10 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.61.0: **Hol-Bot kämpft klüger.** Im Loch tut er nicht mehr so, als würde er weglaufen: Er wehrt sich, baut sich hoch oder macht das Loch zu. Fernen Pfeilen weicht er aus, im Wasser haut er einmal zu und schwimmt weiter, und mit Blöcken mauert er sich in einer Ecke ein.
+    Er kämpft jetzt mit Kill-Aura (Schalter „Kill-Aura im Kampf“ im Rechtsklick-Menü der Kachel) und hüpft nicht mehr herum, wenn er eingebaut ist.
+    Er arbeitet weiter, wenn du das Menü (rechte Umschalttaste), den Chat oder ein anderes Fenster offen hast.
+    **Mace-Helfer:** zielt voraus, wo der Gegner gleich ist, und dreht sich weicher.
   - **Neu in 1.60.2: **Kein „[Behalten]“ mehr bei den KI-Bildern.** Die Mod speichert sie jetzt gar nicht mehr. „[Groß ansehen]“ zeigt sie nur an, und beim Verlassen der Welt sind sie weg.
   - **Neu in 1.60.1: **Rutscht nicht mehr in Lava:** Baute der Hol-Bot einen Block direkt an einer Kante ab, konnte er beim Aufsammeln hinunterfallen. Jetzt schleicht er dort durchgehend und geht am Ende erst zurück auf festen Boden.
   - **Neu in 1.60.0: **`!haus besser` legt ein Zuckerrohrbeet an:** Hat der Hol-Bot einen Eimer, gräbt er neben dem Haus ein Wasserloch und pflanzt vier Zuckerrohre rundherum.
