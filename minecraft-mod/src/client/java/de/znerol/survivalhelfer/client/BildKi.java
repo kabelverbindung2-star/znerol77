@@ -57,6 +57,10 @@ final class BildKi {
 
 	private static final Pattern MENSCH = Pattern.compile(
 			"\\b(?:mann|männer|frau|frauen|mensch|menschen|person|junge|mädchen|könig|königin|prinzessin|ritter|oma|opa)\\b", Pattern.UNICODE_CHARACTER_CLASS);
+	/** „gib ihm eine Krone“, „mach ihr lange Haare“, „mach den Hintergrund blau“ */
+	private static final Pattern AENDERN = Pattern.compile(
+			"^(?:bitte |jetzt |kannst du )*(?:(?:gib|zieh|ziehe|setz|setze|mal|male|mach|mache) (?:ihm|ihr|ihnen)|(?:mach|mache|mal|male) (?:das bild|den hintergrund))\\b",
+			Pattern.CASE_INSENSITIVE);
 	/** Dann soll es kein Foto werden. */
 	private static final Pattern STIL = Pattern.compile("comic|zeichnung|gezeichnet|gemalt|anime|cartoon|minecraft|lego|puppe|spielzeug|statue");
 
@@ -186,7 +190,7 @@ final class BildKi {
 
 	/** Ist „mach die Haare rot“ eine Änderung am letzten Bild der Bilder-KI? */
 	static boolean aenderbar(String frage) {
-		return letztes != null && System.currentTimeMillis() - gemaltUm < 600_000 && Person.aenderungGemeint(frage);
+		return letztes != null && System.currentTimeMillis() - gemaltUm < 600_000 && (Person.aenderungGemeint(frage) || AENDERN.matcher(frage.strip()).find());
 	}
 
 	/** Malt im Hintergrund. aendern: das letzte Bild noch einmal mit dieser Änderung (gleiche Saat, damit es ähnlich bleibt). */
@@ -213,24 +217,25 @@ final class BildKi {
 		String klein = thema.toLowerCase(Locale.ROOT);
 		boolean mensch = MENSCH.matcher(klein).find();
 		boolean hoch = mensch || klein.matches("(?sU).*\\b(?:ganz|ganze|ganzen|ganzer|lang|langes|unten|hoch|hohes|turm)\\b.*");
-		// „Figur“ darf nicht im Text stehen, sonst malt sie eine Puppe
-		String zusatz = !mensch ? hoch ? ", ganz zu sehen von oben bis unten" : ", ein klares Hauptmotiv in der Mitte"
-				: (STIL.matcher(klein).find() ? "" : ", echtes Foto von einem echten Menschen") + ", der ganze Körper von Kopf bis Fuß ist zu sehen";
+		// Ausprobiert: Nur mit diesem Anfang (auf Englisch) sind auch die Schuhe drauf. „Ganze Figur“ ergibt eine Puppe.
+		boolean foto = mensch && !STIL.matcher(klein).find();
+		String text = (mensch ? (foto ? "full body photo, " : "") + "wide shot, entire person from head to shoes visible, feet on the ground: " : "")
+				+ thema + (foto ? ", real person" : mensch ? "" : hoch ? ", ganz zu sehen von oben bis unten" : ", ein klares Hauptmotiv in der Mitte")
+				+ ", kräftige Farben, ruhiger Hintergrund, jugendfrei, normal angezogen";
 		malt = true;
 		int meine = runde;
-		Thread t = new Thread(() -> arbeiten(mc, meine, thema, zusatz, saat, hoch), "Bilder-KI");
+		Thread t = new Thread(() -> arbeiten(mc, meine, thema, text, saat, hoch), "Bilder-KI");
 		t.setDaemon(true);
 		t.start();
 	}
 
-	private static void arbeiten(Minecraft mc, int meine, String thema, String zusatz, long saat, boolean hoch) {
+	private static void arbeiten(Minecraft mc, int meine, String thema, String text, long saat, boolean hoch) {
 		Path ziel = ordner().resolve("bild.png");
 		long start = System.currentTimeMillis();
 		List<String> ende = new ArrayList<>();
 		try {
 			Files.deleteIfExists(ziel);
 			int b = hoch ? 512 : 768, h = hoch ? 1024 : 768;
-			String text = thema + zusatz + ", kräftige Farben, ruhiger Hintergrund, jugendfrei, normal angezogen";
 			// Text als Datei und Pfade nur relativ, damit Umlaute (auch im Benutzernamen) heil ankommen
 			Files.writeString(ordner().resolve("text.txt"), text);
 			ProcessBuilder pb = new ProcessBuilder(programm().toString(), "--diffusion-model", "../modelle/z-image-turbo.gguf", "--llm",
