@@ -320,7 +320,7 @@ final class Gehege {
 					return null;
 				}
 			}
-			boolean drauf = art >= 1 && p.getBoundingBox().inflate(0.05, 0.1, 0.05).intersects(new net.minecraft.world.phys.AABB(art == 2 ? ziel.above() : ziel));
+			boolean drauf = art >= 1 && p.getBoundingBox().inflate(0.05, art == 1 ? 0 : 0.1, 0.05).intersects(new net.minecraft.world.phys.AABB(art == 2 ? ziel.above() : ziel));
 			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(ziel).add(0, 0.5, 0)) > 3.6 || Reise.unterwegs() || drauf) {
 				if (drauf && !Reise.unterwegs()) {
 					// Einen Schritt nach innen, dann kommt er an die Stelle heran

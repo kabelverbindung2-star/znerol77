@@ -1088,7 +1088,7 @@ final class Haus {
 
 	/** Zuckerrohrbeet neben dem Haus: für Papier und Bücher. Nur, wenn er Eimer und Zuckerrohr bekommt. */
 	private static void beetPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
-		if (m.beet != null && beetOffen(m, p) <= 2 || beetLaeufe > 3 || HolBot.gesperrt(mc, "Zuckerrohrbeet anlegen")) {
+		if (m.beet != null && beetOffen(m, p) <= (hat(p, s -> s.is(Items.SUGAR_CANE)) > 0 ? 0 : 2) || beetLaeufe > 3 || HolBot.gesperrt(mc, "Zuckerrohrbeet anlegen")) {
 			return;
 		}
 		boolean wasser = m.beet != null && p.level().getBlockState(ort(m.beet)).getFluidState().isSource();
@@ -1155,6 +1155,9 @@ final class Haus {
 					}
 					int a = arbeit(level, p, b, x == 0 && z == 0);
 					double d = b.distToCenterSqr(p.position());
+					if (beet && a == 5) {
+						d = -d; // das hinterste zuerst, sonst verdeckt das Zuckerrohr die Sicht
+					}
 					if (a < art || a == art && d < nah) {
 						art = a;
 						nah = d;
@@ -1249,6 +1252,9 @@ final class Haus {
 			if (r == Griff.GEHT_NICHT) {
 				fehler.merge(ziel, 1, Integer::sum);
 				letztes = null;
+				if (beet && art == 5) {
+					Reise.zu(ziel.offset(ziel.subtract(f)).above(), 0.6); // von außen geht es immer
+				}
 			}
 			return null;
 		}
