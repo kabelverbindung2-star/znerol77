@@ -35,6 +35,7 @@ final class Gemerkt {
 		final BlockState vorher;
 		int angefasst;
 		int wegSeit = -1;
+		boolean gesehen;
 
 		Bruch(BlockState vorher) {
 			this.vorher = vorher;
@@ -65,6 +66,14 @@ final class Gemerkt {
 		b.angefasst = p.tickCount;
 	}
 
+	/** Direkt nach dem Schlag: Ist der Block weg? (Schickt ihn der Server sofort zurück, sieht der nächste Tick das Loch gar nicht.) */
+	static void geschlagen(LocalPlayer p, BlockPos pos) {
+		Bruch b = BRUECHE.get(pos);
+		if (b != null && b.wegSeit < 0 && p.level().getBlockState(pos).isAir()) {
+			b.wegSeit = p.tickCount;
+		}
+	}
+
 	/** true, wenn gerade ein Block zurückgekommen ist (dann zählt er nicht als abgebaut). */
 	static boolean tick(Minecraft mc, LocalPlayer p) {
 		if (mc.getConnection() != verbindung) {
@@ -90,11 +99,12 @@ final class Gemerkt {
 			var e = it.next();
 			Bruch b = e.getValue();
 			BlockState jetzt = p.level().getBlockState(e.getKey());
-			if (b.wegSeit < 0 && jetzt.isAir()) {
-				b.wegSeit = p.tickCount;
+			if (jetzt.isAir()) {
+				b.gesehen = true;
+				b.wegSeit = b.wegSeit < 0 ? p.tickCount : b.wegSeit;
 			} else if (b.wegSeit >= 0 && jetzt.is(b.vorher.getBlock())) {
 				it.remove();
-				zurueck = true;
+				zurueck |= b.gesehen;
 				kamZurueck(mc, p, e.getKey());
 				continue;
 			}

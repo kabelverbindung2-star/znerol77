@@ -2352,7 +2352,7 @@ final class HolBot {
 			erkundWinkel = (float) Math.toDegrees(Math.atan2(-(todOrt.getX() + 0.5 - p.getX()), todOrt.getZ() + 0.5 - p.getZ()));
 		} else if (art == Art.BASEN) {
 			erkundWinkel = basenRichtung != null ? basenRichtung : basenWinkel; // Richtung bleibt (auch nach Pausen)
-			if (Boot.hatBoot(p) && Boot.wasserVorne(level, p, erkundWinkel)) {
+			if (Boot.bootDa(level, p) && Boot.wasserVorne(level, p, erkundWinkel)) {
 				Boot.starten(erkundWinkel);
 				return;
 			}
@@ -2360,7 +2360,7 @@ final class HolBot {
 			float w = Gemerkt.richtung(level, p, sammelName.equals("Holz"), null);
 			erkundWinkel = Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w;
 			insel = Float.isNaN(w);
-			if (insel && Boot.hatBoot(p) && Boot.wasserVorne(level, p, erkundWinkel)) {
+			if (insel && Boot.bootDa(level, p) && Boot.wasserVorne(level, p, erkundWinkel)) {
 				melden("Hier ist rundum Wasser. Ich fahre mit dem Boot weiter.", false);
 				Boot.starten(erkundWinkel);
 				return;
@@ -2374,7 +2374,7 @@ final class HolBot {
 			}
 		}
 		erkundet++;
-		if (art != Art.BASEN && !Reise.unterwegs() && erkundenWeit(p)) {
+		if ((art != Art.BASEN || p.isInWater()) && !Reise.unterwegs() && erkundenWeit(p)) {
 			return;
 		}
 		// Lange geradeaus in EINE Richtung (wie ein Mensch, der etwas sucht); nur abbiegen, wenn es nicht weitergeht

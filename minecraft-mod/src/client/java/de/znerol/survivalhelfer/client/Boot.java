@@ -19,7 +19,7 @@ import net.minecraft.world.phys.Vec3;
  * Wasser, einsteigen, geradeaus fahren, am Ufer aussteigen, Boot abbauen und aufheben.
  */
 final class Boot {
-	private enum Schritt { HINGEHEN, SETZEN, EINSTEIGEN, FAHREN, AUSSTEIGEN, ABBAUEN, AUFHEBEN }
+	private enum Schritt { HOLEN, ZURUECK, HINGEHEN, SETZEN, EINSTEIGEN, FAHREN, AUSSTEIGEN, ABBAUEN, AUFHEBEN }
 
 	private static boolean laeuft;
 	private static Schritt schritt;
@@ -28,6 +28,12 @@ final class Boot {
 	private static int versuche;
 	private static int steht;
 	private static AbstractBoat boot;
+	/** Ein Boot, das jemand liegen gelassen hat (oder ein Boot-Item am Boden). */
+	private static Entity fund;
+	/** Der Fund muss erst abgebaut und eingesammelt werden (liegt an Land), danach geht es los. */
+	private static boolean danachLos;
+	private static BlockPos start = BlockPos.ZERO;
+	private static final java.util.Set<Integer> KLAPPT_NICHT = new java.util.HashSet<>();
 
 	private Boot() {
 	}
@@ -40,17 +46,37 @@ final class Boot {
 		return Werkbank.hat(p, s -> s.is(ItemTags.BOATS) && !s.is(ItemTags.CHEST_BOATS));
 	}
 
-	/** Liegt in diese Richtung (3–8 Blöcke) eine Wasserfläche? */
+	/** Boot dabei oder eins in der Nähe, das niemand benutzt. */
+	static boolean bootDa(ClientLevel level, LocalPlayer p) {
+		return hatBoot(p) || freiesBoot(level, p) != null;
+	}
+
+	/** Das nächste leere Boot (oder Boot-Item) im Umkreis von 24 Blöcken. Steht ein anderer Spieler daneben, ist es wohl seins. */
+	private static Entity freiesBoot(ClientLevel level, LocalPlayer p) {
+		Entity best = null;
+		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(24, 5, 24))) {
+			boolean passt = e instanceof AbstractBoat b ? !(b instanceof net.minecraft.world.entity.vehicle.boat.AbstractChestBoat) && b.getPassengers().isEmpty()
+					: e instanceof ItemEntity i && i.getItem().is(ItemTags.BOATS) && !i.getItem().is(ItemTags.CHEST_BOATS);
+			if (passt && !KLAPPT_NICHT.contains(e.getId()) && (best == null || e.distanceTo(p) < best.distanceTo(p))
+					&& level.players().stream().noneMatch(a -> a != p && a.distanceTo(e) < 10)) {
+				best = e;
+			}
+		}
+		return best;
+	}
+
+	/** Beginnt in diese Richtung in höchstens 12 Blöcken eine Wasserfläche (keine Pfütze)? */
 	static boolean wasserVorne(ClientLevel level, LocalPlayer p, float yaw) {
 		Vec3 r = Vec3.directionFromRotation(0, yaw);
-		int wasser = 0;
-		for (int w = 3; w <= 8; w++) {
+		int wasser = 0, erstes = -1;
+		for (int w = 1; w <= 20 && (erstes < 0 ? w <= 12 : w < erstes + 8); w++) {
 			BlockPos s = oberflaeche(level, BlockPos.containing(p.position().add(r.scale(w))), p.getBlockY());
 			if (s != null && level.getFluidState(s).is(FluidTags.WATER)) {
 				wasser++;
+				erstes = erstes < 0 ? w : erstes;
 			}
 		}
-		return wasser >= 3;
+		return wasser >= 6;
 	}
 
 	/** Oberster nicht-leerer Block in der Spalte um die Höhe y (Wasser zählt). */
@@ -72,6 +98,20 @@ final class Boot {
 		versuche = 0;
 		steht = 0;
 		boot = null;
+		fund = null;
+		danachLos = false;
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player != null && mc.player.getVehicle() == null && !hatBoot(mc.player)) {
+			fund = freiesBoot(mc.level, mc.player);
+			if (fund != null) {
+				schritt = Schritt.HOLEN;
+				start = mc.player.blockPosition();
+				Reise.zu(fund.blockPosition(), 2.5);
+				Reise.nurLaufen();
+				HolBot.melden("Da ist Wasser, und da liegt ein Boot. Das nehme ich.", false);
+				return;
+			}
+		}
 		HolBot.melden("Da ist Wasser. Ich nehme das Boot.", false);
 	}
 
@@ -100,7 +140,7 @@ final class Boot {
 			weiterfahren(yaw);
 			return true;
 		}
-		if (++pruefen % 20 != 0 || weit < 80 || !hatBoot(p) || !p.onGround() && !p.isInWater() || p.isUnderWater()
+		if (++pruefen % 20 != 0 || weit < 80 || !bootDa(mc.level, p) || !p.onGround() && !p.isInWater() || p.isUnderWater()
 				|| !p.level().canSeeSky(p.blockPosition())) {
 			return false;
 		}
@@ -121,6 +161,9 @@ final class Boot {
 	}
 
 	static void abbrechen(Minecraft mc) {
+		if (laeuft && (schritt == Schritt.HOLEN || schritt == Schritt.ZURUECK)) {
+			Reise.stopp();
+		}
 		laeuft = false;
 		HolBot.tastenLos(mc);
 	}
@@ -145,6 +188,42 @@ final class Boot {
 			return;
 		}
 		switch (schritt) {
+			case HOLEN -> {
+				if (fund == null || fund.isRemoved() || !fund.getPassengers().isEmpty()) {
+					Reise.stopp();
+					ende(mc, null);
+					return;
+				}
+				if (fund.distanceTo(p) < (fund instanceof AbstractBoat ? 3 : 4) && p.hasLineOfSight(fund)) {
+					Reise.stopp();
+					HolBot.tastenLos(mc);
+					ticks = 0;
+					if (fund instanceof AbstractBoat b) {
+						boot = b;
+						danachLos = !level.getFluidState(b.blockPosition()).is(FluidTags.WATER) && !level.getFluidState(b.blockPosition().below()).is(FluidTags.WATER);
+						schritt = danachLos ? Schritt.ABBAUEN : Schritt.EINSTEIGEN;
+					} else {
+						danachLos = true;
+						schritt = Schritt.AUFHEBEN;
+					}
+					return;
+				}
+				HolBot.obenText(p, "holt ein Boot", net.minecraft.ChatFormatting.AQUA);
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG || ticks > 20 * 30) {
+					Reise.stopp();
+					KLAPPT_NICHT.add(fund.getId());
+					ende(mc, null);
+				}
+			}
+			case ZURUECK -> {
+				Reise.Stand s = Reise.tick(mc, p);
+				if (s != Reise.Stand.LAEUFT || ticks > 20 * 30) {
+					Reise.stopp();
+					HolBot.tastenLos(mc);
+					schritt = Schritt.HINGEHEN;
+					ticks = 0;
+				}
+			}
 			case HINGEHEN -> {
 				// bis ans Wasser laufen (das Wasser muss in Reichweite sein)
 				BlockPos w = wasserInReichweite(level, p);
@@ -289,8 +368,24 @@ final class Boot {
 						item = i;
 					}
 				}
-				if (item == null || ticks > 80) {
+				if (danachLos && hatBoot(p)) {
+					danachLos = false;
+					boot = null;
+					HolBot.tastenLos(mc);
+					schritt = Schritt.ZURUECK; // dort, wo vorne Wasser war
+					Reise.zu(start, 1.5);
+					Reise.nurLaufen();
+					ticks = 0;
+					return;
+				}
+				if (item == null && ticks > (danachLos ? 20 : 0) || ticks > 80) {
+					if (danachLos && fund != null) {
+						KLAPPT_NICHT.add(fund.getId());
+					}
 					ende(mc, null);
+					return;
+				}
+				if (item == null) {
 					return;
 				}
 				double dx = item.getX() - p.getX(), dz = item.getZ() - p.getZ();

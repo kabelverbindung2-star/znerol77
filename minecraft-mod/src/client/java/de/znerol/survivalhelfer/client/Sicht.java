@@ -176,6 +176,7 @@ final class Sicht {
 		} else {
 			mc.gameMode.continueDestroyBlock(pos, h.getDirection());
 		}
+		Gemerkt.geschlagen(p, pos);
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
 	}
