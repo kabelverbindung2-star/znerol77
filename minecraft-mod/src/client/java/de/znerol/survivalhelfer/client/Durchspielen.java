@@ -468,6 +468,8 @@ final class Durchspielen {
 		private int fehler;
 		private boolean umgeschaut;
 		private int warten;
+		/** Was er sucht, gibt es an der Oberfläche. */
+		protected boolean nachOben = true;
 
 		/** Ein Stück in eine Richtung laufen, wenn hier nichts ist. false = es geht nirgends weiter. */
 		protected boolean weiterziehen(Minecraft mc, LocalPlayer p, int weit) {
@@ -475,6 +477,20 @@ final class Durchspielen {
 			if (!umgeschaut && suche != null && ++warten < 20 * 6) {
 				HolBot.tastenLos(mc);
 				return true;
+			}
+			if (!Reise.unterwegs()) {
+				Vec3 r = Vec3.directionFromRotation(0, winkel);
+				// Unten im Gang gibt es weder Zuckerrohr noch Gras oder Tiere: erst nach oben, dann dort weitersuchen
+				if (nachOben && p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && !p.level().canSeeSky(p.blockPosition())) {
+					for (int d = 24; d >= 0; d -= 8) {
+						int x = (int) Math.floor(p.getX() + r.x * d), z = (int) Math.floor(p.getZ() + r.z * d);
+						int y = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+						if (y > p.getY() + 8 && p.level().getFluidState(new BlockPos(x, y - 1, z)).isEmpty()) {
+							Reise.zu(new BlockPos(x, y, z), 3);
+							break;
+						}
+					}
+				}
 			}
 			if (!Reise.unterwegs()) {
 				Vec3 r = Vec3.directionFromRotation(0, winkel);
@@ -657,6 +673,10 @@ final class Durchspielen {
 	 * wird zu Obsidian) und es abbauen, solange das Wasser läuft. Dann das Wasser wieder mitnehmen.
 	 */
 	static final class Obsidian extends Basis {
+		{
+			nachOben = false;
+		}
+
 		private enum Stufe { SUCHEN, HIN, KIPPEN, WARTEN, ABBAUEN, EIMER }
 
 		private final int braucht;
@@ -921,6 +941,10 @@ final class Durchspielen {
 
 	/** Rahmen aus 10 Obsidian mit Ecken aus normalen Blöcken, dann anzünden. */
 	static final class PortalBauen extends Basis {
+		{
+			nachOben = false;
+		}
+
 		private BlockPos ecke;
 		private Direction lang;
 		private Direction vorn;

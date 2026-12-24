@@ -462,7 +462,7 @@ final class Haus {
 					+ (Zaubern.zuTeuer > p.experienceLevel ? " (mir fehlen Level: ich brauche mindestens " + Zaubern.zuTeuer + ")" : "") + ". Sag später nochmal !haus zaubern.");
 		}
 		if (!besser) {
-			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht).";
+			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen).";
 		}
 		List<String> offen = new ArrayList<>();
 		if (!umbauOffen(m, p, FENSTER).isEmpty()) {
@@ -611,6 +611,11 @@ final class Haus {
 				}
 			}
 		}
+	}
+
+	static boolean wolleNoetig() {
+		Merk m = merk(Minecraft.getInstance());
+		return m == null || !m.start;
 	}
 
 	private static boolean schafDa(LocalPlayer p) {

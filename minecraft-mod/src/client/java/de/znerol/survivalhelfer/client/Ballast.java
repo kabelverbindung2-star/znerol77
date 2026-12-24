@@ -46,6 +46,17 @@ final class Ballast {
 		return laeuft;
 	}
 
+	/** Passt das noch ins Inventar (freier Platz oder ein Stapel zum Auffüllen)? */
+	static boolean platzFuer(LocalPlayer p, ItemStack neu) {
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (s.isEmpty() || ItemStack.isSameItemSameComponents(s, neu) && s.getCount() + neu.getCount() <= s.getMaxStackSize()) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static int frei(LocalPlayer p) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
@@ -65,6 +76,7 @@ final class Ballast {
 
 	/** Wohin werfen? Am liebsten hinter sich, mindestens 3 Blöcke frei. NaN = überall Wand (enger Schacht). */
 	private static float wurfRichtung(LocalPlayer p) {
+		steil = false;
 		for (int w : new int[] {180, 135, -135, 90, -90, 45, -45, 0}) {
 			net.minecraft.world.phys.Vec3 r = net.minecraft.world.phys.Vec3.directionFromRotation(0, p.getYRot() + w);
 			boolean frei = true;
@@ -75,11 +87,24 @@ final class Ballast {
 				return p.getYRot() + w;
 			}
 		}
+		// Ganz voll und ringsum Wand: auf der Treppe schräg nach hinten oben
+		if (frei(p) == 0) {
+			for (int w : new int[] {180, 90, -90, 0}) {
+				net.minecraft.world.phys.Vec3 r = net.minecraft.world.phys.Vec3.directionFromRotation(0, p.getYRot() + w);
+				var auge = p.getEyePosition();
+				if (HolBot.frei(p.level(), net.minecraft.core.BlockPos.containing(auge.add(r))) && HolBot.frei(p.level(), net.minecraft.core.BlockPos.containing(auge.add(r.scale(2)).add(0, 1, 0)))) {
+					steil = true;
+					return p.getYRot() + w;
+				}
+			}
+		}
 		return Float.NaN;
 	}
 
+	private static boolean steil;
+
 	/** Inventar-Platz mit dem unnützesten Stapel, -1 = nichts übrig. */
-	private static int naechster(LocalPlayer p) {
+	static int naechster(LocalPlayer p) {
 		int beste = -1, wert = 0;
 		int steine = Griff.zaehlen(p, Werkbank::bauBlock);
 		for (int i = 0; i < 36; i++) {
@@ -103,7 +128,7 @@ final class Ballast {
 			return 0;
 		}
 		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
-		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") || id.endsWith("_bed"))) {
+		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") && Haus.wolleNoetig() || id.endsWith("_bed"))) {
 			return 0;
 		}
 		if (MUELL.contains(id) || id.endsWith("_banner") || id.endsWith("_sapling") && s.getCount() < 3 || id.endsWith("_tulip")) {
@@ -172,7 +197,7 @@ final class Ballast {
 					richtung = p.getYRot() + 180F;
 				}
 			}
-			if (ticks < 25 && !Mensch.drehen(p, richtung, 15F, 24F)) {
+			if (ticks < 25 && !Mensch.drehen(p, richtung, steil ? -35F : 15F, 24F)) {
 				return;
 			}
 			mc.setScreenAndShow(new InventoryScreen(p));

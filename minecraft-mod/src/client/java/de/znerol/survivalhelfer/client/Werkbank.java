@@ -384,9 +384,17 @@ final class Werkbank {
 		// Rest zurücklegen
 		Integer zurueck = quelle >= 0 && (menu.getSlot(quelle).getItem().isEmpty()
 				|| ItemStack.isSameItemSameComponents(menu.getSlot(quelle).getItem(), maus)) ? Integer.valueOf(quelle) : freierSlot(menu, p);
-		if (zurueck != null) {
-			mc.gameMode.handleContainerInput(menu.containerId, zurueck, 0, ContainerInput.PICKUP, p);
+		if (zurueck == null) { // alles voll: auf einen gleichen Stapel legen, sonst fallen lassen
+			zurueck = -999;
+			for (Slot slot : menu.slots) {
+				if (slot.container == p.getInventory() && slot.getContainerSlot() < 36 && ItemStack.isSameItemSameComponents(slot.getItem(), maus)
+						&& slot.getItem().getCount() < maus.getMaxStackSize()) {
+					zurueck = slot.index;
+					break;
+				}
+			}
 		}
+		mc.gameMode.handleContainerInput(menu.containerId, zurueck, 0, ContainerInput.PICKUP, p);
 		pause = takt(3, 8);
 		return null;
 	}
@@ -395,6 +403,15 @@ final class Werkbank {
 		CraftPlan.Schritt s = schritte.get(index);
 		ItemStack ergebnis = menu.getSlot(0).getItem();
 		if (ergebnis.is(s.ergebnis())) {
+			// Alles voll? Dann bliebe das Ergebnis liegen: erst einen unnützen Stapel wegwerfen
+			int weg = Ballast.platzFuer(p, ergebnis) ? -1 : Ballast.naechster(p);
+			for (Slot slot : menu.slots) {
+				if (weg >= 0 && slot.container == p.getInventory() && slot.getContainerSlot() == weg) {
+					mc.gameMode.handleContainerInput(menu.containerId, slot.index, 1, ContainerInput.THROW, p);
+					pause = takt(4, 9);
+					return null;
+				}
+			}
 			// Shift-Klick: nimmt alle auf einmal ins Inventar
 			mc.gameMode.handleContainerInput(menu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
 			index++;

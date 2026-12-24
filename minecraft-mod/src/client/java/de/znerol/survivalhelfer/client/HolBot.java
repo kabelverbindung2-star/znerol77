@@ -336,7 +336,7 @@ final class HolBot {
 						+ "Diamanten, Obsidian), Lapislazuli dazu, und verzaubere deine gute Ausrüstung. Das dauert. Stoppen: !hol stop";
 			}
 			if (Haus.besser) {
-				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster und ein Bett. "
+				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster, ein Bett und ein Gehege mit Kühen. "
 						+ "Stoppen: !hol stop";
 			}
 			return "Modus \"Haus\": Ich hole Holz und Bruchstein, suche einen flachen Platz und baue ein Haus mit Dach, Tür, Kisten, Ofen und "
@@ -1361,6 +1361,10 @@ final class HolBot {
 		if (!basenLauf && art != Art.RUECKWEG && phase != Phase.TURM && (monster == null || nah > 8) && schutzVerlassen(mc, p, level)) {
 			return;
 		}
+		if ((monster == null || nah > 2) && Mauer.fertigmachen(mc, p)) {
+			oben(p, "mauert den Gang zu", ChatFormatting.RED);
+			return;
+		}
 		// 1. Sicherheit: Creeper und wenig Leben = weglaufen, sonst je nach Einstellung
 		int modus = monsterJagd || spielerJagd || fortschritt ? 3 : Einstellungen.BOT_MONSTER.wert();
 		if (basenLauf) {
@@ -1388,6 +1392,8 @@ final class HolBot {
 		// Vor Lohen kann man nicht weglaufen, sie schießen hinterher und das Feuer brennt nach: früher in Deckung gehen
 		boolean beschuss = fortschritt && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
 		schwach |= beschuss;
+		boolean pulk = fortschritt && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
+		schwach |= pulk;
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -1415,6 +1421,11 @@ final class HolBot {
 				oben(p, monster.getName().getString() + "! Ich laufe weg.", ChatFormatting.RED);
 			}
 			fliehTicks++;
+			// Enger Gang: hinter sich zumauern
+			if (fortschritt && schwach && !creeper && Mauer.tick(mc, p, monster, nah)) {
+				oben(p, "mauert den Gang zu", ChatFormatting.RED);
+				return;
+			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
 			if (fortschritt && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
