@@ -1283,12 +1283,22 @@ final class Reise {
 			// Zuerst in die Mitte
 			if (Vec3.atBottomCenterOf(von).subtract(p.position()).horizontalDistance() > 0.17 && schrittTicks < 50) {
 				laufe(mc, p, Vec3.atBottomCenterOf(von), false, false);
+				if (lavaNah(level, von)) { // auf einer schmalen Brücke: geduckt, sonst rutscht er über den Rand
+					mc.options.keyShift.setDown(true);
+				}
+				return Stand.LAEUFT;
+			}
+			// Erst springen, wenn er wirklich steht, sonst trägt ihn der Schwung hinunter
+			if (p.onGround() && p.getDeltaMovement().horizontalDistance() > 0.02 && schrittTicks < 60) {
+				mc.options.keyShift.setDown(lavaNah(level, von));
+				mc.options.keyJump.setDown(false);
 				return Stand.LAEUFT;
 			}
 			turmAb = von;
 		}
 		mc.options.keyUp.setDown(false);
 		Mensch.drehen(p, p.getYRot(), 87F, 28F);
+		Mensch.halten(mc, p, Vec3.atBottomCenterOf(von)); // in der Luft über dem Block bleiben
 		mc.options.keyJump.setDown(p.onGround() && p.getXRot() > 74F);
 		if (!p.onGround() && p.getY() > von.getY() + 1.02 && level.getBlockState(von).canBeReplaced()) {
 			BlockHitResult h = Sicht.fadenkreuz(p);

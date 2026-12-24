@@ -127,13 +127,21 @@ final class Griff {
 		BlockPos halt = null;
 		Direction hd = null;
 		Vec3 wo = null;
+		double gerade = 0;
 		for (Direction d : Direction.values()) {
 			BlockPos n = b.relative(d);
 			if (Graben.offen(level, n) || Sicht.geht(level, n)) {
 				continue; // Luft, oder etwas, das beim Klicken aufgeht
 			}
 			Vec3 s = seite(level, p, n, d.getOpposite());
-			if (s != null && (wo == null || s.distanceToSqr(p.getEyePosition()) < wo.distanceToSqr(p.getEyePosition()))) {
+			if (s == null) {
+				continue;
+			}
+			// Am liebsten die Fläche, auf die er am geradesten schaut: an einer schrägen zielt man leicht vorbei
+			Vec3 weg = p.getEyePosition().subtract(s);
+			double w = Math.abs(weg.x * d.getStepX() + weg.y * d.getStepY() + weg.z * d.getStepZ()) / Math.max(0.1, weg.length()) - weg.length() * 0.05;
+			if (wo == null || w > gerade) {
+				gerade = w;
 				wo = s;
 				halt = n;
 				hd = d.getOpposite();
@@ -150,7 +158,11 @@ final class Griff {
 					return LAEUFT;
 				}
 			}
-			return ticks > 30 ? GEHT_NICHT : LAEUFT;
+			if (ticks > 30) {
+				ort = null; // beim nächsten Versuch wieder in Ruhe hinschauen
+				return GEHT_NICHT;
+			}
+			return LAEUFT;
 		}
 		Sicht.loslassen(mc);
 		if (punkt == null || punkt.distanceTo(wo) > 0.5 || ticks % 25 == 0) { // trifft er so nicht, ein bisschen anders zielen

@@ -67,6 +67,9 @@ final class Haus {
 		boolean tisch;
 		/** Ist das eigene Bett als Startpunkt gesetzt (nach dem Tod geht es zu Hause weiter)? */
 		boolean start;
+		/** Tiergehege: Bodenblock in der Mitte, und wann die Tiere zuletzt Weizen bekommen haben. */
+		int[] gehege;
+		long gefuettert = -1000000;
 	}
 
 	private static Map<String, Merk> alle;
@@ -94,7 +97,7 @@ final class Haus {
 		return alle.computeIfAbsent(w == null ? "?" : w, k -> new Merk());
 	}
 
-	private static void speichern() {
+	static void speichern() {
 		try {
 			Files.writeString(datei(), new Gson().toJson(alle));
 		} catch (IOException e) {
@@ -114,7 +117,7 @@ final class Haus {
 		speichern();
 	}
 
-	private static BlockPos ort(int[] a) {
+	static BlockPos ort(int[] a) {
 		return a == null ? null : new BlockPos(a[0], a[1], a[2]);
 	}
 
@@ -127,19 +130,20 @@ final class Haus {
 	}
 
 	/** Liest auch der Wegfinder in seinem eigenen Thread. */
-	private static volatile Kasten kasten, feldKasten;
+	private static volatile Kasten kasten, feldKasten, zaunKasten;
 	private static Object kastenWelt;
 
 	/** Gehört der Block zum eigenen Haus oder Feld? Dann lässt der Bot ihn bei allem anderen in Ruhe. */
 	static boolean gehoert(BlockPos b) {
-		Kasten k = kasten, f = feldKasten;
-		return k != null && k.drin(b) || f != null && f.drin(b);
+		Kasten k = kasten, f = feldKasten, z = zaunKasten;
+		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b);
 	}
 
 	static void kastenPruefen(Minecraft mc) {
 		if (mc.level == null) {
 			kasten = null;
 			feldKasten = null;
+			zaunKasten = null;
 			kastenWelt = null;
 			return;
 		}
@@ -149,13 +153,15 @@ final class Haus {
 		kastenWelt = mc.level;
 		kasten = null;
 		feldKasten = null;
+		zaunKasten = null;
 		if (mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
 			kastenSetzen(merk(mc));
 		}
 	}
 
-	private static void kastenSetzen(Merk m) {
-		BlockPos h = ort(m.mitte), f = ort(m.feld);
+	static void kastenSetzen(Merk m) {
+		BlockPos h = ort(m.mitte), f = ort(m.feld), g = ort(m.gehege);
+		zaunKasten = g == null ? null : new Kasten(g.offset(-3, 0, -3), g.offset(3, 1, 3));
 		kasten = h == null ? null : new Kasten(h.offset(-4, 0, -4), h.offset(4, 8, 4));
 		feldKasten = f == null ? null : new Kasten(f.offset(-3, -1, -3), f.offset(3, 1, 3));
 	}
@@ -271,7 +277,7 @@ final class Haus {
 
 	// ------------------------------------------------------------------ Planen: was fehlt noch?
 
-	private static int hat(LocalPlayer p, Predicate<ItemStack> was) {
+	static int hat(LocalPlayer p, Predicate<ItemStack> was) {
 		return Griff.zaehlen(p, was);
 	}
 
@@ -309,7 +315,7 @@ final class Haus {
 	}
 
 	/** Stamm → Bretter derselben Holzart. */
-	private static Item bretter(Item stamm) {
+	static Item bretter(Item stamm) {
 		String id = BuiltInRegistries.ITEM.getKey(stamm).getPath().replace("stripped_", "").replaceAll("_(log|wood|stem|hyphae)$", "_planks");
 		Item b = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(id));
 		return b == Items.AIR ? null : b;
@@ -389,6 +395,7 @@ final class Haus {
 		feldPlanen(mc, p, m, plan);
 		if (besser) {
 			verbessern(mc, p, m, plan);
+			Gehege.planen(mc, p, m, plan);
 		}
 		if (m.tisch != steht(m, p, TISCH)) {
 			m.tisch = !m.tisch;
@@ -426,9 +433,9 @@ final class Haus {
 	}
 
 	private static final Set<String> ZUHAUSE = Set.of("Holzkohle brennen", "Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer", "Zaubertisch", "Brot backen",
-			"Bretter für den Boden");
+			"Bretter für den Boden", "Zaun und Tor");
 
-	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern");
+	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern");
 
 	private static boolean drinnen(Merk m, LocalPlayer p) {
 		BlockPos o = ort(m.mitte);
@@ -456,6 +463,10 @@ final class Haus {
 		}
 		if (!bettDa(m, p)) {
 			offen.add("Bett");
+		}
+		String g = Gehege.offen(m, p);
+		if (g != null) {
+			offen.add(g);
 		}
 		return "GESCHAFFT! " + (offen.isEmpty() ? "Das Haus ist ausgebaut." : "Mehr geht gerade nicht. Offen: " + String.join(", ", offen) + ". Sag später nochmal !haus besser.");
 	}
@@ -747,7 +758,7 @@ final class Haus {
 	}
 
 	/** Bis auf {@code nah} heran: 1 = da, 0 = unterwegs, -1 = kein Weg. */
-	private static int naehern(Minecraft mc, LocalPlayer p, BlockPos b, double nah) {
+	static int naehern(Minecraft mc, LocalPlayer p, BlockPos b, double nah) {
 		if (Reise.unterwegs()) {
 			Reise.Stand s = Reise.tick(mc, p);
 			if (s == Reise.Stand.LAEUFT) {
@@ -796,7 +807,7 @@ final class Haus {
 
 	private static void feldPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
 		if (m.feld == null) {
-			BlockPos f = feldSuchen((ClientLevel) p.level(), m);
+			BlockPos f = wieseSuchen((ClientLevel) p.level(), m, 2, 24);
 			if (f == null) {
 				return; // kein flaches Stück Wiese in der Nähe
 			}
@@ -819,7 +830,7 @@ final class Haus {
 				HolBot.farmStarten(s -> s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s), n);
 			}});
 		}
-		int weizen = hat(p, s -> s.is(Items.WHEAT));
+		int weizen = hat(p, s -> s.is(Items.WHEAT)) - Gehege.weizenFuerTiere();
 		if (weizen >= 6) {
 			int brot = hat(p, s -> s.is(Items.BREAD)) + weizen / 3;
 			plan.add(new Object[] {"Brot backen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BREAD, brot)), "Brot")});
@@ -858,26 +869,31 @@ final class Haus {
 		}
 	}
 
-	/** 5x5 Wiese neben dem Haus, möglichst flach, nicht vor der Tür. */
-	private static BlockPos feldSuchen(ClientLevel level, Merk m) {
+	/** Wiese (5x5 fürs Feld, 7x7 fürs Gehege) neben dem Haus, möglichst flach, nicht vor der Tür. */
+	static BlockPos wieseSuchen(ClientLevel level, Merk m, int r, double bestWert) {
 		BlockPos h = ort(m.mitte), beste = null;
 		Direction vor = tuer(m);
-		double bestWert = 24;
-		for (int x = -14; x <= 14; x++) {
-			for (int z = -14; z <= 14; z++) {
-				if (Math.max(Math.abs(x), Math.abs(z)) < 7 || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
+		int aussen = r == 2 ? 14 : 30;
+		for (int x = -aussen; x <= aussen; x++) {
+			for (int z = -aussen; z <= aussen; z++) {
+				if (Math.max(Math.abs(x), Math.abs(z)) < 5 + r || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
 					continue;
 				}
 				int raus = x * vor.getStepX() + z * vor.getStepZ(), seite = Math.abs(x * vor.getStepZ()) + Math.abs(z * vor.getStepX());
-				if (raus > 3 && seite < 4) {
+				if (raus > 3 && seite < 2 + r) {
 					continue; // vor der Tür frei lassen
 				}
 				int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, h.getX() + x, h.getZ() + z) - 1;
 				double wert = Math.max(Math.abs(x), Math.abs(z)) * 0.3 + Math.abs(y - h.getY()) * 2;
 				BlockPos c = new BlockPos(h.getX() + x, y, h.getZ() + z);
-				for (int i = -2; i <= 2 && wert < bestWert; i++) {
-					for (int k = -2; k <= 2; k++) {
+				for (int i = -r; i <= r && wert < bestWert; i++) {
+					for (int k = -r; k <= r; k++) {
 						BlockPos b = c.offset(i, 0, k);
+						if (feldKasten != null && b.getX() >= feldKasten.a.getX() - 1 && b.getX() <= feldKasten.b.getX() + 1 && b.getZ() >= feldKasten.a.getZ() - 1
+								&& b.getZ() <= feldKasten.b.getZ() + 1) {
+							wert += 99; // da ist schon das Feld
+							break;
+						}
 						int d = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()) - 1 - y;
 						BlockState s = level.getBlockState(b);
 						if (Math.abs(d) > 1 || !(d < 0 ? s.canBeReplaced() && s.getFluidState().isEmpty() && acker(level.getBlockState(b.below())) : acker(s))) {
@@ -1251,7 +1267,7 @@ final class Haus {
 	}
 
 	/** Steht das Bett, ist es dunkel, und hat das Schlafen nicht gerade erst nicht geklappt? */
-	private static boolean insBett(Minecraft mc, LocalPlayer p) {
+	static boolean insBett(Minecraft mc, LocalPlayer p) {
 		Merk m = merk(mc);
 		// Unter der Erde ist die Nacht egal, da lieber weitermachen
 		return schlafenszeit(p) && geladen(m, p) && bettDa(m, p) && p.getY() > m.mitte[1] - 10 && !HolBot.gesperrt(mc, "Schlafen");
@@ -1548,7 +1564,7 @@ final class Haus {
 	}
 
 	/** Zur Mitte einer Zelle gehen und genau dort stehen bleiben. true = da. */
-	private static boolean hin(Minecraft mc, LocalPlayer p, BlockPos zelle, double genau) {
+	static boolean hin(Minecraft mc, LocalPlayer p, BlockPos zelle, double genau) {
 		Vec3 z = Vec3.atBottomCenterOf(zelle);
 		double weg = z.subtract(p.position()).horizontalDistance(), hoch = Math.abs(p.getY() - zelle.getY());
 		if (weg < genau && hoch < 0.6) {
@@ -1584,7 +1600,7 @@ final class Haus {
 
 	/** Das ganze Haus: Boden ebnen, dann Schicht für Schicht aus der Mitte bauen (auf einer Säule, die er am Ende wieder abbaut). */
 	private static final class Bauen implements HolBot.Schritt {
-		private int ticks, ohneWeg, schrittTicks, sprung;
+		private int ticks, ohneWeg, schrittTicks, sprung, schief;
 		private String was = "baut das Haus";
 		private final Map<BlockPos, Integer> fehler = new HashMap<>();
 		private BlockPos letztes;
@@ -1776,6 +1792,19 @@ final class Haus {
 					return null;
 				}
 			}
+			if (platzMachen != null) {
+				// Ein eigener Block sitzt vor einer Lücke: kurz heraus damit, er kommt danach wieder hin
+				if (level.getBlockState(platzMachen).isAir() || ++schrittTicks > 20 * 8) {
+					Sicht.loslassen(mc);
+					platzMachen = null;
+					schrittTicks = 0;
+				} else {
+					HolBot.tastenLos(mc);
+					BlockPos weg = platzMachen;
+					Sicht.durch(mc, p, weg, 24F, b -> false);
+				}
+				return null;
+			}
 			if (naechster == null) {
 				return abbauenSaeule(mc, p, level, m);
 			}
@@ -1805,9 +1834,21 @@ final class Haus {
 					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HAUS geht nicht: {} bei {} von {}", naechster, level.getBlockState(ziel), p.position());
 				}
 				fehler.merge(ziel, 1, Integer::sum);
+				BlockHitResult h = level.clip(new net.minecraft.world.level.ClipContext(p.getEyePosition(), Vec3.atCenterOf(ziel),
+						net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+				if (h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && fehler.getOrDefault(ziel, 0) < 5) {
+					for (Platz b : PLAN.subList(PLAN.indexOf(naechster) + 1, PLAN.size())) {
+						if (welt(m, b.x, b.h, b.z).equals(h.getBlockPos())) {
+							platzMachen = h.getBlockPos();
+							schrittTicks = 0;
+						}
+					}
+				}
 			}
 			return null;
 		}
+
+		private BlockPos platzMachen;
 
 		private int saeuleHoehe(ClientLevel level, Merk m) {
 			int n = 0;
@@ -1862,8 +1903,26 @@ final class Haus {
 				return false;
 			}
 			int jetzt = (int) Math.round(p.getY() - v.y);
+			// Weggeschubst oder schief gelandet: erst wieder genau über die Mitte, sonst wächst die Säule in der falschen Spalte
+			if (p.onGround() && weg > 0.28) {
+				sprung = 0;
+				Sicht.loslassen(mc);
+				HolBot.tastenLos(mc);
+				Mensch.halten(mc, p, new Vec3(v.x, p.getY(), v.z));
+				mc.options.keyShift.setDown(fest(level, mitte.above(jetzt - 1))); // steht er schon auf der Säule: nicht hinunterfallen
+				if (++schief > 60) {
+					// Er steht auf einem Block daneben: den wegnehmen, dann kommt er wieder in die Mitte
+					BlockPos daneben = BlockPos.containing(p.getX(), p.getY() - 0.5, p.getZ());
+					if (!daneben.equals(mitte.above(jetzt - 1)) && daneben.getY() > mitte.getY()) {
+						Sicht.durch(mc, p, daneben, 30F, x -> false);
+					}
+				}
+				return false;
+			}
+			schief = 0;
 			if (!p.onGround()) {
 				if (sprung > 0) {
+					Mensch.halten(mc, p, new Vec3(v.x, p.getY(), v.z));
 					springen(mc, p, level);
 				}
 				return false;

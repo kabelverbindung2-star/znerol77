@@ -1002,6 +1002,15 @@ final class HolBot {
 			return;
 		}
 		Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
+		// Beim Hüpfen zählt, wohin er springt: Ist hinter der Stufe ein Loch, lieber nicht
+		if (mc.options.keyJump.isDown() && mc.options.keyUp.isDown() && !spielerJagd && !rennt && phase != Phase.FLIEHEN) {
+			Vec3 r = Vec3.directionFromRotation(0, p.getYRot());
+			ClientLevel level = (ClientLevel) p.level();
+			BlockPos stufe = BlockPos.containing(p.getX() + r.x * 0.8, p.getY() + 0.1, p.getZ() + r.z * 0.8);
+			if (level.getBlockState(stufe).getCollisionShape(level, stufe).isEmpty() && abgrund(p, r)) {
+				v = r;
+			}
+		}
 		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize())) {
 			kante = true;
 			mc.options.keyShift.setDown(true);
@@ -4132,7 +4141,7 @@ final class HolBot {
 		boolean essbar = t == net.minecraft.world.entity.EntityTypes.COW || t == net.minecraft.world.entity.EntityTypes.PIG
 				|| t == net.minecraft.world.entity.EntityTypes.SHEEP || t == net.minecraft.world.entity.EntityTypes.CHICKEN
 				|| t == net.minecraft.world.entity.EntityTypes.RABBIT || t == net.minecraft.world.entity.EntityTypes.MOOSHROOM;
-		if (!essbar || !e.isAlive() || e.hasCustomName() || VERSCHONT.contains(e.getId())
+		if (!essbar || Gehege.drin(e) || !e.isAlive() || e.hasCustomName() || VERSCHONT.contains(e.getId())
 				|| (e instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())) {
 			return false;
 		}
