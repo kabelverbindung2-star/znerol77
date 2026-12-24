@@ -324,6 +324,7 @@ final class HolBot {
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
 			Haus.beetLaeufe = 0;
+			Haus.bauLaeufe = 0;
 			Haus.ernten = 0;
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
 			Haus.zaubern = w.matches(".*(zaubern|zaubertisch)");

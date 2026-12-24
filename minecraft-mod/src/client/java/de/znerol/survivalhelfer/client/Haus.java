@@ -375,7 +375,8 @@ final class Haus {
 			}
 		}
 		fehltRechnen(m, p);
-		boolean offen = m.mitte == null || fehlt[0] + fehlt[1] + fehlt[2] > 0;
+		// Fehlt nach drei Durchgängen noch eine Kleinigkeit, geht sie hier nicht: dann reicht es so
+		boolean offen = m.mitte == null || fehlt[0] + fehlt[1] + fehlt[2] > (bauLaeufe > 3 ? 5 : 0);
 		if (offen) {
 			material(mc, p, plan);
 			if (plan.isEmpty() && hat(p, TUER.item) == 0 && (m.mitte == null || geladen(m, p) && !steht(m, p, TUER))) {
@@ -387,7 +388,10 @@ final class Haus {
 				plan.add(new Object[] {"Platz für das Haus suchen", (Runnable) () -> HolBot.schrittStarten("Platz für das Haus", new Suchen())});
 			}
 			if (plan.isEmpty() || m.mitte != null) {
-				plan.add(new Object[] {"Haus bauen", (Runnable) () -> HolBot.schrittStarten("Haus bauen", new Bauen())});
+				plan.add(new Object[] {"Haus bauen", (Runnable) () -> {
+					bauLaeufe++;
+					HolBot.schrittStarten("Haus bauen", new Bauen());
+				}});
 			}
 			return true;
 		}
@@ -861,7 +865,7 @@ final class Haus {
 	}
 
 	/** So oft hat er in diesem Durchgang schon am Feld gearbeitet (damit er nicht ewig an einer Stelle weitermacht). */
-	static int feldLaeufe, ernten;
+	static int feldLaeufe, ernten, bauLaeufe;
 
 	private static void feldPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
 		if (m.feld == null) {
@@ -1862,6 +1866,8 @@ final class Haus {
 
 		// ---------------- Löcher im Boden füllen, Gras, Bäume und Erde wegräumen
 
+		private boolean amRand;
+
 		private String vorbereiten(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
 			BlockPos ziel = null;
 			boolean fuellen = false;
@@ -1917,6 +1923,11 @@ final class Haus {
 				return null;
 			}
 			if (!ziel.equals(letztes)) {
+				if (amRand) {
+					amRand = false;
+					mc.options.keyShift.setDown(false);
+					HolBot.tastenLos(mc);
+				}
 				letztes = ziel;
 				schrittTicks = 0;
 				stand = null;
@@ -1932,6 +1943,26 @@ final class Haus {
 				return "...";
 			}
 			was = fuellen ? "füllt Löcher im Boden" : "räumt den Bauplatz frei";
+			if (fuellen && !saeule && (amRand || fehler.getOrDefault(ziel, 0) > 0) && Werkbank.hat(p, Werkbank::bauBlock)) {
+				// Loch am Abhang: von innen sieht man keine Fläche zum Ansetzen, also schleichend über die Kante lehnen
+				BlockPos von = null;
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					BlockPos n = ziel.relative(d);
+					if (fest(level, n) && HolBot.frei(level, n.above()) && HolBot.frei(level, n.above(2))
+							&& (von == null || n.distSqr(ort(m.mitte)) < von.distSqr(ort(m.mitte)))) {
+						von = n;
+					}
+				}
+				if (von != null) {
+					was = "füllt ein Loch am Rand";
+					if (amRand) {
+						Reise.ueberKante(mc, p, von.above(), ziel.above());
+					} else if (hin(mc, p, von.above(), 0.3)) {
+						amRand = true;
+					}
+					return "...";
+				}
+			}
 			Vec3 auge = p.getEyePosition();
 			boolean dran = auge.distanceTo(Vec3.atCenterOf(ziel)) < p.blockInteractionRange() - 0.4
 					&& !(fuellen && p.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(ziel)));
@@ -1951,7 +1982,8 @@ final class Haus {
 				}
 				HolBot.tastenLos(mc);
 				BlockPos zb = ziel;
-				int r = Sicht.durch(mc, p, zb, 20F, b -> !level.getBlockState(b).hasBlockEntity());
+				int boden = ort(m.mitte).getY();
+				int r = Sicht.durch(mc, p, zb, 20F, b -> b.getY() > boden && !level.getBlockState(b).hasBlockEntity());
 				if (r != Sicht.NICHT_ZU_SEHEN) {
 					return "...";
 				}
@@ -2200,6 +2232,10 @@ final class Haus {
 
 		@Override
 		public void unterbrochen() {
+			if (amRand) {
+				amRand = false;
+				Minecraft.getInstance().options.keyShift.setDown(false);
+			}
 			Reise.stopp();
 			sprung = 0;
 		}

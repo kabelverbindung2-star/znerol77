@@ -1336,6 +1336,21 @@ final class Reise {
 		}
 	}
 
+	/** Schleicht rückwärts über die Kante von {@code von} und setzt den Boden unter {@code nach} (Füße). */
+	static void ueberKante(Minecraft mc, LocalPlayer p, BlockPos von, BlockPos nach) {
+		if (!bauBlockNehmen(p)) {
+			HolBot.tastenLos(mc);
+			mc.options.keyShift.setDown(true);
+			return;
+		}
+		rueckwaerts(mc, p, von, nach);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below()) && p.tickCount % 4 == 0) {
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+		}
+	}
+
 	private static Stand bruecke(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von, BlockPos nach) {
 		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
 			fehltBau = true;
