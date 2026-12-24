@@ -131,8 +131,9 @@ abstract class SaskiaScreen extends Screen {
 		public void extractWidgetRenderState(GuiGraphicsExtractor g, int mx, int my, float delta) {
 			int x = getX(), y = getY(), b = getWidth(), h = getHeight();
 			float t = Stil.weich("feld" + platzhalter, isFocused(), 0.12F);
-			Stil.rund(g, x, y, x + b, y + h, 7, 0xFF15151C);
-			Stil.rahmen(g, x, y, x + b, y + h, 7, Stil.mischen(0xFF2B2B35, HelferMenu.AKZENT, t));
+			boolean reiter = HelferMenu.ANSICHT.wert() == 2;
+			Stil.rund(g, x, y, x + b, y + h, 7, reiter ? 0xFF1B1D1A : 0xFF15151C);
+			Stil.rahmen(g, x, y, x + b, y + h, 7, Stil.mischen(reiter ? 0xFF2D302C : 0xFF2B2B35, HelferMenu.AKZENT, t));
 			String s = getValue();
 			float ty = y + (h - 7) / 2F;
 			if (s.isEmpty()) {

@@ -135,7 +135,8 @@ public class HelferMenu extends SaskiaScreen {
 
 	/** Farben aus der Menü-Anpassung übernehmen. */
 	static void farbenAnwenden() {
-		AKZENT = MenueAnpassung.akzent(AKZENT_NORMAL);
+		// Ohne eigene Farbe: Minze zu den Reitern, sonst Violett
+		AKZENT = MenueAnpassung.akzent(ANSICHT.wert() == 2 ? 0xFF000000 | FARBEN.get(MINZE).a() : AKZENT_NORMAL);
 		AKZENT2 = Stil.mischen(AKZENT, 0xFFFFFFFF, 0.3F);
 		for (Farbe f : FARBEN) {
 			if ((0xFF000000 | f.a()) == AKZENT) {
@@ -144,7 +145,7 @@ public class HelferMenu extends SaskiaScreen {
 		}
 		KARTE_AN = mischen(KARTE, AKZENT, 0.22F);
 		Integer h = MenueAnpassung.hintergrund();
-		HINTERGRUND = h == null ? 0xF80E0E13 : 0xF8000000 | mischen(0xFF0E0E13, h, 0.22F) & 0xFFFFFF;
+		HINTERGRUND = h == null ? ANSICHT.wert() == 2 ? 0xF8141613 : 0xF80E0E13 : 0xF8000000 | mischen(0xFF0E0E13, h, 0.22F) & 0xFFFFFF;
 		SEITE = h == null ? 0xFF0A0A0E : mischen(0xFF0A0A0E, h, 0.14F);
 	}
 
@@ -155,9 +156,24 @@ public class HelferMenu extends SaskiaScreen {
 	private static final List<Farbe> FARBEN = List.of(new Farbe("Violett", 0x8B5CF6, 0x22D3EE), new Farbe("Blau", 0x3B82F6, 0x38BDF8),
 			new Farbe("Grün", 0x16A34A, 0xA3E635), new Farbe("Gold", 0xD97706, 0xFACC15), new Farbe("Rosa", 0xDB2777, 0xFB7185),
 			new Farbe("Rot", 0xDC2626, 0xFB923C), new Farbe("Glut", 0xFF5A1F, 0xFF2E63), new Farbe("Smaragd", 0x0F9D76, 0x34D399),
-			new Farbe("Flieder", 0x7C6BB0, 0xC4B5FD), new Farbe("Weiß", 0x8A8A99, 0xF4F4F5));
+			new Farbe("Flieder", 0x7C6BB0, 0xC4B5FD), new Farbe("Weiß", 0x8A8A99, 0xF4F4F5), new Farbe("Minze", 0x2DE0BD, 0x7CF5DC));
+	private static final int MINZE = 10;
 
-	private static int farbNummer() {
+	static int farbenZahl() {
+		return FARBEN.size();
+	}
+
+	static int farbe(int nr) {
+		return 0xFF000000 | FARBEN.get(nr).a();
+	}
+
+	static void farbeWaehlen(int nr) {
+		MenueAnpassung.sichern("Menü-Farbe geändert");
+		MenueAnpassung.farbe("akzent", String.format("#%06X", FARBEN.get(nr).a()));
+		farbenAnwenden();
+	}
+
+	static int farbNummer() {
 		for (int i = 0; i < FARBEN.size(); i++) {
 			if ((0xFF000000 | FARBEN.get(i).a()) == AKZENT) {
 				return i;
@@ -167,10 +183,7 @@ public class HelferMenu extends SaskiaScreen {
 	}
 
 	private static void naechsteMenueFarbe() {
-		MenueAnpassung.sichern("Menü-Farbe geändert");
-		int n = (farbNummer() + 1) % FARBEN.size();
-		MenueAnpassung.farbe("akzent", n == 0 ? "standard" : String.format("#%06X", FARBEN.get(n).a()));
-		farbenAnwenden();
+		farbeWaehlen((farbNummer() + 1) % FARBEN.size());
 	}
 
 	private static int mischen(int a, int b, float anteil) {
@@ -514,16 +527,24 @@ public class HelferMenu extends SaskiaScreen {
 		return k.original();
 	}
 
-	/** 0 = Karten, 1 = Spalten (alle Bereiche nebeneinander). */
-	static final Einstellungen.Zahl ANSICHT = new Einstellungen.Zahl("menue_ansicht", 0, 1, 1);
+	/** 0 = Karten, 1 = Spalten (alle Bereiche nebeneinander), 2 = Reiter oben. */
+	static final Einstellungen.Zahl ANSICHT = new Einstellungen.Zahl("menue_stil", 0, 2, 2);
 
 	/** Das Menü in der eingestellten Ansicht. */
 	static net.minecraft.client.gui.screens.Screen neu() {
-		return ANSICHT.an() ? new SpaltenMenue() : new HelferMenu();
+		return switch (ANSICHT.wert()) {
+			case 0 -> new HelferMenu();
+			case 1 -> new SpaltenMenue();
+			default -> new ReiterMenue();
+		};
 	}
 
 	static void ansichtWechseln(net.minecraft.client.Minecraft mc) {
-		ANSICHT.setzen(ANSICHT.an() ? 0 : 1);
+		ansicht(mc, (ANSICHT.wert() + 2) % 3); // Reiter, Spalten, Karten, Reiter …
+	}
+
+	static void ansicht(net.minecraft.client.Minecraft mc, int nr) {
+		ANSICHT.setzen(nr);
 		mc.setScreenAndShow(neu());
 	}
 
@@ -650,7 +671,7 @@ public class HelferMenu extends SaskiaScreen {
 							? "Im Chat: !ki Frage  ·  !ki neu  ·  !ki rückgängig"
 							: offen(Bereich.MODS) && !sucht
 									? "Klick: laden, dann neu starten  ·  Aus: im Launcher"
-							: "Linksklick: an/aus  ·  Rechtsklick: Einstellungen  ·  Tab: Spalten-Ansicht");
+							: "Linksklick: an/aus  ·  Rechtsklick: Einstellungen  ·  Tab: Ansicht wechseln");
 		}
 
 		// Die Eingabefelder kommen über alles andere
@@ -668,7 +689,7 @@ public class HelferMenu extends SaskiaScreen {
 		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
 		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
 		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
-		Stil.text(g, "Version 1.70.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
+		Stil.text(g, "Version 1.71.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
 		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);
@@ -694,7 +715,7 @@ public class HelferMenu extends SaskiaScreen {
 				rebuildWidgets();
 			});
 		}
-		zeile(g, x, unten - 21, b, 22, () -> Items.BOOKSHELF, "Spalten-Ansicht", false, 0, mx, my, () -> ansichtWechseln(this.minecraft));
+		zeile(g, x, unten - 21, b, 22, () -> Items.BOOKSHELF, "Ansicht wechseln", false, 0, mx, my, () -> ansichtWechseln(this.minecraft));
 		zeile(g, x, unten + 2, b, 22, () -> Items.ITEM_FRAME, "HUD bearbeiten", false, 0, mx, my,
 				() -> this.minecraft.setScreenAndShow(new HudEditor()));
 

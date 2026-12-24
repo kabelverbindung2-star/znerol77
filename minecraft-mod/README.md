@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.71.0: **Neu in 1.71.0:** Das Menü hat ein neues Aussehen: Reiter oben, darunter ruhige Karten mit Schaltern und kurzer Erklärung.
+Mit Tab (oder unter Einstellungen → Ansicht) wechselst du zwischen Reitern, Spalten und Karten.
+Unter „Einstellungen“ gibt es jetzt Configs: Speichere, was an ist und wie es eingestellt ist, und lade es später mit einem Klick.
   - **Neu in 1.70.0: **Neu in 1.70.0:** Der Hol-Bot lernt aus seinen Fehlern. Stirbt er oder wird es knapp, merkt er sich, woran es lag, und ist dort beim nächsten Mal vorsichtiger.
 Um gefährliche Stellen macht er einen Bogen, und was er zweimal nicht erreicht hat, lässt er aus.
 Ansehen: `!hol was hast du gelernt`. Löschen: `!hol vergiss was du gelernt hast`. Ausschalten geht im Menü mit Rechtsklick auf den Hol-Bot.

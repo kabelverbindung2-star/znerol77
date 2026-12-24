@@ -45,6 +45,11 @@ final class SpaltenMenue extends SaskiaScreen {
 		Stil.vonVorn("spalten_auf");
 	}
 
+	/** Suchfeld nicht von selbst auswählen, sonst schließt die Menü-Taste das Menü nicht. */
+	@Override
+	protected void setInitialFocus() {
+	}
+
 	@Override
 	protected void aufbau() {
 		String alt = suche == null ? "" : suche.feld().getValue();
@@ -86,7 +91,7 @@ final class SpaltenMenue extends SaskiaScreen {
 		super.zeichne(g, mx, my, delta);
 		Stil.lupe(g, suche.feld().getX() + suche.feld().getWidth() - 17, 20, HelferMenu.GRAU);
 		dock(g, mx, my);
-		String hinweis = "Linksklick: an/aus  ·  Rechtsklick: Einstellungen  ·  Kopf ziehen: verschieben  ·  Tab: Karten-Ansicht";
+		String hinweis = "Linksklick: an/aus  ·  Rechtsklick: Einstellungen  ·  Kopf ziehen: verschieben  ·  Tab: Ansicht wechseln";
 		Stil.mitte(g, hinweis, this.width / 2F, this.height - 12, 7.5F, false, HelferMenu.GRAU);
 		tippZeigen(g, mx, my);
 	}

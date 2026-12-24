@@ -591,6 +591,42 @@ public final class Einstellungen {
 		return false;
 	}
 
+	/** Alles als Text, für {@link Configs}. */
+	static String alsText() {
+		return GSON.toJson(daten);
+	}
+
+	/** Wie viele Hacks in dieser Config an sind, -1 = kaputt. */
+	static int hacksIn(String json) {
+		try {
+			Daten d = GSON.fromJson(json, Daten.class);
+			return d == null || d.aktiveHacks == null ? -1 : d.aktiveHacks.size();
+		} catch (RuntimeException e) {
+			return -1;
+		}
+	}
+
+	/** Config übernehmen, aber Server-Freigaben, Menü-Aussehen und KI behalten. Gibt die Hacks zurück, die an sein sollen; null = kaputt. */
+	static List<String> configLaden(String json) {
+		Daten alt = daten;
+		if (hacksIn(json) < 0 || !anwenden(json)) {
+			return null;
+		}
+		daten.erlaubteServer = alt.erlaubteServer;
+		daten.menue = alt.menue;
+		daten.kiAdresse = alt.kiAdresse;
+		daten.kiModell = alt.kiModell;
+		daten.skripteAus = alt.skripteAus;
+		Integer ansicht = alt.werte.get("menue_stil");
+		if (ansicht == null) {
+			daten.werte.remove("menue_stil");
+		} else {
+			daten.werte.put("menue_stil", ansicht);
+		}
+		speichern();
+		return aktiveHacks();
+	}
+
 	public static List<String> aktiveHacks() {
 		if (daten.aktiveHacks == null) {
 			daten.aktiveHacks = new ArrayList<>();
