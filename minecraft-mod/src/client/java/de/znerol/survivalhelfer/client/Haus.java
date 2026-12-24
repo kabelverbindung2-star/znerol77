@@ -323,6 +323,11 @@ final class Haus {
 		boolean offen = m.mitte == null || fehlt[0] + fehlt[1] + fehlt[2] > 0;
 		if (offen) {
 			material(mc, p, plan);
+			if (plan.isEmpty() && hat(p, TUER.item) == 0 && (m.mitte == null || geladen(m, p) && !steht(m, p, TUER))) {
+				// Vor dem Bauen, dann kommt die Tür gleich nach der zweiten Reihe hinein
+				Item t = tuerArt(p);
+				plan.add(new Object[] {"Tür", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(t, 1)), "Tür")});
+			}
 			if (m.mitte == null) {
 				plan.add(new Object[] {"Platz für das Haus suchen", (Runnable) () -> HolBot.schrittStarten("Platz für das Haus", new Suchen())});
 			}
@@ -338,12 +343,648 @@ final class Haus {
 		if (plan.isEmpty() && aufraeumenNoetig(m, p)) {
 			plan.add(new Object[] {"Haus fertig machen", (Runnable) () -> HolBot.schrittStarten("Haus fertig machen", new Bauen())});
 		}
+		feldPlanen(mc, p, m, plan);
+		if (besser) {
+			verbessern(mc, p, m, plan);
+		}
+		// Das Haus steht: Was gerade nicht geht (keine Kohle, kein Sand), hält ihn nicht auf
+		plan.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
+		// Schmelzen und Craften zu Hause: da stehen Werkbank und Ofen
+		BlockPos o = ort(m.mitte);
+		if (!plan.isEmpty() && ZUHAUSE.contains((String) plan.get(0)[0]) && !drinnen(m, p) && !HolBot.gesperrt(mc, "Ins Haus gehen")) {
+			plan.add(0, new Object[] {"Ins Haus gehen", (Runnable) () -> HolBot.geheZu(o.above(), 1.0, "ins Haus")});
+		}
 		if (plan.isEmpty()) {
 			m.fertig = true;
 			speichern();
-			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig("GESCHAFFT! Das Haus steht."))});
+			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(ende(m, p)))});
 		}
 		return true;
+	}
+
+	private static final Set<String> ZUHAUSE = Set.of("Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer",
+			"Bretter für den Boden");
+
+	private static boolean drinnen(Merk m, LocalPlayer p) {
+		BlockPos o = ort(m.mitte);
+		return Math.abs(p.getX() - o.getX() - 0.5) < 2.6 && Math.abs(p.getZ() - o.getZ() - 0.5) < 2.6 && Math.abs(p.getY() - o.getY() - 1) < 2;
+	}
+
+	private static String ende(Merk m, LocalPlayer p) {
+		if (!besser) {
+			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht).";
+		}
+		List<String> offen = new ArrayList<>();
+		if (!umbauOffen(m, p, FENSTER).isEmpty()) {
+			offen.add("Fenster");
+		}
+		if (!umbauOffen(m, p, BODEN).isEmpty()) {
+			offen.add("Holzboden");
+		}
+		if (!bettDa(m, p)) {
+			offen.add("Bett");
+		}
+		return "GESCHAFFT! " + (offen.isEmpty() ? "Das Haus ist ausgebaut." : "Mehr geht gerade nicht. Offen: " + String.join(", ", offen) + ". Sag später nochmal !haus besser.");
+	}
+
+	// ------------------------------------------------------------------ Verbessern: Fenster, Holzboden, Bett, Licht
+
+	/** Nur Schafe jagen (Wolle für das Bett). */
+	static boolean nurSchafe;
+	/** Sand im Ofen zu Glas schmelzen. */
+	static boolean willGlas;
+
+	private static final List<int[]> FENSTER = List.of(new int[] {-3, 2, -1}, new int[] {-3, 2, 0}, new int[] {-3, 2, 1}, new int[] {3, 2, -1}, new int[] {3, 2, 0},
+			new int[] {3, 2, 1}, new int[] {-2, 2, 3}, new int[] {2, 2, 3});
+	private static final List<int[]> BODEN = new ArrayList<>();
+	private static final List<int[]> LICHT = List.of(new int[] {-6, -6}, new int[] {6, -6}, new int[] {-6, 6}, new int[] {6, 6});
+	private static final Moebel BETT = new Moebel("Bett", s -> s.is(ItemTags.BEDS), s -> s.is(BlockTags.BEDS), 2, 1, 1, 2, -1);
+
+	static {
+		for (int z = -2; z <= 2; z++) {
+			for (int x = -2; x <= 2; x++) {
+				BODEN.add(new int[] {x, 0, z});
+			}
+		}
+	}
+
+	private static boolean umbauPasst(List<int[]> was, BlockState s) {
+		return was == FENSTER ? s.is(BlockTags.IMPERMEABLE) : s.is(BlockTags.PLANKS);
+	}
+
+	/** Was vom Umbau noch fehlt (ohne die Stellen, auf denen etwas steht). */
+	private static List<int[]> umbauOffen(Merk m, LocalPlayer p, List<int[]> was) {
+		List<int[]> l = new ArrayList<>();
+		for (int[] a : was) {
+			BlockPos b = welt(m, a[0], a[1], a[2]);
+			if (!umbauPasst(was, p.level().getBlockState(b)) && (was != BODEN || p.level().getBlockState(b.above()).getCollisionShape(p.level(), b.above()).isEmpty())) {
+				l.add(a);
+			}
+		}
+		return l;
+	}
+
+	private static boolean bettDa(Merk m, LocalPlayer p) {
+		return steht(m, p, BETT);
+	}
+
+	private static BlockPos lichtOrt(Merk m, LocalPlayer p, int[] a) {
+		BlockPos b = welt(m, a[0], 1, a[1]);
+		return new BlockPos(b.getX(), p.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()), b.getZ());
+	}
+
+	private static List<BlockPos> lichtOffen(Merk m, LocalPlayer p) {
+		List<BlockPos> l = new ArrayList<>();
+		for (int[] a : LICHT) {
+			BlockPos b = lichtOrt(m, p, a);
+			if (p.level().getBlockState(b).isAir() && fest((ClientLevel) p.level(), b.below()) && Math.abs(b.getY() - m.mitte[1]) < 6
+					&& (feldKasten == null || !feldKasten.drin(b))) {
+				l.add(b);
+			}
+		}
+		return l;
+	}
+
+	private static void verbessern(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		nurSchafe = false;
+		// Holzboden: aus dem übrigen Holz
+		int boden = umbauOffen(m, p, BODEN).size();
+		if (boden > 0) {
+			int brett = hat(p, item(Teil.BRETT)), stamm = hat(p, item(Teil.STAMM));
+			if (brett >= boden) {
+				plan.add(new Object[] {"Holzboden", (Runnable) () -> HolBot.schrittStarten("Holzboden", new Umbau(BODEN, "Holzboden", item(Teil.BRETT)))});
+			} else if (brett + stamm * 4 >= boden) {
+				bretterCraften(p, 0, boden - brett, plan, "Bretter für den Boden");
+			} else {
+				plan.add(new Object[] {"Holz für den Boden", "holz " + ((boden - brett + 3) / 4 - stamm)});
+			}
+		}
+		int licht = lichtOffen(m, p).size();
+		if (licht > 0) {
+			if (hat(p, s -> s.is(Items.TORCH)) >= licht) {
+				plan.add(new Object[] {"Licht um das Haus", (Runnable) () -> HolBot.schrittStarten("Licht um das Haus", new Licht())});
+			} else if (hat(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)) > 0) {
+				plan.add(new Object[] {"Fackeln für draußen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, licht)), "Fackeln")});
+			} else {
+				plan.add(new Object[] {"Kohle für Fackeln", "kohle 2"});
+			}
+		}
+		int fenster = umbauOffen(m, p, FENSTER).size();
+		willGlas = false;
+		if (fenster > 0) {
+			int glas = hat(p, item(Teil.GLAS)), sand = hat(p, s -> s.is(Items.SAND));
+			if (glas >= fenster) {
+				plan.add(new Object[] {"Fenster", (Runnable) () -> HolBot.schrittStarten("Fenster", new Umbau(FENSTER, "Fenster", item(Teil.GLAS)))});
+			} else if (glas + sand >= fenster) {
+				willGlas = true;
+				if (Werkbank.hat(p, Ofen::brennstoff)) {
+					plan.add(new Object[] {"Glas schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+				} else {
+					plan.add(new Object[] {"Brennstoff", "holz 4"});
+				}
+			} else {
+				plan.add(new Object[] {"Sand für die Fenster", "sand " + (fenster - glas - sand)});
+			}
+		}
+		if (!bettDa(m, p)) {
+			if (hat(p, BETT.item) > 0) {
+				plan.add(new Object[] {"Bett aufstellen", (Runnable) () -> HolBot.schrittStarten("Bett aufstellen", new Einrichten())});
+			} else {
+				Item wolle = null;
+				for (int i = 0; i < 36; i++) {
+					ItemStack s = p.getInventory().getItem(i);
+					if (s.is(ItemTags.WOOL) && hat(p, x -> x.is(s.getItem())) >= 3) {
+						wolle = s.getItem();
+					}
+				}
+				if (wolle != null) {
+					Item bett = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(BuiltInRegistries.ITEM.getKey(wolle).getPath().replace("_wool", "_bed")));
+					plan.add(new Object[] {"Bett", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(bett, 1)), "Bett")});
+				} else {
+					plan.add(new Object[] {"Schafe für ein Bett", (Runnable) () -> {
+						nurSchafe = true;
+						HolBot.jagenStarten(3);
+					}});
+				}
+			}
+		}
+	}
+
+	/** Blöcke im fertigen Haus austauschen (Wand gegen Fenster, Erde gegen Holzboden), von innen. */
+	private static final class Umbau implements HolBot.Schritt {
+		private final List<int[]> was;
+		private final String name;
+		private final Predicate<ItemStack> mit;
+		private final Map<int[], Integer> fehler = new HashMap<>();
+		private int ticks, proTeil;
+		private int[] jetzt;
+
+		Umbau(List<int[]> was, String name, Predicate<ItemStack> mit) {
+			this.was = was;
+			this.name = name;
+			this.mit = mit;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60 * 5) {
+				return "!" + name + ": Das dauert zu lange.";
+			}
+			List<int[]> offen = umbauOffen(m, p, was);
+			offen.removeIf(a -> fehler.getOrDefault(a, 0) > 2);
+			if (offen.isEmpty()) {
+				HolBot.tastenLos(mc);
+				return fehler.isEmpty() ? name + ": fertig." : "!" + name + ": Ein paar Stellen gingen nicht.";
+			}
+			// Erst die angefangene Stelle fertig machen
+			if (jetzt == null || !offen.contains(jetzt)) {
+				jetzt = offen.get(0);
+				proTeil = 0;
+				Sicht.loslassen(mc);
+			}
+			if (++proTeil > 20 * 15) {
+				fehler.merge(jetzt, 1, Integer::sum);
+				jetzt = null;
+				return null;
+			}
+			BlockPos ziel = welt(m, jetzt[0], jetzt[1], jetzt[2]);
+			// Beim Boden nicht auf der Stelle stehen, die er gerade austauscht
+			int sx = was == BODEN ? jetzt[0] == 0 && jetzt[2] == 0 ? 1 : 0 : Integer.signum(jetzt[0]), sz = 0;
+			if (!hin(mc, p, welt(m, sx, 1, sz), 0.45)) {
+				return null;
+			}
+			BlockState s = level.getBlockState(ziel);
+			if (!s.isAir() && !s.canBeReplaced()) {
+				if (Sicht.durch(mc, p, ziel, 20F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
+					fehler.merge(jetzt, 1, Integer::sum);
+					jetzt = null;
+				}
+				return null;
+			}
+			Sicht.loslassen(mc);
+			int r = Griff.setzen(mc, p, ziel, mit);
+			if (r == Griff.FEHLT) {
+				return "Mir fehlt noch Material für: " + name;
+			}
+			if (r == Griff.GEHT_NICHT) {
+				fehler.merge(jetzt, 1, Integer::sum);
+				jetzt = null;
+			}
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "baut: " + name;
+		}
+	}
+
+	/** Fackeln rund ums Haus, damit dort keine Monster entstehen. */
+	private static final class Licht implements HolBot.Schritt {
+		private int ticks;
+		private final Set<BlockPos> lassen = new HashSet<>();
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (++ticks > 20 * 60 * 3) {
+				return "!Das Licht dauert zu lange.";
+			}
+			List<BlockPos> l = lichtOffen(merk(mc), p);
+			l.removeAll(lassen);
+			if (l.isEmpty()) {
+				HolBot.tastenLos(mc);
+				return lassen.isEmpty() ? "Rund um das Haus ist jetzt Licht." : "!Ein paar Fackeln gingen nicht.";
+			}
+			BlockPos b = l.get(0);
+			int r = naehern(mc, p, b, 2.6);
+			if (r == 0 || r == 1 && Griff.setzen(mc, p, b, s -> s.is(Items.TORCH)) != Griff.GEHT_NICHT) {
+				return null;
+			}
+			lassen.add(b);
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "stellt Fackeln um das Haus";
+		}
+	}
+
+	/** Bis auf {@code nah} heran: 1 = da, 0 = unterwegs, -1 = kein Weg. */
+	private static int naehern(Minecraft mc, LocalPlayer p, BlockPos b, double nah) {
+		if (Reise.unterwegs()) {
+			Reise.Stand s = Reise.tick(mc, p);
+			if (s == Reise.Stand.LAEUFT) {
+				return 0;
+			}
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			return s == Reise.Stand.KEIN_WEG ? -1 : 0;
+		}
+		if (p.position().distanceTo(Vec3.atBottomCenterOf(b)) > nah + 0.8) {
+			Reise.zu(b, nah);
+			return 0;
+		}
+		return 1;
+	}
+
+	// ------------------------------------------------------------------ Feld
+
+	private static boolean acker(BlockState s) {
+		return s.is(BlockTags.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.FARMLAND) || s.is(Blocks.DIRT_PATH);
+	}
+
+	/** Wie weit ist das Feld? 0 = fertig, sonst so viele Stellen sind noch offen (Wasser, Hacken, Pflanzen). */
+	private static int[] feldOffen(Merk m, LocalPlayer p) {
+		int hacken = 0, pflanzen = 0, wasser = 0;
+		BlockPos f = ort(m.feld);
+		for (int x = -2; x <= 2; x++) {
+			for (int z = -2; z <= 2; z++) {
+				BlockPos b = f.offset(x, 0, z);
+				BlockState s = p.level().getBlockState(b);
+				if (x == 0 && z == 0) {
+					wasser = s.getFluidState().isSource() ? 0 : 1;
+				} else if (!s.is(Blocks.FARMLAND)) {
+					hacken++;
+					pflanzen++;
+				} else if (p.level().getBlockState(b.above()).isAir()) {
+					pflanzen++;
+				}
+			}
+		}
+		return new int[] {wasser, hacken, pflanzen};
+	}
+
+	/** So oft hat er in diesem Durchgang schon am Feld gearbeitet (damit er nicht ewig an einer Stelle weitermacht). */
+	static int feldLaeufe;
+
+	private static void feldPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		if (m.feld == null) {
+			BlockPos f = feldSuchen((ClientLevel) p.level(), m);
+			if (f == null) {
+				return; // kein flaches Stück Wiese in der Nähe
+			}
+			m.feld = new int[] {f.getX(), f.getY(), f.getZ()};
+			speichern();
+			kastenSetzen(m);
+		}
+		int[] o = feldOffen(m, p);
+		int samen = hat(p, s -> s.is(Items.WHEAT_SEEDS));
+		int gepflanzt = 24 - o[2];
+		if (feldLaeufe > 4 || o[0] == 0 && o[1] <= 3 && (o[2] <= o[1] || samen == 0 && gepflanzt >= 8)) {
+			return;
+		}
+		if (o[0] > 0 && hat(p, s -> s.is(Items.WATER_BUCKET)) == 0) {
+			int eisen = hat(p, s -> s.is(Items.IRON_INGOT)), roh = hat(p, s -> s.is(Items.RAW_IRON));
+			if (hat(p, s -> s.is(Items.BUCKET)) > 0 || eisen >= 3) {
+				plan.add(new Object[] {hat(p, s -> s.is(Items.BUCKET)) > 0 ? "Eimer füllen" : "Wassereimer", (Runnable) () -> HolBot.schrittStarten("Wassereimer", new Durchspielen.WasserHolen())});
+			} else if (eisen + roh >= 3) {
+				if (Werkbank.hat(p, Ofen::brennstoff)) {
+					plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+				} else {
+					plan.add(new Object[] {"Brennstoff", "holz 4"});
+				}
+			} else {
+				plan.add(new Object[] {"Eisen für einen Eimer", "eisen " + (3 - eisen - roh)});
+			}
+		}
+		if (o[1] > 0 && hat(p, s -> s.is(ItemTags.HOES)) == 0) {
+			plan.add(new Object[] {"Hacke", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_HOE, 1)), "Hacke")});
+		}
+		if (samen + gepflanzt < 12) {
+			plan.add(new Object[] {"Samen aus Gras holen", (Runnable) () -> HolBot.schrittStarten("Samen", new Samen(12 - gepflanzt))});
+		}
+		if (o[0] == 0 || hat(p, s -> s.is(Items.WATER_BUCKET)) > 0) {
+			plan.add(new Object[] {"Feld anlegen", (Runnable) () -> {
+				feldLaeufe++;
+				HolBot.schrittStarten("Feld anlegen", new Feld());
+			}});
+		}
+	}
+
+	/** 5x5 Wiese neben dem Haus, möglichst flach, nicht vor der Tür. */
+	private static BlockPos feldSuchen(ClientLevel level, Merk m) {
+		BlockPos h = ort(m.mitte), beste = null;
+		Direction vor = tuer(m);
+		double bestWert = 24;
+		for (int x = -14; x <= 14; x++) {
+			for (int z = -14; z <= 14; z++) {
+				if (Math.max(Math.abs(x), Math.abs(z)) < 7 || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
+					continue;
+				}
+				int raus = x * vor.getStepX() + z * vor.getStepZ(), seite = Math.abs(x * vor.getStepZ()) + Math.abs(z * vor.getStepX());
+				if (raus > 3 && seite < 4) {
+					continue; // vor der Tür frei lassen
+				}
+				int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, h.getX() + x, h.getZ() + z) - 1;
+				double wert = Math.max(Math.abs(x), Math.abs(z)) * 0.3 + Math.abs(y - h.getY()) * 2;
+				BlockPos c = new BlockPos(h.getX() + x, y, h.getZ() + z);
+				for (int i = -2; i <= 2 && wert < bestWert; i++) {
+					for (int k = -2; k <= 2; k++) {
+						BlockPos b = c.offset(i, 0, k);
+						int d = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()) - 1 - y;
+						BlockState s = level.getBlockState(b);
+						if (Math.abs(d) > 1 || !(d < 0 ? s.canBeReplaced() && s.getFluidState().isEmpty() && acker(level.getBlockState(b.below())) : acker(s))) {
+							wert += 99;
+							break;
+						}
+						for (int o = 1; o <= 6; o++) {
+							if (level.getBlockState(b.above(o)).blocksMotion() && !(o == 1 && d == 1)) {
+								wert += 99; // Baum darüber
+							}
+						}
+						wert += Math.abs(d) * 1.5;
+					}
+				}
+				if (wert < bestWert) {
+					bestWert = wert;
+					beste = c;
+				}
+			}
+		}
+		return beste;
+	}
+
+	/** Gras abbauen, bis genug Weizensamen da sind. */
+	private static final class Samen extends Durchspielen.Basis {
+		private final int genug;
+		private BlockPos gras;
+		private int dran;
+		private final Set<BlockPos> schlecht = new HashSet<>();
+
+		Samen(int genug) {
+			this.genug = genug;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			ticks++;
+			int n = hat(p, s -> s.is(Items.WHEAT_SEEDS));
+			was = "sammelt Samen (" + n + "/" + genug + ")";
+			if (n >= genug) {
+				return "Genug Samen.";
+			}
+			if (ticks > 20 * 60 * 6) {
+				return n >= 4 ? "Ein paar Samen habe ich." : "!Hier finde ich nicht genug Samen.";
+			}
+			if (gras == null && !Griff.aufheben(mc, p, s -> s.is(Items.WHEAT_SEEDS), 5)) {
+				return null;
+			}
+			if (gras != null && !gras(level.getBlockState(gras))) {
+				gras = null;
+				Sicht.loslassen(mc);
+			}
+			if (gras == null) {
+				double nah = 1e9;
+				for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-10, -4, -10), p.blockPosition().offset(10, 4, 10))) {
+					double d = b.distSqr(p.blockPosition());
+					if (d < nah && gras(level.getBlockState(b)) && !schlecht.contains(b)) {
+						nah = d;
+						gras = b.immutable();
+					}
+				}
+				if (gras == null) {
+					List<BlockPos> l = nebenbei(p, 40, 200, Samen::gras, null);
+					if (l != null) {
+						l.removeAll(schlecht);
+					}
+					if (l == null || l.isEmpty()) {
+						return l == null || weiterziehen(mc, p, 60) ? null : "!Hier wächst kein Gras.";
+					}
+					gras = l.get(0);
+				}
+				Reise.stopp();
+				dran = 0;
+			}
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(gras)) > 3.8 || Reise.unterwegs()) {
+				if (naehern(mc, p, gras, 2.4) < 0) {
+					schlecht.add(gras);
+					gras = null;
+				}
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			if (++dran > 40 || Sicht.durch(mc, p, gras, 30F, b -> gras(level.getBlockState(b))) == Sicht.NICHT_ZU_SEHEN) {
+				Sicht.loslassen(mc);
+				schlecht.add(gras);
+				gras = null;
+			}
+			return null;
+		}
+
+		private static boolean gras(BlockState s) {
+			return s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.FERN) || s.is(Blocks.LARGE_FERN);
+		}
+
+		@Override
+		public void unterbrochen() {
+			super.unterbrochen();
+			gras = null;
+			Reise.stopp();
+		}
+	}
+
+	/** 5x5 Feld: ebnen, Wasser in die Mitte, hacken, säen. */
+	private static final class Feld implements HolBot.Schritt {
+		private int ticks, proTeil;
+		private String was = "legt das Feld an";
+		private final Map<BlockPos, Integer> fehler = new HashMap<>();
+		private BlockPos letztes;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60 * 6 || m.feld == null) {
+				return "!Das Feld dauert zu lange.";
+			}
+			BlockPos f = ort(m.feld), ziel = null;
+			int art = 9;
+			double nah = 1e9;
+			for (int x = -2; x <= 2; x++) {
+				for (int z = -2; z <= 2; z++) {
+					BlockPos b = f.offset(x, 0, z);
+					if (fehler.getOrDefault(b, 0) > 2) {
+						continue;
+					}
+					int a = arbeit(level, p, b, x == 0 && z == 0);
+					double d = b.distToCenterSqr(p.position());
+					if (a < art || a == art && d < nah) {
+						art = a;
+						nah = d;
+						ziel = b;
+					}
+				}
+			}
+			if (ziel == null || art == 9) {
+				HolBot.tastenLos(mc);
+				int[] o = feldOffen(m, p);
+				return o[0] + o[1] <= 3 ? "Das Feld ist fertig." : "!Das Feld klappt hier nicht richtig.";
+			}
+			if (!ziel.equals(letztes)) {
+				letztes = ziel;
+				proTeil = 0;
+				Sicht.loslassen(mc);
+			}
+			if (++proTeil > 20 * 20) {
+				fehler.merge(ziel, 1, Integer::sum);
+				letztes = null;
+				Reise.stopp();
+				return null;
+			}
+			// Hacken und säen geht auch direkt unter den Füßen, auffüllen und gießen nicht
+			boolean drauf = art >= 1 && art <= 3 && p.getBoundingBox().inflate(0, 0.1, 0).intersects(new net.minecraft.world.phys.AABB(ziel));
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(ziel).add(0, 0.5, 0)) > 3.6 || Reise.unterwegs() || drauf) {
+				if (drauf && !Reise.unterwegs()) {
+					// Nicht auf der Stelle stehen, an der er arbeitet
+					Direction d = Direction.from2DDataValue((ziel.getX() + ziel.getZ() + proTeil / 60) & 3);
+					Reise.zu(ziel.relative(d, 2).above(), 0.8);
+				}
+				if (naehern(mc, p, ziel.above(), 2) < 0) {
+					fehler.merge(ziel, 1, Integer::sum);
+				}
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			int r = Griff.LAEUFT;
+			switch (art) {
+				case 0 -> { // oben drauf wegräumen
+					was = "räumt das Feld frei";
+					BlockPos weg = ziel.above(level.getBlockState(ziel.above(2)).blocksMotion() ? 2 : 1);
+					if (Sicht.durch(mc, p, weg, 24F, b -> false) == Sicht.NICHT_ZU_SEHEN) {
+						r = Griff.GEHT_NICHT;
+					}
+				}
+				case 1 -> {
+					was = "füllt Löcher auf";
+					Predicate<ItemStack> erde = s -> s.is(Items.DIRT) || s.is(Items.GRASS_BLOCK);
+					r = Griff.setzen(mc, p, ziel, erde);
+					if (r == Griff.FEHLT) {
+						return "!Mir fehlt Erde für das Feld.";
+					}
+				}
+				case 2 -> {
+					was = "gräbt das Loch für das Wasser";
+					if (Sicht.durch(mc, p, ziel, 24F, b -> false) == Sicht.NICHT_ZU_SEHEN) {
+						r = Griff.GEHT_NICHT;
+					}
+				}
+				case 3 -> {
+					was = "gießt das Wasser hinein";
+					Sicht.loslassen(mc);
+					if (HolBot.nimm(p, s -> s.is(Items.WATER_BUCKET))) {
+						boolean unten = Mensch.schauen(p, Vec3.atBottomCenterOf(ziel).add(0, 0.05, 0), 24F);
+						BlockHitResult h = Sicht.fadenkreuz(p);
+						if (unten && h != null && h.getBlockPos().relative(h.getDirection()).equals(ziel) && proTeil % 10 == 5) {
+							mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+							p.swing(InteractionHand.MAIN_HAND);
+						}
+					}
+				}
+				case 4 -> {
+					was = "hackt die Erde";
+					Sicht.loslassen(mc);
+					r = Griff.klicken(mc, p, ziel, Direction.UP, s -> s.is(ItemTags.HOES));
+				}
+				default -> {
+					was = "sät Weizen";
+					Sicht.loslassen(mc);
+					r = Griff.klicken(mc, p, ziel, Direction.UP, s -> s.is(Items.WHEAT_SEEDS));
+				}
+			}
+			if (r == Griff.GEHT_NICHT) {
+				fehler.merge(ziel, 1, Integer::sum);
+				letztes = null;
+			}
+			return null;
+		}
+
+		/** Was an dieser Stelle als Nächstes dran ist (kleiner = zuerst), 9 = nichts. */
+		private int arbeit(ClientLevel level, LocalPlayer p, BlockPos b, boolean mitte) {
+			BlockState s = level.getBlockState(b), o = level.getBlockState(b.above());
+			if (o.blocksMotion() || level.getBlockState(b.above(2)).blocksMotion()) {
+				return 0;
+			}
+			if (!o.isAir() && !(o.getBlock() instanceof net.minecraft.world.level.block.CropBlock) && !s.is(Blocks.FARMLAND)) {
+				return 0; // Gras und Blumen
+			}
+			if (mitte) {
+				if (s.getFluidState().isSource()) {
+					return 9;
+				}
+				if (hat(p, x -> x.is(Items.WATER_BUCKET)) == 0) {
+					return 9;
+				}
+				return s.isAir() || s.canBeReplaced() ? 3 : 2;
+			}
+			if (s.isAir() || s.canBeReplaced()) {
+				return 1;
+			}
+			if (acker(s) && !s.is(Blocks.FARMLAND)) {
+				return hat(p, x -> x.is(ItemTags.HOES)) > 0 ? 4 : 9;
+			}
+			return s.is(Blocks.FARMLAND) && o.isAir() && hat(p, x -> x.is(Items.WHEAT_SEEDS)) > 0 ? 5 : 9;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return was;
+		}
 	}
 
 	/** Meldet das Ende (beendet den Modus). */
@@ -357,6 +998,21 @@ final class Haus {
 		public String was() {
 			return "fertig";
 		}
+	}
+
+	/** Tür aus dem Holz, von dem er am meisten hat. */
+	private static Item tuerArt(LocalPlayer p) {
+		Map<Item, Integer> arten = new HashMap<>();
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			Item b = s.is(ItemTags.LOGS) ? bretter(s.getItem()) : s.is(ItemTags.PLANKS) ? s.getItem() : null;
+			if (b != null) {
+				arten.merge(b, s.getCount() * (s.is(ItemTags.LOGS) ? 4 : 1), Integer::sum);
+			}
+		}
+		Item holz = arten.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(Items.OAK_PLANKS);
+		Item t = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(BuiltInRegistries.ITEM.getKey(holz).getPath().replace("_planks", "_door")));
+		return t == Items.AIR ? Items.OAK_DOOR : t;
 	}
 
 	private static boolean materialDa(LocalPlayer p) {
@@ -378,7 +1034,13 @@ final class Haus {
 			int n = Math.min(16, brauchtStamm - stamm);
 			plan.add(new Object[] {"Holz für das Haus (" + stamm + "/" + brauchtStamm + " Stämme)", "holz " + Math.max(2, n)});
 		} else if (brett < fehlt[2]) {
-			// Übrige Stämme zu Brettern, je Holzart
+			bretterCraften(p, fehlt[0], fehlt[2] - brett, plan, "Bretter für das Dach");
+		}
+	}
+
+	/** Stämme zu Brettern, je Holzart; {@code lassen} Stämme bleiben übrig. */
+	private static void bretterCraften(LocalPlayer p, int lassen, int fehlen, List<Object[]> plan, String name) {
+		{
 			Map<Item, Integer> arten = new LinkedHashMap<>();
 			for (int i = 0; i < 36; i++) {
 				ItemStack s = p.getInventory().getItem(i);
@@ -386,7 +1048,7 @@ final class Haus {
 					arten.merge(s.getItem(), s.getCount(), Integer::sum);
 				}
 			}
-			int uebrig = stamm - fehlt[0], noetig = (fehlt[2] - brett + 3) / 4;
+			int uebrig = hat(p, item(Teil.STAMM)) - lassen, noetig = (fehlen + 3) / 4;
 			List<CraftPlan.Wunsch> l = new ArrayList<>();
 			for (var e : arten.entrySet()) {
 				Item b = bretter(e.getKey());
@@ -398,7 +1060,7 @@ final class Haus {
 				}
 			}
 			if (!l.isEmpty()) {
-				plan.add(new Object[] {"Bretter für das Dach", (Runnable) () -> HolBot.herstellen(l, "Bretter")});
+				plan.add(new Object[] {name, (Runnable) () -> HolBot.herstellen(l, "Bretter")});
 			}
 		}
 	}
@@ -417,6 +1079,9 @@ final class Haus {
 				l.add(t);
 			}
 		}
+		if (besser && !steht(m, p, BETT) && hat(p, BETT.item) > 0) {
+			l.add(BETT);
+		}
 		return l;
 	}
 
@@ -428,7 +1093,7 @@ final class Haus {
 		int kisten = (int) l.stream().filter(t -> t.name.equals("Kiste")).count(), fackeln = (int) l.stream().filter(t -> t.name.equals("Fackel")).count();
 		List<CraftPlan.Wunsch> w = new ArrayList<>();
 		if (l.contains(TUER) && hat(p, TUER.item) == 0) {
-			w.add(new CraftPlan.Wunsch(Items.OAK_DOOR, 1));
+			w.add(new CraftPlan.Wunsch(tuerArt(p), 1));
 		}
 		if (l.stream().anyMatch(t -> t.name.equals("Werkbank")) && hat(p, s -> s.is(Items.CRAFTING_TABLE)) == 0) {
 			w.add(new CraftPlan.Wunsch(Items.CRAFTING_TABLE, 1));
@@ -691,7 +1356,10 @@ final class Haus {
 					if (z > 3 && Math.abs(x) > 1) {
 						continue;
 					}
-					for (int h = 0; h <= (z > 3 ? 3 : 7); h++) {
+					for (int h = 0; h <= (z > 3 ? 3 : saeule ? 6 : 4); h++) {
+						if (h > 4 && Math.max(Math.abs(x), Math.abs(z)) > 6 - h) {
+							continue; // Höheres räumt er erst weg, wenn er oben steht (unter dem Dach)
+						}
 						BlockPos b = welt(m, x, h, z);
 						if (fehler.getOrDefault(b, 0) > 3) {
 							continue;
@@ -738,7 +1406,10 @@ final class Haus {
 				stand = null;
 				Reise.stopp();
 			}
-			if (++schrittTicks > 20 * 25) {
+			if (++schrittTicks > 20 * 14) {
+				if (Boolean.getBoolean("holbot.debug")) {
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HAUS Räumen geht nicht: {} {} von {}", ziel, level.getBlockState(ziel), p.position());
+				}
 				fehler.merge(ziel, 2, Integer::sum);
 				letztes = null;
 				Sicht.loslassen(mc);
@@ -771,7 +1442,7 @@ final class Haus {
 			}
 			Sicht.loslassen(mc);
 			if (!Reise.unterwegs()) {
-				Reise.zu(new BlockPos(ziel.getX(), Math.min(ziel.getY(), ort(m.mitte).getY() + 1), ziel.getZ()), schrittTicks > 200 ? 1.5 : 3);
+				Reise.zu(new BlockPos(ziel.getX(), Math.min(ziel.getY(), ort(m.mitte).getY() + 1), ziel.getZ()), dran || schrittTicks > 120 ? 1.5 : 3);
 			}
 			Reise.Stand s = Reise.tick(mc, p);
 			if (s != Reise.Stand.LAEUFT) {
@@ -840,6 +1511,16 @@ final class Haus {
 				return null;
 			}
 			BlockPos ziel = welt(m, naechster.x, naechster.h, naechster.z);
+			BlockState da = level.getBlockState(ziel);
+			if (!da.isAir() && !da.canBeReplaced()) {
+				// Laub oder ein Ast ist noch im Weg
+				if (++schrittTicks > 20 * 12 || Sicht.durch(mc, p, ziel, 24F, b -> level.getBlockState(b).is(BlockTags.LEAVES)) == Sicht.NICHT_ZU_SEHEN) {
+					fehler.merge(ziel, 2, Integer::sum);
+					schrittTicks = 0;
+				}
+				return null;
+			}
+			schrittTicks = 0;
 			int r = Griff.setzen(mc, p, ziel, item(teil));
 			if (r == Griff.GEHT_NICHT) {
 				if (Boolean.getBoolean("holbot.debug")) {
@@ -922,6 +1603,14 @@ final class Haus {
 					Sicht.durch(mc, p, unter, 30F, x -> false);
 				}
 				return false;
+			}
+			for (int h = 2; h <= 2; h++) {
+				BlockPos kopf = p.blockPosition().above(h);
+				if (level.getBlockState(kopf).blocksMotion()) {
+					HolBot.tastenLos(mc);
+					Sicht.durch(mc, p, kopf, 24F, b -> true); // Ast oder Laub über dem Kopf
+					return false;
+				}
 			}
 			springen(mc, p, level);
 			return false;

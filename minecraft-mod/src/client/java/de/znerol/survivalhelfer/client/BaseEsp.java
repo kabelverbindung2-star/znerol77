@@ -308,7 +308,7 @@ public final class BaseEsp {
 			}
 			GEPRUEFT.put(k, tick);
 			Base b = pruefen(level, chunk);
-			if (b == null) {
+			if (b == null || Haus.gehoert(BlockPos.containing(b.mitte()))) { // das selbst gebaute Haus ist keine fremde Base
 				GEFUNDEN.remove(k);
 			} else {
 				GEFUNDEN.put(k, b);

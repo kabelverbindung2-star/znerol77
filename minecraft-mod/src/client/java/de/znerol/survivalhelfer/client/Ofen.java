@@ -40,7 +40,7 @@ final class Ofen {
 	/** Was er schmilzt: erst Eisen, dann Fleisch und Fisch. */
 	static boolean schmelzbar(ItemStack s) {
 		return s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD) || s.is(Items.ANCIENT_DEBRIS) || s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
-				|| s.is(Items.RABBIT) || s.is(Items.COD) || s.is(Items.SALMON);
+				|| s.is(Items.RABBIT) || s.is(Items.COD) || s.is(Items.SALMON) || s.is(Items.SAND) && Haus.an && Haus.willGlas;
 	}
 
 	static boolean brennstoff(ItemStack s) {
@@ -158,9 +158,12 @@ final class Ofen {
 		if (!HolBot.nimm(p, s -> s.is(Items.FURNACE))) {
 			return null;
 		}
+		if (Werkbank.falschesFenster(mc, p)) {
+			return null;
+		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort)) {
+		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(p.level(), h.getBlockPos())) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = Mensch.ticks(3, 6);

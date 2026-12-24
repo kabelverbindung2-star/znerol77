@@ -53,9 +53,12 @@ final class Griff {
 	/** Punkt auf dieser Seite des Blocks, den man wirklich sieht (oder null). */
 	private static Vec3 seite(ClientLevel level, LocalPlayer p, BlockPos b, Direction d) {
 		Vec3 auge = p.getEyePosition();
+		// Ackerboden, Truhen und Stufen sind oben niedriger als ein ganzer Block
+		var form = level.getBlockState(b).getShape(level, b);
+		double oben = d == Direction.UP && !form.isEmpty() ? form.max(Direction.Axis.Y) - 1 : 0;
 		for (double u : new double[] {0, 0.3, -0.3}) {
 			for (double v : new double[] {0, 0.3, -0.3}) {
-				Vec3 m = Vec3.atCenterOf(b).add(d.getStepX() * 0.5 + (d.getStepX() == 0 ? u : 0), d.getStepY() * 0.5 + (d.getStepY() == 0 ? v : 0),
+				Vec3 m = Vec3.atCenterOf(b).add(d.getStepX() * 0.5 + (d.getStepX() == 0 ? u : 0), oben + d.getStepY() * 0.5 + (d.getStepY() == 0 ? v : 0),
 						d.getStepZ() * 0.5 + (d.getStepZ() == 0 ? d.getStepX() == 0 ? v : u : 0));
 				if (auge.distanceTo(m) > p.blockInteractionRange() - 0.1) {
 					continue;
@@ -151,7 +154,9 @@ final class Griff {
 		}
 		Mensch.schauen(p, punkt, eilig ? 48F : 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (h != null && h.getBlockPos().equals(halt) && h.getDirection() == hd) {
+		// Egal welcher Nachbar: Hauptsache, der Block kommt an die richtige Stelle
+		if (h != null && (h.getBlockPos().equals(halt) && h.getDirection() == hd
+				|| h.getBlockPos().relative(h.getDirection()).equals(b) && !Sicht.geht(level, h.getBlockPos()))) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = eilig ? Mensch.ticks(1, 3) : Mensch.ticks(4, 8);

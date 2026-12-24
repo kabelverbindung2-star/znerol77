@@ -44,6 +44,12 @@ final class Sicht {
 		return sichtPunkt(level, p, pos) != null;
 	}
 
+	/** Die Mitte von dem, was man vom Block wirklich sieht und trifft (Blumen, Fackeln und Schnee sind kleiner als der Block). */
+	private static Vec3 formMitte(Level level, LocalPlayer p, BlockPos pos) {
+		var form = level.getBlockState(pos).getShape(level, pos, net.minecraft.world.phys.shapes.CollisionContext.of(p));
+		return form.isEmpty() ? Vec3.atCenterOf(pos) : form.bounds().move(pos).getCenter();
+	}
+
 	/** Ein Punkt auf dem Block, den man sieht (oder null). */
 	static Vec3 sichtPunkt(Level level, LocalPlayer p, BlockPos pos) {
 		Vec3 auge = p.getEyePosition();
@@ -54,6 +60,13 @@ final class Sicht {
 		BlockHitResult h = strahl(level, p, auge, mitte, pos);
 		if (h != null && h.getBlockPos().equals(pos)) {
 			return h.getLocation();
+		}
+		Vec3 form = formMitte(level, p, pos);
+		if (form.distanceToSqr(mitte) > 0.001) {
+			h = strahl(level, p, auge, form, pos);
+			if (h != null && h.getBlockPos().equals(pos)) {
+				return h.getLocation();
+			}
 		}
 		for (Direction d : Direction.values()) {
 			Vec3 seite = mitte.add(d.getStepX() * 0.45, d.getStepY() * 0.45, d.getStepZ() * 0.45);
@@ -151,7 +164,7 @@ final class Sicht {
 				imWeg = h != null && !h.getBlockPos().equals(pos) ? h.getBlockPos() : null;
 				return imWeg != null ? IM_WEG : NICHT_ZU_SEHEN;
 			}
-			Vec3 mitte = Vec3.atCenterOf(pos);
+			Vec3 mitte = formMitte(p.level(), p, pos);
 			// Etwas zur Blockmitte hin, nie genau die Mitte
 			zielPunkt = sp.lerp(mitte, Mensch.zufall(0.15, 0.4));
 		}

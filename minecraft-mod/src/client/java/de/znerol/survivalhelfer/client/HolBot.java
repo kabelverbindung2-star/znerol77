@@ -322,6 +322,7 @@ final class HolBot {
 			}
 			fortschritt = true;
 			Haus.an = true;
+			Haus.feldLaeufe = 0;
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
 			GESPERRT.clear();
 			runde = 0;
@@ -1775,7 +1776,7 @@ final class HolBot {
 				&& jagbar(e) && p.hasLineOfSight(e)).isEmpty();
 	}
 
-	private static boolean gesperrt(Minecraft mc, String name) {
+	static boolean gesperrt(Minecraft mc, String name) {
 		Long bis = GESPERRT.get(name);
 		return bis != null && mc.level.getGameTime() < bis;
 	}
@@ -4064,6 +4065,9 @@ final class HolBot {
 	// ------------------------------------------------------------------ Jagen
 
 	private static boolean jagbar(Entity e) {
+		if (Haus.an && Haus.nurSchafe && !(e instanceof net.minecraft.world.entity.animal.sheep.Sheep)) {
+			return false;
+		}
 		if (spielerJagd && !nebenJagd) {
 			return e instanceof net.minecraft.world.entity.player.Player s && s != Minecraft.getInstance().player && s.isAlive()
 					&& !s.isCreative() && !s.isSpectator() && !Ziele.verbuendet(Minecraft.getInstance().player, s)

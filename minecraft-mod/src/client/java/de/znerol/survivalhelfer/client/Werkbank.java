@@ -438,14 +438,27 @@ final class Werkbank {
 		if (leiste < 0 || !HolBot.waehle(p, leiste)) {
 			return null;
 		}
+		if (falschesFenster(mc, p)) {
+			return null;
+		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort)) {
+		if (drauf && h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(p.level(), h.getBlockPos())) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = takt(3, 6);
 		}
 		return null;
+	}
+
+	/** Beim Hinstellen ist aus Versehen ein Ofen oder eine Kiste aufgegangen: zumachen. */
+	static boolean falschesFenster(Minecraft mc, LocalPlayer p) {
+		if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>) {
+			p.closeContainer();
+			pause = takt(3, 6);
+			return true;
+		}
+		return false;
 	}
 
 	private static Boolean tischOeffnen(Minecraft mc, LocalPlayer p) {
@@ -536,7 +549,7 @@ final class Werkbank {
 		for (BlockPos unten : BlockPos.betweenClosed(fuss.offset(-2, -2, -2), fuss.offset(2, 0, 2))) {
 			BlockPos ort = unten.above();
 			if (!p.level().getBlockState(ort).canBeReplaced() || !p.level().getBlockState(ort).getFluidState().isEmpty()
-					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP)
+					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP) || Sicht.geht(p.level(), unten)
 					|| new AABB(ort).intersects(p.getBoundingBox())) {
 				continue;
 			}
@@ -550,6 +563,12 @@ final class Werkbank {
 			}
 			// Lieber vorne als hinten
 			double wertung = p.getEyePosition().distanceTo(oben) - 2 * oben.subtract(p.getEyePosition()).normalize().dot(blick);
+			// Nicht direkt neben Ofen, Kiste oder Tür: sonst geht beim Hinstellen aus Versehen die auf
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (Sicht.geht(p.level(), ort.relative(d))) {
+					wertung += 3;
+				}
+			}
 			if (wertung < besteWertung) {
 				besteWertung = wertung;
 				beste = unten.immutable();
