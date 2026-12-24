@@ -6,6 +6,7 @@
 		"BlockMixin",
 		"CameraMixin",
 		"CameraFreelookMixin",
+		"ChatComponentMixin",
 		"ClientClockManagerMixin",
 		"ClientPacketListenerMixin",
 		"EntityMixin",

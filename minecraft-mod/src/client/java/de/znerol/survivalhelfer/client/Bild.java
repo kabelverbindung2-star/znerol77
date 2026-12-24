@@ -266,6 +266,12 @@ final class Bild {
 		anbieten(mc, zeilen);
 	}
 
+	/** Beim Verlassen der Welt: Der Chat ist leer, also braucht auch niemand mehr die Bilder dazu. */
+	static void vergessen() {
+		SENDEN.clear();
+		BILDER.clear();
+	}
+
 	/** Fragt unter dem Bild, ob es in den öffentlichen Chat soll. Verschickt wird erst beim Klick. */
 	static void anbieten(Minecraft mc, List<String> zeilen) {
 		int nr = BILDER.size();

@@ -117,9 +117,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
   - **Neu in 1.25.0 (ungetestet):** Findet er unter der Erde nichts und kommt nicht weg, gräbt er sich eine Treppe
     nach oben und sucht dort weiter. Er bewegt sich ruhiger: kein Zittern mehr, wenn er schon auf etwas schaut,
     direkter Weg ohne Schlenker, gleichmäßiges Sprinten, gegen Monster läuft er gerade drauf (Kreisen nur gegen Spieler).
+  - **Neu in 1.56.0: Bilder der Bilder-KI sind privat.** Sie werden nicht mehr gespeichert: Beim Verlassen der Welt sind Bild und
+    Frage weg, und beides steht auch nicht im Protokoll. Nur „[Behalten]“ unter dem Bild legt es zu den Screenshots.
+    Menschen sehen jetzt wie auf einem Foto aus, nicht mehr wie Puppen.
   - **Neu in 1.55.0: echte Bilder-KI.** Im SO₄²⁻-Launcher unter „KI“ einmal laden (etwa 9,4 GB, Windows, bleibt bei Updates da).
     Danach malt „!ki mal mir …“ alles Mögliche: Die KI (Z-Image-Turbo über stable-diffusion.cpp) malt auf dem eigenen PC, die Mod
-    zeigt das Bild als farbige Pixel im Chat. „[Groß ansehen]“ zeigt es ganz, außerdem liegt es bei den Screenshots („ki-…“).
+    zeigt das Bild als farbige Pixel im Chat. „[Groß ansehen]“ zeigt es ganz.
     Ohne die Bilder-KI gibt es weiter die eingebauten Bilder, die auch mit „Pixelbild“ im Satz kommen.
   - **Neu in 1.54.0: `!ki` malt farbige Bilder.** „!ki mach ein Bild“ zeigt etwas Zufälliges, sonst einfach sagen, was: jedes Item,
     viele Blöcke, alle Mobs (mit „ganz“ oder „groß“ einige von Kopf bis Fuß), dazu Baum, Auto, Haus, Herz, Regenbogen und mehr. Das geht sofort

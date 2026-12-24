@@ -20,7 +20,7 @@ import com.mojang.blaze3d.platform.NativeImage;
 import de.znerol.survivalhelfer.SurvivalHelfer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommands;
-import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -36,6 +36,8 @@ import net.minecraft.resources.Identifier;
  * Echte Bilder-KI (seit 1.55.0): Der Launcher lädt einmal stable-diffusion.cpp und das Modell Z-Image-Turbo, hier wird das Programm
  * für jedes Bild gestartet und danach wieder beendet (so bleibt der Grafikspeicher fürs Spiel frei). Die Mod macht aus dem
  * fertigen Bild farbige Pixel für den Chat. Alles läuft auf dem eigenen PC.
+ * Privat (seit 1.56.0): Dateien werden sofort nach dem Lesen gelöscht, beim Verlassen der Welt verschwindet auch der Rest, und nichts davon
+ * steht im Protokoll (ChatComponentMixin). Auf der Platte bleibt ein Bild nur mit „[Behalten]“.
  */
 final class BildKi {
 	private BildKi() {
@@ -58,8 +60,11 @@ final class BildKi {
 	/** Dann soll es kein Foto werden. */
 	private static final Pattern STIL = Pattern.compile("comic|zeichnung|gezeichnet|gemalt|anime|cartoon|minecraft|lego|puppe|spielzeug|statue");
 
-	private static Process prozess;
+	private static volatile Process prozess;
 	private static volatile boolean malt;
+	/** Zählt beim Verlassen hoch, damit ein altes Bild nicht in der nächsten Welt auftaucht. */
+	private static volatile int runde;
+	private static boolean behalten;
 	private static String letztes;
 	private static long letzteSaat, gemaltUm;
 	private static DynamicTexture textur;
@@ -76,11 +81,76 @@ final class BildKi {
 			});
 			return 1;
 		})));
-		ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> {
-			if (prozess != null) {
-				prozess.destroyForcibly();
+		ClientCommandRegistrationCallback.EVENT.register((dispatcher, kontext) -> dispatcher.register(ClientCommands.literal("kibildbehalten").executes(c -> {
+			Minecraft mc = Minecraft.getInstance();
+			mc.execute(() -> behalten(mc));
+			return 1;
+		})));
+		aufraeumen(); // falls das Spiel beim Malen abgestürzt ist
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> mc.execute(() -> vergessen(mc)));
+		// Auch bei Absturz oder Abschuss des Spiels (nur ein hartes Beenden im Task-Manager umgeht das, dann räumt der nächste Start auf)
+		Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+			runde++;
+			beenden();
+			aufraeumen();
+		}, "Bilder-KI aufräumen"));
+	}
+
+	/** Beim Verlassen: Bild, Beschreibung und Verlauf weg, ein halb gemaltes wird abgebrochen. */
+	private static void vergessen(Minecraft mc) {
+		runde++;
+		if (prozess != null) {
+			prozess.destroyForcibly(); // aufgeräumt wird dann in arbeiten()
+		}
+		if (textur != null) {
+			mc.getTextureManager().release(GROSS);
+			textur = null;
+		}
+		letztes = null;
+		behalten = false;
+		Bild.vergessen();
+		Ki.verlaufLoeschen();
+	}
+
+	private static void beenden() {
+		Process p = prozess;
+		if (p != null && p.isAlive()) {
+			try {
+				p.destroyForcibly().waitFor(5, TimeUnit.SECONDS);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
 			}
-		});
+		}
+	}
+
+	private static void aufraeumen() {
+		for (String name : new String[] {"bild.png", "text.txt"}) {
+			try {
+				Files.deleteIfExists(ordner().resolve(name));
+			} catch (IOException e) {
+				SurvivalHelfer.LOGGER.warn("Bilder-KI: {} ließ sich nicht löschen", name);
+			}
+		}
+	}
+
+	/** Nur auf Wunsch: das große Bild zu den Screenshots legen. */
+	private static void behalten(Minecraft mc) {
+		if (textur == null || textur.getPixels() == null) {
+			return;
+		}
+		if (behalten) {
+			sagen(mc, "Das Bild liegt schon bei deinen Screenshots.", ChatFormatting.GRAY);
+			return;
+		}
+		try {
+			Path fotos = mc.gameDirectory.toPath().resolve("screenshots");
+			Files.createDirectories(fotos);
+			textur.getPixels().writeToFile(fotos.resolve("ki-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")) + ".png"));
+			behalten = true;
+			sagen(mc, "Gespeichert, das Bild liegt bei deinen Screenshots.", ChatFormatting.GREEN);
+		} catch (IOException e) {
+			sagen(mc, "Das Speichern hat nicht geklappt: " + e.getMessage(), ChatFormatting.RED);
+		}
 	}
 
 	/** Derselbe Ordner wie im Launcher, bleibt bei Updates liegen. */
@@ -147,12 +217,13 @@ final class BildKi {
 		String zusatz = !mensch ? hoch ? ", ganz zu sehen von oben bis unten" : ", ein klares Hauptmotiv in der Mitte"
 				: (STIL.matcher(klein).find() ? "" : ", echtes Foto von einem echten Menschen") + ", der ganze Körper von Kopf bis Fuß ist zu sehen";
 		malt = true;
-		Thread t = new Thread(() -> arbeiten(mc, thema, zusatz, saat, hoch), "Bilder-KI");
+		int meine = runde;
+		Thread t = new Thread(() -> arbeiten(mc, meine, thema, zusatz, saat, hoch), "Bilder-KI");
 		t.setDaemon(true);
 		t.start();
 	}
 
-	private static void arbeiten(Minecraft mc, String thema, String zusatz, long saat, boolean hoch) {
+	private static void arbeiten(Minecraft mc, int meine, String thema, String zusatz, long saat, boolean hoch) {
 		Path ziel = ordner().resolve("bild.png");
 		long start = System.currentTimeMillis();
 		List<String> ende = new ArrayList<>();
@@ -168,6 +239,9 @@ final class BildKi {
 			pb.directory(programm().getParent().toFile());
 			pb.redirectErrorStream(true);
 			prozess = pb.start();
+			if (meine != runde) {
+				prozess.destroyForcibly();
+			}
 			Thread uhr = new Thread(() -> {
 				while (prozess.isAlive()) {
 					long s = (System.currentTimeMillis() - start) / 1000;
@@ -205,11 +279,17 @@ final class BildKi {
 				bild = NativeImage.read(in);
 			}
 			int[][] farben = verkleinern(bild, hoch ? 36 : 72, 72);
-			Path fotos = mc.gameDirectory.toPath().resolve("screenshots");
-			Files.createDirectories(fotos);
-			Files.copy(ziel, fotos.resolve("ki-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")) + ".png"));
-			mc.execute(() -> fertig(mc, thema, saat, bild, farben));
+			mc.execute(() -> {
+				if (meine == runde && mc.player != null) {
+					fertig(mc, thema, saat, bild, farben);
+				} else {
+					bild.close();
+				}
+			});
 		} catch (IOException | InterruptedException | RuntimeException e) {
+			if (meine != runde) {
+				return; // Welt verlassen, das war Absicht
+			}
 			SurvivalHelfer.LOGGER.warn("Bilder-KI: {}\n{}", e.getMessage(), String.join("\n", ende));
 			String grund = ende.stream().filter(z -> z.startsWith("[E]") || z.toLowerCase(Locale.ROOT).contains("error")).reduce((a, b) -> b)
 					.orElse(String.valueOf(e.getMessage())).replaceAll(" --- .*", "");
@@ -217,6 +297,8 @@ final class BildKi {
 			mc.execute(() -> sagen(mc, grund.toLowerCase(Locale.ROOT).contains("memory") ? "Das Bild hat nicht geklappt: Der Speicher ist zu voll. Mach andere Programme zu."
 					: "Das Bild hat nicht geklappt: " + kurz, ChatFormatting.RED));
 		} finally {
+			beenden();
+			aufraeumen();
 			malt = false;
 		}
 	}
@@ -233,12 +315,16 @@ final class BildKi {
 		textur = new DynamicTexture(() -> "ki_bild", bild);
 		mc.getTextureManager().register(GROSS, textur);
 		textur.upload();
+		behalten = false;
 		sagen(mc, "Hier ist dein Bild: „" + thema + "“", ChatFormatting.WHITE);
 		Pixel.zeigen(mc, new Pixel.Motiv(thema, farben));
 		if (mc.player != null) {
-			mc.player.sendSystemMessage(Component.literal("[Groß ansehen]").withStyle(s -> s.withColor(ChatFormatting.LIGHT_PURPLE)
+			mc.player.sendSystemMessage(Component.empty().append(Component.literal("[Groß ansehen]").withStyle(s -> s.withColor(ChatFormatting.LIGHT_PURPLE)
 					.withClickEvent(new ClickEvent.RunCommand("/kibildgross"))
-					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Das echte Bild. Es liegt auch bei deinen Screenshots.")))));
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Das echte Bild"))))).append(Component.literal("  "))
+					.append(Component.literal("[Behalten]").withStyle(s -> s.withColor(ChatFormatting.GOLD)
+							.withClickEvent(new ClickEvent.RunCommand("/kibildbehalten"))
+							.withHoverEvent(new HoverEvent.ShowText(Component.literal("Speichert es bei deinen Screenshots. Sonst ist es weg, wenn du die Welt verlässt."))))));
 		}
 	}
 
