@@ -71,6 +71,8 @@ final class Haus {
 		int[] gehege;
 		/** Zuckerrohrbeet: das Wasserloch in der Mitte. */
 		int[] beet;
+		/** Frühere Häuser, Felder und Gehege (nach !haus neu): die baut er auch nicht ab. */
+		List<int[]> alt;
 		long gefuettert = -1000000;
 	}
 
@@ -109,6 +111,17 @@ final class Haus {
 
 	static void vergessen(Minecraft mc) {
 		Merk m = merk(mc);
+		kastenSetzen(m);
+		// Das alte Haus bleibt geschützt, sonst nähme er es als Steinbruch für das neue
+		for (Kasten k : new Kasten[] {kasten, feldKasten, zaunKasten, beetKasten}) {
+			if (k != null) {
+				m.alt = m.alt == null ? new ArrayList<>() : m.alt;
+				m.alt.add(new int[] {k.a.getX(), k.a.getY(), k.a.getZ(), k.b.getX(), k.b.getY(), k.b.getZ()});
+			}
+		}
+		while (m.alt != null && m.alt.size() > 40) {
+			m.alt.remove(0);
+		}
 		m.mitte = null;
 		m.feld = null;
 		m.fehlt = null;
@@ -121,6 +134,7 @@ final class Haus {
 		feldKasten = null;
 		zaunKasten = null;
 		beetKasten = null;
+		kastenSetzen(m);
 		speichern();
 	}
 
@@ -138,12 +152,22 @@ final class Haus {
 
 	/** Liest auch der Wegfinder in seinem eigenen Thread. */
 	private static volatile Kasten kasten, feldKasten, zaunKasten, beetKasten;
+	private static volatile List<Kasten> alte = List.of();
 	private static Object kastenWelt;
 
 	/** Gehört der Block zum eigenen Haus oder Feld? Dann lässt der Bot ihn bei allem anderen in Ruhe. */
 	static boolean gehoert(BlockPos b) {
 		Kasten k = kasten, f = feldKasten, z = zaunKasten, r = beetKasten;
-		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b);
+		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b);
+	}
+
+	private static boolean alt(BlockPos b) {
+		for (Kasten k : alte) {
+			if (k.drin(b)) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	static void kastenPruefen(Minecraft mc) {
@@ -163,6 +187,7 @@ final class Haus {
 		feldKasten = null;
 		zaunKasten = null;
 		beetKasten = null;
+		alte = List.of();
 		if (mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
 			kastenSetzen(merk(mc));
 		}
@@ -170,6 +195,13 @@ final class Haus {
 
 	static void kastenSetzen(Merk m) {
 		BlockPos h = ort(m.mitte), f = ort(m.feld), g = ort(m.gehege);
+		List<Kasten> l = new ArrayList<>();
+		if (m.alt != null) {
+			for (int[] a : m.alt) {
+				l.add(new Kasten(new BlockPos(a[0], a[1], a[2]), new BlockPos(a[3], a[4], a[5])));
+			}
+		}
+		alte = l;
 		BlockPos z = ort(m.beet);
 		beetKasten = z == null ? null : new Kasten(z.offset(-1, -1, -1), z.offset(1, 1, 1));
 		zaunKasten = g == null ? null : new Kasten(g.offset(-3, 0, -3), g.offset(3, 1, 3));
