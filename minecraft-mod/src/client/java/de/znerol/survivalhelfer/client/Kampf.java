@@ -52,6 +52,11 @@ public final class Kampf {
 	private Kampf() {
 	}
 
+	/** Arbeitet gerade der Hol-Bot? (für die Mixins) */
+	public static boolean botArbeitet() {
+		return HolBot.aktiv();
+	}
+
 	/** Am Anfang jedes Ticks. */
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;

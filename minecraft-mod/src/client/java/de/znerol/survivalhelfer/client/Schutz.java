@@ -19,8 +19,8 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Selbstschutz des Hol-Bots (seit 1.24.0, ungetestet):
  * <ul>
- * <li>Pfeilen ausweichen: fliegt ein Pfeil auf ihn zu, macht er einen Schritt zur Seite. Spannt ein Skelett den
- * Bogen, läuft er im Zickzack.</li>
+ * <li>Spannt ein Skelett den Bogen, läuft er seitwärts.</li>
+ * <li>Einmauern: angeschlagen oder ohne Waffe läuft er in eine Ecke und baut den Rest mit Blöcken zu (seit 1.61.0).</li>
  * <li>Eingraben: Sind nachts zu viele Monster an der Oberfläche, gräbt er sich 3 Blöcke tief ein, macht über sich zu
  * und wartet bis zum Morgen. Danach macht er auf und baut sich wieder hoch.</li>
  * </ul>
@@ -29,7 +29,7 @@ final class Schutz {
 	private Schutz() {
 	}
 
-	private enum Stufe { RUNTER, DECKEL, WARTEN, AUF }
+	private enum Stufe { HIN, MAUERN, RUNTER, DECKEL, WARTEN, AUF, AUFBRECHEN }
 
 	private static boolean laeuft;
 	private static Stufe stufe;
@@ -44,6 +44,21 @@ final class Schutz {
 	/** Basen-Suche: so lange warten, bis aufmachen() kommt (nicht nur bis zum Morgen). */
 	private static boolean lang;
 	private static boolean aufmachen;
+	/** So viele Blöcke gräbt er sich ein (0 = das Loch ist schon tief genug, nur der Deckel fehlt). */
+	private static int tiefe = 3;
+	/** Unterschlupf: Weg dorthin und die Blöcke, die er selbst gesetzt hat. */
+	private static java.util.List<BlockPos> hin;
+	private static int hinIndex;
+	private static final java.util.List<BlockPos> GESETZT = new java.util.ArrayList<>();
+	private static int fitSeit;
+
+	static int tiefe() {
+		return tiefe;
+	}
+
+	private static BlockPos deckelOrt() {
+		return new BlockPos(loch.getX(), startY - tiefe + 2, loch.getZ());
+	}
 
 	/** Basen-Suche: Deckel wieder aufmachen und weiter. */
 	static void aufmachen() {
@@ -64,40 +79,10 @@ final class Schutz {
 	// ------------------------------------------------------------------ Pfeilen ausweichen
 
 	/**
-	 * Fliegt ein Pfeil auf ihn zu: seitlich weg (und springen). Spannt ein sichtbares Skelett den Bogen: Zickzack.
+	 * Spannt ein sichtbares Skelett den Bogen, läuft er seitwärts (fliegenden Pfeilen weicht {@link Pfeile} aus).
 	 * Gibt true zurück, wenn er gerade ausweicht (dann hat er die Seitentasten gedrückt).
 	 */
 	static boolean ausweichen(Minecraft mc, LocalPlayer p) {
-		Vec3 mitte = p.position().add(0, p.getBbHeight() * 0.5, 0);
-		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(24), x -> x instanceof AbstractArrow)) {
-			Vec3 v = e.getDeltaMovement();
-			if (v.lengthSqr() < 0.25 || e.onGround()) {
-				continue; // liegt schon oder ist zu langsam
-			}
-			if (e instanceof AbstractArrow a && a.getOwner() == p) {
-				continue;
-			}
-			Vec3 zuMir = mitte.subtract(e.position());
-			double t = zuMir.dot(v) / v.lengthSqr(); // in wie vielen Ticks er am nächsten ist
-			if (t <= 0 || t > 25) {
-				continue;
-			}
-			Vec3 naechster = e.position().add(v.scale(t));
-			if (naechster.distanceTo(mitte) > 1.6) {
-				continue; // fliegt vorbei
-			}
-			// Zur Seite, quer zur Flugrichtung, weg von der Stelle, wo er vorbeifliegt
-			Vec3 quer = new Vec3(-v.z, 0, v.x).normalize();
-			if (mitte.subtract(naechster).dot(quer) < 0) {
-				quer = quer.scale(-1);
-			}
-			seitwaerts(mc, p, quer);
-			if (p.onGround() && t < 12) {
-				mc.options.keyJump.setDown(true);
-			}
-			wich = true;
-			return true;
-		}
 		// Ein Skelett (oder anderer Schütze) zielt gerade auf mich: Zickzack
 		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(16), x -> x instanceof Enemy
 				&& x instanceof net.minecraft.world.entity.LivingEntity l && l.isUsingItem())) {
@@ -106,7 +91,14 @@ final class Schutz {
 			}
 			if (--zickzack <= 0) {
 				zickLinks = !zickLinks;
-				zickzack = Mensch.ticks(6, 14);
+				zickzack = Mensch.ticks(22, 45); // länger in eine Richtung: wer dauernd wechselt, bleibt fast stehen und wird getroffen
+			}
+			Vec3 links = Vec3.directionFromRotation(0, p.getYRot() - 90F);
+			if (HolBot.abgrund(p, links.scale(zickLinks ? 1 : -1), 3) || !Pfeile.platzNach(p, links.scale(zickLinks ? 1 : -1))) {
+				zickLinks = !zickLinks;
+				if (HolBot.abgrund(p, links.scale(zickLinks ? 1 : -1), 3) || !Pfeile.platzNach(p, links.scale(zickLinks ? 1 : -1))) {
+					continue; // auf beiden Seiten kein Platz
+				}
 			}
 			mc.options.keyLeft.setDown(zickLinks);
 			mc.options.keyRight.setDown(!zickLinks);
@@ -200,15 +192,6 @@ final class Schutz {
 		return true;
 	}
 
-	/** Die Seitentaste drücken, die in Richtung {@code wohin} (waagerecht) führt. */
-	private static void seitwaerts(Minecraft mc, LocalPlayer p, Vec3 wohin) {
-		double yaw = Math.toRadians(p.getYRot());
-		Vec3 links = new Vec3(Math.cos(yaw), 0, Math.sin(yaw)); // A-Taste läuft in diese Richtung
-		boolean l = wohin.dot(links) > 0;
-		mc.options.keyLeft.setDown(l);
-		mc.options.keyRight.setDown(!l);
-	}
-
 	// ------------------------------------------------------------------ Eingraben
 
 	/** Nacht und viele Monster in Sicht, er steht unter freiem Himmel und hat Blöcke zum Zumachen. */
@@ -258,6 +241,24 @@ final class Schutz {
 
 	private static boolean kurz;
 
+	/** Er steht schon in einem Loch: nur so tief graben wie nötig, Deckel drauf. */
+	static void startenKurz(LocalPlayer p, int graben) {
+		starten(p, false);
+		kurz = true;
+		tiefe = graben;
+	}
+
+	/** In eine Ecke in der Nähe laufen und den Rest zumauern ({@code weg} beginnt, wo er steht). */
+	static void startenEcke(LocalPlayer p, java.util.List<BlockPos> weg) {
+		starten(p, false);
+		kurz = true;
+		stufe = Stufe.HIN;
+		hin = weg;
+		hinIndex = 0;
+		loch = weg.getLast();
+		GESETZT.clear();
+	}
+
 	/** Nur zum Erholen: zumachen, essen, und wieder raus, sobald er fit ist. */
 	static void startenKurz(LocalPlayer p) {
 		starten(p, false);
@@ -269,6 +270,9 @@ final class Schutz {
 		lang = langWarten;
 		aufmachen = false;
 		laeuft = true;
+		tiefe = 3;
+		hin = null;
+		fitSeit = 0;
 		stufe = Stufe.RUNTER;
 		loch = p.blockPosition();
 		startY = p.getBlockY();
@@ -285,11 +289,115 @@ final class Schutz {
 		}
 		HolBot.tastenLos(mc);
 		return switch (stufe) {
+			case HIN -> hin(mc, p);
+			case MAUERN -> mauern(mc, p);
+			case AUFBRECHEN -> aufbrechen(mc, p);
 			case RUNTER -> p.isInWater() ? imWasser() : runter(mc, p);
 			case DECKEL -> deckel(mc, p);
 			case WARTEN -> warten(mc, p);
 			case AUF -> auf(mc, p);
 		};
+	}
+
+	private static boolean feindNah(LocalPlayer p, double weit) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(weit), x -> x instanceof Enemy && x.isAlive() && x.distanceTo(p) < weit && p.hasLineOfSight(x)).isEmpty();
+	}
+
+	private static Boolean aufgeben(Minecraft mc) {
+		laeuft = false;
+		Sicht.loslassen(mc);
+		HolBot.tastenLos(mc);
+		return false;
+	}
+
+	/** Zur Ecke laufen, Feld für Feld. */
+	private static Boolean hin(Minecraft mc, LocalPlayer p) {
+		if (ticks > 20 * 6 || feindNah(p, 1.6)) {
+			return aufgeben(mc); // zu spät: doch weglaufen oder kämpfen
+		}
+		Vec3 ziel = Vec3.atBottomCenterOf(hin.get(hinIndex));
+		double weit = ziel.subtract(p.position()).horizontalDistance();
+		if (hinIndex < hin.size() - 1 && weit < 0.6) {
+			hinIndex++;
+			return null;
+		}
+		if (hinIndex == hin.size() - 1 && weit < 0.22 && p.onGround()) {
+			stufe = Stufe.MAUERN;
+			ticks = 0;
+			return null;
+		}
+		HolBot.gehe(mc, p, ziel, true);
+		if (weit < 0.8 && hinIndex == hin.size() - 1) {
+			mc.options.keySprint.setDown(false);
+		}
+		return null;
+	}
+
+	/** Alle Lücken um sich herum zumachen, zuerst die, aus deren Richtung das nächste Monster kommt. */
+	private static Boolean mauern(Minecraft mc, LocalPlayer p) {
+		var level = (net.minecraft.client.multiplayer.ClientLevel) p.level();
+		if (!p.blockPosition().equals(loch) && ticks > 10 || ticks > 20 * 8) {
+			return aufgeben(mc);
+		}
+		java.util.List<BlockPos> fehlt = Lage.luecken(level, loch);
+		if (fehlt.isEmpty()) {
+			stufe = Stufe.WARTEN;
+			ticks = 0;
+			HolBot.melden("Ich habe mich eingemauert und erhole mich kurz.", false);
+			return null;
+		}
+		Entity naechstes = level.getEntities(p, p.getBoundingBox().inflate(12), x -> x instanceof Enemy && x.isAlive()).stream()
+				.min(java.util.Comparator.comparingDouble(x -> x.distanceTo(p))).orElse(null);
+		BlockPos b = null;
+		double wert = 1e9;
+		for (BlockPos f : fehlt) {
+			if (!level.getEntities(p, new net.minecraft.world.phys.AABB(f), x -> x instanceof net.minecraft.world.entity.LivingEntity).isEmpty()) {
+				return aufgeben(mc); // da steht schon einer drin
+			}
+			int hoch = f.getY() - loch.getY();
+			if (hoch == 1 && fehlt.contains(f.below()) || hoch == 2 && fehlt.size() > 1) {
+				continue; // erst der untere Block, der Deckel zuletzt
+			}
+			double w = (naechstes == null ? 0 : naechstes.position().distanceTo(Vec3.atCenterOf(f)));
+			if (w < wert) {
+				wert = w;
+				b = f;
+			}
+		}
+		if (b == null) {
+			return aufgeben(mc);
+		}
+		if (!GESETZT.contains(b)) {
+			GESETZT.add(b);
+		}
+		boolean eilig = Griff.eilig;
+		Griff.eilig = true;
+		int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
+		Griff.eilig = eilig;
+		return r == Griff.GEHT_NICHT || r == Griff.FEHLT ? aufgeben(mc) : null;
+	}
+
+	/** Wieder hinaus: eine Seite aufmachen, die er selbst zugemauert hat. */
+	private static Boolean aufbrechen(Minecraft mc, LocalPlayer p) {
+		if (ticks > 20 * 20 || GESETZT.isEmpty()) {
+			return aufgeben(mc);
+		}
+		BlockPos seite = null;
+		for (BlockPos b : GESETZT) {
+			if (b.getY() <= loch.getY() + 1 && !p.level().getBlockState(b).isAir()) {
+				seite = seite == null || b.getY() > seite.getY() ? b : seite;
+			}
+		}
+		if (seite == null) {
+			seite = GESETZT.stream().filter(b -> !p.level().getBlockState(b).isAir()).findFirst().orElse(null);
+		}
+		if (seite == null) {
+			return aufgeben(mc); // alles offen
+		}
+		BlockPos s = seite;
+		HolBot.besteWerkzeug(p, p.level().getBlockState(s));
+		Sicht.durch(mc, p, s, 20F, b -> b.equals(s));
+		return null;
 	}
 
 	/** Im Wasser kann man sich nicht eingraben. */
@@ -299,11 +407,11 @@ final class Schutz {
 	}
 
 	private static Boolean runter(Minecraft mc, LocalPlayer p) {
-		if (p.getBlockY() <= startY - 3 && p.onGround()) {
+		if (p.getBlockY() <= startY - tiefe && p.onGround()) {
 			Sicht.loslassen(mc);
 			stufe = Stufe.DECKEL;
 			ticks = 0;
-			pause = Mensch.ticks(4, 10);
+			pause = tiefe < 3 ? 0 : Mensch.ticks(4, 10);
 			return null;
 		}
 		// Nach 8 s noch kein Block tiefer: hier darf man wohl nichts abbauen (Spawn-Schutz)
@@ -328,7 +436,7 @@ final class Schutz {
 	}
 
 	private static Boolean deckel(Minecraft mc, LocalPlayer p) {
-		BlockPos deckel = BlockPos.containing(loch.getX(), startY - 1, loch.getZ());
+		BlockPos deckel = deckelOrt();
 		if (!p.level().getBlockState(deckel).canBeReplaced()) {
 			stufe = Stufe.WARTEN;
 			ticks = 0;
@@ -354,7 +462,7 @@ final class Schutz {
 			}
 			Direction seite = d.getOpposite();
 			Vec3 punkt = Vec3.atCenterOf(wand).add(seite.getStepX() * 0.5, Mensch.zufall(-0.3, 0.3), seite.getStepZ() * 0.5);
-			if (Mensch.schauen(p, punkt, 15F)) {
+			if (Mensch.schauen(p, punkt, kurz ? 40F : 15F)) {
 				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, new BlockHitResult(punkt, seite, wand, false));
 				p.swing(InteractionHand.MAIN_HAND);
 				pause = Mensch.ticks(4, 8);
@@ -381,8 +489,13 @@ final class Schutz {
 		}
 		if (kurz) {
 			// Erst aufmachen, wenn oben keiner mehr wartet (sonst springt der Creeper mit ins Loch)
-			if (ticks > 20 * (p.getHealth() < p.getMaxHealth() - 2 ? 75 : 0) && (ticks > 20 * 60 * 4 || ticks % 10 == 0 && obenFrei(p))) {
-				stufe = Stufe.AUF;
+			boolean fit = p.getHealth() >= p.getMaxHealth() - 2;
+			boolean heilt = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen);
+			fitSeit = fit ? fitSeit + 1 : 0;
+			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
+			// Wieder gesund und bewaffnet: nicht ewig warten, sondern hinaus und kämpfen
+			if (ticks > 20 * (fit ? 0 : heilt ? 75 : 20) && (ticks > 20 * 60 * 4 || waffe && fitSeit > 20 * 20 || ticks % 10 == 0 && obenFrei(p))) {
+				stufe = hin != null ? Stufe.AUFBRECHEN : Stufe.AUF;
 				ticks = 0;
 			}
 			return null;
@@ -402,7 +515,7 @@ final class Schutz {
 	}
 
 	private static Boolean auf(Minecraft mc, LocalPlayer p) {
-		BlockPos deckel = BlockPos.containing(loch.getX(), startY - 1, loch.getZ());
+		BlockPos deckel = deckelOrt();
 		if (p.level().getBlockState(deckel).canBeReplaced()) {
 			Sicht.loslassen(mc);
 			laeuft = false;

@@ -11,6 +11,7 @@ import net.minecraft.world.entity.player.Player;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import de.znerol.survivalhelfer.client.Speer;
 import de.znerol.survivalhelfer.client.Kampf;
@@ -43,6 +44,14 @@ public abstract class MinecraftMixin {
 		Minecraft mc = (Minecraft) (Object) this;
 		if (mc.hitResult instanceof EntityHitResult t) {
 			Kampf.vorAngriff(mc, t.getEntity());
+		}
+	}
+
+	/** Anderes Fenster vorn: Solange der Hol-Bot arbeitet, geht das Pause-Menü nicht von selbst auf. */
+	@Inject(method = "pauseIfInactive", at = @At("HEAD"), cancellable = true)
+	private void survivalhelfer$weiterarbeiten(CallbackInfo ci) {
+		if (Kampf.botArbeitet()) {
+			ci.cancel();
 		}
 	}
 

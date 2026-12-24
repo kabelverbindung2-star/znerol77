@@ -193,6 +193,8 @@ public final class Einstellungen {
 	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_weg_zeigen", 0, 1, 0);
+	/** Hol-Bot: im Kampf wie die Kill-Aura jeden Gegner in Reichweite hauen, sobald der Schlag geladen ist. */
+	public static final Zahl BOT_AURA = new Zahl("bot_aura", 0, 1, 1);
 	/** Läuft der Hol-Bot, sieht man nur Basen (keine Wege, Pfeile, Bauwerke, Mob- und Item-Anzeigen). */
 	public static final Zahl BOT_RUHE = new Zahl("bot_ruhe", 0, 1, 1);
 	/** Tasten des Clients unter Optionen → Steuerung zeigen (Standard: versteckt, ändern geht im Menü mit Rechtsklick). */

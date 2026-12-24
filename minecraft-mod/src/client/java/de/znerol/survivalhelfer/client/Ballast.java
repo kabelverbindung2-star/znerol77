@@ -189,6 +189,9 @@ final class Ballast {
 	/** Ein Tick; läuft, bis {@link #laeuft()} wieder false ist. */
 	static void tick(Minecraft mc, LocalPlayer p) {
 		HolBot.tastenLos(mc);
+		if (!HolBot.platzFuerFenster(mc)) {
+			return; // du schreibst gerade im Chat
+		}
 		ticks++;
 		if (mc.gui.screen() == null) {
 			if (ticks == 1) {

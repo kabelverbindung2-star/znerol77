@@ -163,6 +163,9 @@ final class Mensch {
 
 	/** Ein zufälliger Punkt zum Umschauen: etwas daneben, mal oben, mal unten. */
 	static Vec3 umschauPunkt(LocalPlayer p) {
+		if (Lage.eng(p)) { // im Loch oder Gang gibt es nichts zu sehen: der Blick bleibt fast ruhig
+			return p.getEyePosition().add(Vec3.directionFromRotation(p.getXRot() + (float) zufall(-4, 4), p.getYRot() + (float) zufall(-6, 6)).scale(8));
+		}
 		float yaw = p.getYRot() + (float) zufall(-70, 70);
 		float pitch = (float) zufall(-15, 25);
 		return p.getEyePosition().add(Vec3.directionFromRotation(pitch, yaw).scale(8));

@@ -93,6 +93,9 @@ final class Ofen {
 
 	/** null = läuft noch, true = fertig, false = ging nicht ({@link #fehler()}). */
 	static Boolean tick(Minecraft mc, LocalPlayer p) {
+		if (!HolBot.platzFuerFenster(mc)) {
+			return null; // du schreibst gerade im Chat
+		}
 		ticks++;
 		if (pause > 0) {
 			pause--;

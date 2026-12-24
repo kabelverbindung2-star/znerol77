@@ -112,7 +112,7 @@ final class Werkbank {
 		stufe = Stufe.AUS;
 		EXTRA.clear();
 		Sicht.loslassen(mc);
-		if (mc.player != null && mc.gui.screen() != null) {
+		if (mc.player != null && HolBot.behaelterOffen(mc)) {
 			mc.player.closeContainer();
 		}
 	}
@@ -121,7 +121,7 @@ final class Werkbank {
 		stufe = Stufe.AUS;
 		EXTRA.clear();
 		fehler = text;
-		if (mc.player != null && mc.gui.screen() != null) {
+		if (mc.player != null && HolBot.behaelterOffen(mc)) {
 			mc.player.closeContainer();
 		}
 		return ok;
@@ -129,6 +129,9 @@ final class Werkbank {
 
 	/** Ein Tick. null = läuft noch, true = fertig, false = ging nicht (siehe {@link #fehler()}). */
 	static Boolean tick(Minecraft mc, LocalPlayer p) {
+		if (!HolBot.platzFuerFenster(mc)) {
+			return null; // du schreibst gerade im Chat
+		}
 		ticks++;
 		if (ticks > 20 * 90) {
 			return fertig(mc, false, "Craften hat zu lange gedauert.");
@@ -222,7 +225,7 @@ final class Werkbank {
 				}
 				return null;
 			}
-			if (mc.gui.screen() != null) {
+			if (HolBot.behaelterOffen(mc)) {
 				p.closeContainer();
 				pause = takt(3, 8);
 				return null;
@@ -239,7 +242,7 @@ final class Werkbank {
 			return null;
 		}
 		if (!s.werkbank()) {
-			if (mc.gui.screen() != null) {
+			if (HolBot.behaelterOffen(mc)) {
 				p.closeContainer();
 				pause = takt(2, 5);
 				return null;
@@ -249,7 +252,7 @@ final class Werkbank {
 		}
 		// Braucht die Werkbank: steht schon eine?
 		if (tisch != null && p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE)) {
-			if (mc.gui.screen() != null) {
+			if (HolBot.behaelterOffen(mc)) {
 				p.closeContainer();
 				pause = takt(2, 5);
 				return null;
@@ -272,7 +275,7 @@ final class Werkbank {
 			}
 			return null;
 		}
-		if (mc.gui.screen() != null) {
+		if (HolBot.behaelterOffen(mc)) {
 			p.closeContainer();
 			pause = takt(3, 7);
 			return null;

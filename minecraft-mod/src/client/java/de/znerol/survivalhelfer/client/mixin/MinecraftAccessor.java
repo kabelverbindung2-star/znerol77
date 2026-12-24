@@ -9,4 +9,11 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 public interface MinecraftAccessor {
 	@Accessor("rightClickDelay")
 	void survivalhelfer$setRightClickDelay(int ticks);
+
+	@Accessor("rightClickDelay")
+	int survivalhelfer$getRightClickDelay();
+
+	/** Rechtsklick, wie wenn du die Taste drückst (für den Hol-Bot, während dein Menü offen ist). */
+	@org.spongepowered.asm.mixin.gen.Invoker("startUseItem")
+	void survivalhelfer$rechtsklick();
 }

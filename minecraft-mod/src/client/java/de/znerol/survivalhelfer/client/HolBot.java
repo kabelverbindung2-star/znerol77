@@ -892,7 +892,7 @@ final class HolBot {
 			return;
 		}
 		// Zum Schluss die Hotbar ordnen (z. B. neue Steinspitzhacke auf Platz 3), dann fertig melden
-		if (schlussText == null && mc.player != null && mc.gui.screen() == null && Werkbank.sortieren(mc.player)) {
+		if (schlussText == null && mc.player != null && !blockiert(mc) && Werkbank.sortieren(mc.player)) {
 			schlussText = text;
 			return;
 		}
@@ -1105,8 +1105,104 @@ final class HolBot {
 			kante = false;
 			mc.options.keyShift.setDown(false);
 		}
+		fensterMerken(mc);
+		LocalPlayer p = mc.player;
+		float yaw = p == null ? 0 : p.getYRot(), pitch = p == null ? 0 : p.getXRot();
 		tick0(mc);
+		if (aktiv && uebernahme <= 0 && p != null && p == mc.player && p.isAlive() && !blockiert(mc) && !AutoMlg.beschaeftigt() && !Reise.imSprung(p)) {
+			boolean stoss = BotKampf.stoss(mc, p, yaw, pitch);
+			if (!stoss && !Schutz.laeuft() && turmPlatz == null && phase != Phase.TURM && Pfeile.tick(mc, p)) {
+				oben(p, "weicht einem Pfeil aus", ChatFormatting.AQUA);
+			}
+		}
 		kante(mc);
+		fensterDanach(mc);
+	}
+
+	/** Läuft er gerade vor etwas weg? */
+	static boolean flieht() {
+		return phase == Phase.FLIEHEN || fluchtZiel != null;
+	}
+
+	/** Darf er dieses Monster hauen, ohne dass es schlimmer wird? */
+	static boolean angreifbar(Entity e) {
+		return kaempfbar(e) || e instanceof Creeper;
+	}
+
+	// ------------------------------------------------------------------ Weitermachen, während du ein Menü offen hast
+
+	private static net.minecraft.client.gui.screens.Screen letztesFenster, deinMenue;
+	private static int menueRuhe;
+
+	/** Ein Fenster von dir (Client-Menü, Chat, Pause-Menü auf einem Server): dabei kann er weitermachen. */
+	static boolean deinFenster(Minecraft mc) {
+		var s = mc.gui.screen();
+		return s != null && !(s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>)
+				&& !(s instanceof net.minecraft.client.gui.screens.DeathScreen) && !mc.isPaused();
+	}
+
+	/** Ein Fenster, bei dem er warten muss (Kiste, Inventar, Einzelspieler-Pause). */
+	private static boolean blockiert(Minecraft mc) {
+		return mc.gui.screen() != null && !deinFenster(mc);
+	}
+
+	/** Kiste, Ofen, Werkbank oder Inventar offen? Nur so ein Fenster macht er zu, nie dein Menü. */
+	static boolean behaelterOffen(Minecraft mc) {
+		return mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>;
+	}
+
+	/**
+	 * Er braucht selbst ein Fenster (Inventar, Werkbank, Ofen): dein Menü kurz weglegen, danach kommt es wieder.
+	 * Beim Chat wartet er lieber, sonst wäre dein Text weg. false = noch warten.
+	 */
+	static boolean platzFuerFenster(Minecraft mc) {
+		if (!deinFenster(mc)) {
+			return true;
+		}
+		if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.ChatScreen) {
+			return false;
+		}
+		deinMenue = mc.gui.screen();
+		letztesFenster = null;
+		mc.gui.setScreen(null);
+		return true;
+	}
+
+	private static void fensterMerken(Minecraft mc) {
+		if (deinFenster(mc)) {
+			letztesFenster = mc.gui.screen();
+			deinMenue = null;
+		} else if (aktiv && behaelterOffen(mc) && letztesFenster != null) {
+			deinMenue = letztesFenster instanceof net.minecraft.client.gui.screens.ChatScreen ? null : letztesFenster;
+			letztesFenster = null;
+		} else if (mc.gui.screen() == null) {
+			letztesFenster = null;
+		}
+	}
+
+	private static void fensterDanach(Minecraft mc) {
+		if (deinMenue != null) {
+			boolean braucht = aktiv && (Werkbank.laeuft() || Ofen.laeuft() || Ballast.laeuft() || phase == Phase.KISTE);
+			menueRuhe = mc.gui.screen() != null || braucht ? 0 : menueRuhe + 1;
+			if (mc.player == null || !mc.player.isAlive() || mc.gui.screen() == null && duDrueckst(mc)) {
+				deinMenue = null; // du spielst schon wieder selbst
+			} else if (menueRuhe > 12) {
+				var m = deinMenue;
+				deinMenue = null;
+				menueRuhe = 0;
+				mc.gui.setScreen(m);
+			}
+		}
+		// Mit offenem Menü liest Minecraft die Tasten nicht: Rechtsklick (essen, Schild) selbst ausführen
+		if (aktiv && mc.player != null && mc.gameMode != null && deinFenster(mc)) {
+			if (mc.player.isUsingItem()) {
+				if (!mc.options.keyUse.isDown()) {
+					mc.gameMode.releaseUsingItem(mc.player);
+				}
+			} else if (mc.options.keyUse.isDown() && mc instanceof de.znerol.survivalhelfer.client.mixin.MinecraftAccessor a && a.survivalhelfer$getRightClickDelay() == 0) {
+				a.survivalhelfer$rechtsklick();
+			}
+		}
 	}
 
 	private static void tick0(Minecraft mc) {
@@ -1185,7 +1281,7 @@ final class HolBot {
 		}
 		// Atemluft geht vor (außer in Lava)
 		if (!p.isInLava() && Luft.tick(mc, p)) {
-			if (mc.gui.screen() != null) {
+			if (behaelterOffen(mc)) {
 				p.closeContainer();
 			}
 			Werkbank.abbrechen(mc);
@@ -1200,7 +1296,7 @@ final class HolBot {
 			tastenLos(mc);
 		}
 		if (p.isInLava() || imFeuer || lavaRaus != null) {
-			if (mc.gui.screen() != null) {
+			if (behaelterOffen(mc)) {
 				p.closeContainer();
 			}
 			Werkbank.abbrechen(mc);
@@ -1236,7 +1332,7 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
-		if (startSortieren && p.onGround() && mc.gui.screen() == null && !Werkbank.laeuft() && nah > 12 && p.hurtTime == 0) {
+		if (startSortieren && p.onGround() && !blockiert(mc) && !Werkbank.laeuft() && nah > 12 && p.hurtTime == 0) {
 			startSortieren = false;
 			if (Werkbank.sortieren(p)) {
 				schlussText = null;
@@ -1305,8 +1401,10 @@ final class HolBot {
 				kisteAusraeumen(mc, p, fenster);
 				return;
 			}
-			tastenLos(mc); // Pause, solange ein Fenster offen ist
-			return;
+			if (blockiert(mc)) {
+				tastenLos(mc); // Kiste, Inventar oder Spiel angehalten: warten
+				return;
+			}
 		}
 		ticks++;
 		if (BasenSuche.ruestungTick(mc, p)) {
@@ -1380,8 +1478,11 @@ final class HolBot {
 			if (Boolean.TRUE.equals(r) && schuetzeDa(p)) {
 				tastenLos(mc); // Lohen & Co. schießen ihn vom Turm: lieber am Boden weiterkämpfen
 				neuSuchen();
+			} else if (Boolean.TRUE.equals(r) && Schutz.tiefe() == 0) {
+				tastenLos(mc); // das Loch war schon vorher da: einfach weitermachen
+				neuSuchen();
 			} else if (Boolean.TRUE.equals(r)) {
-				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch."); // Deckel ist offen: wieder hochbauen
+				turmStarten(mc, p, Schutz.tiefe(), "Ich baue mich wieder hoch."); // Deckel ist offen: wieder hochbauen
 			} else if (r != null) {
 				tastenLos(mc);
 				neuSuchen();
@@ -1512,13 +1613,24 @@ final class HolBot {
 				oben(p, monster.getName().getString() + "! Ich laufe weg.", ChatFormatting.RED);
 			}
 			fliehTicks++;
+			boolean allein = modus == 3 && !basenLauf && !monsterJagd && !spielerJagd;
+			if (allein && !creeper && (fliehTicks % 5 == 1) && verschanzen(mc, p)) {
+				return;
+			}
+			if (Lage.gefangen(p)) {
+				// Eingebaut oder im Loch: Weglaufen geht nicht. Nicht so tun, als ob, sondern zuhauen
+				oben(p, "kommt hier nicht weg und kämpft gegen " + monster.getName().getString(), ChatFormatting.RED);
+				unterbrochen = true;
+				kaempfen(mc, p, monster);
+				return;
+			}
 			// Enger Gang: hinter sich zumauern
-			if (fortschritt && schwach && !creeper && Mauer.tick(mc, p, monster, nah)) {
+			if (allein && schwach && !creeper && Mauer.tick(mc, p, monster, nah)) {
 				oben(p, "mauert den Gang zu", ChatFormatting.RED);
 				return;
 			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
-			if (fortschritt && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround() && !p.isInWater()
+			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -1550,7 +1662,8 @@ final class HolBot {
 			unterbrochen = false;
 		}
 		// Verteidigen: nur Monster, nie Spieler. Fliehende Monster sprintend verfolgen.
-		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT) && p.hasLineOfSight(monster)
+		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT || p.hurtTime > 0) && sieht(p, monster)
+				&& !(p.isInWater() && !p.onGround() && !monsterJagd && !Lage.gefangen(p)) // im tiefen Wasser nur wegstoßen und weiterschwimmen
 				&& !(monster instanceof net.minecraft.world.entity.monster.Blaze && art == Art.SCHRITT && nah > 5 && !(schritt instanceof NetherSchritte.Lohen))) {
 			if (kampfTicks == 0) {
 				Sicht.loslassen(mc);
@@ -1825,14 +1938,14 @@ final class HolBot {
 		}
 		totWarten = 0;
 		// Zwischen zwei Schritten im Wasser: oben bleiben, nicht absinken
-		if (weiterIn > 0 && p.isInWater() && mc.gui.screen() == null) {
+		if (weiterIn > 0 && p.isInWater() && !blockiert(mc)) {
 			mc.options.keyJump.setDown(weiterIn > 1);
 		}
 		if (weiterIn > 0 && --weiterIn == 0) {
 			if (mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
 				mc.gui.setScreen(null);
 			}
-			if (mc.gui.screen() != null) {
+			if (blockiert(mc)) {
 				weiterIn = 40; // du hast ein Fenster offen: warten
 				return;
 			}
@@ -1892,7 +2005,7 @@ final class HolBot {
 
 	/** Bessere Rüstung aus dem Inventar anziehen (Shift-Klick), die alte kommt ins Inventar. */
 	private static void anziehen(Minecraft mc, LocalPlayer p) {
-		if (mc.gui.screen() != null || !p.containerMenu.getCarried().isEmpty() || p.containerMenu != p.inventoryMenu) {
+		if (blockiert(mc) || !p.containerMenu.getCarried().isEmpty() || p.containerMenu != p.inventoryMenu) {
 			return;
 		}
 		net.minecraft.world.entity.EquipmentSlot[] teile = {net.minecraft.world.entity.EquipmentSlot.HEAD,
@@ -2272,7 +2385,7 @@ final class HolBot {
 		}
 		schauPunkt = null;
 		if (Mensch.chance(0.25)) { // nicht jedes Mal herumschauen
-			Entity e = p.level().getEntities(p, p.getBoundingBox().inflate(12), x -> x.isAlive() && !(x instanceof ItemEntity))
+			Entity e = p.level().getEntities(p, p.getBoundingBox().inflate(12), x -> x.isAlive() && !(x instanceof ItemEntity) && p.hasLineOfSight(x))
 					.stream().findAny().orElse(null);
 			schauPunkt = e != null && Mensch.chance(0.6) ? e.getEyePosition() : Mensch.umschauPunkt(p);
 		}
@@ -2311,7 +2424,7 @@ final class HolBot {
 
 	/** Inventar fast voll? Dann Kram wegwerfen. true = hat damit angefangen. */
 	private static boolean aufraeumen(Minecraft mc, LocalPlayer p) {
-		if (!fortschritt || phase == Phase.TURM || !p.onGround() && !p.isInWater() || mc.gui.screen() != null || !Ballast.noetig(p)) {
+		if (!fortschritt || phase == Phase.TURM || !p.onGround() && !p.isInWater() || blockiert(mc) || !Ballast.noetig(p)) {
 			return false;
 		}
 		Ballast.starten(mc, p);
@@ -2934,8 +3047,11 @@ final class HolBot {
 			double ab = monster instanceof Creeper ? 6.5 : monster instanceof net.minecraft.world.entity.monster.RangedAttackMob ? 12 : 4.5;
 			boolean noetig = monster != null && (!bewaffnet || p.getHealth() <= 7) && nah < ab
 					&& (kaempfbar(monster) || monster instanceof Creeper) && level.canSeeSky(p.blockPosition());
-			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2) {
-				return false;
+			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2 || Lage.gefangen(p)) {
+				return false; // im Loch kann er nicht weglaufen, da muss er sich wehren
+			}
+			if (verschanzen(mc, p)) {
+				return true;
 			}
 			Vec3 weg = p.position().subtract(monster.position());
 			weg = new Vec3(weg.x, 0, weg.z);
@@ -2952,6 +3068,19 @@ final class HolBot {
 			block = null;
 			Reise.zuXZ(fluchtZiel.getX(), fluchtZiel.getZ(), 6);
 			Reise.nurLaufen();
+		}
+		if (monster != null && nah < 5 && Lage.gefangen(p)) {
+			fluchtZiel = null;
+			fluchtSeit = p.tickCount;
+			fluchtFehler = 3;
+			Reise.stopp();
+			tastenLos(mc);
+			return false;
+		}
+		if (p.tickCount % 10 == 0 && monster != null && nah > 3 && verschanzen(mc, p)) {
+			fluchtZiel = null;
+			Reise.stopp();
+			return true;
 		}
 		oben(p, "geht dem Monster aus dem Weg und macht woanders weiter", ChatFormatting.AQUA);
 		int seit = p.tickCount - fluchtSeit;
@@ -2978,6 +3107,48 @@ final class HolBot {
 			Gemerkt.meide(p, monster.blockPosition(), 16, 20 * 45);
 		}
 		return false;
+	}
+
+	private static int verschanzt = -9999;
+
+	/**
+	 * Mit ein paar Blöcken in Sicherheit: Loch über dem Kopf zumachen oder in eine Ecke laufen und den Rest zubauen. Drinnen isst
+	 * und erholt er sich. true = hat damit angefangen.
+	 */
+	private static boolean verschanzen(Minecraft mc, LocalPlayer p) {
+		if (p.tickCount - verschanzt < 60 && p.tickCount >= verschanzt || !p.onGround() || p.isInWater() || schuetzeDa(p) && !Lage.gefangen(p)) {
+			return false;
+		}
+		int bloecke = zaehlen(p, Werkbank::bauBlock);
+		if (bloecke == 0) {
+			return false;
+		}
+		if (Lage.gefangen(p)) {
+			// Ist schon eins mit im Loch, hilft kein Deckel
+			for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(4, 1, 4), x -> x instanceof Enemy && x.isAlive())) {
+				if (e.getY() < p.getY() + 1.4 && p.hasLineOfSight(e)) {
+					return false;
+				}
+			}
+			int t = Lage.tiefe(p);
+			if (t < 0 || t > 0 && !Schutz.lochMoeglich(p)) {
+				return false;
+			}
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			verschanzt = p.tickCount;
+			Schutz.startenKurz(p, t);
+			return true;
+		}
+		List<BlockPos> weg = Lage.unterschlupf(p, bloecke);
+		if (weg == null) {
+			return false;
+		}
+		Sicht.loslassen(mc);
+		tastenLos(mc);
+		verschanzt = p.tickCount;
+		Schutz.startenEcke(p, weg);
+		return true;
 	}
 
 	private static BlockPos hinaus;
@@ -3369,7 +3540,7 @@ final class HolBot {
 		// Nur hüpfen, wenn über dem Kopf Platz ist (im Gang stößt man sich sonst nur den Kopf)
 		boolean kopfFrei = frei((ClientLevel) p.level(), p.blockPosition().above(2));
 		mc.options.keyJump.setDown(p.isInWater()
-				|| p.onGround() && springen || sprint && !acker && kopfFrei && sprintSprung(p, ziel, abweichung));
+				|| p.onGround() && springen && (!p.horizontalCollision || Lage.stufeVor(p, new Vec3(dx, 0, dz))) || sprint && !acker && kopfFrei && sprintSprung(p, ziel, abweichung));
 	}
 
 	/** Sprint-Springen: auf freien, geraden Strecken schneller als nur sprinten. Nicht vor Kanten, Lava oder unter Decken. */
@@ -3478,13 +3649,18 @@ final class HolBot {
 				|| e instanceof net.minecraft.world.entity.monster.Shulker);
 	}
 
+	/** Sieht er es, oder kommt er wenigstens an die Füße (Monster am Rand vom Loch)? */
+	private static boolean sieht(LocalPlayer p, Entity e) {
+		return p.hasLineOfSight(e) || e.distanceTo(p) < 5 && BotKampf.trefferPunkt(p, e, p.entityInteractionRange()) != null;
+	}
+
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
 						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
 								&& !(p.hurtTime == 0 && ignoriert(e))
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.
-								&& (p.hasLineOfSight(e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))
+								&& (sieht(p, e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))
 				.stream().min(Comparator.comparingDouble(e -> vorzug(p, e))).orElse(null);
 	}
 
@@ -3529,27 +3705,39 @@ final class HolBot {
 		return null; // kein Weg frei
 	}
 
+	/** Kann er vier Blöcke in diese Richtung wirklich laufen? Schritt für Schritt: höchstens eine Stufe hinauf, drei hinunter. */
 	static boolean fluchtSicher(LocalPlayer p, Vec3 d) {
 		ClientLevel level = (ClientLevel) p.level();
-		int fussY = p.getBlockY();
+		int y = p.getBlockY();
+		BlockPos vorher = p.blockPosition();
 		for (int k = 1; k <= 4; k++) {
-			BlockPos spalte = BlockPos.containing(p.getX() + d.x * k, fussY, p.getZ() + d.z * k);
-			int boden = -99;
-			for (int dy = 1; dy >= -3; dy--) {
-				BlockPos b = spalte.offset(0, dy - 1, 0);
-				BlockState st = level.getBlockState(b);
-				if (st.getFluidState().is(net.minecraft.tags.FluidTags.LAVA) || st.is(BlockTags.FIRE)
-						|| level.getBlockState(b.above()).getFluidState().is(net.minecraft.tags.FluidTags.LAVA)) {
+			BlockPos b = BlockPos.containing(p.getX() + d.x * k, y, p.getZ() + d.z * k);
+			if (!level.getBlockState(b).getCollisionShape(level, b).isEmpty()) {
+				// Stufe hinauf: über ihm und über der Stufe muss Platz sein, sonst ist es eine Wand
+				if (!frei(level, vorher.above(2)) || !Lage.stufe(level, b) || !frei(level, b.above()) || !frei(level, b.above(2))) {
 					return false;
 				}
-				if (!st.getCollisionShape(level, b).isEmpty() && frei(level, b.above()) && frei(level, b.above(2))) {
-					boden = dy;
-					break;
+				y++;
+				b = b.above();
+			} else if (!frei(level, b) || !frei(level, b.above())) {
+				return false;
+			}
+			boolean boden = false;
+			for (int t = 1; t <= 4 && !boden; t++) {
+				BlockPos u = b.below(t);
+				BlockState st = level.getBlockState(u);
+				if (st.getFluidState().is(net.minecraft.tags.FluidTags.LAVA) || st.is(BlockTags.FIRE)) {
+					return false;
+				}
+				if (!st.getCollisionShape(level, u).isEmpty()) {
+					boden = true;
+					y = u.getY() + 1;
 				}
 			}
-			if (boden == -99) {
-				return false; // tiefer als 3 Blöcke oder Wand
+			if (!boden) {
+				return false; // tiefer als 3 Blöcke
 			}
+			vorher = new BlockPos(b.getX(), y, b.getZ());
 		}
 		return true;
 	}

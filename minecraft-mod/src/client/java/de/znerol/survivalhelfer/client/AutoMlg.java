@@ -64,7 +64,7 @@ final class AutoMlg {
 			return;
 		}
 		if (p.isCreative() || p.isSpectator() || p.getAbilities().flying || p.isFallFlying() || p.isPassenger()
-				|| p.onGround() || p.isInWater() || p.isInLava() || mc.gui.screen() != null) {
+				|| p.onGround() || p.isInWater() || p.isInLava() || mc.gui.screen() != null && !(HolBot.aktiv() && HolBot.deinFenster(mc))) {
 			if (dreht) {
 				dreht = false;
 				fertig(p);

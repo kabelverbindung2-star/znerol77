@@ -36,8 +36,6 @@ final class MaceHelfer {
 	private static int warten = -1;
 	private static double wackelX;
 	private static double wackelY;
-	private static float drehYaw;
-	private static float drehPitch;
 	/** Elytra-Wechsel: 0 nichts, 1 Brustpanzer angezogen (gleich Streitkolben nehmen), 2 nach dem Schlag: Elytra wieder an. */
 	private static int wechsel;
 	private static int wechselWarten;
@@ -69,8 +67,6 @@ final class MaceHelfer {
 				status(mc, p, "wartet, bis du fällst");
 			}
 			zielVergessen();
-			drehYaw *= 0.5F;
-			drehPitch *= 0.5F;
 			return;
 		}
 		int staerke = Einstellungen.MACE_STAERKE.wert(); // 1 ganz leicht … 5 stark
@@ -83,8 +79,6 @@ final class MaceHelfer {
 				ziel = neu;
 				// Reaktionszeit, bevor er auf einen neuen Gegner reagiert (wie ein Mensch, der ihn erst bemerkt)
 				warten = -1;
-				drehYaw *= 0.3F;
-				drehPitch *= 0.3F;
 			}
 			if (ziel == null) {
 				status(mc, p, warumKeiner(mc, p, sichtWinkel));
@@ -94,7 +88,7 @@ final class MaceHelfer {
 		// Wie schnell bewegt sich der Gegner? (geglättet; bei anderen Spielern ist getDeltaMovement auf deinem PC oft 0)
 		Vec3 jetzt = ziel.position();
 		if (zielAlt != null) {
-			zielTempo = zielTempo.scale(0.6).add(jetzt.subtract(zielAlt).scale(0.4));
+			zielTempo = zielTempo.scale(0.75).add(jetzt.subtract(zielAlt).scale(0.25));
 		}
 		zielAlt = jetzt;
 
@@ -102,12 +96,10 @@ final class MaceHelfer {
 		double hoehe = p.getEyePosition().y - (ziel.getY() + ziel.getBbHeight() * 0.6);
 		double fallTempo = Math.max(0.4, -p.getDeltaMovement().y);
 		double ticksBisUnten = Mth.clamp(hoehe / (fallTempo + 0.04 * Math.min(hoehe / fallTempo, 10)), 0, 15);
-		Vec3 vorher = new Vec3(zielTempo.x, Math.max(0, zielTempo.y) * 0.5, zielTempo.z).scale(ticksBisUnten * 0.85);
 
 		// Zielpunkt wandert langsam (wie eine Hand, die nicht ganz ruhig ist)
-		wackelX = Mth.clamp(wackelX + Mensch.zufall(-0.035, 0.035), -0.22, 0.22);
-		wackelY = Mth.clamp(wackelY + Mensch.zufall(-0.035, 0.035), -0.15, 0.3);
-		Vec3 punkt = jetzt.add(vorher).add(wackelX, ziel.getBbHeight() * 0.62 + wackelY, -wackelX * 0.7);
+		wackelX = Mth.clamp(wackelX + Mensch.zufall(-0.012, 0.012), -0.12, 0.12);
+		wackelY = Mth.clamp(wackelY + Mensch.zufall(-0.012, 0.012), -0.12, 0.2);
 
 		double d = p.getEyePosition().distanceTo(ziel.getBoundingBox().getCenter());
 		status(mc, p, (modus == 2 ? "wartet auf " : "zielt auf ") + ziel.getName().getString() + " (" + (int) d + " m)"
@@ -148,13 +140,7 @@ final class MaceHelfer {
 		}
 		// Erst kurz vor dem Aufprall zielen (früh und schnell drehen sieht nach Hack aus)
 		if (modus != 2 && !selbstSchauen && ticksBisUnten < 14) {
-			// Vorausdenken: aus der Augenhöhe, die du in 2 Ticks hast (beim Fallen ändert sich der Winkel schnell)
-			Vec3 auge = p.getEyePosition().add(p.getDeltaMovement().scale(d < 8 ? 2 : 1));
-			Vec3 r = punkt.subtract(auge);
-			float yaw = (float) Math.toDegrees(Math.atan2(-r.x, r.z));
-			float pitch = (float) -Math.toDegrees(Math.atan2(r.y, r.horizontalDistance()));
-			float max = (float) ((0.5 + staerke * 1.1) * Mth.clamp(12 / Math.max(d, 3), 0.7, 1.6));
-			mausDrehen(p, yaw, pitch, max);
+			vorausZielen(p, jetzt, staerke);
 		}
 
 		if (modus != 1 && !gleitet && trifft(mc, p, ziel)) {
@@ -214,22 +200,41 @@ final class MaceHelfer {
 		return false;
 	}
 
-	/** Weich drehen wie mit der Maus: beschleunigen, abbremsen, kleines Zittern, kleine Fehler nicht korrigieren. */
-	private static void mausDrehen(LocalPlayer p, float zielYaw, float zielPitch, float max) {
-		float dy = Mth.wrapDegrees(zielYaw - p.getYRot());
-		float dp = zielPitch - p.getXRot();
-		float sollY = Mth.clamp(dy * 0.45F, -max, max);
-		float sollP = Mth.clamp(dp * 0.45F, -max, max);
-		if (Math.abs(dy) < 0.8F && Math.abs(dp) < 0.8F) {
-			sollY = 0;
-			sollP = 0;
+	/**
+	 * Schaut nicht dem Gegner hinterher, sondern gleich dorthin, wo er beim Aufprall ist: eigenen Fall und seinen Weg Tick für
+	 * Tick vorausrechnen, bis er in Reichweite kommt, und den Blick in genau dieser Zeit weich dorthin bringen.
+	 */
+	private static void vorausZielen(LocalPlayer p, Vec3 jetzt, int staerke) {
+		Vec3 auge = p.getEyePosition();
+		Vec3 v = p.getDeltaMovement();
+		AABB box = ziel.getBoundingBox();
+		double weit = p.entityInteractionRange() - 0.25;
+		Vec3 besteAuge = auge, besterOrt = jetzt;
+		double beste = 1e9;
+		int n = 0;
+		for (int t = 0; t <= 30; t++) {
+			double lauf = Math.min(t, 12) * 0.9; // so lange geht er wohl kaum genau geradeaus weiter
+			Vec3 weg = new Vec3(zielTempo.x * lauf, 0, zielTempo.z * lauf);
+			double d = Math.sqrt(box.move(weg).distanceToSqr(auge));
+			if (d < beste) {
+				beste = d;
+				besteAuge = auge;
+				besterOrt = jetzt.add(weg);
+				n = t;
+			}
+			if (d <= weit) {
+				break;
+			}
+			v = new Vec3(v.x * 0.91, (v.y - 0.08) * 0.98, v.z * 0.91);
+			auge = auge.add(v);
 		}
-		// Tempo ändert sich nicht sprunghaft (Hand braucht Zeit zum Beschleunigen und Abbremsen)
-		drehYaw += Mth.clamp(sollY - drehYaw, -max * 0.35F, max * 0.35F);
-		drehPitch += Mth.clamp(sollP - drehPitch, -max * 0.35F, max * 0.35F);
-		float zittern = (float) Math.min(0.2, (Math.abs(drehYaw) + Math.abs(drehPitch)) * 0.025);
-		p.setYRot(p.getYRot() + drehYaw + (float) Mensch.zufall(-zittern, zittern));
-		p.setXRot(Mth.clamp(p.getXRot() + drehPitch + (float) Mensch.zufall(-zittern, zittern) * 0.6F, -90F, 90F));
+		Vec3 r = besterOrt.add(wackelX, ziel.getBbHeight() * 0.65 + wackelY, -wackelX * 0.7).subtract(besteAuge);
+		double seitlich = r.horizontalDistance();
+		float yaw = (float) Math.toDegrees(Math.atan2(-r.x, r.z));
+		// Fast genau unter dir ist die Richtung beliebig: dann nur nach unten schauen, nicht im Kreis drehen
+		yaw = p.getYRot() + Mth.wrapDegrees(yaw - p.getYRot()) * (float) Mth.clamp((seitlich - 0.25) / 0.6, 0, 1);
+		float pitch = (float) -Math.toDegrees(Math.atan2(r.y, seitlich));
+		Zielhilfe.ziel(p, yaw, pitch, Mth.clamp(n - 2, 2, 12) * 0.05, 100 + staerke * 130);
 	}
 
 	private static void zielVergessen() {

@@ -938,10 +938,10 @@ final class Reise {
 				BlockPos b = BlockPos.containing(p.getX() + r.x * t, p.getY() + 0.3, p.getZ() + r.z * t);
 				springen = art(level, b).typ == FEST && bodenHoehe(level, b.above()) - p.getY() > 0.6;
 			}
-			springen |= p.horizontalCollision;
+			springen |= p.horizontalCollision && Lage.stufeVor(p, r); // vor einer Wand nicht hüpfen
 		} else if (hoehe > 0.6 && p.onGround()) {
 			springen = zu.horizontalDistance() < 1.35;
-		} else if (p.horizontalCollision && p.onGround() && stecken > 0) {
+		} else if (p.horizontalCollision && p.onGround() && stecken > (Lage.stufeVor(p, zu) ? 0 : 1)) {
 			springen = true;
 		}
 		if (schwimmt && kraulen(mc, p, level, nach)) {
@@ -1202,6 +1202,10 @@ final class Reise {
 	private static int sprungAb;
 
 	/** Ist er gerade mitten im Sprung über eine Lücke? Dann zu Ende springen, egal was sonst los ist. */
+	static boolean imSprung(LocalPlayer p) {
+		return sprungZiel != null && !p.onGround();
+	}
+
 	static boolean springt(Minecraft mc, LocalPlayer p) {
 		if (sprungZiel == null) {
 			return false;

@@ -274,6 +274,8 @@ public final class KachelOptionen {
 						+ "das Ziel, Monster und oben, was er gleich macht."));
 				l.add(regler(Einstellungen.BOT_MONSTER, "Bei Monstern", "Was der Hol-Bot macht, wenn ein Monster "
 					+ "kommt. Verteidigen: er wehrt sich nur gegen Monster, nie gegen Spieler; vor Creepern und bei wenig Leben läuft er weg.", b -> HolBot.MONSTER_MODI[b]));
+				l.add(schalter(Einstellungen.BOT_AURA, "Kill-Aura im Kampf", "Wird er angegriffen, haut er jeden Gegner in Reichweite, sobald "
+						+ "der Schlag geladen ist. Aus: er kämpft langsamer, dafür mit Pausen und Fehlschlägen."));
 				l.add(regler(Einstellungen.BOT_ESSEN, "Essen-Vorrat", "So viel Essen will der Hol-Bot dabeihaben. Hat er weniger, "
 					+ "jagt er nebenbei ein Tier, das er sieht, und macht danach weiter. 0 = aus.", b -> b == 0 ? "aus" : b + " Stück"));
 			}

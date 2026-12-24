@@ -28,6 +28,7 @@ public abstract class MouseHandlerMixin {
 		} else {
 			double f = Extras.mausFaktor();
 			original.call(player, dx * f, dy * f);
+			de.znerol.survivalhelfer.client.Zielhilfe.bild(player);
 		}
 	}
 
