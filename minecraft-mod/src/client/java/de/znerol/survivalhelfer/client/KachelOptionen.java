@@ -256,7 +256,9 @@ public final class KachelOptionen {
 				l.add(regler(Einstellungen.AURA_WEITE, "Reichweite", "Wie weit die Aura haut. Normal sind 3 Blöcke. "
 						+ "Mehr als etwa 3,5 merken Anti-Cheats leicht, über 6 lehnt jeder Server ab.",
 						w -> String.format(java.util.Locale.ROOT, "%.1f Blöcke", w / 10.0)));
-				l.add(schalter(Einstellungen.AURA_NUR_KLICK, "Nur mit Linksklick", "An: die Aura haut nur, solange du die linke Maustaste hältst."));
+				l.add(regler(Einstellungen.AURA_HALTEN, "Erst beim Halten", "So lange musst du die Angriffstaste (Linksklick) halten, bis die Aura "
+						+ "loslegt. Lässt du los, hört sie sofort auf. Ein kurzer Klick ist ein normaler Schlag. Ganz links: haut immer von selbst.",
+						t -> t == 0 ? "haut immer" : String.format(java.util.Locale.GERMANY, "%.1f s", t / 10.0)));
 				l.addAll(Ziele.schalter("kill_aura"));
 				l.add(regler(Einstellungen.AURA_MENSCH, "Menschlich", "Aus: haut sofort, ohne hinzuschauen. Leicht: dreht "
 						+ "sich zum Gegner. Normal: dazu Reaktionszeit, haut nur mit dem Gegner im Blick, ab und zu daneben. "

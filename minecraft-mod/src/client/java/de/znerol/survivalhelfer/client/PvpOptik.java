@@ -20,7 +20,7 @@ public final class PvpOptik {
 	}
 
 	public static boolean an(Einstellungen.Zahl was) {
-		return was.an() && Erlaubt.hier(Minecraft.getInstance());
+		return was.an() && !Sauber.an() && Erlaubt.hier(Minecraft.getInstance());
 	}
 
 	/** Um die Stelle, an der die Hand das Item hält, verkleinern und etwas nach unten rücken. */

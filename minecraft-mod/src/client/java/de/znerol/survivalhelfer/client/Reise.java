@@ -76,6 +76,8 @@ final class Reise {
 		final Ziel ziel;
 		final boolean graben;
 		final int bloecke;
+		/** Wassereimer dabei (und er verdampft hier nicht): er darf von Klippen springen. */
+		final boolean mlg;
 		final List<ItemStack> werkzeug;
 		final Map<Long, Integer> sperren;
 		final boolean nether;
@@ -112,6 +114,8 @@ final class Reise {
 				}
 			}
 			this.bloecke = bauen ? n : 0;
+			this.mlg = p.level().dimension() != net.minecraft.world.level.Level.NETHER && p.getHealth() > 6 && !p.isInWater()
+					&& Einstellungen.MLG_AB.wert() <= 8 && Werkbank.hat(p, s -> s.is(net.minecraft.world.item.Items.WATER_BUCKET));
 			this.sperren = new HashMap<>(SPERREN);
 			this.oberwelt = level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
 			this.nether = level.dimension() == net.minecraft.world.level.Level.NETHER;
@@ -325,7 +329,7 @@ final class Reise {
 						flach[d] = kopf + fuss == 0;
 						dazu(von, g, nx, y, nz, 1 + (kopf + fuss) * grabFaktor);
 					} else if (kannBauen && nb.ersetzbar) {
-						dazu(von, g, nx, y, nz, 6 + kopf + fuss + (nb.typ == LAVA ? 3 : 0)); // Brücke
+						dazu(von, g, nx, y, nz, (nb.typ == LAVA ? 9 : 4.5) + kopf + fuss); // Brücke
 					}
 				}
 				// Eine Stufe hoch
@@ -355,6 +359,9 @@ final class Reise {
 						}
 						if (r > 0) {
 							break; // unter dem ausgegrabenen Block ist ein Loch
+						}
+						if (t == 3 && mlg && !schwimmt && kopf == 0 && fuss == 0) {
+							klippe(von, g, nx, y, nz);
 						}
 					}
 				}
@@ -403,6 +410,36 @@ final class Reise {
 				double u = raeumen(x, y - 1, z);
 				if (u > 0 && art(x, y - 2, z).boden && y - 2 > level.getMinY()) {
 					dazu(von, g, x, y - 1, z, 4.5 + u); // senkrecht runter (nur, wenn darunter wieder fester Boden ist)
+				}
+			}
+		}
+
+		/** Von der Klippe springen und unten mit dem Wassereimer landen (oder gleich im Wasser). */
+		private void klippe(long von, double g, int x, int y, int z) {
+			for (int t = 4; t <= 48; t++) {
+				Art a = art(x, y - t, z);
+				if (a.typ == WASSER) {
+					if (art(x, y - t - 1, z).typ == WASSER) {
+						dazu(von, g, x, y - t, z, 8 + 0.12 * t);
+					}
+					return;
+				}
+				if (a.typ != FREI) {
+					return;
+				}
+				if (art(x, y - t - 1, z).boden) {
+					for (int i = -1; i <= 1; i++) {
+						for (int j = -1; j <= 1; j++) {
+							int n = art(x + i, y - t, z + j).typ, u = art(x + i, y - t - 1, z + j).typ;
+							if (n == LAVA || n == GEFAHR || n == RAND || u == LAVA || u == GEFAHR) {
+								return;
+							}
+						}
+					}
+					if (t >= 6) { // darunter macht Auto-MLG nichts
+						dazu(von, g, x, y - t, z, 9 + 0.12 * t);
+					}
+					return;
 				}
 			}
 		}
@@ -825,7 +862,7 @@ final class Reise {
 
 		// Weit vom Weg ab (gestoßen, gefallen)? Neu planen
 		Vec3 zu = Vec3.atBottomCenterOf(nach).subtract(p.position());
-		if (zu.horizontalDistance() > 3.2 || Math.abs(zu.y) > 3.5 && p.onGround()) {
+		if (zu.horizontalDistance() > 3.2 || Math.abs(zu.y) > 3.5 && p.onGround() && !(dy < -3 && Math.abs(p.getY() - von.getY()) < 1.5)) {
 			if (++abseits > 8) {
 				return misslungen(mc, p, "abseits");
 			}
@@ -913,7 +950,9 @@ final class Reise {
 		if (brueckeRueckwaerts) {
 			if (i + 1 < weg.size() && nach.getY() == weg.get(i + 1).getY() && art(level, weg.get(i + 1).below()).typ != FEST
 					&& weg.get(i + 1).getX() - nach.getX() == nach.getX() - von.getX() && weg.get(i + 1).getZ() - nach.getZ() == nach.getZ() - von.getZ()) {
-				rueckwaerts(mc, p, von, nach);
+				if (!schnellBruecke(mc, p, level, von, nach)) {
+					rueckwaerts(mc, p, von, nach);
+				}
 				return Stand.LAEUFT;
 			}
 			brueckeRueckwaerts = false;
@@ -1370,6 +1409,80 @@ final class Reise {
 		}
 	}
 
+	private static int schnellTick = -1, langsamBis;
+
+	/** Baut er gerade schnell? Dann passt er selbst auf die Kante auf. */
+	static boolean brueckt(LocalPlayer p) {
+		return schnellTick == p.tickCount;
+	}
+
+	/**
+	 * Schnelles Bridgen: rückwärts laufen statt schleichen und jeden Block genau in dem Moment setzen, in dem man über die Kante sieht.
+	 * Sitzt der Block nicht rechtzeitig, duckt er sich im letzten Moment. Über Lava, unter Beschuss und nach einem verschwundenen Block
+	 * (geschützter Bereich, Verzögerung) baut er lieber langsam. false = hier langsam.
+	 */
+	private static boolean schnellBruecke(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von, BlockPos nach) {
+		if (p.hurtTime > 0) {
+			langsamBis = p.tickCount + 100;
+		}
+		if (p.tickCount < langsamBis && langsamBis - p.tickCount < 400 || !p.onGround() || von.getY() != nach.getY() || unten(level, nach)) {
+			return false;
+		}
+		if (!bauBlockNehmen(p)) {
+			return false;
+		}
+		int dx = nach.getX() - von.getX(), dz = nach.getZ() - von.getZ();
+		if (Math.abs(dx) + Math.abs(dz) != 1) {
+			return false;
+		}
+		schnellTick = p.tickCount;
+		boolean fest = art(level, nach.below()).typ == FEST;
+		Vec3 v = p.getDeltaMovement();
+		double schritt = Math.max(0, v.x * dx + v.z * dz) + 0.1;
+		// Wie weit seine Mitte schon über die Kante des letzten festen Blocks hinaus ist
+		BlockPos halt = fest ? nach : von;
+		double d = (p.getX() - halt.getX() - 0.5) * dx + (p.getZ() - halt.getZ() - 0.5) * dz - 0.5;
+		float yaw = (float) Math.toDegrees(Math.atan2(dx, -dz));
+		float pitch = (float) Math.toDegrees(Math.atan2(p.getEyeHeight() + 0.5, Mth.clamp(!fest && d > 0.01 ? d : d + schritt, 0.03, 0.4)));
+		Mensch.drehen(p, yaw, pitch, 28F);
+		HolBot.tastenLos(mc);
+		boolean gerade = Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) < 12F;
+		if (!fest && d > 0.01) {
+			if (Math.abs(pitch - p.getXRot()) < 5F) {
+				p.setXRot(Math.min(90F, pitch));
+			}
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below())) {
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+				p.swing(InteractionHand.MAIN_HAND);
+				fest = art(level, nach.below()).typ == FEST;
+			}
+		}
+		mc.options.keyShift.setDown(!gerade || !fest && d + schritt > 0.285);
+		if (Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) < 40F) {
+			double seitlich = dx != 0 ? p.getZ() - nach.getZ() - 0.5 : p.getX() - nach.getX() - 0.5;
+			double anteil = dx != 0 ? dx : -dz;
+			mc.options.keyDown.setDown(true);
+			mc.options.keyLeft.setDown(Math.abs(seitlich) > 0.12 && anteil * seitlich < 0);
+			mc.options.keyRight.setDown(Math.abs(seitlich) > 0.12 && anteil * seitlich > 0);
+		}
+		return true;
+	}
+
+	/** Lava irgendwo unter dieser Stelle (oder das Nichts)? */
+	private static boolean unten(ClientLevel level, BlockPos b) {
+		for (int t = 1; t < 60; t++) {
+			BlockPos u = b.below(t);
+			if (u.getY() < level.getMinY() || level.getFluidState(u).is(FluidTags.LAVA)) {
+				return true;
+			}
+			if (t > 1 && !level.getBlockState(u).getCollisionShape(level, u).isEmpty() || !level.getFluidState(u).isEmpty()) {
+				return false;
+			}
+		}
+		return false;
+	}
+
 	private static Stand bruecke(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von, BlockPos nach) {
 		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
 			fehltBau = true;
@@ -1381,6 +1494,9 @@ final class Reise {
 			return Stand.LAEUFT;
 		}
 		brueckeRueckwaerts = true;
+		if (schnellBruecke(mc, p, level, von, nach)) {
+			return Stand.LAEUFT;
+		}
 		rueckwaerts(mc, p, von, nach);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below()) && schrittTicks % 3 == 0) {

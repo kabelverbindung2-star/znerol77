@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+import de.znerol.survivalhelfer.CraftPlan;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -17,6 +18,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.npc.villager.Villager;
@@ -94,9 +96,61 @@ final class Handel {
 	/** Für "!haus besser" neben einem Dorf: höchstens zweimal am Tag, und nur, wenn die Händler wach und in der Nähe sind. */
 	static void planen(LocalPlayer p, List<Object[]> plan) {
 		long jetzt = p.level().getGameTime();
-		if ((jetzt - letzte > 12000 || jetzt < letzte) && p.level().isBrightOutside() && lohnt(p) && !haendlerNah(p, 60).isEmpty()) {
-			plan.add(new Object[] {"Handeln", (Runnable) () -> HolBot.schrittStarten("Handeln", neu())});
+		if ((jetzt - letzte > 12000 || jetzt < letzte) && p.level().isBrightOutside() && lohnt(p)) {
+			List<CraftPlan.Wunsch> w = waren(p, 32);
+			if (haendlerNah(p, 60).isEmpty() && (arbeitslos(p).isEmpty() || w.isEmpty() && !Werkbank.hat(p, Runde.ARBEIT))) {
+				return;
+			}
+			plan.add(w.isEmpty() ? new Object[] {"Handeln", (Runnable) () -> HolBot.schrittStarten("Handeln", neu())}
+					: new Object[] {"Waren zum Handeln", (Runnable) () -> HolBot.herstellen(w, "Waren zum Handeln")});
 		}
+	}
+
+	/** "!hol handeln": vorher noch herstellen, was er dafür braucht. */
+	static void beginnen(LocalPlayer p) {
+		List<CraftPlan.Wunsch> w = waren(p, 12);
+		if (w.isEmpty()) {
+			HolBot.schrittStarten("Handeln", neu());
+		} else {
+			HolBot.herstellen(w, "Waren zum Handeln");
+			HolBot.danach(() -> HolBot.schrittStarten("Handeln", neu()));
+		}
+	}
+
+	private static List<Villager> arbeitslos(LocalPlayer p) {
+		return p.level().getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(48, 16, 48),
+				v -> v.isAlive() && !v.isBaby() && !v.isSleeping() && v.getVillagerData().profession().is(VillagerProfession.NONE));
+	}
+
+	private static boolean beruf(LocalPlayer p, ResourceKey<VillagerProfession> b) {
+		return haendlerNah(p, 64).stream().anyMatch(v -> v.getVillagerData().profession().is(b));
+	}
+
+	/**
+	 * Für Dorfbewohner ohne Beruf: ein Pfeilmachertisch (der Pfeilmacher kauft Stöcke, und die gibt es für ein bisschen Holz) oder ein
+	 * Komposter (der Bauer kauft die Ernte). Dazu Stöcke aus dem Holz, das er nicht braucht.
+	 */
+	private static List<CraftPlan.Wunsch> waren(LocalPlayer p, int holzBehalten) {
+		List<CraftPlan.Wunsch> l = new ArrayList<>();
+		int holz = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)), bretter = holz * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
+		int frei = arbeitslos(p).size();
+		boolean pfeil = beruf(p, VillagerProfession.FLETCHER);
+		if (Werkbank.hat(p, s -> s.is(Items.FLETCHING_TABLE))) {
+			pfeil |= frei-- > 0;
+		} else if (!pfeil && frei > 0 && bretter >= 12 && Griff.zaehlen(p, s -> s.is(Items.FLINT)) >= 2) {
+			l.add(new CraftPlan.Wunsch(Items.FLETCHING_TABLE, 1));
+			pfeil = true;
+			frei--;
+		}
+		int ernte = Griff.zaehlen(p, s -> s.is(Items.WHEAT) || s.is(Items.CARROT) || s.is(Items.POTATO) || s.is(Items.BEETROOT) || s.is(Items.PUMPKIN) || s.is(Items.MELON));
+		if (frei > 0 && ernte >= 40 && bretter >= 12 && !beruf(p, VillagerProfession.FARMER) && !Werkbank.hat(p, s -> s.is(Items.COMPOSTER))) {
+			l.add(new CraftPlan.Wunsch(Items.COMPOSTER, 1));
+		}
+		int stoecke = Griff.zaehlen(p, s -> s.is(Items.STICK));
+		if (pfeil && stoecke < 76 && holz - holzBehalten >= 4) {
+			l.add(new CraftPlan.Wunsch(Items.STICK, Math.min(140, stoecke + (holz - holzBehalten) * 8)));
+		}
+		return l;
 	}
 
 	private static int behalten(Item i) {
@@ -131,6 +185,9 @@ final class Handel {
 		}
 		if (r.is(Items.ENDER_PEARL) && Griff.zaehlen(p, s -> s.is(Items.ENDER_PEARL)) < 12) {
 			return 40;
+		}
+		if (r.is(Items.BOOKSHELF) && Haus.an && preis <= 9 && Griff.zaehlen(p, s -> s.is(Items.BOOKSHELF)) < 3) {
+			return 35;
 		}
 		if (r.is(Items.ARROW) && Werkbank.hat(p, s -> s.is(Items.BOW)) && Griff.zaehlen(p, s -> s.is(ItemTags.ARROWS)) < 48) {
 			return 30;
@@ -237,6 +294,10 @@ final class Handel {
 		private boolean verkauft;
 		private BlockPos laufZiel, glocke;
 		private int glockeSeit;
+		private static final java.util.function.Predicate<ItemStack> ARBEIT = s -> s.is(Items.FLETCHING_TABLE) || s.is(Items.COMPOSTER);
+		private Villager azubi;
+		private BlockPos platz;
+		private int azubiZeit, warteBeruf, freiVorher, berufFehler;
 
 		/** Mit diesem fertig: Fenster zu, der Nächste. */
 		private void weiter(LocalPlayer p) {
@@ -260,6 +321,9 @@ final class Handel {
 			if (ticks > 20 * 60 * 8) {
 				return ende(p);
 			}
+			if (dran == null && berufGeben(mc, p, level)) {
+				return null;
+			}
 			if (dran == null) {
 				was = "schaut nach Dorfbewohnern";
 				if (pause-- > 0) {
@@ -269,7 +333,7 @@ final class Handel {
 					HolBot.ruestungAnziehen(mc, p); // Neues gleich anziehen
 				}
 				List<Villager> l = new ArrayList<>(haendlerNah(p, 64));
-				if (l.isEmpty() && besucht == 0 && (ticks < 60 || zurGlocke(mc, p))) {
+				if (l.isEmpty() && besucht == 0 && (ticks < 120 || zurGlocke(mc, p))) {
 					return null; // die Bewohner erscheinen erst nach und nach, und im großen Dorf stehen sie eher bei der Glocke
 				}
 				if (l.isEmpty() && besucht == 0) {
@@ -318,10 +382,90 @@ final class Handel {
 			return null;
 		}
 
+		/** Einem Dorfbewohner ohne Beruf den passenden Block hinstellen und warten, bis er ihn annimmt. true = ist noch dabei. */
+		private boolean berufGeben(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (warteBeruf > 0) {
+				was = "wartet, bis der Dorfbewohner den Beruf annimmt";
+				HolBot.tastenLos(mc);
+				if (arbeitslos(p).size() < freiVorher) {
+					warteBeruf = Math.min(warteBeruf, 30); // kurz, bis die Angebote da sind
+				}
+				return --warteBeruf > 0;
+			}
+			if (berufFehler >= 3 || !Werkbank.hat(p, ARBEIT)) {
+				return false;
+			}
+			if (azubi == null || !azubi.isAlive()) {
+				azubi = arbeitslos(p).stream().min(Comparator.comparingDouble(v -> v.distanceToSqr(p))).orElse(null);
+				azubiZeit = 0;
+				platz = null;
+				if (azubi == null) {
+					return false;
+				}
+			}
+			was = "gibt einem Dorfbewohner einen Beruf";
+			if (++azubiZeit > 20 * 40) {
+				Reise.stopp();
+				azubi = null;
+				berufFehler++;
+				return true;
+			}
+			if (platz == null) {
+				if (azubi.distanceTo(p) > 5) {
+					if (!Reise.unterwegs() || laufZiel == null || laufZiel.distManhattan(azubi.blockPosition()) > 4) {
+						laufZiel = azubi.blockPosition();
+						Reise.zu(laufZiel, 3.5);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+						azubiZeit += 200;
+					}
+					return true;
+				}
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				platz = platzFrei(p, level);
+				if (platz == null) {
+					azubiZeit += 200;
+					return true;
+				}
+			}
+			if (ARBEIT.test(new ItemStack(level.getBlockState(platz).getBlock()))) {
+				freiVorher = arbeitslos(p).size();
+				warteBeruf = 20 * 25;
+				azubi = null;
+				return true;
+			}
+			if (Griff.setzen(mc, p, platz, ARBEIT) == Griff.GEHT_NICHT) {
+				platz = null;
+				berufFehler++;
+			}
+			return true;
+		}
+
+		private BlockPos platzFrei(LocalPlayer p, ClientLevel level) {
+			BlockPos beste = null;
+			for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-3, -1, -3), p.blockPosition().offset(3, 1, 3))) {
+				double d = b.distToCenterSqr(p.position());
+				if (d < 2.5 || d > 12 || !level.getBlockState(b).canBeReplaced() || !level.getFluidState(b).isEmpty() || !level.getBlockState(b.above()).isAir()
+						|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), net.minecraft.core.Direction.UP)
+						|| !level.getEntities(null, new net.minecraft.world.phys.AABB(b)).isEmpty() || beste != null && beste.distToCenterSqr(p.position()) <= d) {
+					continue;
+				}
+				boolean tuer = false; // keine Haustür zustellen
+				for (net.minecraft.core.Direction r : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+					tuer |= level.getBlockState(b.relative(r)).is(net.minecraft.tags.BlockTags.DOORS);
+				}
+				if (!tuer) {
+					beste = b.immutable();
+				}
+			}
+			return beste;
+		}
+
 		/** Zur Dorfglocke gehen, falls eine da ist. true = ist noch unterwegs (oder sucht noch). */
 		private boolean zurGlocke(Minecraft mc, LocalPlayer p) {
 			if (glocke == null) {
-				List<BlockPos> g = finden(p, 1, s -> s.is(net.minecraft.world.level.block.Blocks.BELL), (w, b) -> true);
+				List<BlockPos> g = finden(p, 5, s -> s.is(net.minecraft.world.level.block.Blocks.BELL), (w, b) -> true);
 				if (g == null) {
 					return true;
 				}

@@ -312,7 +312,7 @@ final class HolBot {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
 			}
-			schrittStarten("Handeln", Handel.neu());
+			Handel.beginnen(mc.player);
 			return "Ich handle mit den Dorfbewohnern: verkaufe, was übrig ist (Weizen, Karotten, Stöcke …), und kaufe bessere Ausrüstung, Essen, Enderperlen und Pfeile. "
 					+ "Stoppen: !hol stop";
 		}
@@ -709,6 +709,11 @@ final class HolBot {
 	}
 
 	private static Schritt schritt;
+
+	/** Das kommt gleich nach dem laufenden Auftrag. */
+	static void danach(Runnable r) {
+		DANACH.add(r);
+	}
 
 	static void schrittStarten(String name, Schritt s) {
 		art = Art.SCHRITT;
@@ -1173,7 +1178,7 @@ final class HolBot {
 		}
 		if (Reise.unterwegs()) {
 			// Der Weg passt selbst auf. Nur wenn er an der Kante steht und noch überlegt, hält er sich fest
-			if (!mc.options.keyUp.isDown() && !mc.options.keyJump.isDown() && !mc.options.keyShift.isDown() && haengtUeber(p)) {
+			if (!mc.options.keyUp.isDown() && !mc.options.keyJump.isDown() && !mc.options.keyShift.isDown() && !Reise.brueckt(p) && haengtUeber(p)) {
 				kante = true;
 				mc.options.keyShift.setDown(true);
 			}

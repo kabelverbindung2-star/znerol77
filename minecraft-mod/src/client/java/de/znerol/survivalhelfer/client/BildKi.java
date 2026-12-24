@@ -266,7 +266,10 @@ final class BildKi {
 			if (meine != runde) {
 				return; // Welt verlassen, das war Absicht
 			}
-			SurvivalHelfer.LOGGER.warn("Bilder-KI: {}\n{}", e.getMessage(), String.join("\n", ende));
+			// Nur Fehlerzeilen ins Protokoll, nie die Beschreibung vom Bild
+			List<String> fehler = ende.stream().filter(z -> (z.startsWith("[E]") || z.toLowerCase(Locale.ROOT).contains("error")) && !z.contains("prompt")
+					&& !z.contains(thema)).toList();
+			SurvivalHelfer.LOGGER.warn("Bilder-KI: {}\n{}", e.getMessage(), String.join("\n", fehler));
 			String grund = ende.stream().filter(z -> z.startsWith("[E]") || z.toLowerCase(Locale.ROOT).contains("error")).reduce((a, b) -> b)
 					.orElse(String.valueOf(e.getMessage())).replaceAll(" --- .*", "");
 			String kurz = grund.length() > 140 ? grund.substring(0, 140) : grund;

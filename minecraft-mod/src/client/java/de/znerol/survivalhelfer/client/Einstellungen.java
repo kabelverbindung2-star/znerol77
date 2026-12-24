@@ -195,6 +195,8 @@ public final class Einstellungen {
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_weg_zeigen", 0, 1, 0);
 	/** Hol-Bot: Text oben und Zwischenmeldungen, was er gerade macht (aus = es sieht aus, als spielst du selbst). */
 	public static final Zahl BOT_ANZEIGE = new Zahl("bot_anzeige", 0, 1, 0);
+	/** Sauberer Bildschirm: vom Client ist nichts zu sehen. */
+	public static final Zahl SAUBER = new Zahl("sauber", 0, 1, 0);
 	/** Hol-Bot: im Kampf wie die Kill-Aura jeden Gegner in Reichweite hauen, sobald der Schlag geladen ist. */
 	public static final Zahl BOT_AURA = new Zahl("bot_aura", 0, 1, 1);
 	/** Läuft der Hol-Bot, sieht man nur Basen (keine Wege, Pfeile, Bauwerke, Mob- und Item-Anzeigen). */
@@ -261,8 +263,8 @@ public final class Einstellungen {
 	public static final String[] MACE_MODUS_NAMEN = {"Zielen + Hauen", "Nur zielen", "Nur hauen"};
 	/** Aim-Assist: 1 ganz leicht … 5 stark. */
 	public static final Zahl AIM_STAERKE = new Zahl("aim_staerke", 1, 5, 3);
-	/** Kill-Aura nur, solange die Angriffstaste (Linksklick) gehalten wird. */
-	public static final Zahl AURA_NUR_KLICK = new Zahl("aura_nur_klick", 0, 1, 0);
+	/** Kill-Aura: so lange (Zehntelsekunden) muss die Angriffstaste gehalten sein, bevor sie loslegt. 0 = haut immer. */
+	public static final Zahl AURA_HALTEN = new Zahl("aura_halten", 0, 20, 5);
 	public static final Zahl TASTEN_ZEIGEN = new Zahl("tasten_zeigen", 0, 1, 0);
 	public static final Zahl ITEM_NAMEN = new Zahl("item_namen", 0, 1, 1);
 	public static final Zahl ITEM_STRAHL = new Zahl("item_strahl", 0, 1, 1);

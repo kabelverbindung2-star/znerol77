@@ -30,6 +30,7 @@ final class Befehle {
 			{"!hol durchspielen neu", "noch einmal von vorne anfangen"},
 			{"!hol gold [Anzahl]", "Gold abbauen"},
 			{"!hol netherit [Barren]", "Netherit holen (Ausrüstung, Nether, graben, schmelzen, craften)"},
+			{"!sauber", "vom Client ist nichts mehr zu sehen (nochmal: alles wieder da). Der Hol-Bot arbeitet weiter"},
 			{"!hol handeln", "mit Dorfbewohnern handeln: Übriges verkaufen, bessere Ausrüstung, Essen und Enderperlen kaufen"},
 			{"!hol mending", "Buch beim Bibliothekar im Dorf suchen (nur eigene Welt)"},
 			{"!hol eisen 8 dann diamanten", "mehrere Aufträge nacheinander"},
@@ -49,6 +50,10 @@ final class Befehle {
 	/** false = Nachricht war "!c" (nicht senden). */
 	static boolean chat(String nachricht) {
 		String n = nachricht.strip().toLowerCase(java.util.Locale.ROOT);
+		if (n.equals("!sauber") || n.equals("!clean")) {
+			Sauber.umschalten(Minecraft.getInstance());
+			return false;
+		}
 		if (!(n.equals("!c") || n.equals("!befehle") || n.equals("!hilfe"))) {
 			return true;
 		}

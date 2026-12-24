@@ -93,7 +93,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Grundfunktionen", SurvivalHelferClient::tick));
 		// Mehrspieler-Menü: Knopf "Mod-Server" (auf welchen Servern die Mod laufen darf)
 		net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-			if (screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen) {
+			if (screen instanceof net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen && !Sauber.an()) {
 				net.fabricmc.fabric.api.client.screen.v1.Screens.getWidgets(screen).add(net.minecraft.client.gui.components.Button
 						.builder(Component.literal("Mod-Server"), b -> client.setScreenAndShow(new ServerFreigabe(screen)))
 						.bounds(6, 6, 80, 20).build());
@@ -189,7 +189,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	/** Tasten des Saskia Clients unter Optionen → Steuerung verstecken? (Umschalten im Menü, Bereich Aussehen.) */
 	public static boolean inSteuerungVerstecken(KeyMapping k) {
-		return !Einstellungen.TASTEN_ZEIGEN.an() && k.getCategory() == KATEGORIE;
+		return (!Einstellungen.TASTEN_ZEIGEN.an() || Sauber.an()) && k.getCategory() == KATEGORIE;
 	}
 
 	public static KeyMapping menuTaste() {
@@ -255,6 +255,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 			return;
 		}
 		hacksMerken(mc, player);
+		Sauber.tick(mc);
 
 		HelferState.host = Erlaubt.eigeneWelt(mc) ? player.getUUID() : null;
 		// Werte aus den Einstellungen (eingebauter Server oder MehrspielerHilfen)
@@ -396,7 +397,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		if (player.tickCount % 20 == 0) {
 			java.util.List<String> an = new java.util.ArrayList<>();
 			for (Hacks.Hack h : Hacks.ALLE) {
-				if ((h.istAn() || HACKS_PAUSE.contains(h)) && !h.id().equals("freecam")) {
+				if ((h.istAn() || HACKS_PAUSE.contains(h) || Sauber.pausiert(h)) && !h.id().equals("freecam")) {
 					an.add(h.id());
 				}
 			}
@@ -417,6 +418,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		isst = false;
 		HelferState.host = null;
 		HACKS_PAUSE.clear();
+		Sauber.vergessen();
 		boolean gedrueckt = false;
 		for (KeyMapping k : HACK_TASTEN) {
 			while (k.consumeClick()) {

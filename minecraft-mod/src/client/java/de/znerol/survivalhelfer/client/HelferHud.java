@@ -93,7 +93,7 @@ public final class HelferHud {
 	public static void zeichnen(GuiGraphicsExtractor g, DeltaTracker delta) {
 		Minecraft mc = Minecraft.getInstance();
 		LocalPlayer player = mc.player;
-		if (player == null || mc.level == null || !Erlaubt.hier(mc)) {
+		if (player == null || mc.level == null || !Erlaubt.hier(mc) || Sauber.an()) {
 			return;
 		}
 		Font font = mc.font;
@@ -194,7 +194,7 @@ public final class HelferHud {
 	public static boolean fadenkreuz(GuiGraphicsExtractor g) {
 		Minecraft mc = Minecraft.getInstance();
 		int stil = Einstellungen.fadenkreuz();
-		if (stil == 0 || !Erlaubt.hier(mc)
+		if (stil == 0 || Sauber.an() || !Erlaubt.hier(mc)
 				|| !mc.options.getCameraType().isFirstPerson()) {
 			return false;
 		}

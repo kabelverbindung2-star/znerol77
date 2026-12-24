@@ -38,8 +38,11 @@ public final class Sonstiges {
 							ServerAddress.parseString(server.ip), server, false, null);
 				}
 			});
-			ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) ->
-					Stil.mitte(g, "Auto-Reconnect in " + Math.max(0, ticks[0] / 20 + 1) + " s …", w / 2, 12, 0xFF55FFFF));
+			ScreenEvents.afterExtract(screen).register((s, g, mx, my, delta) -> {
+				if (!Sauber.an()) {
+					Stil.mitte(g, "Auto-Reconnect in " + Math.max(0, ticks[0] / 20 + 1) + " s …", w / 2, 12, 0xFF55FFFF);
+				}
+			});
 		});
 	}
 

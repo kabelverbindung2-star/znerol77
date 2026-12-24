@@ -58,12 +58,20 @@ public final class Kampf {
 	}
 
 	/** Am Anfang jedes Ticks. */
+	/** Seit wann die Angriffstaste gehalten wird (0 = gar nicht). */
+	private static long haltenSeit;
+
 	static void tick(Minecraft mc) {
 		LocalPlayer p = mc.player;
 		if (p != null && HelferState.maceHelfer && !Erlaubt.hier(mc) && Einstellungen.MACE_STATUS.an() && !p.onGround()
 				&& p.tickCount % 20 == 0 && p.getMainHandItem().is(net.minecraft.world.item.Items.MACE)) {
 			p.sendOverlayMessage(net.minecraft.network.chat.Component.literal("Mace-Helfer: aus – dieser Server ist nicht freigegeben (Rechts-Shift)")
 					.withStyle(net.minecraft.ChatFormatting.GOLD));
+		}
+		if (p == null || mc.gui.screen() != null || !mc.options.keyAttack.isDown()) {
+			haltenSeit = 0;
+		} else if (haltenSeit == 0) {
+			haltenSeit = System.currentTimeMillis();
 		}
 		if (p == null || mc.gameMode == null || !Erlaubt.hier(mc) || p.isSpectator() || !p.isAlive()) {
 			slotVorher = -1;
@@ -177,9 +185,9 @@ public final class Kampf {
 		return e instanceof Enemy;
 	}
 
-	/** Einstellung "Nur mit Linksklick": die Aura arbeitet nur, solange du die Angriffstaste hältst. */
+	/** Einstellung "Erst beim Halten": die Aura arbeitet nur, solange du die Angriffstaste schon lange genug hältst. */
 	private static boolean auraDarf(Minecraft mc) {
-		if (Einstellungen.AURA_NUR_KLICK.an() && !mc.options.keyAttack.isDown()) {
+		if (Einstellungen.AURA_HALTEN.wert() > 0 && (haltenSeit == 0 || System.currentTimeMillis() - haltenSeit <= Einstellungen.AURA_HALTEN.wert() * 100L)) {
 			auraZiel = null;
 			return false;
 		}

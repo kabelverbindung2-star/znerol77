@@ -129,7 +129,7 @@ public final class Hacks {
 			new Hack("auto_totem", "Auto-Totem", KAMPF, KEINE, () -> HelferState.autoTotem, v -> HelferState.autoTotem = v,
 					() -> Items.TOTEM_OF_UNDYING, "Legt immer ein Totem aus dem Inventar in die zweite Hand."),
 			new Hack("kill_aura", "Kill-Aura", KAMPF, KEINE, () -> HelferState.killAura, v -> HelferState.killAura = v,
-					() -> Items.NETHERITE_SWORD, "Haut automatisch Spieler und Monster in deiner Nähe (Spieler zuerst), sobald dein Schlag aufgeladen ist. Rechtsklick: Reichweite, nur ein Ziel, wen sie haut, wie menschlich."),
+					() -> Items.NETHERITE_SWORD, "Haut automatisch Spieler und Monster in deiner Nähe (Spieler zuerst), solange du die Angriffstaste hältst (ab 0,5 s). Rechtsklick: ab wann, Reichweite, nur ein Ziel, wen sie haut, wie menschlich."),
 			new Hack("trigger_bot", "Trigger-Bot", KAMPF, KEINE, () -> HelferState.triggerBot, v -> HelferState.triggerBot = v,
 					() -> Items.CROSSBOW, "Haut automatisch, wenn dein Fadenkreuz auf einem Gegner ist."),
 			new Hack("kritisch", "Kritische Treffer", KAMPF, KEINE, () -> HelferState.kritisch, v -> HelferState.kritisch = v,
@@ -163,7 +163,10 @@ public final class Hacks {
 			new Hack("kein_totem", "Kein Totem-Bild", AUSSEHEN, KEINE, PvpOptik.KEIN_TOTEM::an, v -> PvpOptik.KEIN_TOTEM.setzen(v ? 1 : 0),
 					() -> Items.TOTEM_OF_UNDYING, "Rettet dich ein Totem, fliegt es nicht mehr groß durchs Bild."),
 			new Hack("kein_wackeln", "Kein Wackeln", AUSSEHEN, KEINE, PvpOptik.KEIN_WACKELN::an, v -> PvpOptik.KEIN_WACKELN.setzen(v ? 1 : 0),
-					() -> Items.BELL, "Das Bild kippt nicht mehr, wenn du getroffen wirst.")
+					() -> Items.BELL, "Das Bild kippt nicht mehr, wenn du getroffen wirst."),
+			new Hack("sauber", "Sauberer Bildschirm", AUSSEHEN, KEINE, Einstellungen.SAUBER::an, v -> Einstellungen.SAUBER.setzen(v ? 1 : 0),
+					() -> Items.GLASS, "Vom Client ist nichts zu sehen: keine Anzeigen, Markierungen und Meldungen, kein X-Ray. Der Hol-Bot und Hilfen ohne Anzeige "
+							+ "laufen weiter. Geht auch mit !sauber. Nur dein Bild ändert sich, für den Server bleibt alles gleich.")
 	);
 
 	private Hacks() {

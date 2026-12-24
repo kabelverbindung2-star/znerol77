@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.67.0: **`!sauber`: Vom Client ist nichts mehr zu sehen.** Keine Anzeigen, Markierungen und Meldungen, kein X-Ray. Der Hol-Bot arbeitet weiter. Nochmal `!sauber`: alles wieder da (auch als Kachel unter Aussehen, mit eigener Taste). Das ändert nur dein Bild, für den Server bleibt alles gleich.
+    Hol-Bot: bridgt etwa viermal so schnell (über Lava weiter vorsichtig) und springt mit einem Wassereimer von Klippen, statt außen herum zu laufen.
+    Kill-Aura: legt erst los, wenn du die Angriffstaste länger als 0,5 Sekunden hältst, und hört beim Loslassen auf (Rechtsklick auf die Kachel: Zeit ändern, ganz links = haut immer).
+    `!hol handeln`: gibt Dorfbewohnern ohne Beruf einen (Pfeilmachertisch, Komposter) und verkauft dem Pfeilmacher Stöcke.
+    Bilder-KI: Klappt ein Bild nicht, steht deine Beschreibung nicht mehr im Protokoll.
   - **Neu in 1.66.0: **`!hol handeln`: Der Hol-Bot handelt im Dorf.** Er geht von einem Dorfbewohner zum nächsten, verkauft, was übrig ist (Weizen, Karotten, Kartoffeln, Stöcke, Kohle …), und kauft dafür bessere Rüstung und besseres Werkzeug, Essen, Enderperlen und Pfeile. Neue Rüstung zieht er gleich an. Diamanten, Werkzeug und Bücher verkauft er nie. Steht dein Haus neben einem Dorf (`!haus dorf`), macht er das bei `!haus besser` mit.
     Bambus: Braucht er bei `!hol besser` oder `!hol durchspielen` Holz und steht Bambus näher als ein Baum, macht er daraus Bretter. Den allerersten Stamm holt er immer vom Baum, denn Bambusblöcke gehen nur an der Werkbank.
     Im Meer schwimmt er jetzt zum nächsten Land, statt im Wasser zu graben.
