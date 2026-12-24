@@ -105,6 +105,13 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Hol-Bot", () -> HolBot.tick(mc), () -> HolBot.nachFehler(mc)));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Aufträge", Auftraege::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Extras", Extras::tick));
+		// Selbst hingesetzte oder gepflanzte Blöcke zählen nicht als „zurückgekommen“ (sonst hält der Bot das Feld für geschützt)
+		net.fabricmc.fabric.api.event.player.UseBlockCallback.EVENT.register((p, welt, hand, treffer) -> {
+			if (welt.isClientSide()) {
+				Gemerkt.gesetzt(treffer.getBlockPos(), treffer.getBlockPos().relative(treffer.getDirection()));
+			}
+			return InteractionResult.PASS;
+		});
 		Bild.anmelden();
 		BildKi.anmelden();
 		HolBot.anmelden();

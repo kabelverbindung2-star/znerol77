@@ -316,7 +316,7 @@ final class Durchspielen {
 				if (hat(p, Items.WATER_BUCKET) == 0) {
 					schritt(plan, "Wassereimer", WasserHolen::new);
 				}
-				schritt(plan, "Obsidian", Obsidian::new);
+				schritt(plan, "Obsidian", () -> new Obsidian(10));
 			}
 			schritt(plan, "Netherportal bauen", PortalBauen::new);
 		} else {
@@ -451,6 +451,7 @@ final class Durchspielen {
 			}
 			List<BlockPos> l = suche.funde();
 			suche = null;
+			umgeschaut = true;
 			return l;
 		}
 
@@ -465,9 +466,16 @@ final class Durchspielen {
 
 		private float winkel = (float) Mensch.zufall(0, 360);
 		private int fehler;
+		private boolean umgeschaut;
+		private int warten;
 
 		/** Ein Stück in eine Richtung laufen, wenn hier nichts ist. false = es geht nirgends weiter. */
 		protected boolean weiterziehen(Minecraft mc, LocalPlayer p, int weit) {
+			// Erst fertig umschauen, dann loslaufen: oft ist es gleich nebenan
+			if (!umgeschaut && suche != null && ++warten < 20 * 6) {
+				HolBot.tastenLos(mc);
+				return true;
+			}
 			if (!Reise.unterwegs()) {
 				Vec3 r = Vec3.directionFromRotation(0, winkel);
 				Reise.zuXZ((int) (p.getX() + r.x * weit), (int) (p.getZ() + r.z * weit), 6);
@@ -614,7 +622,10 @@ final class Durchspielen {
 				List<BlockPos> l = nebenbei(p, 60, 60, s -> s.is(Blocks.WATER) && s.getFluidState().isSource(),
 						(w, b) -> w.getBlockState(b.above()).isAir());
 				if (l != null && !l.isEmpty()) {
-					quelle = l.get(Math.min(l.size() - 1, versuche * 7));
+					// Lieber ein Teich unter freiem Himmel als ein See in einer Höhle voller Monster
+					List<BlockPos> himmel = l.stream().filter(b -> level.canSeeSky(b.above())).toList();
+					List<BlockPos> wahl = himmel.isEmpty() || !level.canSeeSky(p.blockPosition()) ? l : himmel;
+					quelle = wahl.get(Math.min(wahl.size() - 1, versuche * 7));
 					Reise.zu(quelle, 2.8);
 				} else {
 					was = "sucht Wasser";
@@ -648,14 +659,19 @@ final class Durchspielen {
 	static final class Obsidian extends Basis {
 		private enum Stufe { SUCHEN, HIN, KIPPEN, WARTEN, ABBAUEN, EIMER }
 
-		private static final int BRAUCHT = 10;
+		private final int braucht;
 		private Stufe stufe = Stufe.SUCHEN;
 		private BlockPos rand;
 		private BlockPos quelle;
 		private BlockPos block;
 		private int seit;
 		private int blockSeit;
+		private Vec3 halt;
 		private final List<BlockPos> schlecht = new ArrayList<>();
+
+		Obsidian(int braucht) {
+			this.braucht = braucht;
+		}
 
 		private void zu(Stufe s) {
 			stufe = s;
@@ -703,10 +719,10 @@ final class Durchspielen {
 			if (ticks > 20 * 60 * 25) {
 				return "!Obsidian holen dauert zu lange.";
 			}
-			boolean genug = hat(p, Items.OBSIDIAN) >= BRAUCHT;
+			boolean genug = hat(p, Items.OBSIDIAN) >= braucht;
 			if (genug && stufe != Stufe.EIMER) {
 				if (quelle == null) {
-					return "Genug Obsidian für das Portal.";
+					return "Genug Obsidian.";
 				}
 				Sicht.loslassen(mc);
 				Reise.stopp();
@@ -854,7 +870,7 @@ final class Durchspielen {
 				}
 				blockSeit = ticks;
 			}
-			was = "baut Obsidian ab (" + hat(p, Items.OBSIDIAN) + "/" + BRAUCHT + ")";
+			was = "baut Obsidian ab (" + hat(p, Items.OBSIDIAN) + "/" + braucht + ")";
 			if (ticks - blockSeit > 20 * 40) {
 				schlecht.add(block);
 				block = null;
@@ -864,13 +880,22 @@ final class Durchspielen {
 			if (nah && !Reise.unterwegs()) {
 				HolBot.tastenLos(mc);
 				mc.options.keyJump.setDown(false);
-				mc.options.keyShift.setDown(true); // im fließenden Wasser stehen bleiben
+				// Fließendes Wasser schiebt ihn sonst langsam weiter, bis in die Lava dahinter
+				if (halt == null || halt.distanceTo(p.position()) > 2) {
+					halt = p.position();
+				}
+				if (p.isInWater()) {
+					Mensch.halten(mc, p, halt);
+				} else {
+					mc.options.keyShift.setDown(true);
+				}
 				if (Sicht.abbauen(mc, p, block, 18F) != Sicht.LAEUFT) {
 					schlecht.add(block);
 					block = null;
 				}
 				return null;
 			}
+			halt = null;
 			if (!Reise.unterwegs()) {
 				Reise.zu(block, 2.6);
 				Reise.hoechstens(120);

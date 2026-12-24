@@ -30,6 +30,8 @@ final class Ballast {
 			"glow_lichen", "sugar_cane", "cactus", "bamboo", "ominous_bottle", "nautilus_shell", "amethyst_shard", "glass_bottle",
 			"nether_bricks", "nether_brick_fence", "wither_skeleton_skull", "ghast_tear", "gold_nugget", "copper_nugget", "resin_clump",
 			"firefly_bush", "bush", "wildflowers", "pink_petals", "dandelion", "poppy", "cornflower", "azure_bluet", "oxeye_daisy");
+	/** Braucht er für "!haus" (Fenster, Feld, Zaubertisch). */
+	private static final Set<String> FUERS_HAUS = Set.of("leather", "lapis_lazuli", "wheat_seeds", "sugar_cane", "paper", "book", "sand", "glass");
 	/** Nur, wenn es wirklich eng wird. */
 	private static final Set<String> NOTFALLS = Set.of("leather", "rabbit_hide", "redstone", "quartz", "gunpowder", "bone", "lapis_lazuli",
 			"feather", "wheat_seeds", "glowstone_dust", "slime_ball", "phantom_membrane", "honeycomb", "cobweb", "crossbow", "rail",
@@ -101,6 +103,9 @@ final class Ballast {
 			return 0;
 		}
 		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
+		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") || id.endsWith("_bed"))) {
+			return 0;
+		}
 		if (MUELL.contains(id) || id.endsWith("_banner") || id.endsWith("_sapling") && s.getCount() < 3 || id.endsWith("_tulip")) {
 			return 100;
 		}

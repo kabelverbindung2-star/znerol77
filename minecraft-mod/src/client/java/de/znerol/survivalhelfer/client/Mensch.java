@@ -107,6 +107,17 @@ final class Mensch {
 		mc.options.keyDown.setDown(false);
 	}
 
+	/** Auf der Stelle bleiben (z. B. in fließendem Wasser), ohne den Blick zu drehen: gegen das Abtreiben ansteuern. */
+	static void halten(net.minecraft.client.Minecraft mc, LocalPlayer p, Vec3 ort) {
+		Vec3 weg = ort.subtract(p.position().add(p.getDeltaMovement().scale(3)));
+		boolean los = weg.horizontalDistance() > 0.12;
+		float d = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-weg.x, weg.z)) - p.getYRot()), ab = Math.abs(d);
+		mc.options.keyUp.setDown(los && ab < 67.5F);
+		mc.options.keyDown.setDown(los && ab > 112.5F);
+		mc.options.keyRight.setDown(los && d > 22.5F && d < 157.5F);
+		mc.options.keyLeft.setDown(los && d < -22.5F && d > -157.5F);
+	}
+
 	private static boolean starrt;
 
 	/** Einem Enderman mit Absicht in die Augen schauen (macht ihn wütend). */

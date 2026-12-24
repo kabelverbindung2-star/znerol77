@@ -74,6 +74,12 @@ final class Gemerkt {
 		}
 	}
 
+	/** Hier wurde gerade etwas hingesetzt oder gepflanzt: Was dort jetzt steht, ist nicht „zurückgekommen“. */
+	static void gesetzt(BlockPos an, BlockPos daneben) {
+		BRUECHE.remove(an);
+		BRUECHE.remove(daneben);
+	}
+
 	/** true, wenn gerade ein Block zurückgekommen ist (dann zählt er nicht als abgebaut). */
 	static boolean tick(Minecraft mc, LocalPlayer p) {
 		if (mc.getConnection() != verbindung) {
@@ -104,6 +110,9 @@ final class Gemerkt {
 				b.wegSeit = b.wegSeit < 0 ? p.tickCount : b.wegSeit;
 			} else if (b.wegSeit >= 0 && jetzt.is(b.vorher.getBlock())) {
 				it.remove();
+				if (jetzt.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
+					continue; // Kies oder Sand ist von oben nachgerutscht
+				}
 				zurueck |= b.gesehen;
 				kamZurueck(mc, p, e.getKey());
 				continue;

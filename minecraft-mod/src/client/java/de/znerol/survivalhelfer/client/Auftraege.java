@@ -104,6 +104,12 @@ final class Auftraege {
 				return x[1] + (x[1].matches("farm|verstauen|starter|durchspielen|besser") ? "" : zahl);
 			}
 		}
+		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*")) {
+			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : "haus";
+		}
+		if (w.matches(".*(?:zaubertisch|verzauber|enchant).*")) {
+			return "haus zaubern";
+		}
 		if (w.matches(".*\\b(?:such\\w*|find\\w*)\\b.*\\bbase\\w*\\b.*")) {
 			return "such base";
 		}

@@ -102,6 +102,10 @@ final class Griff {
 		ClientLevel level = (ClientLevel) p.level();
 		if (ticks > 100) {
 			ort = null;
+			if (Boolean.getBoolean("holbot.debug")) {
+				BlockHitResult fk = Sicht.fadenkreuz(p);
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRIFF geht nicht {} hand={} punkt={} kreuz={} {}", b, p.getMainHandItem(), punkt, fk == null ? null : fk.getBlockPos(), fk == null ? null : fk.getDirection());
+			}
 			return GEHT_NICHT;
 		}
 		BlockState jetzt = level.getBlockState(b);
@@ -149,7 +153,7 @@ final class Griff {
 			return ticks > 30 ? GEHT_NICHT : LAEUFT;
 		}
 		Sicht.loslassen(mc);
-		if (punkt == null || punkt.distanceTo(wo) > 0.5) {
+		if (punkt == null || punkt.distanceTo(wo) > 0.5 || ticks % 25 == 0) { // trifft er so nicht, ein bisschen anders zielen
 			punkt = wo.add(hd.getStepX() == 0 ? Mensch.zufall(-0.08, 0.08) : 0, 0, hd.getStepZ() == 0 ? Mensch.zufall(-0.08, 0.08) : 0);
 		}
 		Mensch.schauen(p, punkt, eilig ? 48F : 22F);

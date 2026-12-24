@@ -374,7 +374,8 @@ final class Schutz {
 			Mensch.schauen(p, Mensch.umschauPunkt(p), 4F);
 		}
 		if (kurz) {
-			if (p.getHealth() >= p.getMaxHealth() - 2 || ticks > 20 * 75) {
+			// Erst aufmachen, wenn oben keiner mehr wartet (sonst springt der Creeper mit ins Loch)
+			if (ticks > 20 * (p.getHealth() < p.getMaxHealth() - 2 ? 75 : 0) && (ticks > 20 * 60 * 4 || ticks % 10 == 0 && obenFrei(p))) {
 				stufe = Stufe.AUF;
 				ticks = 0;
 			}
@@ -386,6 +387,12 @@ final class Schutz {
 			ticks = 0;
 		}
 		return null;
+	}
+
+	/** Kein Monster in der Nähe des Lochs? Im Dunkeln sieht man sie nicht, aber man hört sie. */
+	private static boolean obenFrei(LocalPlayer p) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(9, 7, 9), x -> x instanceof Enemy && x.isAlive()
+				&& !(x instanceof net.minecraft.world.entity.monster.EnderMan m && !m.isCreepy())).isEmpty();
 	}
 
 	private static Boolean auf(Minecraft mc, LocalPlayer p) {

@@ -307,7 +307,7 @@ final class BasenSuche {
 			String jetztId = an.isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(an.getItem()).getPath();
 			String vorher = RUESTUNG_VORHER[k];
 			RUESTUNG_VORHER[k] = jetztId;
-			if (vorher == null || vorher.isEmpty() || !jetztId.isEmpty() || frageBis > 0) {
+			if (vorher == null || vorher.isEmpty() || !jetztId.isEmpty() || frageBis > 0 || Zaubern.ziehtAus()) {
 				continue;
 			}
 			// gerade kaputt gegangen: Ersatz dabei?

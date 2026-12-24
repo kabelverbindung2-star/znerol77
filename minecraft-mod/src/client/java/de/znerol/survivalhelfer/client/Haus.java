@@ -49,6 +49,8 @@ final class Haus {
 	static boolean an;
 	/** "!haus besser": nach dem Bauen weiter verbessern. */
 	static boolean besser;
+	/** "!haus zaubern": Zaubertisch ins Haus und die Ausrüstung verzaubern. */
+	static boolean zaubern;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -59,6 +61,12 @@ final class Haus {
 		int tuer;
 		int[] feld;
 		boolean fertig;
+		/** Was beim letzten Hinsehen noch gefehlt hat (Stämme, Stein, Bretter), falls er gerade weit weg ist. */
+		int[] fehlt;
+		/** Steht der Zaubertisch schon? */
+		boolean tisch;
+		/** Ist das eigene Bett als Startpunkt gesetzt (nach dem Tod geht es zu Hause weiter)? */
+		boolean start;
 	}
 
 	private static Map<String, Merk> alle;
@@ -98,6 +106,8 @@ final class Haus {
 		Merk m = merk(mc);
 		m.mitte = null;
 		m.feld = null;
+		m.fehlt = null;
+		m.tisch = false;
 		m.fertig = false;
 		kasten = null;
 		feldKasten = null;
@@ -287,6 +297,14 @@ final class Haus {
 				}
 			}
 			fehlt = f;
+			if (!java.util.Arrays.equals(f, m.fehlt)) {
+				m.fehlt = f;
+				speichern();
+			}
+		} else if (m.fehlt != null) {
+			fehlt = m.fehlt;
+		} else if (m.fertig) {
+			fehlt = new int[] {0, 0, 0};
 		}
 	}
 
@@ -302,6 +320,8 @@ final class Haus {
 		if (p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
 			return false;
 		}
+		nurSchafe = false;
+		nurKuehe = false;
 		int essen = hat(p, HolBot::istEssen);
 		int hunger = p.getFoodData().getFoodLevel();
 		if (essen == 0 && (hunger <= 14 || p.getHealth() <= 12 && hunger < 18)) {
@@ -312,6 +332,18 @@ final class Haus {
 		}
 		Merk m = merk(mc);
 		kastenSetzen(m);
+		if (zaubern && m.fertig && m.mitte != null && !geladen(m, p)) {
+			// Unterwegs nicht für jede Zutat heimlaufen
+			List<Object[]> z = new ArrayList<>();
+			if (!Zaubern.planen(mc, p, m.tisch, ort(m.mitte), z) && z.isEmpty()) {
+				return false;
+			}
+			z.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
+			if (!z.isEmpty() && !AM_HAUS.contains((String) z.get(0)[0]) && !ZUHAUSE.contains((String) z.get(0)[0])) {
+				plan.addAll(z);
+				return true;
+			}
+		}
 		if (m.mitte != null && !geladen(m, p)) {
 			BlockPos o = ort(m.mitte);
 			fehltRechnen(m, p);
@@ -339,6 +371,17 @@ final class Haus {
 		if (!geladen(m, p)) {
 			return true;
 		}
+		if (insBett(mc, p)) {
+			plan.add(0, new Object[] {"Schlafen", (Runnable) () -> HolBot.schrittStarten("Schlafen", new Schlafen())});
+			return true;
+		}
+		if (m.start && !bettDa(m, p)) {
+			m.start = false;
+			speichern();
+		} else if (!m.start && bettDa(m, p) && !HolBot.gesperrt(mc, "Startpunkt setzen")) {
+			plan.add(0, new Object[] {"Startpunkt setzen", (Runnable) () -> HolBot.schrittStarten("Startpunkt setzen", new Startpunkt())});
+			return true;
+		}
 		einrichtung(mc, p, m, plan);
 		if (plan.isEmpty() && aufraeumenNoetig(m, p)) {
 			plan.add(new Object[] {"Haus fertig machen", (Runnable) () -> HolBot.schrittStarten("Haus fertig machen", new Bauen())});
@@ -347,12 +390,32 @@ final class Haus {
 		if (besser) {
 			verbessern(mc, p, m, plan);
 		}
+		if (m.tisch != steht(m, p, TISCH)) {
+			m.tisch = !m.tisch;
+			speichern();
+		}
+		if (zaubern && !Zaubern.planen(mc, p, steht(m, p, TISCH), welt(m, TISCH.x, TISCH.h, TISCH.z), plan) && plan.isEmpty()) {
+			return false; // erst eine Eisenspitzhacke
+		}
 		// Das Haus steht: Was gerade nicht geht (keine Kohle, kein Sand), hält ihn nicht auf
 		plan.removeIf(x -> HolBot.gesperrt(mc, (String) x[0]));
 		// Schmelzen und Craften zu Hause: da stehen Werkbank und Ofen
 		BlockPos o = ort(m.mitte);
 		if (!plan.isEmpty() && ZUHAUSE.contains((String) plan.get(0)[0]) && !drinnen(m, p) && !HolBot.gesperrt(mc, "Ins Haus gehen")) {
 			plan.add(0, new Object[] {"Ins Haus gehen", (Runnable) () -> HolBot.geheZu(o.above(), 1.0, "ins Haus")});
+		}
+		if (!plan.isEmpty() && AM_HAUS.contains((String) plan.get(0)[0]) && !p.blockPosition().closerThan(o, 16) && !HolBot.gesperrt(mc, "Zurück zum Haus")) {
+			// Der Weg zurück zählt nicht zur Bauzeit
+			plan.add(0, new Object[] {"Zurück zum Haus", (Runnable) () -> HolBot.geheZu(o.above(), 8, "zum Haus")});
+		}
+		if (!plan.isEmpty() && plan.get(0)[1] instanceof String s && s.matches("(eisen|kohle|diamanten|lapis) .*") && p.blockPosition().closerThan(o, 18)
+				&& !HolBot.gesperrt(mc, "Vom Haus weggehen")) {
+			// Nicht direkt neben dem Haus graben
+			BlockPos weg = o.relative(tuer(m), 30);
+			plan.add(0, new Object[] {"Vom Haus weggehen", (Runnable) () -> {
+				Reise.zuXZ(weg.getX(), weg.getZ(), 6);
+				HolBot.reiseStarten("weg vom Haus");
+			}});
 		}
 		if (plan.isEmpty()) {
 			m.fertig = true;
@@ -362,8 +425,10 @@ final class Haus {
 		return true;
 	}
 
-	private static final Set<String> ZUHAUSE = Set.of("Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer",
+	private static final Set<String> ZUHAUSE = Set.of("Holzkohle brennen", "Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer", "Zaubertisch", "Brot backen",
 			"Bretter für den Boden");
+
+	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern");
 
 	private static boolean drinnen(Merk m, LocalPlayer p) {
 		BlockPos o = ort(m.mitte);
@@ -371,6 +436,14 @@ final class Haus {
 	}
 
 	private static String ende(Merk m, LocalPlayer p) {
+		if (zaubern) {
+			if (!steht(m, p, TISCH)) {
+				return "GESCHAFFT! Den Zaubertisch bekomme ich gerade nicht fertig. Sag später nochmal !haus zaubern.";
+			}
+			List<ItemStack> l = Zaubern.offen(p);
+			return "GESCHAFFT! " + (l.isEmpty() ? "Deine Ausrüstung ist verzaubert." : Zaubern.verzaubert + " Sachen verzaubert, " + l.size() + " noch offen"
+					+ (Zaubern.zuTeuer > p.experienceLevel ? " (mir fehlen Level: ich brauche mindestens " + Zaubern.zuTeuer + ")" : "") + ". Sag später nochmal !haus zaubern.");
+		}
 		if (!besser) {
 			return "GESCHAFFT! Das Haus steht" + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht).";
 		}
@@ -391,6 +464,8 @@ final class Haus {
 
 	/** Nur Schafe jagen (Wolle für das Bett). */
 	static boolean nurSchafe;
+	/** Nur Kühe jagen (Leder für das Buch). */
+	static boolean nurKuehe;
 	/** Sand im Ofen zu Glas schmelzen. */
 	static boolean willGlas;
 
@@ -407,6 +482,8 @@ final class Haus {
 			}
 		}
 	}
+
+	private static final Moebel TISCH = new Moebel("Zaubertisch", s -> s.is(Items.ENCHANTING_TABLE), Zaubern::tischDa, -2, 1, 2, -2, 0);
 
 	private static boolean umbauPasst(List<int[]> was, BlockState s) {
 		return was == FENSTER ? s.is(BlockTags.IMPERMEABLE) : s.is(BlockTags.PLANKS);
@@ -466,7 +543,7 @@ final class Haus {
 			} else if (hat(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)) > 0) {
 				plan.add(new Object[] {"Fackeln für draußen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, licht)), "Fackeln")});
 			} else {
-				plan.add(new Object[] {"Kohle für Fackeln", "kohle 2"});
+				holzkohle(p, plan);
 			}
 		}
 		int fenster = umbauOffen(m, p, FENSTER).size();
@@ -510,6 +587,49 @@ final class Haus {
 		}
 	}
 
+	/** Ist ein Tier ins Haus gelaufen, steht es im Weg: weg damit (Wolle und Fleisch nimmt er mit). true = noch dabei. */
+	private static boolean tierRaus(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+		BlockPos o = ort(m.mitte);
+		var innen = new net.minecraft.world.phys.AABB(o.getX() - 2, o.getY() + 1, o.getZ() - 2, o.getX() + 3, o.getY() + 4, o.getZ() + 3);
+		net.minecraft.world.entity.animal.Animal tier = null;
+		for (net.minecraft.world.entity.Entity e : level.entitiesForRendering()) {
+			if (e instanceof net.minecraft.world.entity.animal.Animal a && a.isAlive() && !a.hasCustomName() && !a.isLeashed() && !a.isVehicle()
+					&& !(a instanceof net.minecraft.world.entity.TamableAnimal t && t.isTame()) && a.getBoundingBox().intersects(innen)
+					&& (tier == null || a.distanceToSqr(p) < tier.distanceToSqr(p))) {
+				tier = a;
+			}
+		}
+		if (tier == null) {
+			if (tierTicks > 0 && tierTicks < 20 * 30) {
+				tierTicks++;
+				if (!Griff.aufheben(mc, p, s -> true, 4)) {
+					return true;
+				}
+				HolBot.tastenLos(mc);
+			}
+			tierTicks = 0;
+			return false;
+		}
+		if (++tierTicks > 20 * 30) {
+			return false; // geht nicht: dann eben daran vorbei bauen
+		}
+		Vec3 mitte = tier.getBoundingBox().getCenter();
+		if (p.getEyePosition().distanceTo(mitte) > 2.8) {
+			hin(mc, p, tier.blockPosition(), 0.8);
+			return true;
+		}
+		Reise.stopp();
+		HolBot.tastenLos(mc);
+		BotKampf.waffe(p, tier);
+		if (Mensch.schauen(p, mitte, 20F) && p.getAttackStrengthScale(0.5F) > 0.95F) {
+			mc.gameMode.attack(p, tier);
+			p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
+		}
+		return true;
+	}
+
+	private static int tierTicks;
+
 	/** Blöcke im fertigen Haus austauschen (Wand gegen Fenster, Erde gegen Holzboden), von innen. */
 	private static final class Umbau implements HolBot.Schritt {
 		private final List<int[]> was;
@@ -535,7 +655,7 @@ final class Haus {
 			offen.removeIf(a -> fehler.getOrDefault(a, 0) > 2);
 			if (offen.isEmpty()) {
 				HolBot.tastenLos(mc);
-				return fehler.isEmpty() ? name + ": fertig." : "!" + name + ": Ein paar Stellen gingen nicht.";
+				return umbauOffen(m, p, was).isEmpty() ? name + ": fertig." : "!" + name + ": Ein paar Stellen gingen nicht.";
 			}
 			// Erst die angefangene Stelle fertig machen
 			if (jetzt == null || !offen.contains(jetzt)) {
@@ -544,8 +664,7 @@ final class Haus {
 				Sicht.loslassen(mc);
 			}
 			if (++proTeil > 20 * 15) {
-				fehler.merge(jetzt, 1, Integer::sum);
-				jetzt = null;
+				schief(level, p, "Zeit", welt(m, jetzt[0], jetzt[1], jetzt[2]));
 				return null;
 			}
 			BlockPos ziel = welt(m, jetzt[0], jetzt[1], jetzt[2]);
@@ -557,8 +676,7 @@ final class Haus {
 			BlockState s = level.getBlockState(ziel);
 			if (!s.isAir() && !s.canBeReplaced()) {
 				if (Sicht.durch(mc, p, ziel, 20F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
-					fehler.merge(jetzt, 1, Integer::sum);
-					jetzt = null;
+					schief(level, p, "Abbau", ziel);
 				}
 				return null;
 			}
@@ -568,10 +686,17 @@ final class Haus {
 				return "Mir fehlt noch Material für: " + name;
 			}
 			if (r == Griff.GEHT_NICHT) {
-				fehler.merge(jetzt, 1, Integer::sum);
-				jetzt = null;
+				schief(level, p, "Setzen", ziel);
 			}
 			return null;
+		}
+
+		private void schief(ClientLevel level, LocalPlayer p, String wobei, BlockPos ziel) {
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HAUS {} {}: {} {} von {}", name, wobei, java.util.Arrays.toString(jetzt), level.getBlockState(ziel), p.position());
+			}
+			fehler.merge(jetzt, 1, Integer::sum);
+			jetzt = null;
 		}
 
 		@Override
@@ -667,7 +792,7 @@ final class Haus {
 	}
 
 	/** So oft hat er in diesem Durchgang schon am Feld gearbeitet (damit er nicht ewig an einer Stelle weitermacht). */
-	static int feldLaeufe;
+	static int feldLaeufe, ernten;
 
 	private static void feldPlanen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
 		if (m.feld == null) {
@@ -678,6 +803,26 @@ final class Haus {
 			m.feld = new int[] {f.getX(), f.getY(), f.getZ()};
 			speichern();
 			kastenSetzen(m);
+		}
+		int reif = 0;
+		for (BlockPos b : BlockPos.betweenClosed(ort(m.feld).offset(-2, 1, -2), ort(m.feld).offset(2, 1, 2))) {
+			BlockState s = p.level().getBlockState(b);
+			reif += s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s) ? 1 : 0;
+		}
+		if (reif >= 4 && ernten < 4) {
+			if (!p.blockPosition().closerThan(ort(m.feld), 6)) {
+				plan.add(new Object[] {"Zum Feld gehen", (Runnable) () -> HolBot.geheZu(ort(m.feld).above(), 4, "zum Feld")});
+			}
+			int n = reif;
+			plan.add(new Object[] {"Weizen ernten", (Runnable) () -> {
+				ernten++;
+				HolBot.farmStarten(s -> s.getBlock() instanceof net.minecraft.world.level.block.CropBlock c && c.isMaxAge(s), n);
+			}});
+		}
+		int weizen = hat(p, s -> s.is(Items.WHEAT));
+		if (weizen >= 6) {
+			int brot = hat(p, s -> s.is(Items.BREAD)) + weizen / 3;
+			plan.add(new Object[] {"Brot backen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BREAD, brot)), "Brot")});
 		}
 		int[] o = feldOffen(m, p);
 		int samen = hat(p, s -> s.is(Items.WHEAT_SEEDS));
@@ -775,6 +920,9 @@ final class Haus {
 			if (n >= genug) {
 				return "Genug Samen.";
 			}
+			if (ticks % 40 == 0 && insBett(mc, p)) {
+				return "Es wird dunkel, ich gehe schlafen.";
+			}
 			if (ticks > 20 * 60 * 6) {
 				return n >= 4 ? "Ein paar Samen habe ich." : "!Hier finde ich nicht genug Samen.";
 			}
@@ -847,6 +995,10 @@ final class Haus {
 			Merk m = merk(mc);
 			if (++ticks > 20 * 60 * 6 || m.feld == null) {
 				return "!Das Feld dauert zu lange.";
+			}
+			if (ticks % 40 == 0 && insBett(mc, p)) {
+				Reise.stopp();
+				return "Es wird dunkel, ich gehe schlafen.";
 			}
 			BlockPos f = ort(m.feld), ziel = null;
 			int art = 9;
@@ -988,16 +1140,126 @@ final class Haus {
 	}
 
 	/** Meldet das Ende (beendet den Modus). */
-	private record Fertig(String text) implements HolBot.Schritt {
+	private static final class Fertig implements HolBot.Schritt {
+		private final String text;
+		private int ticks;
+
+		Fertig(String text) {
+			this.text = text;
+		}
+
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
-			return text;
+			return ++ticks > 20 * 30 || tuerZu(mc, p, level, merk(mc)) ? text : null;
 		}
 
 		@Override
 		public String was() {
-			return "fertig";
+			return "macht die Tür zu";
 		}
+	}
+
+	/** Hineingehen und die Tür hinter sich zumachen. true = ist zu (oder es gibt keine). */
+	private static boolean tuerZu(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+		BlockPos t = welt(m, TUER.x, TUER.h, TUER.z);
+		BlockState s = level.getBlockState(t);
+		if (!drinnen(m, p) || !(s.getBlock() instanceof DoorBlock)) {
+			if (!(s.getBlock() instanceof DoorBlock)) {
+				return true;
+			}
+			hin(mc, p, welt(m, 0, 1, 1), 0.4);
+			return false;
+		}
+		if (!s.getValue(DoorBlock.OPEN)) {
+			HolBot.tastenLos(mc);
+			return true;
+		}
+		if (hin(mc, p, welt(m, 0, 1, 1), 0.4)) {
+			Griff.klicken(mc, p, t, null, null);
+		}
+		return false;
+	}
+
+	/** Bett auch tagsüber einmal anklicken: Dann wacht er nach einem Tod zu Hause auf und nicht am Weltspawn. */
+	private static final class Startpunkt implements HolBot.Schritt {
+		private int ticks;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 40) {
+				return "!Ich komme nicht ans Bett.";
+			}
+			if (hin(mc, p, welt(m, BETT.vonX - 1, 1, 0), 0.5) && Griff.klicken(mc, p, welt(m, BETT.x, BETT.h, BETT.z), null, null) == Griff.GEKLICKT) {
+				m.start = true;
+				speichern();
+				return "Startpunkt ist jetzt mein Bett.";
+			}
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "geht zum Bett";
+		}
+	}
+
+	/** Nachts im eigenen Bett schlafen. Klappt es nicht (Monster, andere Spieler wach), geht es nach einer Weile weiter. */
+	private static final class Schlafen implements HolBot.Schritt {
+		private int ticks, versuche;
+		private long zuletzt;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			// Solange er im Bett liegt (das Schlaf-Fenster ist offen), ruht der Bot: daran merkt er, dass er geschlafen hat
+			long jetzt = p.tickCount;
+			boolean geruht = versuche > 0 && jetzt - zuletzt > 60;
+			zuletzt = jetzt;
+			if (p.isSleeping()) {
+				return null;
+			}
+			if (geruht) {
+				return schlafenszeit(p) ? "!Die Nacht ging nicht vorbei." : "Ausgeschlafen.";
+			}
+			if (++ticks > 20 * 90 || versuche > 6) {
+				return "!Schlafen geht gerade nicht.";
+			}
+			if (!tuerZu(mc, p, level, m)) {
+				return null;
+			}
+			if (hin(mc, p, welt(m, BETT.vonX - 1, 1, 0), 0.5) && Griff.klicken(mc, p, welt(m, BETT.x, BETT.h, BETT.z), null, null) == Griff.GEKLICKT) {
+				versuche++;
+			}
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "geht schlafen";
+		}
+	}
+
+	/** Steht das Bett, ist es dunkel, und hat das Schlafen nicht gerade erst nicht geklappt? */
+	private static boolean insBett(Minecraft mc, LocalPlayer p) {
+		Merk m = merk(mc);
+		// Unter der Erde ist die Nacht egal, da lieber weitermachen
+		return schlafenszeit(p) && geladen(m, p) && bettDa(m, p) && p.getY() > m.mitte[1] - 10 && !HolBot.gesperrt(mc, "Schlafen");
+	}
+
+	private static boolean schlafenszeit(LocalPlayer p) {
+		long zeit = p.level().getOverworldClockTime() % 24000;
+		return zeit > 12600 && zeit < 23000;
 	}
 
 	/** Tür aus dem Holz, von dem er am meisten hat. */
@@ -1082,6 +1344,9 @@ final class Haus {
 		if (besser && !steht(m, p, BETT) && hat(p, BETT.item) > 0) {
 			l.add(BETT);
 		}
+		if (zaubern && !steht(m, p, TISCH) && hat(p, TISCH.item) > 0) {
+			l.add(TISCH);
+		}
 		return l;
 	}
 
@@ -1107,15 +1372,28 @@ final class Haus {
 		if (!w.isEmpty()) {
 			plan.add(new Object[] {"Sachen für das Haus craften", (Runnable) () -> HolBot.herstellen(w, "Einrichtung")});
 		}
+		// Erst hinstellen, was er schon hat: im Ofen macht er dann die Kohle für die Fackeln
+		if (l.stream().anyMatch(t -> hat(p, t.item) > 0)) {
+			plan.add(new Object[] {"Haus einrichten", (Runnable) () -> HolBot.schrittStarten("Haus einrichten", new Einrichten())});
+		}
 		if (hat(p, s -> s.is(Items.TORCH)) < fackeln) {
 			if (hat(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)) > 0) {
 				plan.add(new Object[] {"Fackeln", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, fackeln)), "Fackeln")});
 			} else {
-				plan.add(new Object[] {"Kohle für Fackeln", "kohle 2"});
+				holzkohle(p, plan);
 			}
 		}
-		if (l.stream().anyMatch(t -> hat(p, t.item) > 0)) {
-			plan.add(new Object[] {"Haus einrichten", (Runnable) () -> HolBot.schrittStarten("Haus einrichten", new Einrichten())});
+	}
+
+	/** Keine Kohle da: zwei Stämme im Ofen zu Holzkohle brennen, statt lange nach Kohle zu suchen. */
+	private static void holzkohle(LocalPlayer p, List<Object[]> plan) {
+		if (hat(p, item(Teil.STAMM)) + hat(p, item(Teil.BRETT)) / 4 >= 3 && hat(p, item(Teil.STAMM)) >= 2) {
+			plan.add(new Object[] {"Holzkohle brennen", (Runnable) () -> {
+				Ofen.holzkohle = 2;
+				HolBot.schmelzenMitOfen(p);
+			}});
+		} else {
+			plan.add(new Object[] {"Holz für Holzkohle", "holz 4"});
 		}
 	}
 
@@ -1659,11 +1937,19 @@ final class Haus {
 		private final Set<Moebel> lassen = new HashSet<>();
 		private Moebel letztes;
 
+		Einrichten() {
+			tierTicks = 0;
+		}
+
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			Merk m = merk(mc);
 			if (++ticks > 20 * 60 * 3) {
 				return "!Das Einrichten klappt gerade nicht.";
+			}
+			if (tierTicks < 20 * 30 && geladen(m, p) && p.blockPosition().closerThan(ort(m.mitte), 8) && tierRaus(mc, p, level, m)) {
+				was = "holt ein Tier aus dem Haus";
+				return null;
 			}
 			for (Moebel t : fehlendeMoebel(m, p)) {
 				if (lassen.contains(t) || hat(p, t.item) == 0) {

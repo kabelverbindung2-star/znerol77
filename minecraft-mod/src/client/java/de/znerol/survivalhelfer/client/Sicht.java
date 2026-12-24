@@ -167,6 +167,18 @@ final class Sicht {
 			Vec3 mitte = formMitte(p.level(), p, pos);
 			// Etwas zur Blockmitte hin, nie genau die Mitte
 			zielPunkt = sp.lerp(mitte, Mensch.zufall(0.15, 0.4));
+			if (treffer(p, pos, zielPunkt) < 5) {
+				// Knapp an einem Nachbarblock vorbei: lieber eine Stelle, die er auch trifft, wenn die Hand etwas wackelt
+				int best = treffer(p, pos, zielPunkt);
+				for (Direction d : Direction.values()) {
+					Vec3 seite = Vec3.atCenterOf(pos).add(d.getStepX() * 0.48, d.getStepY() * 0.48, d.getStepZ() * 0.48);
+					int n = treffer(p, pos, seite);
+					if (n > best) {
+						best = n;
+						zielPunkt = seite;
+					}
+				}
+			}
 		}
 		boolean drauf = Mensch.schauen(p, zielPunkt, tempo);
 		BlockHitResult h = fadenkreuz(p);
@@ -197,6 +209,22 @@ final class Sicht {
 		Gemerkt.geschlagen(p, pos);
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
+	}
+
+	/** Wie viele von 5 Blicken auf und knapp neben diesen Punkt treffen den Block? */
+	private static int treffer(LocalPlayer p, BlockPos pos, Vec3 punkt) {
+		Vec3 auge = p.getEyePosition(), blick = punkt.subtract(auge).normalize();
+		Vec3 seite = blick.cross(new Vec3(0, 1, 0)), hoch;
+		seite = seite.lengthSqr() < 1.0E-4 ? new Vec3(1, 0, 0) : seite.normalize();
+		hoch = seite.cross(blick);
+		int n = 0;
+		for (Vec3 v : new Vec3[] {Vec3.ZERO, seite.scale(0.08), seite.scale(-0.08), hoch.scale(0.08), hoch.scale(-0.08)}) {
+			BlockHitResult h = p.level().clip(new ClipContext(auge, punkt.add(v).add(blick.scale(0.4)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+			if (h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(pos)) {
+				n++;
+			}
+		}
+		return n;
 	}
 
 	/** Der Block im Weg, an dem gerade gearbeitet wird (bleibt, bis er weg ist). */

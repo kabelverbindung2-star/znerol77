@@ -37,6 +37,9 @@ final class Ofen {
 	private static int geschmolzen;
 	private static String fehler = "";
 
+	/** So viele Stämme soll er noch zu Holzkohle brennen (für Fackeln, ohne Kohle zu suchen). */
+	static int holzkohle;
+
 	/** Was er schmilzt: erst Eisen, dann Fleisch und Fisch. */
 	static boolean schmelzbar(ItemStack s) {
 		return s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD) || s.is(Items.ANCIENT_DEBRIS) || s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
@@ -79,6 +82,7 @@ final class Ofen {
 	}
 
 	private static Boolean ende(Minecraft mc, boolean ok, String text) {
+		holzkohle = 0;
 		if (mc.player != null && mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
 			mc.player.closeContainer();
 		}
@@ -103,7 +107,7 @@ final class Ofen {
 	}
 
 	private static Boolean suchen(Minecraft mc, LocalPlayer p) {
-		if (!Werkbank.hat(p, Ofen::schmelzbar)) {
+		if (!Werkbank.hat(p, Ofen::schmelzbar) && !(holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS)))) {
 			return ende(mc, true, "Nichts zu schmelzen.");
 		}
 		if (!Werkbank.hat(p, Ofen::brennstoff)) {
@@ -141,6 +145,7 @@ final class Ofen {
 				}
 				return ende(mc, false, "Hier ist kein Platz für den Ofen.");
 			}
+			ticks = 0;
 			punkt = new Vec3(unten.getX() + Mensch.zufall(0.25, 0.75), unten.getY() + 1, unten.getZ() + Mensch.zufall(0.25, 0.75));
 		}
 		BlockPos ort = unten.above();
@@ -225,6 +230,20 @@ final class Ofen {
 			}
 			if (q != null) {
 				zweiKlicks(mc, p, menu, q, 0);
+				return null;
+			}
+			q = holzkohle > 0 ? inventarSlot(menu, p, s -> s.is(ItemTags.LOGS)) : null;
+			if (q != null) {
+				// Nur ein paar Stämme hineinlegen (Rechtsklick), den Rest zurück ins Inventar
+				klick(mc, p, menu, q, ContainerInput.PICKUP);
+				for (int n = Math.min(holzkohle, menu.getCarried().getCount()); n > 0; n--) {
+					mc.gameMode.handleContainerInput(menu.containerId, 0, 1, ContainerInput.PICKUP, p);
+					holzkohle--;
+				}
+				if (!menu.getCarried().isEmpty()) {
+					klick(mc, p, menu, q, ContainerInput.PICKUP);
+				}
+				pause = Mensch.ticks(8, 16);
 				return null;
 			}
 			// Alles geschmolzen: Brennstoff wieder mitnehmen und zumachen

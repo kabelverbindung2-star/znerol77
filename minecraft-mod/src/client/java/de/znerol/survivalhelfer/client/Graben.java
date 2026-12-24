@@ -182,6 +182,10 @@ final class Graben {
 		if (ticks > 20 * 30) {
 			return drehen("Ich komme hier nicht weiter.");
 		}
+		// Nicht in einen geschützten Bereich oder unter das eigene Haus graben (steht er schon drin, geht er vorher hinaus)
+		if (!Gemerkt.schutz(fuss) && zellen.stream().anyMatch(z -> Gemerkt.schutz(z) || Gemerkt.schutz(z.relative(richtung)))) {
+			return drehen("Hier ist ein geschützter Bereich.");
+		}
 		// Gefahren um die offenen Zellen: Lava/Wasser daneben, Loch im Boden
 		for (BlockPos z : zellen) {
 			BlockState s = level.getBlockState(z);

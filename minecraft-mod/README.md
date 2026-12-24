@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.58.0: **Neuer Modus `!haus`.** Der Hol-Bot sucht einen Platz, holt das Material und baut ein Haus
+    mit Tür, Kisten, Ofen, Fackeln und Weizenfeld. `!haus besser` macht es schöner (Holzboden, Fenster, Licht, Bett; nachts schläft er
+    dort). `!haus zaubern` baut einen Zaubertisch und verzaubert deine Ausrüstung (einfache Verzauberungen, noch ohne Bücherregale).
+    Dazu: `!hol lapis` und `!hol redstone` graben jetzt gezielt in der richtigen Tiefe. Der Bot treibt beim Obsidian nicht mehr in die
+    Lava ab, macht sein Schutzloch erst auf, wenn oben kein Monster mehr wartet, und hält das eigene Feld nicht mehr für geschützt.
   - **Neu in 1.57.0: **Auto-MLG ist viel zuverlässiger.** Er rechnet jeden Sturz genau voraus. Windkugel: im Test 28 von 28 Stürzen ohne
     Schaden (vorher ging es ab 30 Blöcken meistens schief). Süßbeeren, Netz, Ranken und Pulverschnee setzt er früher und legt wenn nötig ein
     bis zwei Blöcke drunter. Der Hol-Bot nimmt jetzt auch Boote, die herumliegen oder am Ufer schwimmen, und merkt Spawn-Schutz sofort.

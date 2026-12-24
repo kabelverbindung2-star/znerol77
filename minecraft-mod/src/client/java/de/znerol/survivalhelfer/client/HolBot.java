@@ -313,7 +313,7 @@ final class HolBot {
 					+ "Ich bin bei " + Durchspielen.stand(mc, mc.player) + ". Sterbe ich oder stoppst du mich, geht es beim nächsten Mal da weiter. "
 					+ "Stoppen: !hol stop";
 		}
-		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu))?")) {
+		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu|zaubern|verzaubern|zaubertisch))?")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
 			}
@@ -323,12 +323,24 @@ final class HolBot {
 			fortschritt = true;
 			Haus.an = true;
 			Haus.feldLaeufe = 0;
+			Haus.ernten = 0;
 			Haus.besser = w.matches(".*(besser|verbessern|schöner)");
+			Haus.zaubern = w.matches(".*(zaubern|zaubertisch)");
+			Zaubern.zuTeuer = 0;
+			Zaubern.verzaubert = 0;
 			GESPERRT.clear();
 			runde = 0;
 			weiterIn = 1;
+			if (Haus.zaubern) {
+				return "Modus \"Haus zaubern\": Steht das Haus noch nicht, baue ich es zuerst. Dann hole ich alles für einen Zaubertisch (Leder, Zuckerrohr, "
+						+ "Diamanten, Obsidian), Lapislazuli dazu, und verzaubere deine gute Ausrüstung. Das dauert. Stoppen: !hol stop";
+			}
+			if (Haus.besser) {
+				return "Modus \"Haus besser\": Steht das Haus noch nicht, baue ich es zuerst. Danach Feld, Holzboden, Fackeln rundherum, Fenster und ein Bett. "
+						+ "Stoppen: !hol stop";
+			}
 			return "Modus \"Haus\": Ich hole Holz und Bruchstein, suche einen flachen Platz und baue ein Haus mit Dach, Tür, Kisten, Ofen und "
-					+ "Fackeln. Stoppst du mich, geht es beim nächsten !haus da weiter. Stoppen: !hol stop";
+					+ "Fackeln, dazu ein Weizenfeld. Stoppst du mich, geht es beim nächsten !haus da weiter. Stoppen: !hol stop";
 		}
 		if (w.matches("(besser|immer besser|fortschritt|endlos|progress|auto)")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
@@ -512,6 +524,14 @@ final class HolBot {
 			goldStarten(anzahl);
 			return "Hol-Bot gräbt bis Höhe -16 und sucht dort Golderz. Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
 		}
+		if (w.matches("(lapis(lazuli)?|redstone)(erz)?")) {
+			boolean lapis = w.startsWith("lapis");
+			if (besteSpitzhacke(p) < (lapis ? 2 : 3)) {
+				return "Für " + (lapis ? "Lapislazuli brauche ich eine Steinspitzhacke." : "Redstone brauche ich eine Eisenspitzhacke.") + " Sag zuerst \"!hol besser\", dann mache ich eine.";
+			}
+			lapisStarten(lapis, anzahl);
+			return "Hol-Bot gräbt bis Höhe " + grabHoehe + " und sucht dort " + sammelName + ". Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
+		}
 		if (w.matches(".*(eisen|iron).*")) {
 			int menge = anzahl;
 			if (besteSpitzhacke(p) < 2) {
@@ -673,7 +693,7 @@ final class HolBot {
 		}
 	}
 
-	private static void reiseStarten(String name) {
+	static void reiseStarten(String name) {
 		art = Art.REISE;
 		danachVerstauen = false;
 		DANACH.clear();
@@ -723,6 +743,9 @@ final class HolBot {
 		if (p == null || !fortschritt) {
 			return false;
 		}
+		if (Haus.an && Haus.zaubern && (s.is(Blocks.LAPIS_ORE) || s.is(Blocks.DEEPSLATE_LAPIS_ORE)) && zaehlen(p, x -> x.is(Items.LAPIS_LAZULI)) < 16) {
+			return true;
+		}
 		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) < 32;
 	}
 
@@ -733,6 +756,17 @@ final class HolBot {
 		sammelName = "Golderz";
 		sammelZiel = Math.max(1, Math.min(64, anzahl > 0 ? anzahl : 4));
 		grabHoehe = -16;
+		zielName = sammelZiel + "x " + sammelName;
+		beginnen();
+	}
+
+	/** Lapis: am häufigsten bei Höhe 0, Redstone ganz unten. */
+	static void lapisStarten(boolean lapis, int anzahl) {
+		art = Art.ERZ;
+		sammelBlock = lapis ? s -> s.is(Blocks.LAPIS_ORE) || s.is(Blocks.DEEPSLATE_LAPIS_ORE) : s -> s.is(Blocks.REDSTONE_ORE) || s.is(Blocks.DEEPSLATE_REDSTONE_ORE);
+		sammelName = lapis ? "Lapiserz" : "Redstone-Erz";
+		sammelZiel = Math.max(1, Math.min(64, anzahl > 0 ? anzahl : 4));
+		grabHoehe = lapis ? 0 : -58;
 		zielName = sammelZiel + "x " + sammelName;
 		beginnen();
 	}
@@ -756,7 +790,7 @@ final class HolBot {
 		beginnen();
 	}
 
-	private static void farmStarten(Predicate<BlockState> was, int anzahl) {
+	static void farmStarten(Predicate<BlockState> was, int anzahl) {
 		art = Art.FARM;
 		sammelBlock = was;
 		sammelName = "reifes Getreide";
@@ -1169,6 +1203,9 @@ final class HolBot {
 			}
 		}
 		if (mc.gui.screen() != null) {
+			if (Zaubern.fenster(mc, p)) {
+				return;
+			}
 			if (phase == Phase.KISTE && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> fenster) {
 				ticks++;
 				kisteAusraeumen(mc, p, fenster);
@@ -1711,7 +1748,7 @@ final class HolBot {
 	}
 
 	/** Holz/Gold/Leder 1, Stein/Kupfer/Kette 2, Eisen 3, Diamant 4, Netherit 5. */
-	private static int stufeVon(ItemStack s) {
+	static int stufeVon(ItemStack s) {
 		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
 		Minecraft mc = Minecraft.getInstance();
 		if (id.equals("golden_boots") && Durchspielen.an && mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.NETHER) {
@@ -1790,6 +1827,10 @@ final class HolBot {
 		boolean tief = todOrt != null && todWelt == net.minecraft.world.level.Level.OVERWORLD && todOrt.getY() < 52;
 		int[] tor = Durchspielen.merk(mc).portalOben;
 		tief |= todOrt != null && todWelt == net.minecraft.world.level.Level.NETHER && tor != null && tor[1] < 52;
+		if (rueckwegOffen && todOrt != null && todWelt == mc.level.dimension() && !p.blockPosition().closerThan(todOrt, 1500)) {
+			rueckwegOffen = false; // viel zu weit: neu besorgen geht schneller
+			melden("Meine Sachen liegen zu weit weg. Ich besorge alles neu.", false);
+		}
 		if (rueckwegOffen && todOrt != null && mc.level.getGameTime() - todZeit < 20 * 60 * 40
 				&& (!tief || stufe(p, "_pickaxe") >= 2 && stufe(p, "_sword") >= 2)) {
 			if (tief && stufe(p, "_pickaxe") == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
@@ -1806,6 +1847,8 @@ final class HolBot {
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
+		} else if (steinpickenNoetig(p)) {
+			plan.add(0, steinpicken()); // sonst hört das Graben gleich wieder auf und er plant immer dasselbe
 		}
 		ausfuehren(mc, plan);
 	}
@@ -1855,7 +1898,7 @@ final class HolBot {
 			}
 		}
 		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
-		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 8 && !sichtbareKohle(p).isEmpty()) {
+		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 6 && !sichtbareKohle(p).isEmpty()) {
 			plan.add(new Object[] {"Kohle (fürs Schmelzen später)", "kohle 6"});
 		}
 		// Bevor es lange unter die Erde geht: genug Essen und Holz (für Stöcke, Werkbank) mitnehmen
@@ -1875,8 +1918,7 @@ final class HolBot {
 			}
 		}
 		if (steinpickenNoetig(p)) {
-			plan.add(new Object[] {"Steinspitzhacken (schonen die aus Eisen)", (Runnable) () -> herstellen(
-					List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 2)), "Steinspitzhacken")});
+			plan.add(steinpicken());
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
 		if (picke >= 2) {
@@ -2266,7 +2308,9 @@ final class HolBot {
 		BlockPos mitte = p.blockPosition();
 		List<BlockPos> kandidaten = new ArrayList<>();
 		for (BlockPos pos : BlockPos.betweenClosed(mitte.offset(-radius, -8, -radius), mitte.offset(radius, 8, radius))) {
-			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos) && !Gemerkt.schutz(pos) && !(art != Art.VERSTAUEN && Gemerkt.gemieden(pos)) && freiLiegend(level, pos)
+			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos)
+					// Das eigene Feld ernten und die eigenen Kisten benutzen darf er
+					&& !(art == Art.FARM || art == Art.VERSTAUEN ? Gemerkt.schutz(pos.getX(), pos.getZ()) : Gemerkt.schutz(pos)) && !(art != Art.VERSTAUEN && Gemerkt.gemieden(pos)) && freiLiegend(level, pos)
 					&& (art == Art.VERSTAUEN || !anLava(level, pos))) {
 				kandidaten.add(pos.immutable());
 			}
@@ -2914,6 +2958,12 @@ final class HolBot {
 	}
 
 	/** Nur noch die Eisenspitzhacke da, aber alles für neue aus Stein dabei? */
+	private static final String STEINPICKEN = "Steinspitzhacken (schonen die aus Eisen)";
+
+	private static Object[] steinpicken() {
+		return new Object[] {STEINPICKEN, (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 2)), "Steinspitzhacken")};
+	}
+
 	private static boolean steinpickenNoetig(LocalPlayer p) {
 		return stufe(p, "_pickaxe") == 3 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) == 0
 				&& zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6
@@ -2925,7 +2975,7 @@ final class HolBot {
 			spitzhackeFehlt(mc, p, Blocks.STONE.defaultBlockState());
 			return;
 		}
-		if (fortschritt && ticks % 40 == 7 && p.onGround() && steinpickenNoetig(p)) {
+		if (fortschritt && ticks % 40 == 7 && p.onGround() && steinpickenNoetig(p) && !gesperrt(mc, STEINPICKEN)) {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			stoppen(mc, null); // kurz neue bauen, dann geht es hier weiter
@@ -2942,7 +2992,7 @@ final class HolBot {
 					phase = Phase.ABBAUEN;
 					ticks = 0;
 					hindernisse = 0;
-					melden((nebenbeiErz(level.getBlockState(block)) ? "Kohle" : sammelName) + " gesehen!", false);
+					melden((nebenbeiErz(level.getBlockState(block)) ? itemName(level.getBlockState(block).getBlock().asItem()) : sammelName) + " gesehen!", false);
 					return;
 				}
 			} else if (art == Art.HERSTELLEN && !ausgraben && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {
@@ -4065,7 +4115,8 @@ final class HolBot {
 	// ------------------------------------------------------------------ Jagen
 
 	private static boolean jagbar(Entity e) {
-		if (Haus.an && Haus.nurSchafe && !(e instanceof net.minecraft.world.entity.animal.sheep.Sheep)) {
+		if (Haus.an && Haus.nurSchafe && !(e instanceof net.minecraft.world.entity.animal.sheep.Sheep)
+				|| Haus.an && Haus.nurKuehe && !(e instanceof net.minecraft.world.entity.animal.cow.AbstractCow)) {
 			return false;
 		}
 		if (spielerJagd && !nebenJagd) {

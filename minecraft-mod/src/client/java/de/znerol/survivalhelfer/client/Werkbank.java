@@ -420,6 +420,7 @@ final class Werkbank {
 				}
 				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
 			}
+			ticks = 0; // erst ab jetzt zählt die Zeit fürs Hinstellen
 			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(0.25, 0.75), tischUnten.getY() + 1,
 					tischUnten.getZ() + Mensch.zufall(0.25, 0.75));
 		}
@@ -493,9 +494,57 @@ final class Werkbank {
 	private static BlockPos nische;
 	private static int nischeTicks;
 
+	/** Unterwegs an Land: so lange schon (-1 = nicht unterwegs). */
+	private static int landTicks = -1;
+
+	/** Im Wasser geht nichts hinzustellen: erst an Land gehen. false = nichts gefunden oder angekommen und immer noch kein Platz. */
+	private static boolean anLand(Minecraft mc, LocalPlayer p) {
+		var level = p.level();
+		if (landTicks < 0) {
+			BlockPos fuss = p.blockPosition(), best = null;
+			double weit = Double.MAX_VALUE;
+			for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-20, -4, -20), fuss.offset(20, 8, 20))) {
+				double d = b.distSqr(fuss);
+				if (d >= weit || !trocken(level, b)) {
+					continue;
+				}
+				int daneben = 0;
+				for (Direction r : Direction.Plane.HORIZONTAL) {
+					daneben += trocken(level, b.relative(r)) ? 1 : 0;
+				}
+				if (daneben >= 2) {
+					weit = d;
+					best = b.immutable();
+				}
+			}
+			if (best == null) {
+				return false;
+			}
+			Reise.zu(best, 0.8);
+			landTicks = 0;
+		}
+		if (++landTicks < 20 * 45 && Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
+			return true;
+		}
+		boolean da = !p.isInWater();
+		landTicks = -1;
+		Reise.stopp();
+		HolBot.tastenLos(mc);
+		return da;
+	}
+
+	private static boolean trocken(net.minecraft.world.level.Level level, BlockPos b) {
+		return level.getBlockState(b).getCollisionShape(level, b).isEmpty() && level.getFluidState(b).isEmpty()
+				&& level.getBlockState(b.above()).getCollisionShape(level, b.above()).isEmpty() && level.getFluidState(b.above()).isEmpty()
+				&& level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP);
+	}
+
 	/** Kein Platz zum Hinstellen (enger Gang, Treppe)? Dann eine kleine Nische in die Wand graben. false = geht nicht. */
 	static boolean nischeGraben(Minecraft mc, LocalPlayer p) {
 		var level = p.level();
+		if (landTicks >= 0 || nische == null && p.isInWater()) {
+			return anLand(mc, p);
+		}
 		if (nische == null || HolBot.frei(level, nische) || nischeTicks > 160) {
 			boolean zuLange = nische != null && nischeTicks > 160;
 			nische = null;
