@@ -114,6 +114,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.60.2: **Kein „[Behalten]“ mehr bei den KI-Bildern.** Die Mod speichert sie jetzt gar nicht mehr. „[Groß ansehen]“ zeigt sie nur an, und beim Verlassen der Welt sind sie weg.
   - **Neu in 1.60.1: **Rutscht nicht mehr in Lava:** Baute der Hol-Bot einen Block direkt an einer Kante ab, konnte er beim Aufsammeln hinunterfallen. Jetzt schleicht er dort durchgehend und geht am Ende erst zurück auf festen Boden.
   - **Neu in 1.60.0: **`!haus besser` legt ein Zuckerrohrbeet an:** Hat der Hol-Bot einen Eimer, gräbt er neben dem Haus ein Wasserloch und pflanzt vier Zuckerrohre rundherum.
     **Sicherer im Wasser:** Vor Ertrunkenen schwimmt er sofort weg, statt im tiefen Wasser zu kämpfen. Beim Suchen läuft er nicht mehr hinaus aufs Meer.

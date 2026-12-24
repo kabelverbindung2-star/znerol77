@@ -7,8 +7,6 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -37,7 +35,7 @@ import net.minecraft.resources.Identifier;
  * für jedes Bild gestartet und danach wieder beendet (so bleibt der Grafikspeicher fürs Spiel frei). Die Mod macht aus dem
  * fertigen Bild farbige Pixel für den Chat. Alles läuft auf dem eigenen PC.
  * Privat (seit 1.56.0): Dateien werden sofort nach dem Lesen gelöscht, beim Verlassen der Welt verschwindet auch der Rest, und nichts davon
- * steht im Protokoll (ChatComponentMixin). Auf der Platte bleibt ein Bild nur mit „[Behalten]“.
+ * steht im Protokoll (ChatComponentMixin). Seit 1.60.2 gibt es auch keinen Knopf zum Speichern mehr.
  */
 final class BildKi {
 	private BildKi() {
@@ -68,7 +66,6 @@ final class BildKi {
 	private static volatile boolean malt;
 	/** Zählt beim Verlassen hoch, damit ein altes Bild nicht in der nächsten Welt auftaucht. */
 	private static volatile int runde;
-	private static boolean behalten;
 	private static String letztes;
 	private static long letzteSaat, gemaltUm;
 	private static DynamicTexture textur;
@@ -83,11 +80,6 @@ final class BildKi {
 					mc.setScreenAndShow(new Gross());
 				}
 			});
-			return 1;
-		})));
-		ClientCommandRegistrationCallback.EVENT.register((dispatcher, kontext) -> dispatcher.register(ClientCommands.literal("kibildbehalten").executes(c -> {
-			Minecraft mc = Minecraft.getInstance();
-			mc.execute(() -> behalten(mc));
 			return 1;
 		})));
 		aufraeumen(); // falls das Spiel beim Malen abgestürzt ist
@@ -111,7 +103,6 @@ final class BildKi {
 			textur = null;
 		}
 		letztes = null;
-		behalten = false;
 		Bild.vergessen();
 		Ki.verlaufLoeschen();
 	}
@@ -134,26 +125,6 @@ final class BildKi {
 			} catch (IOException e) {
 				SurvivalHelfer.LOGGER.warn("Bilder-KI: {} ließ sich nicht löschen", name);
 			}
-		}
-	}
-
-	/** Nur auf Wunsch: das große Bild zu den Screenshots legen. */
-	private static void behalten(Minecraft mc) {
-		if (textur == null || textur.getPixels() == null) {
-			return;
-		}
-		if (behalten) {
-			sagen(mc, "Das Bild liegt schon bei deinen Screenshots.", ChatFormatting.GRAY);
-			return;
-		}
-		try {
-			Path fotos = mc.gameDirectory.toPath().resolve("screenshots");
-			Files.createDirectories(fotos);
-			textur.getPixels().writeToFile(fotos.resolve("ki-" + LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd_HH.mm.ss")) + ".png"));
-			behalten = true;
-			sagen(mc, "Gespeichert, das Bild liegt bei deinen Screenshots.", ChatFormatting.GREEN);
-		} catch (IOException e) {
-			sagen(mc, "Das Speichern hat nicht geklappt: " + e.getMessage(), ChatFormatting.RED);
 		}
 	}
 
@@ -320,16 +291,12 @@ final class BildKi {
 		textur = new DynamicTexture(() -> "ki_bild", bild);
 		mc.getTextureManager().register(GROSS, textur);
 		textur.upload();
-		behalten = false;
 		sagen(mc, "Hier ist dein Bild: „" + thema + "“", ChatFormatting.WHITE);
 		Pixel.zeigen(mc, new Pixel.Motiv(thema, farben));
 		if (mc.player != null) {
 			mc.player.sendSystemMessage(Component.empty().append(Component.literal("[Groß ansehen]").withStyle(s -> s.withColor(ChatFormatting.LIGHT_PURPLE)
 					.withClickEvent(new ClickEvent.RunCommand("/kibildgross"))
-					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Das echte Bild"))))).append(Component.literal("  "))
-					.append(Component.literal("[Behalten]").withStyle(s -> s.withColor(ChatFormatting.GOLD)
-							.withClickEvent(new ClickEvent.RunCommand("/kibildbehalten"))
-							.withHoverEvent(new HoverEvent.ShowText(Component.literal("Speichert es bei deinen Screenshots. Sonst ist es weg, wenn du die Welt verlässt."))))));
+					.withHoverEvent(new HoverEvent.ShowText(Component.literal("Das echte Bild. Es wird nicht gespeichert und ist weg, wenn du die Welt verlässt."))))));
 		}
 	}
 
