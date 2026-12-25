@@ -1524,6 +1524,17 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		if (LavaNot.loeschen(mc, p, level)) {
+			if (behaelterOffen(mc)) {
+				p.closeContainer();
+			}
+			Werkbank.abbrechen(mc);
+			Sicht.loslassen(mc);
+			mc.options.keyUse.setDown(false);
+			oben(p, "löscht das Feuer", ChatFormatting.AQUA);
+			unterbrochen = true;
+			return;
+		}
 		// In Lava: sofort heraus, alles andere ist egal
 		boolean imFeuer = imFeuer(p) && !Stellung.steht(p); // in der Deckung löscht er es
 		if (lavaRaus != null && !imFeuer && !p.isInLava() && (p.onGround() || --lavaZeit < 0)) {
@@ -1538,27 +1549,23 @@ final class HolBot {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			mc.options.keyUse.setDown(false);
-			if (lavaRaus == null || (p.isInLava() || imFeuer) && p.tickCount % 10 == 0) {
+			if (p.isInLava()) {
+				lavaZeit = 30; // auch beim Sprung über den Rand weiter dorthin
+				lavaRaus = p.blockPosition();
+				inLava = 12;
+			}
+			if (inLava > 0 && !p.onGround() && !imFeuer || p.isInLava()) {
+				inLava--;
+				oben(p, LavaNot.tick(mc, p, level), ChatFormatting.RED);
+				unterbrochen = true;
+				return;
+			}
+			if (inLava > 0 || lavaRaus == null || imFeuer && p.tickCount % 10 == 0) {
+				inLava = 0;
+				LavaNot.vergessen();
 				lavaRaus = Reise.rettung(level, p.blockPosition());
 			}
-			lavaZeit = p.isInLava() ? 30 : lavaZeit; // auch beim Sprung über den Rand weiter dorthin
-			inLava = p.isInLava() ? inLava + 1 : 0;
 			BlockPos raus = lavaRaus;
-			// Lavagrube ohne erreichbaren Rand: einen Block neben sich in die Lava setzen und daraufsteigen
-			if (p.isInLava() && (raus == null || inLava > 30) && Werkbank.hat(p, Werkbank::bauBlock)) {
-				for (Direction d : Direction.Plane.HORIZONTAL) {
-					BlockPos b = BlockPos.containing(p.getX(), p.getY() + 0.2, p.getZ()).relative(d);
-					if (level.getFluidState(b).is(net.minecraft.tags.FluidTags.LAVA) && frei(level, b.above()) && frei(level, b.above(2))
-							&& !level.getFluidState(b.above()).is(net.minecraft.tags.FluidTags.LAVA)) {
-						Griff.schnellNehmen(mc, p, Werkbank::bauBlock);
-						Griff.setzen(mc, p, b, Werkbank::bauBlock);
-						mc.options.keyJump.setDown(true);
-						oben(p, "setzt einen Block in die Lava", ChatFormatting.RED);
-						unterbrochen = true;
-						return;
-					}
-				}
-			}
 			oben(p, imFeuer && !p.isInLava() ? "geht aus dem Feuer" : "rettet sich aus der Lava", ChatFormatting.RED);
 			if (raus != null) {
 				gehe(mc, p, Vec3.atBottomCenterOf(raus), true);

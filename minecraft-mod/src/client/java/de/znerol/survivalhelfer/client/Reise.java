@@ -550,6 +550,7 @@ final class Reise {
 	private static float gehBlick = 12F;
 	private static int blickWechsel;
 	private static boolean brueckeRueckwaerts;
+	private static int zuTief;
 	private static BlockPos turmAb;
 	/** Stellen, die nicht geklappt haben: Aufschlag für die nächste Suche. */
 	/** Zellen, um die er aus Erfahrung einen Bogen macht ({@link Lernen}): auch nicht quer darüber abkürzen. */
@@ -881,6 +882,16 @@ final class Reise {
 		} else {
 			abseits = 0;
 		}
+		// Eine Stufe hinuntergefallen: der nächste Schritt ist jetzt zu hoch, da hilft kein Hüpfen
+		if (p.onGround() && !schwimmt && !(weite == 0 && dy > 0) && art(level, nach.below()).typ == FEST && bodenHoehe(level, nach) - p.getY() > 1.3
+				|| p.onGround() && !schwimmt && weite > 0 && nach.getY() - p.getY() > 1.6) {
+			if (++zuTief > 12) {
+				zuTief = 0;
+				return misslungen(mc, p, "zu tief");
+			}
+		} else if (p.onGround()) {
+			zuTief = 0;
+		}
 		if (schrittTicks > 20 * (p.isUnderWater() ? 60 : 25)) { // unter Wasser gräbt man viel langsamer
 			return misslungen(mc, p, "dauert zu lange");
 		}
@@ -1034,7 +1045,9 @@ final class Reise {
 
 		// Steckt er fest?
 		if (schrittTicks % 25 == 0) {
-			if (p.position().distanceTo(letztePos) < 0.35 && ++stecken >= 3) {
+			// Hüpft er nur auf der Stelle (die Stufe ist zu hoch), kommt er auch nicht voran
+			Vec3 vor = p.position().subtract(letztePos);
+			if (vor.horizontalDistance() < 0.35 && Math.abs(vor.y) < 1.35 && ++stecken >= 3) {
 				if (i < weg.size()) {
 					Lernen.hing(weg.get(i));
 				}

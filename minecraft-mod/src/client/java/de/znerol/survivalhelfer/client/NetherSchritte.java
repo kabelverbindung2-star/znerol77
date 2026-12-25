@@ -205,7 +205,7 @@ final class NetherSchritte {
 				was = "holt eine Lohenrute";
 				return null;
 			}
-			if (spawner == null && m.spawner != null) {
+			if (spawner == null && m.spawner != null && p.blockPosition().closerThan(Durchspielen.ort(m.spawner), 900)) { // weiter weg: hier eine neue Festung suchen geht schneller
 				spawner = Durchspielen.ort(m.spawner);
 			}
 			if (spawner != null) {
