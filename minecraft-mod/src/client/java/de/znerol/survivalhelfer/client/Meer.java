@@ -23,6 +23,9 @@ final class Meer {
 
 	private static float richtung = Float.NaN;
 	private static int ruhe, neu;
+	/** Wohin er wollte, und wie oft er zuletzt schon umkehren musste. */
+	private static Reise.Ziel wollteHin;
+	private static int fluchten, letzteFlucht;
 
 	private static boolean nass(ClientLevel level, int x, int z) {
 		int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1;
@@ -91,6 +94,15 @@ final class Meer {
 				return false;
 			}
 			Sicht.loslassen(mc);
+			if (Math.abs(p.tickCount - letzteFlucht) > 20 * 90) {
+				fluchten = 0;
+				wollteHin = null;
+			}
+			fluchten++;
+			letzteFlucht = p.tickCount;
+			if (Reise.unterwegs() && Reise.ziel() != null) {
+				wollteHin = Reise.ziel();
+			}
 			Reise.stopp();
 			neu = 0;
 		}
@@ -116,6 +128,9 @@ final class Meer {
 	private static float suchen(ClientLevel level, LocalPlayer p, List<Entity> feinde) {
 		float beste = richtung;
 		double wenig = 1e9;
+		// Schon einmal umgekehrt und wieder dieselben getroffen: nicht hin und her, sondern an ihnen vorbei zum Ziel. Kraulend ist er schneller als sie
+		boolean vorbei = fluchten >= 2 && wollteHin != null && p.getFoodData().getFoodLevel() > 6;
+		double rest = vorbei ? wollteHin.rest(p.getBlockX(), p.getBlockY(), p.getBlockZ()) : 0;
 		for (int i = 0; i < 24; i++) {
 			float w = i * 15F;
 			Vec3 r = Vec3.directionFromRotation(0, w);
@@ -130,6 +145,9 @@ final class Meer {
 					wert = k + (hoch > 3 ? 8 : 0); // Steilküste: da kommt er nicht gleich hinauf
 					break;
 				}
+			}
+			if (vorbei) {
+				wert = wert * 0.4 + (wollteHin.rest(Mth.floor(p.getX() + r.x * 40), p.getBlockY(), Mth.floor(p.getZ() + r.z * 40)) - rest);
 			}
 			for (Entity e : feinde) {
 				Vec3 hin = e.position().subtract(p.position()).multiply(1, 0, 1);

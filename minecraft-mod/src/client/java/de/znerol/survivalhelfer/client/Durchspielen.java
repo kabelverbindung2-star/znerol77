@@ -68,6 +68,8 @@ final class Durchspielen {
 		/** Nether-Gebiete (432er-Raster), in denen er schon war. */
 		List<int[]> gebiete = new ArrayList<>();
 		boolean gewonnen;
+		/** Wo seine Sachen seit dem letzten Tod liegen: x, y, z, Welt (0 oben, 1 Nether), Spielzeit in Sekunden. */
+		int[] tod;
 		/** Bei den Lohen wurde es brenzlig: mit 12 Augen auskommen (in den meisten Portalen stecken schon ein paar). */
 		boolean sparsam;
 		/** So viele Rahmen am Endportal sind noch leer; -1 = noch nicht gesehen. */
@@ -108,6 +110,16 @@ final class Durchspielen {
 			m.wasser.add(new int[] {b.getX(), b.getY(), b.getZ()});
 			speichern();
 		}
+	}
+
+	/** Wo die Sachen liegen, auch nach einem Neustart noch wissen. {@code ort} null = erledigt. */
+	static void todMerken(Minecraft mc, BlockPos ort, net.minecraft.resources.ResourceKey<Level> welt, long zeit) {
+		if (!an || ort == null && merk(mc).tod == null) {
+			return;
+		}
+		merk(mc).tod = ort == null || welt != Level.OVERWORLD && welt != Level.NETHER ? null
+				: new int[] {ort.getX(), ort.getY(), ort.getZ(), welt == Level.NETHER ? 1 : 0, (int) (zeit / 20)};
+		speichern();
 	}
 
 	private static Path datei() {
@@ -487,6 +499,11 @@ final class Durchspielen {
 		private int sammeln;
 		private int fehler;
 
+		private static String ende(Minecraft mc, String s) {
+			todMerken(mc, null, null, 0);
+			return s;
+		}
+
 		Zurueck(BlockPos ort, net.minecraft.resources.ResourceKey<Level> welt) {
 			this.ort = ort;
 			this.welt = welt;
@@ -495,19 +512,19 @@ final class Durchspielen {
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			ticks++;
-			if (ticks > 20 * 60 * 14) {
-				return "!Der Weg zu meinen Sachen dauert zu lange, ich fange neu an.";
+			if (ticks > 20 * 60 * 25) {
+				return ende(mc, "!Der Weg zu meinen Sachen dauert zu lange, ich fange neu an.");
 			}
 			if (welt != null && level.dimension() != welt) {
 				if (welt == Level.END || level.dimension() == Level.END || (welt == Level.NETHER ? merk(mc).portalOben : merk(mc).portalNether) == null) {
-					return "!Zu meinen Sachen komme ich nicht mehr.";
+					return ende(mc, "!Zu meinen Sachen komme ich nicht mehr.");
 				}
 				if (portal == null) {
 					portal = new NetherSchritte.DurchPortal(welt == Level.NETHER);
 				}
 				String r = portal.tick(mc, p, level);
 				was = "geht zu seinen Sachen zurück (durchs Portal)";
-				return r != null && r.startsWith("!") ? r : null;
+				return r != null && r.startsWith("!") ? ende(mc, r) : null;
 			}
 			double d = Math.sqrt(p.blockPosition().distSqr(ort));
 			was = "läuft zu seinen Sachen zurück (" + (int) d + " m)";
@@ -518,7 +535,7 @@ final class Durchspielen {
 					da++;
 					HolBot.tastenLos(mc);
 				}
-				return da > 30 ? "Ich habe meine Sachen wieder." : null;
+				return da > 30 ? ende(mc, "Ich habe meine Sachen wieder.") : null;
 			}
 			if (!Reise.unterwegs()) {
 				if (Math.hypot(ort.getX() - p.getX(), ort.getZ() - p.getZ()) > 120) {
@@ -528,7 +545,7 @@ final class Durchspielen {
 				}
 			}
 			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++fehler > 4) {
-				return "!Ich komme nicht zu meinen Sachen.";
+				return ende(mc, "!Ich komme nicht zu meinen Sachen.");
 			}
 			return null;
 		}

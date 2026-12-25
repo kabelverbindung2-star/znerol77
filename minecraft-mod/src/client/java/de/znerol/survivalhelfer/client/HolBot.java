@@ -1474,6 +1474,7 @@ final class HolBot {
 					rueckwegOffen = false;
 					melden("Meine Sachen liegen direkt am Lohen-Spawner. Ohne Rüstung hole ich sie nicht, ich rüste mich neu aus.", false);
 				}
+				Durchspielen.todMerken(mc, rueckwegOffen ? todOrt : null, todWelt, todZeit);
 			}
 			stoppen(mc, "Gestoppt: Du bist gestorben." + Lernen.nachTod());
 			return;
@@ -2366,6 +2367,13 @@ final class HolBot {
 		anziehen(mc, p);
 		runde++;
 		List<Object[]> plan = new ArrayList<>(); // {Name, Befehl (String) oder Runnable}
+		int[] tod = Durchspielen.an ? Durchspielen.merk(mc).tod : null;
+		if (todOrt == null && tod != null) { // Spiel zwischendurch neu gestartet
+			todOrt = new BlockPos(tod[0], tod[1], tod[2]);
+			todWelt = tod[3] == 1 ? net.minecraft.world.level.Level.NETHER : net.minecraft.world.level.Level.OVERWORLD;
+			todZeit = tod[4] * 20L;
+			rueckwegOffen = true;
+		}
 		// Sachen altern nur, solange jemand in der Nähe ist. Liegen sie tief unten, braucht er zuerst wieder Werkzeug
 		boolean tief = todOrt != null && todWelt == net.minecraft.world.level.Level.OVERWORLD && todOrt.getY() < 52;
 		int[] tor = Durchspielen.merk(mc).portalOben;
