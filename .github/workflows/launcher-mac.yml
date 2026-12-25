@@ -156,11 +156,11 @@ jobs:
           ditto "$RUNNER_TEMP/app/SO4-Launcher.app" ~/Applications/SO4-Launcher.app
           open ~/Applications/SO4-Launcher.app && sleep 15 && screencapture -x bilder/launcher.png
           pkill -f 'Contents/MacOS/SO4-Launcher' || true
-          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 230 > bilder/spiel.log 2>&1 &
-          sleep 215; screencapture -x bilder/spiel.png; wait || true
-          grep -o 'Message><!\[CDATA\[.*' bilder/spiel.log | tail -40 | cut -c1-200
+          echo "=== mit Mods"; node test/mac-spiel.mjs "$RUNNER_TEMP/Application Support/lt" 120 bilder/spiel.png
+          echo "=== ohne Mods"; node test/mac-spiel.mjs "$RUNNER_TEMP/Application Support/lt" 100 bilder/ohne.png ohne
+          system_profiler SPDisplaysDataType | head -30
           # Klein in das Protokoll, zum Nachsehen ohne Download
-          for b in launcher spiel; do
+          for b in launcher spiel ohne; do
             sips -s format jpeg -s formatOptions 45 -Z 1000 "bilder/$b.png" --out "$RUNNER_TEMP/$b.jpg" > /dev/null
             echo "BILD-$b-ANFANG"; base64 -b 4000 -i "$RUNNER_TEMP/$b.jpg"; echo "BILD-$b-ENDE"
           done
