@@ -114,6 +114,7 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.79.0: **Der Hol-Bot spielt schlauer (ohne Hacks).** Er schläft nachts in einem kleinen Zimmer unter der Erde, benutzt bis zu 4 Öfen auf einmal und gräbt sich zur Lava hinunter, wenn er oben keine sieht. Witherskelette besiegt er jetzt mit Schild und Abstand, auch zwei auf einmal. Er merkt sich, wo die Netherfestung ist und welche Teile er schon abgesucht hat, und erkennt einen Spawner sofort. Bei der Suche nach Tieren läuft er nicht mehr im Kreis.
   - **Neu in 1.78.0: **Der Hol-Bot kämpft gegen Endermen wie ein Profi – und holt wieder Enderperlen.** In 1.77.0 konnte er wegen eines Fehlers keine Perlen holen, das ist behoben. Er fängt den Schlag mit dem Schild ab und schlägt dann selbst zu (im Test 10 Endermen hintereinander besiegt, ohne zu sterben).
   - Er passt beim Kämpfen auf Abgründe und Lava auf und baut sich auf Brücken nicht mehr den Boden weg.
   - **Neu in 1.77.0: **Der Hol-Bot besiegt den Enderdrachen allein – ohne Hacks.** Er nutzt nur noch, was ein normaler Spieler auch sieht. Er schießt die Kristalle ab, bricht die Käfige auf und geht danach durchs Portal nach Hause (im Test 2 Siege hintereinander, der letzte in gut 7 Minuten).
