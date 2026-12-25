@@ -61,6 +61,8 @@ final class Durchspielen {
 		List<int[]> festungTeile = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
 		List<int[]> lava = new ArrayList<>();
+		/** Wasser, das er unterwegs gesehen hat (für den Eimer). */
+		List<int[]> wasser = new ArrayList<>();
 		/** Augen-Würfe: {x, z, Richtung x, Richtung z}. */
 		List<double[]> wuerfe = new ArrayList<>();
 		/** Nether-Gebiete (432er-Raster), in denen er schon war. */
@@ -86,6 +88,24 @@ final class Durchspielen {
 		}
 		if (m.lava.size() < 40 && m.lava.stream().noneMatch(x -> ort(x).closerThan(b, 24)) && Obsidian.see(level, b)) {
 			m.lava.add(new int[] {b.getX(), b.getY(), b.getZ()});
+			speichern();
+		}
+	}
+
+	/** Unterwegs Wasser gesehen: merken, für das Netherportal braucht er später einen vollen Eimer. */
+	static void wasserGesehen(ClientLevel level, BlockPos b) {
+		if (!an || !level.getFluidState(b).isSource() || !level.getBlockState(b.above()).isAir()) {
+			return;
+		}
+		Merk m = merk(Minecraft.getInstance());
+		if (m.wasser == null) {
+			m.wasser = new ArrayList<>();
+		}
+		if (m.portalOben == null && m.wasser.stream().noneMatch(x -> ort(x).closerThan(b, 32))) {
+			if (m.wasser.size() >= 40) {
+				m.wasser.remove(0);
+			}
+			m.wasser.add(new int[] {b.getX(), b.getY(), b.getZ()});
 			speichern();
 		}
 	}
@@ -726,8 +746,40 @@ final class Durchspielen {
 
 	/** Eimer an einer Wasserquelle füllen. */
 	static final class WasserHolen extends Basis {
-		private BlockPos quelle;
+		private BlockPos quelle, bekannt;
 		private int versuche;
+		private final List<BlockPos> weg = new ArrayList<>();
+
+		/** Nichts zu sehen: zum nächsten Wasser, das er von unterwegs kennt. Hoch laufen dauert länger als geradeaus. */
+		private boolean zuBekanntem(Minecraft mc, LocalPlayer p) {
+			Merk m = merk(mc);
+			if (bekannt == null && m.wasser != null) {
+				double nah = 260;
+				for (int[] x : m.wasser) {
+					BlockPos o = ort(x);
+					double d = Math.sqrt(o.distSqr(p.blockPosition())) + Math.abs(o.getY() - p.getY());
+					if (d < nah && !weg.contains(o)) {
+						nah = d;
+						bekannt = o;
+					}
+				}
+				if (bekannt != null) {
+					HolBot.melden("Ich habe unterwegs Wasser gesehen, da gehe ich hin.", false);
+					Reise.zu(bekannt, 5);
+				}
+			}
+			if (bekannt == null) {
+				return false;
+			}
+			was = "geht zu dem Wasser, das er gesehen hat";
+			if (!Reise.unterwegs() || Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+				weg.add(bekannt); // da und nichts gefunden, oder kein Weg
+				bekannt = null;
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+			}
+			return true;
+		}
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
@@ -750,8 +802,12 @@ final class Durchspielen {
 					List<BlockPos> himmel = l.stream().filter(b -> level.canSeeSky(b.above())).toList();
 					List<BlockPos> wahl = himmel.isEmpty() || !level.canSeeSky(p.blockPosition()) ? l : himmel;
 					quelle = wahl.get(Math.min(wahl.size() - 1, versuche * 7));
+					bekannt = null;
 					Reise.zu(quelle, 2.8);
 				} else {
+					if (zuBekanntem(mc, p)) {
+						return null;
+					}
 					was = "sucht Wasser";
 					return weiterziehen(mc, p, 90) ? null : "!Ich komme hier nicht weiter.";
 				}

@@ -93,6 +93,9 @@ final class Gesehen {
 			}
 			BlockState s = level.getBlockState(m);
 			if (!s.isAir()) {
+				if (merken != null && wasser == 0 && s.is(Blocks.WATER) && level.dimension() == Level.OVERWORLD) {
+					Durchspielen.wasserGesehen(level, m.immutable());
+				}
 				if (merken != null && wichtig(s)) {
 					merken.put(m.asLong(), Boolean.TRUE);
 					if (s.is(Blocks.LAVA) && level.dimension() == Level.OVERWORLD) {
