@@ -75,6 +75,8 @@ a { color: var(--tuerkis); }
   display: flex; align-items: center; padding-left: 16px;
   font-size: 12px; color: var(--dunkel); letter-spacing: 0.04em;
 }
+/* Mac: die Knöpfe sitzen links */
+.mac .ziehleiste { padding-left: 84px; }
 
 .laden { display: grid; place-items: center; height: 100%; color: var(--grau); }
 .app { position: relative; display: flex; height: 100%; padding: var(--leiste) 12px 12px; gap: 12px; }

@@ -1,0 +1,108 @@
+name: Launcher für den Mac
+
+# Baut den Launcher auf einem echten Intel-Mac, startet Minecraft mit der Mod kurz an, prüft das Selbst-Update und legt
+# alles in die feste Release "launcher-mac". Von dort holt sich der Mac-Launcher seine Updates (kern/macupdate.ts).
+on:
+  push:
+    branches:
+      - claude/focused-babbage-mtg0w4
+    paths:
+      - 'minecraft-launcher/**'
+      - '.github/workflows/launcher-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: launcher-mac
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    env:
+      GH_TOKEN: ${{ github.token }}
+      V: 0.5.${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: minecraft-launcher/package-lock.json
+
+      - name: Veröffentlichte Mod holen (neuere lädt der Launcher später selbst)
+        run: |
+          mkdir -p minecraft-mod/build/libs
+          for i in 1 2 3 4 5; do
+            gh release download saskia-client --repo "$GITHUB_REPOSITORY" -p 'survival-helfer-*.jar' -D minecraft-mod/build/libs --clobber && break
+            sleep 20
+          done
+          ls -la minecraft-mod/build/libs/*.jar
+
+      - name: Launcher bauen und prüfen
+        working-directory: minecraft-launcher
+        run: |
+          npm ci
+          npm version "$V" --no-git-tag-version
+          npm run typecheck
+          npm test
+          npm run build
+
+      - name: Minecraft mit dem Launcher-Kern laden (Mac)
+        working-directory: minecraft-launcher
+        run: npx tsx test/kern-test.ts "$RUNNER_TEMP/Application Support/lt"
+
+      - name: Minecraft kurz starten (Fabric und Mod laden?)
+        working-directory: minecraft-launcher
+        run: node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt"
+
+      - name: App packen
+        working-directory: minecraft-launcher
+        run: |
+          npx electron-builder --mac --x64 --publish never
+          ls -la release release/mac
+
+      - name: Startet die App, und tauscht sie sich bei einem Update selbst aus?
+        working-directory: minecraft-launcher
+        run: npx tsx test/mac-update-test.ts "$(ls -d "$PWD"/release/mac/*.app)" "$RUNNER_TEMP/Programme Test"
+
+      - name: Bilder vom Launcher und vom Spiel (nur zum Anschauen)
+        continue-on-error: true
+        working-directory: minecraft-launcher
+        run: |
+          mkdir -p bilder
+          open "$(ls -d "$PWD"/release/mac/*.app)" && sleep 12 && screencapture -x bilder/launcher.png
+          pkill -f 'Contents/MacOS/SO4-Launcher' || true
+          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 100 > bilder/spiel.log 2>&1 &
+          sleep 90; screencapture -x bilder/spiel.png; wait || true
+          tail -40 bilder/spiel.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-bilder
+          path: minecraft-launcher/bilder
+          retention-days: 7
+
+      - name: Veröffentlichen
+        working-directory: minecraft-launcher/release
+        run: |
+          R="$GITHUB_REPOSITORY"
+          ZIP="SO4-Launcher-Mac-$V.zip"
+          ditto -c -k --sequesterRsrc --keepParent "$(ls -d mac/*.app)" "$ZIP"
+          cp "$ZIP" SO4-Launcher-Mac.zip
+          printf '{"version":"%s","datei":"%s","sha256":"%s"}\n' "$V" "$ZIP" "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" > mac.json
+          cat mac.json
+          gh release view launcher-mac --repo "$R" > /dev/null 2>&1 || gh release create launcher-mac --repo "$R" \
+            --target "$GITHUB_SHA" --latest=false --title "SO₄²⁻ Launcher für den Mac (Updates)" \
+            --notes "Automatisch gebaut. Zum Installieren: SO4-Launcher-Mac.zip. Der installierte Launcher holt sich Updates von hier selbst."
+          # Erst die neue App, dann die Angabe dazu, dann alte Versionen weg: so passt immer alles zusammen
+          gh release upload launcher-mac "$ZIP" --repo "$R" --clobber
+          gh release upload launcher-mac mac.json SO4-Launcher-Mac.zip --repo "$R" --clobber
+          gh release view launcher-mac --repo "$R" --json assets --jq '.assets[].name' | grep -E '^SO4-Launcher-Mac-[0-9.]+\.zip$' | grep -vx "$ZIP" | while read -r a; do
+            gh release delete-asset launcher-mac "$a" --repo "$R" --yes
+          done

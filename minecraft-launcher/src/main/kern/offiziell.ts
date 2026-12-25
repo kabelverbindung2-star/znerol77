@@ -80,7 +80,7 @@ export async function launcherProgramm(): Promise<string | null> {
       join(minecraftOrdner(), 'launcher', 'MinecraftLauncher.exe')
     )
   } else if (process.platform === 'darwin') {
-    kandidaten.push('/Applications/Minecraft.app')
+    kandidaten.push('/Applications/Minecraft.app', join(homedir(), 'Applications', 'Minecraft.app'))
   } else {
     kandidaten.push('/usr/bin/minecraft-launcher', join(homedir(), '.local', 'bin', 'minecraft-launcher'))
   }

@@ -39,7 +39,7 @@ jobs:
         run: |
           VOR="${{ github.event.before }}"
           if [ -n "$VOR" ] && git cat-file -e "$VOR^{commit}" 2>/dev/null \
-            && git diff --quiet "$VOR" "${{ github.sha }}" -- minecraft-launcher .github/workflows/launcher-windows.yml; then
+            && git diff --quiet "$VOR" "${{ github.sha }}" -- minecraft-launcher ':!minecraft-launcher/test' ':!minecraft-launcher/README.md' ':!minecraft-launcher/scripts/mac-signieren.cjs' ':!minecraft-launcher/src/main/kern/macupdate.ts'; then
             echo "launcher=nein" >> "$GITHUB_OUTPUT"
           else
             echo "launcher=ja" >> "$GITHUB_OUTPUT"
@@ -58,7 +58,19 @@ jobs:
 
       - name: Mod bauen
         working-directory: minecraft-mod
-        run: ./gradlew.bat build mrpack --no-daemon
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Ist diese Version schon veröffentlicht, wird genau die genommen: ein Zwischenstand darf nie unter einer alten Nummer erscheinen
+          V=$(grep "^version=" gradle.properties | cut -d= -f2 | tr -d '\r')
+          mkdir -p build/libs build/distributions
+          if gh release download saskia-client --repo "${{ github.repository }}" -p "survival-helfer-$V.jar" -D build/libs --clobber \
+            && gh release download saskia-client --repo "${{ github.repository }}" -p "survival-helfer-$V.mrpack" -D build/distributions --clobber; then
+            echo "Mod $V ist schon veröffentlicht, sie bleibt, wie sie ist"
+          else
+            ./gradlew.bat build mrpack --no-daemon
+          fi
 
       - name: Launcher-Pakete installieren
         working-directory: minecraft-launcher

@@ -22,6 +22,7 @@ interface Zustand {
   beschaeftigt: boolean
   verschluesselung: boolean
   ramGesamtMb: number
+  system: string
   modVersion: string
 }
 
@@ -1140,7 +1141,7 @@ function BildKi(p: { fehler: (t: string | null) => void }): JSX.Element {
 function ramTipp(gesamtMb: number, jetztMb: number): string {
   const empfohlen = gesamtMb >= 16384 ? 6144 : gesamtMb >= 8192 ? 4096 : 3072
   if (jetztMb > gesamtMb / 2) {
-    return 'Das ist mehr als die Hälfte, dann wird Windows langsam.'
+    return 'Das ist mehr als die Hälfte, dann wird der Computer langsam.'
   }
   if (jetztMb < 3072) {
     return 'Etwas wenig, mit Mods kann es ruckeln.'
@@ -1235,6 +1236,7 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
         </button>
       </div>
 
+      {p.zustand.system === 'win32' && (
       <div className="einstellung">
         <div>
           <div className="karte-titel">Im Minecraft-Launcher automatisch „Spielen“ drücken</div>
@@ -1244,6 +1246,7 @@ function EinstellungenSeite(p: { zustand: Zustand; setZustand: (z: Zustand) => v
           <span />
         </button>
       </div>
+      )}
 
       <div className="einstellung">
         <div>

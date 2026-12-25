@@ -35,3 +35,14 @@ nsis:
 publish:
   provider: generic
   url: https://github.com/kabelverbindung2-star/znerol77/releases/download/launcher-update
+mac:
+  # Ohne bezahltes Apple-Entwicklerkonto: nur „ad hoc“ signiert (scripts/mac-signieren.cjs). Beim ersten Öffnen: Rechtsklick → Öffnen.
+  identity: null
+  category: public.app-category.games
+  icon: build/icon.png
+  minimumSystemVersion: '11.0'
+  target:
+    - target: dir
+      arch:
+        - x64
+afterPack: scripts/mac-signieren.cjs

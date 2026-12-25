@@ -25,7 +25,7 @@ import { AbbruchFehler } from './kern/netz'
 import { kiStand, kiStarten, modellLaden, MODELLE } from './kern/ki'
 import { bildKiLaden, bildKiLoeschen, bildKiStand } from './kern/bildki'
 import { besterModOrdner, modAktualisieren } from './kern/modupdate'
-import { launcherSuchen, updatesStarten } from './update'
+import { inProgrammeLegen, launcherSuchen, updatesStarten } from './update'
 
 /** Die Minecraft-Version, für die die Mod gebaut ist. */
 const MC_VERSION = '26.2'
@@ -90,11 +90,12 @@ async function einstellungenSpeichern(): Promise<void> {
 
 /** Das Anmelde-Token wird nur verschlüsselt gespeichert (Windows: an dein Benutzerkonto gebunden). */
 async function anmeldungLaden(): Promise<void> {
-  if (!safeStorage.isEncryptionAvailable()) {
-    return
-  }
   try {
     const roh = await readFile(join(basis, 'konto.dat'))
+    // Erst nachsehen, ob es etwas gibt: Auf dem Mac fragt der Schlüsselbund sonst umsonst nach dem Passwort
+    if (roh.length === 0 || !safeStorage.isEncryptionAvailable()) {
+      return
+    }
     anmeldung = JSON.parse(safeStorage.decryptString(roh)) as Gespeichert
   } catch {
     anmeldung = null
@@ -154,6 +155,7 @@ function fensterOeffnen(): void {
     // Moderne Titelleiste: eigene dunkle Fläche, die Fenster-Knöpfe zeichnet das System darüber
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#07070a', symbolColor: '#d4d4d8', height: 40 },
+    trafficLightPosition: { x: 14, y: 13 },
     title: 'SO₄²⁻',
     webPreferences: {
       preload: join(__dirname, '../preload/index.mjs'),
@@ -189,7 +191,9 @@ function zustand(): unknown {
     basis,
     laeuft: spiel !== null,
     beschaeftigt: arbeit !== null,
-    verschluesselung: safeStorage.isEncryptionAvailable(),
+    // Der Mac hat immer einen Schlüsselbund; schon das Nachfragen kann dort ein Passwortfenster öffnen
+    verschluesselung: process.platform === 'darwin' || safeStorage.isEncryptionAvailable(),
+    system: process.platform,
     ramGesamtMb: Math.round(totalmem() / 1024 / 1024),
     modVersion
   }
@@ -643,6 +647,9 @@ ipcMain.handle('link', (_e, url: string) => {
 // ------------------------------------------------------------------ Start
 
 app.whenReady().then(async () => {
+  if (await inProgrammeLegen()) {
+    return
+  }
   await einstellungenLaden()
   await anmeldungLaden()
   await modVersionLesen()
@@ -651,6 +658,13 @@ app.whenReady().then(async () => {
   // Neue Mod gleich im Hintergrund holen, dann geht SPIELEN sofort los
   void modHolen()
   setInterval(() => void modHolen(), 30 * 60 * 1000)
+})
+
+// Mac: Klick aufs Symbol im Dock, während nur noch das Spiel läuft
+app.on('activate', () => {
+  if (app.isReady() && fenster === null && spiel) {
+    fensterOeffnen()
+  }
 })
 
 app.on('window-all-closed', () => {
