@@ -313,11 +313,11 @@ final class BotKampf {
 		// Schild gegen gespannte Bögen, explodierende Creeper und Spieler, während wir noch nicht schlagen können
 		boolean bereit = p.getAttackStrengthScale(0.5F) >= 0.92F;
 		boolean schild = p.getOffhandItem().is(Items.SHIELD) && blockenSinnvoll(p, ziel, d, bereit);
-		boolean ender = ziel instanceof net.minecraft.world.entity.monster.EnderMan;
+		boolean ender = EnderDuell.imTakt(ziel);
 		if (ender) {
 			// Im Takt: Er schlägt einmal pro Sekunde. Den Schlag mit dem Schild abfangen, dann ist Zeit für ein bis zwei eigene
 			takt((LivingEntity) ziel, p);
-			schild = p.getOffhandItem().is(Items.SHIELD) && Endermen.boese((net.minecraft.world.entity.monster.EnderMan) ziel) && d < 14
+			schild = p.getOffhandItem().is(Items.SHIELD) && (!(ziel instanceof net.minecraft.world.entity.monster.EnderMan em) || Endermen.boese(em)) && d < 14
 					&& (d > 3.6 || p.tickCount - hieb > 8);
 			if (schild && d < 3.6 && p.tickCount - schildSeit > 50) {
 				schild = false; // er schlägt gerade gar nicht zu
@@ -334,7 +334,8 @@ final class BotKampf {
 			schildFrei--;
 		}
 
-		if (monster) {
+		// Witherskelette treffen nur aus der Nähe, er selbst kommt weiter: zuschlagen und wieder einen Schritt zurück
+		if (monster || ziel instanceof net.minecraft.world.entity.monster.skeleton.WitherSkeleton) {
 			aufAbstand(mc, p, ziel, d);
 		} else {
 			bewegen(mc, p, ziel, d, spieler);

@@ -1768,7 +1768,7 @@ final class HolBot {
 			if (phase == Phase.ESSEN) {
 				phase = Phase.SUCHEN;
 			}
-			oben(p, "kämpft gegen Enderman", ChatFormatting.RED);
+			oben(p, "kämpft gegen " + EnderDuell.wer, ChatFormatting.RED);
 			unterbrochen = true;
 			return;
 		}
@@ -1926,7 +1926,7 @@ final class HolBot {
 				return;
 			}
 			// Weglaufen hilft nicht: hochbauen
-			if (schwach && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
+			if (schwach && turmPause == 0 && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
 				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch.");
 				return;
 			}
@@ -4357,7 +4357,7 @@ final class HolBot {
 	}
 
 	private static boolean turmSinnvoll(LocalPlayer p, Entity monster, double nah) {
-		if (grosserWuerfel(monster)) {
+		if (grosserWuerfel(monster) || monster instanceof net.minecraft.world.entity.monster.skeleton.WitherSkeleton) {
 			return false; // der springt mit hoch
 		}
 		if (nah < (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3.5 : 2.2) || nah > 11 || Math.abs(monster.getY() - p.getY()) > 2.2 || !p.onGround() || p.isInWater() || zaehlen(p, Werkbank::bauBlock) < 4) {
@@ -4610,10 +4610,31 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		if (ticks > 50 && p.onGround() && p.getBlockY() <= turmStartY) {
+			tastenLos(mc); // es klappt hier nicht (Decke, Kante): lieber etwas anderes tun, als ewig zu hüpfen
+			phase = Phase.SUCHEN;
+			ticks = 0;
+			turmPause = 20 * 10;
+			unterbrochen = true;
+			return;
+		}
 		waehle(p, slot);
 		mc.options.keyUp.setDown(false);
 		mc.options.keySprint.setDown(false);
 		Mensch.drehen(p, p.getYRot(), 88F, monsterNah(p) ? 55F : 30F);
+		if (p.onGround() && p.getBlockY() == turmStartY) {
+			// Auf der Kante stößt er mit dem Kopf an den Nachbarblock: erst in die Mitte stellen
+			Vec3 mitte = Vec3.atBottomCenterOf(p.blockPosition());
+			AABB hoch = p.getBoundingBox().move(0, 1.2, 0);
+			if (ticks < 25 && p.position().subtract(mitte).horizontalDistance() > 0.15 && !p.level().noCollision(p, hoch)) {
+				mc.options.keyJump.setDown(false);
+				Mensch.halten(mc, p, mitte);
+				return;
+			}
+			mc.options.keyDown.setDown(false);
+			mc.options.keyLeft.setDown(false);
+			mc.options.keyRight.setDown(false);
+		}
 		if (p.getBlockY() >= turmStartY + turmHoehe && p.onGround()) {
 			tastenLos(mc);
 			turmPlatz = p.blockPosition();

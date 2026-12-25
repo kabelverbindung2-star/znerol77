@@ -8,18 +8,33 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 /**
- * Ein wütender Enderman ist da: den Kampf mit Schild und Schwert zu Ende bringen. Essen, Weglaufen, Hochbauen oder
- * Weitersuchen kostet hier nur Leben, denn er teleportiert sofort hinterher und trifft einen ohne Schild.
+ * Ein wütender Enderman oder ein Witherskelett ist da: den Kampf mit Schild und Schwert zu Ende bringen. Essen, Weglaufen,
+ * Hochbauen oder Weitersuchen kostet hier nur Leben, denn sie sind sofort wieder da und treffen einen ohne Schild.
  */
 final class EnderDuell {
 	private static int bis = -1, ruhig, pauseBis = -1;
 	private static float leben;
 
 	private EnderDuell() {
+	}
+
+	/** Gegen wen er gerade kämpft. */
+	static String wer = "Enderman";
+
+	private static boolean gegner(LocalPlayer p, Monster m) {
+		return m instanceof EnderMan e && Endermen.boese(e)
+				|| m instanceof WitherSkeleton && Math.abs(m.getY() - p.getY()) < 2.5 && (m.distanceTo(p) < 4 || m.distanceTo(p) < 10 && p.hasLineOfSight(m));
+	}
+
+	/** Schlägt einmal pro Sekunde zu und kann mit dem Schild abgefangen werden. */
+	static boolean imTakt(net.minecraft.world.entity.Entity e) {
+		return e instanceof EnderMan || e instanceof WitherSkeleton;
 	}
 
 	/** true = steuert den Bot in diesem Tick. */
@@ -31,7 +46,7 @@ final class EnderDuell {
 				|| !Werkbank.hat(p, s -> s.is(Items.IRON_SWORD) || s.is(Items.DIAMOND_SWORD) || s.is(Items.NETHERITE_SWORD))) {
 			return false;
 		}
-		EnderMan e = p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(14, 6, 14), x -> x.isAlive() && Endermen.boese(x))
+		Monster e = p.level().getEntitiesOfClass(Monster.class, p.getBoundingBox().inflate(14, 6, 14), x -> x.isAlive() && gegner(p, x))
 				.stream().min(Comparator.comparingDouble(x -> x.distanceToSqr(p))).orElse(null);
 		boolean getroffen = p.getHealth() < leben - 0.5F;
 		leben = p.getHealth();
@@ -72,11 +87,13 @@ final class EnderDuell {
 				andere++;
 			}
 		}
-		if (andere > 1) {
+		// Witherskelette erreichen ihn auch auf dem Turm (sie springen) und laufen genauso schnell: auch gegen mehrere durchziehen
+		if (andere > (e instanceof WitherSkeleton ? 3 : 1)) {
 			return false;
 		}
 		Reise.stopp();
 		if (sicht || d < 4) {
+			wer = e.getName().getString();
 			HolBot.kaempfen(mc, p, e);
 			return true;
 		}
