@@ -208,7 +208,7 @@ final class Schutz {
 		int monster = 0;
 		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(20), x -> x instanceof Enemy && !(x instanceof Player)
 				&& x.isAlive())) {
-			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !m.isCreepy())) {
+			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m))) {
 				monster++;
 			}
 		}
@@ -511,7 +511,7 @@ final class Schutz {
 	/** Kein Monster in der Nähe des Lochs? Im Dunkeln sieht man sie nicht, aber man hört sie. */
 	private static boolean obenFrei(LocalPlayer p) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(9, 7, 9), x -> x instanceof Enemy && x.isAlive()
-				&& !(x instanceof net.minecraft.world.entity.monster.EnderMan m && !m.isCreepy())).isEmpty();
+				&& !(x instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m))).isEmpty();
 	}
 
 	private static Boolean auf(Minecraft mc, LocalPlayer p) {

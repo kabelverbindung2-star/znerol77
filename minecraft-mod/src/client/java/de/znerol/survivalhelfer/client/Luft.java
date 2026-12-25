@@ -46,7 +46,9 @@ final class Luft {
 				suchen(p);
 			}
 			// Pro Block Weg etwa 8 Ticks, dazu etwas Reserve
-			if (luft > 60 + 8 * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
+			boolean gerade = weg.size() > 3 && weg.get(weg.size() - 1).getX() == weg.get(1).getX() && weg.get(weg.size() - 1).getZ() == weg.get(1).getZ()
+					&& p.getFoodData().getFoodLevel() > 6; // freies Wasser darüber: da ist er schnell oben
+			if (luft > 60 + (gerade ? 5 : 8) * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
 				return false;
 			}
 			holt = true;
@@ -94,6 +96,19 @@ final class Luft {
 		}
 		Sicht.loslassen(mc);
 		BlockPos nach = weg.get(1);
+		// Freies Wasser über ihm: nach oben schauen und kraulen, das ist viel schneller als nur zu strampeln.
+		// Wichtig auch am Grund: Wer dort schwimmt und nach unten schaut, kommt mit Springen allein nicht mehr hoch.
+		int hoch = 0;
+		while (hoch + 1 < weg.size() && weg.get(hoch + 1).getX() == p.getBlockX() && weg.get(hoch + 1).getZ() == p.getBlockZ() && weg.get(hoch + 1).getY() > p.getY()) {
+			hoch++;
+		}
+		if (hoch >= 3 && p.getFoodData().getFoodLevel() > 6 || p.isSwimming() && p.onGround()) {
+			Mensch.drehen(p, p.getYRot(), -86F, 45F);
+			boolean auf = p.getXRot() < -45F;
+			mc.options.keyUp.setDown(auf && hoch >= 3);
+			mc.options.keySprint.setDown(auf && hoch >= 3);
+			return;
+		}
 		Vec3 z = Vec3.atBottomCenterOf(nach).subtract(p.position());
 		if (z.horizontalDistance() > 0.2) {
 			float yaw = (float) Math.toDegrees(Math.atan2(-z.x, z.z));

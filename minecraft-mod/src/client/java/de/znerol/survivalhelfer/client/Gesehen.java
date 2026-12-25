@@ -1,0 +1,177 @@
+package de.znerol.survivalhelfer.client;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Die Augen und das Gedächtnis des Bots: Er soll nur wissen, was ein Spieler auch wissen kann. Blöcke und Wesen zählen erst,
+ * wenn er sie von dort, wo er steht, sehen kann oder schon einmal gesehen hat. Nichts durch Wände.
+ */
+final class Gesehen {
+	/** Merkt sich nebenbei wichtige Blöcke (je Welt): Position → Zeit. Wird auch von der Blocksuche in einem anderen Thread gelesen. */
+	private static final Map<ResourceKey<Level>, Map<Long, Boolean>> BLOECKE = new ConcurrentHashMap<>();
+	private static final Map<Integer, Integer> WESEN = new HashMap<>();
+	private static final int GRENZE = 60000;
+	private static Object verbindung;
+
+	private Gesehen() {
+	}
+
+	/** Was man sich merkt, wenn man vorbeiläuft. */
+	private static boolean wichtig(BlockState s) {
+		return s.is(Blocks.OBSIDIAN) || s.is(Blocks.LAVA) && s.getFluidState().isSource() || s.is(Blocks.GRAVEL) || s.is(Blocks.END_PORTAL_FRAME)
+				|| s.is(Blocks.NETHER_PORTAL) || s.is(Blocks.NETHER_BRICKS) || s.is(Blocks.SPAWNER) || s.is(Blocks.WARPED_NYLIUM)
+				|| s.is(Blocks.SUGAR_CANE) || s.is(Blocks.BELL) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.HAY_BLOCK) || s.is(BlockTags.BEDS);
+	}
+
+	/** Sieht man durch diesen Block hindurch? */
+	private static boolean durch(BlockState s) {
+		return s.isAir() || !s.canOcclude();
+	}
+
+	/** Jeden Tick: ein paar Blicke in die Richtung, in die er gerade schaut. */
+	static void tick(Minecraft mc) {
+		LocalPlayer p = mc.player;
+		if (mc.getConnection() != verbindung) {
+			verbindung = mc.getConnection();
+			BLOECKE.clear();
+			WESEN.clear();
+			Erkunden.vergessen();
+		}
+		if (p == null || mc.level == null || !HolBot.aktiv()) {
+			return;
+		}
+		Map<Long, Boolean> da = BLOECKE.computeIfAbsent(mc.level.dimension(), k -> new ConcurrentHashMap<>());
+		if (da.size() > GRENZE) {
+			da.clear();
+		}
+		double weit = Math.min(mc.options.getEffectiveRenderDistance() * 16, 160);
+		Vec3 auge = p.getEyePosition();
+		for (int i = 0; i < 30; i++) {
+			float yaw = p.getYRot() + (float) ((Math.random() - 0.5) * 95), pitch = Mth.clamp(p.getXRot() + (float) ((Math.random() - 0.5) * 65), -90, 90);
+			strahl(mc.level, auge, auge.add(Vec3.directionFromRotation(pitch, yaw).scale(weit)), null, da);
+		}
+		if (p.tickCount % 200 == 0) {
+			WESEN.values().removeIf(t -> Math.abs(p.tickCount - t) > 20 * 600);
+		}
+	}
+
+	/** Geht durch die Blöcke von a nach b. Mit {@code ziel}: true, wenn er es sieht. Mit {@code merken}: Wichtiges am Weg merken. */
+	private static boolean strahl(ClientLevel level, Vec3 a, Vec3 b, BlockPos ziel, Map<Long, Boolean> merken) {
+		int x = Mth.floor(a.x), y = Mth.floor(a.y), z = Mth.floor(a.z);
+		double dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+		int sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, sz = dz > 0 ? 1 : -1;
+		double ax = dx == 0 ? 9e9 : Math.abs(1 / dx), ay = dy == 0 ? 9e9 : Math.abs(1 / dy), az = dz == 0 ? 9e9 : Math.abs(1 / dz);
+		double tx = dx == 0 ? 9e9 : (dx > 0 ? x + 1 - a.x : a.x - x) * ax, ty = dy == 0 ? 9e9 : (dy > 0 ? y + 1 - a.y : a.y - y) * ay,
+				tz = dz == 0 ? 9e9 : (dz > 0 ? z + 1 - a.z : a.z - z) * az;
+		BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+		int wasser = 0;
+		for (int n = 0; n < 700; n++) {
+			m.set(x, y, z);
+			if (ziel != null && m.equals(ziel)) {
+				return true;
+			}
+			if (y > level.getMaxY() && sy > 0) {
+				return false;
+			}
+			BlockState s = level.getBlockState(m);
+			if (!s.isAir()) {
+				if (merken != null && wichtig(s)) {
+					merken.put(m.asLong(), Boolean.TRUE);
+				}
+				if (!durch(s) || s.getFluidState().is(FluidTags.LAVA) || s.getFluidState().is(FluidTags.WATER) && ++wasser > 14) {
+					return false;
+				}
+			}
+			if (tx <= ty && tx <= tz) {
+				if (tx > 1) {
+					return false;
+				}
+				x += sx;
+				tx += ax;
+			} else if (ty <= tz) {
+				if (ty > 1) {
+					return false;
+				}
+				y += sy;
+				ty += ay;
+			} else {
+				if (tz > 1) {
+					return false;
+				}
+				z += sz;
+				tz += az;
+			}
+		}
+		return false;
+	}
+
+	/** Kann man den Block von hier aus sehen (eine freie Seite, nichts davor)? */
+	static boolean sichtbar(ClientLevel level, Vec3 auge, BlockPos b, double weit) {
+		Vec3 c = Vec3.atCenterOf(b);
+		double d = c.distanceTo(auge);
+		if (d > weit) {
+			return false;
+		}
+		if (d < 1.8) {
+			return true;
+		}
+		for (Direction s : Direction.values()) {
+			Vec3 seite = c.add(s.getStepX() * 0.48, s.getStepY() * 0.48, s.getStepZ() * 0.48);
+			// Nur Seiten, die zu ihm zeigen und frei liegen
+			if ((auge.x - c.x) * s.getStepX() + (auge.y - c.y) * s.getStepY() + (auge.z - c.z) * s.getStepZ() <= 0.5 || !durch(level.getBlockState(b.relative(s)))) {
+				continue;
+			}
+			if (strahl(level, auge, seite, b, null)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Sieht er den Block gerade, oder hat er ihn früher gesehen? */
+	static boolean kennt(ClientLevel level, Vec3 auge, BlockPos b, double weit) {
+		Map<Long, Boolean> da = BLOECKE.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>());
+		if (da.containsKey(b.asLong())) {
+			return true;
+		}
+		if (!sichtbar(level, auge, b, weit)) {
+			return false;
+		}
+		if (da.size() < GRENZE && wichtig(level.getBlockState(b))) {
+			da.put(b.asLong(), Boolean.TRUE);
+		}
+		return true;
+	}
+
+	/** Weiß er von diesem Wesen? Er sieht es, hört es gleich nebenan oder hat es eben noch gesehen. */
+	static boolean wesen(LocalPlayer p, Entity e) {
+		return wesen(p, e, 15);
+	}
+
+	/** {@code sekunden}: so lange weiß er noch, wo es war (Dorfbewohner bleiben in der Gegend). */
+	static boolean wesen(LocalPlayer p, Entity e, int sekunden) {
+		if (e.distanceTo(p) < 5 || p.hasLineOfSight(e)) {
+			WESEN.put(e.getId(), p.tickCount);
+			return true;
+		}
+		Integer t = WESEN.get(e.getId());
+		return t != null && p.tickCount >= t && p.tickCount - t < 20 * sekunden;
+	}
+}

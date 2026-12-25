@@ -306,7 +306,7 @@ final class NetherSchritte {
 				Reise.stopp();
 				HolBot.tastenLos(mc);
 				was = "wartet auf Lohen (" + Durchspielen.hat(p, Items.BLAZE_ROD) + "/" + (Durchspielen.augenZiel() + 1) / 2 + " Ruten)";
-				Entity lohe = level.getEntities(p, p.getBoundingBox().inflate(20), e -> e instanceof Blaze && e.isAlive()).stream()
+				Entity lohe = level.getEntities(p, p.getBoundingBox().inflate(20), e -> e instanceof Blaze && e.isAlive() && Gesehen.wesen(p, e)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 				if (lohe != null) {
 					Mensch.schauen(p, lohe.getEyePosition(), 8F);
@@ -529,7 +529,7 @@ final class NetherSchritte {
 
 		/** Der nächste ruhige Enderman, auch wenn er ihn gerade nicht sieht. */
 		EnderMan ruhiger(LocalPlayer p, double weite) {
-			return p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(weite, 8, weite), e -> e.isAlive() && !e.isCreepy()
+			return p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(weite, 8, weite), e -> e.isAlive() && !e.isCreepy() && Gesehen.wesen(p, e)
 					&& !stur.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 		}
 
@@ -540,7 +540,7 @@ final class NetherSchritte {
 		/** Lohnt es sich, oben auf Endermen zu warten? */
 		boolean wartet(LocalPlayer p) {
 			return Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE) < Durchspielen.augenZiel() && !liegtPerle(p)
-					&& !p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(40, 20, 40)).isEmpty();
+					&& !p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(40, 20, 40), e -> Gesehen.wesen(p, e)).isEmpty();
 		}
 
 		private static boolean liegtPerle(LocalPlayer p) {
@@ -563,7 +563,7 @@ final class NetherSchritte {
 				return null;
 			}
 			if (ziel == null || !ziel.isAlive() || ziel.distanceTo(p) > 60) {
-				ziel = p.getHealth() < 16 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof EnderMan && e.isAlive()
+				ziel = p.getHealth() < 16 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof EnderMan && e.isAlive() && Gesehen.wesen(p, e)
 						&& !lassen.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 				zielSeit = ticks;
 				if (ziel != null) {

@@ -148,6 +148,29 @@ final class Mensch {
 		return pitch;
 	}
 
+	/**
+	 * Nach jedem Tick: Läuft oder springt ein ruhiger Enderman genau in seinen Blick, schaut er sofort weg. Das gilt auch, wenn
+	 * er gerade nur dasteht und den Kopf gar nicht bewegt.
+	 */
+	static void wegschauen(LocalPlayer p) {
+		if (starrt || p == null || !HolBot.aktiv()) {
+			return;
+		}
+		Vec3 auge = p.getEyePosition(), blick = p.getViewVector(1F);
+		for (var e : p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(64, 32, 64), e -> e.isAlive())) {
+			Vec3 d = e.getEyePosition().subtract(auge);
+			double weit = Math.max(1, d.length()), punkt = d.normalize().dot(blick);
+			if (e.isCreepy() || !p.hasLineOfSight(e)) {
+				continue;
+			}
+			double eng = Math.toDegrees(Math.acos(Math.max(-1, 1 - 0.025 / weit))) + 2.5;
+			if (Math.toDegrees(Math.acos(Mth.clamp(punkt, -1, 1))) < eng) {
+				p.setXRot(Math.min(85F, p.getXRot() + 14F));
+				return;
+			}
+		}
+	}
+
 	/** Weich zu einem Punkt schauen. */
 	static boolean schauen(LocalPlayer p, Vec3 ziel, float maxProTick) {
 		Vec3 d = ziel.subtract(p.getEyePosition());

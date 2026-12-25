@@ -1215,6 +1215,9 @@ final class HolBot {
 	private static boolean geht;
 
 	/** Steht er so weit über die Kante hinaus, dass unter seiner Mitte tief nichts oder Lava ist? */
+	/** Solange ein Schritt das jeden Tick setzt, darf er über die Kante (Sprung ins Endportal). */
+	static int springtHinein = -100;
+
 	private static boolean haengtUeber(LocalPlayer p) {
 		ClientLevel level = (ClientLevel) p.level();
 		for (int i = 1; i <= 4; i++) {
@@ -1265,6 +1268,8 @@ final class HolBot {
 	/** Nach jedem Tick: rutscht er gerade (ohne festen Weg) auf einen Abgrund oder Lava zu, schleicht er. */
 	private static void kante(Minecraft mc) {
 		LocalPlayer p = mc.player;
+		Endermen.tick(p);
+		Mensch.wegschauen(p);
 		if (aktiv) {
 			nachlauf = 30;
 		} else if (nachlauf > 0) {
@@ -1273,7 +1278,7 @@ final class HolBot {
 				return;
 			}
 		}
-		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || p.getAbilities().flying || Stellung.rennt(p) && !Reise.unterwegs()) {
+		if (!aktiv || p == null || uebernahme > 0 || Math.abs(p.tickCount - springtHinein) < 5 || !p.onGround() || p.isInWater() || p.getAbilities().flying || Stellung.rennt(p) && !Reise.unterwegs()) {
 			return;
 		}
 		if (Reise.unterwegs()) {
@@ -4148,7 +4153,7 @@ final class HolBot {
 	 */
 	private static boolean kaempfbar(Entity e) {
 		if (e instanceof net.minecraft.world.entity.monster.EnderMan m) {
-			return m.isCreepy();
+			return Endermen.boese(m);
 		}
 		// Mit Gold an greifen Piglins nicht an: dann in Ruhe lassen (außer er wurde doch wütend)
 		if (e instanceof net.minecraft.world.entity.monster.piglin.Piglin pi && goldAn(Minecraft.getInstance().player)) {
@@ -4319,7 +4324,7 @@ final class HolBot {
 
 	/** Ist ein wütender Enderman so nah? (Auch wenn er sich gerade wegteleportiert hat: er ist gleich wieder da.) */
 	private static boolean zornigerEnderman(LocalPlayer p, double weite) {
-		return !p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(weite), e -> e.isAlive() && e.isCreepy()).isEmpty();
+		return !p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(weite), e -> e.isAlive() && Endermen.boese(e)).isEmpty();
 	}
 
 	private static boolean turmSinnvoll(LocalPlayer p, Entity monster, double nah) {
@@ -5028,7 +5033,7 @@ final class HolBot {
 		tastenLos(mc);
 		boolean pvp = spielerJagd && !nebenJagd;
 		List<Entity> tiere = new ArrayList<>(level.getEntities(p, p.getBoundingBox().inflate(nebenJagd ? 20 : pvp ? 96 : SUCH_RADIUS),
-				e -> jagbar(e) && (pvp || p.hasLineOfSight(e))));
+				e -> jagbar(e) && Gesehen.wesen(p, e)));
 		if (tiere.isEmpty()) {
 			if (nebenJagd) {
 				nebenJagd = false; // nichts mehr zu sehen: mit dem Auftrag weitermachen

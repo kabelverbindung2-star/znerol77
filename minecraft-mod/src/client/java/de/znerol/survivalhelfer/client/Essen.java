@@ -93,7 +93,7 @@ final class Essen {
 		if (nurBrot || Regeln.gilt(Regeln.KEINE_TIERE)) {
 			return null;
 		}
-		return p.level().getEntities(p, p.getBoundingBox().inflate(64, 24, 64), e -> HolBot.schlachtbar(e) && !OHNE_WEG.contains(e.getId()) && (p.distanceTo(e) < 16 || p.hasLineOfSight(e)))
+		return p.level().getEntities(p, p.getBoundingBox().inflate(64, 24, 64), e -> HolBot.schlachtbar(e) && !OHNE_WEG.contains(e.getId()) && Gesehen.wesen(p, e))
 				.stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 

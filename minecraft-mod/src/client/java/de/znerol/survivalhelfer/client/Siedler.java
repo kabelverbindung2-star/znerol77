@@ -268,7 +268,7 @@ final class Siedler {
 			}
 			if (wer == null || !passt(m, wer)) {
 				// Lieber einen ohne Beruf: der andere behält sonst seinen, wenn schon jemand mit ihm gehandelt hat
-				wer = level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(72, 32, 72), v -> passt(m, v)).stream()
+				wer = level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(72, 32, 72), v -> passt(m, v) && Gesehen.wesen(p, v, 600)).stream()
 						.min(Comparator.comparingDouble(v -> v.distanceTo(p) + (v.getVillagerData().profession().is(VillagerProfession.NONE) ? 0 : 12))).orElse(null);
 				folgt = false;
 			}

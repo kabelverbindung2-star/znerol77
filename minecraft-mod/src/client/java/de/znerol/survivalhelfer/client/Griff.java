@@ -325,6 +325,8 @@ final class Griff {
 	static final class Blocksuche implements Runnable {
 		private final ClientLevel level;
 		private final BlockPos mitte;
+		private final Vec3 auge;
+		private final double weit;
 		private final int radius;
 		private final Predicate<BlockState> was;
 		private final BiPredicate<ClientLevel, BlockPos> auch;
@@ -335,6 +337,8 @@ final class Griff {
 		private Blocksuche(LocalPlayer p, int radius, int hoechstens, Predicate<BlockState> was, BiPredicate<ClientLevel, BlockPos> auch) {
 			level = (ClientLevel) p.level();
 			mitte = p.blockPosition();
+			auge = p.getEyePosition();
+			weit = net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance() * 16;
 			this.radius = radius;
 			this.was = was;
 			this.auch = auch;
@@ -389,7 +393,7 @@ final class Griff {
 							int x = k & 15, y = k >> 8, z = k >> 4 & 15;
 							if (was.test(teile[i].getBlockState(x, y, z))) {
 								BlockPos b = new BlockPos(chunk.getPos().getMinBlockX() + x, y0 + y, chunk.getPos().getMinBlockZ() + z);
-								if (!Gemerkt.schutz(b) && (auch == null || auch.test(level, b))) {
+								if (!Gemerkt.schutz(b) && (auch == null || auch.test(level, b)) && Gesehen.kennt(level, auge, b, weit)) {
 									funde.add(b);
 								}
 							}

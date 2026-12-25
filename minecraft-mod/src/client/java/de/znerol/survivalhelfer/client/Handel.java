@@ -75,7 +75,7 @@ final class Handel {
 	}
 
 	static List<Villager> haendlerNah(LocalPlayer p, double weit) {
-		return p.level().getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(weit, 24, weit), Handel::haendler);
+		return p.level().getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(weit, 24, weit), v -> haendler(v) && Gesehen.wesen(p, v, 600));
 	}
 
 	/** Lohnt sich eine Runde? Mindestens einmal etwas zu verkaufen oder ein paar Smaragde. */
@@ -120,7 +120,7 @@ final class Handel {
 
 	private static List<Villager> arbeitslos(LocalPlayer p) {
 		return p.level().getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(48, 16, 48),
-				v -> v.isAlive() && !v.isBaby() && !v.isSleeping() && v.getVillagerData().profession().is(VillagerProfession.NONE));
+				v -> v.isAlive() && Gesehen.wesen(p, v, 600) && !v.isBaby() && !v.isSleeping() && v.getVillagerData().profession().is(VillagerProfession.NONE));
 	}
 
 	private static boolean beruf(LocalPlayer p, ResourceKey<VillagerProfession> b) {

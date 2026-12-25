@@ -109,7 +109,7 @@ final class Notizen {
 		for (BlockPos b : Griff.sofort(p, 4, 60, s -> art(s) != null, Essen::oberirdisch)) {
 			merken(mc, art(level.getBlockState(b)), b);
 		}
-		List<Entity> tiere = level.getEntities(p, p.getBoundingBox().inflate(56, 24, 56), HolBot::schlachtbar);
+		List<Entity> tiere = level.getEntities(p, p.getBoundingBox().inflate(56, 24, 56), e -> HolBot.schlachtbar(e) && Gesehen.wesen(p, e));
 		if (tiere.size() >= 2) {
 			merken(mc, TIERE, tiere.get(0).blockPosition());
 		}

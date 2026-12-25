@@ -213,6 +213,7 @@ final class BotKampf {
 		Pfeile.druecken(mc, p, weg);
 		if (imBlick(p, ziel, 0.05) && p.getAttackStrengthScale(0.5F) > 0.9F) {
 			mc.gameMode.attack(p, ziel);
+			Endermen.geschlagen(p);
 			p.swing(InteractionHand.MAIN_HAND);
 			letzterSchlag = p.tickCount;
 			stossZeit = 0;
@@ -365,6 +366,7 @@ final class BotKampf {
 			BasenSuche.kampf();
 		}
 		mc.gameMode.attack(p, ziel);
+		Endermen.geschlagen(p);
 		letzterSchlag = p.tickCount;
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHLAG id={} zhp={} d={} hurt={} ladung={} hand={}", ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, String.format("%.1f", d), ziel instanceof LivingEntity zl2 ? zl2.hurtTime : 0, p.getAttackStrengthScale(0.5F), p.getMainHandItem().getItem());
@@ -397,6 +399,7 @@ final class BotKampf {
 		}
 		klickWarten = -1;
 		mc.gameMode.attack(p, ziel);
+		Endermen.geschlagen(p);
 		letzterSchlag = p.tickCount;
 		p.swing(InteractionHand.MAIN_HAND);
 	}
@@ -536,7 +539,7 @@ final class BotKampf {
 		if (ziel instanceof net.minecraft.world.entity.monster.Blaze && ziel.isOnFire() && d > 3) {
 			return true; // Lohe brennt = gleich kommen Feuerbälle
 		}
-		if (ziel instanceof net.minecraft.world.entity.monster.EnderMan em && em.isCreepy() && d < 14 && (d > 3 || !bereit)) {
+		if (ziel instanceof net.minecraft.world.entity.monster.EnderMan em && Endermen.boese(em) && d < 14 && (d > 3 || !bereit)) {
 			return true; // er teleportiert heran und schlägt sofort zu: Schild oben lassen, nur zum Schlagen senken
 		}
 		if (ziel instanceof LivingEntity l && l.isUsingItem() && d > 4) {

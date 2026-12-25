@@ -388,8 +388,17 @@ final class EndSchritte {
 					Reise.tick(mc, p);
 					return null;
 				}
-				// Da, aber kein Rahmen geladen: nochmal genau werfen oder sich in der Tiefe umschauen
+				// Da: hinuntergraben und die Gänge ablaufen, bis er das Portal sieht
 				amZiel = true;
+				if (suchen(mc, p, level, hin)) {
+					return null;
+				}
+				tief = 0;
+				suchZeit = 0;
+				drinnen = false;
+				trocken = false;
+				tauchen = null;
+				Erkunden.vergessen();
 				m.wuerfe.clear();
 				m.stronghold = null;
 				Reise.stopp();
@@ -429,6 +438,88 @@ final class EndSchritte {
 				augeZuletzt = null;
 			}
 			return null;
+		}
+
+		private static final int[] TIEFEN = {38, 26, 14, 2};
+		private int suchZeit;
+		private int tief;
+		private int durchbruch;
+		private BlockPos ecke;
+		private boolean drinnen;
+		private boolean trocken;
+		private Abtauchen tauchen;
+
+		private static boolean ziegel(net.minecraft.world.level.block.state.BlockState s) {
+			return s.is(Blocks.STONE_BRICKS) || s.is(Blocks.MOSSY_STONE_BRICKS) || s.is(Blocks.CRACKED_STONE_BRICKS);
+		}
+
+		/** Das Portal im Stronghold suchen wie ein Spieler. false = hier ist nichts, neu werfen. */
+		private boolean suchen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos hin) {
+			if (++suchZeit > 20 * 60 * 25) {
+				return false;
+			}
+			if (!drinnen) {
+				was = "gräbt sich zum Stronghold hinunter";
+				if (suchZeit % 40 == 1 && p.getY() < 60) {
+					// Ziegel zu sehen? Dann dorthin
+					List<BlockPos> z = Griff.sofort(p, 2, 1, EndSchritte.Endportal::ziegel, (w, b) -> b.getY() < 60);
+					if (!z.isEmpty()) {
+						drinnen = true;
+						HolBot.melden("Ich sehe das Stronghold.", false);
+						Reise.zu(z.get(0), 2.2);
+						ecke = null;
+					}
+				}
+				if (!drinnen && !trocken && tauchen == null && p.getY() > 45 && Abtauchen.meer(level, hin.getX(), hin.getZ())) {
+					Reise.stopp();
+					tauchen = new Abtauchen();
+				}
+				if (!drinnen && tauchen != null) {
+					Boolean r = tauchen.tick(mc, p, level, hin);
+					was = tauchen.was;
+					if (r != null) {
+						HolBot.tastenLos(mc);
+						mc.options.keyShift.setDown(false);
+						Reise.stopp();
+						tauchen = null;
+						trocken = true; // klappt es nicht, bleibt der lange Weg
+					}
+					return true;
+				}
+				if (!drinnen) {
+					if (!Reise.unterwegs()) {
+						if (tief >= TIEFEN.length) {
+							return false;
+						}
+						Reise.zu(new BlockPos(hin.getX() + (tief % 2 == 0 ? 0 : 5), TIEFEN[tief++], hin.getZ()), 3);
+					}
+					Reise.tick(mc, p);
+					return true;
+				}
+			}
+			was = "sucht das Endportal im Stronghold";
+			Erkunden.umsehen(p);
+			if (!Reise.unterwegs()) {
+				ecke = Erkunden.naechster(p);
+				if (ecke == null) {
+					// Alles gesehen: durch die Wand in den nächsten Gang
+					if (++durchbruch > 12) {
+						return false;
+					}
+					double w = durchbruch * 2.4;
+					Reise.zu(p.blockPosition().offset((int) (Math.cos(w) * 14), 0, (int) (Math.sin(w) * 14)), 3);
+				} else {
+					Reise.zu(ecke, 1.2);
+					Reise.hoechstens(260);
+					Reise.nurLaufen();
+				}
+			}
+			Reise.Stand st = Reise.tick(mc, p);
+			if (st != Reise.Stand.LAEUFT && ecke != null) {
+				Erkunden.aufgeben(ecke);
+				ecke = null;
+			}
+			return true;
 		}
 
 		/** Dem Auge hinterherschauen; ist es weg, die Richtung merken. */
@@ -519,9 +610,14 @@ final class EndSchritte {
 					return "!Ich komme nicht ins Endportal.";
 				}
 				double w = Vec3.atBottomCenterOf(portal).subtract(p.position()).horizontalDistance();
-				if (w < 2.4 && p.getY() > portal.getY() - 0.2) {
+				if (w < 2.4 && p.getY() > portal.getY() + (p.onGround() ? -0.2 : 0.5)) { // mitten im Sprung beim Hochbauen zählt nicht
 					Reise.stopp();
+					HolBot.springtHinein = p.tickCount; // sonst hält ihn der Kantenschutz über der Lava fest
 					HolBot.gehe(mc, p, Vec3.atBottomCenterOf(portal), p.horizontalCollision);
+					if (rein % 20 == 0 && Boolean.getBoolean("holbot.debug")) {
+						de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("PORTALSPRUNG {} -> {} shift={}/{} up={} yaw={} boden={} v={} stoss={}", p.position(), portal, mc.options.keyShift.isDown(), p.isShiftKeyDown(),
+								mc.options.keyUp.isDown(), p.getYRot(), p.onGround(), p.getDeltaMovement(), p.horizontalCollision);
+					}
 				} else {
 					if (!Reise.unterwegs()) {
 						// Klappt es von dieser Seite nicht, der Reihe nach die anderen Seiten probieren
@@ -641,18 +737,27 @@ final class EndSchritte {
 			}
 			// Erst auf die Insel
 			double mitte = Math.hypot(p.getX(), p.getZ());
-			if (mitte > 72 || !Reise.unterwegs() && level.getHeight(Heightmap.Types.MOTION_BLOCKING, p.getBlockX(), p.getBlockZ()) > p.getY() + 2) {
+			if (mitte > 72 || !Reise.unterwegs() && insel(level, p.getBlockX(), p.getBlockZ()) > p.getY() + 2) {
 				was = "geht auf die Hauptinsel";
 				if (!Reise.unterwegs()) {
-					int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING, 40, 0);
-					Reise.zu(new BlockPos(40, y, 0), 7);
+					// Geradeaus Richtung Mitte, aber nie auf eine der Obsidian-Säulen
+					double w = Math.atan2(p.getZ(), p.getX());
+					BlockPos ziel = null;
+					for (int n = 0; n < 40 && ziel == null; n++) {
+						double a = w + (n % 2 == 0 ? 1 : -1) * (n / 2) * 0.12;
+						int x = (int) (Math.cos(a) * 32), z = (int) (Math.sin(a) * 32), y = insel(level, x, z);
+						if (y > 40 && level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) <= y) {
+							ziel = new BlockPos(x, y, z);
+						}
+					}
+					Reise.zu(ziel != null ? ziel : new BlockPos(20, Math.max(60, insel(level, 20, 0)), 0), 5);
 				}
 				Reise.tick(mc, p);
 				return null;
 			}
 			boolean bogen = Werkbank.hat(p, s -> s.is(Items.BOW)) && Werkbank.hat(p, s -> s.is(ItemTags.ARROWS));
 			boolean sitzt = drache != null && drache.getPhaseManager().getCurrentPhase().isSitting();
-			if (sitzt) {
+			if (sitzt && !(kaefig != null && p.getY() > insel(level, p.getBlockX(), p.getBlockZ()) + 4)) {
 				spannenLos(mc);
 				return nahkampf(mc, p, drache);
 			}
@@ -665,7 +770,11 @@ final class EndSchritte {
 			if (drache == null) {
 				spannenLos(mc);
 				was = "sucht den Drachen";
-				if (++weg > 20 * 60) {
+				if (++weg > 20 * 12 && !gesehen && kristalle.isEmpty() && Math.hypot(p.getX(), p.getZ()) < 45
+						&& BlockPos.betweenClosedStream(-4, 40, -4, 4, 80, 4).anyMatch(b -> level.getBlockState(b).is(Blocks.END_PORTAL))) {
+					return "SCHLUSS! Der Enderdrache in dieser Welt ist schon besiegt: In der Mitte ist das Portal nach Hause offen.";
+				}
+				if (weg > 20 * 60) {
 					return "!Ich sehe keinen Enderdrachen.";
 				}
 				zurMitte(mc, p, level, 24);
@@ -675,7 +784,7 @@ final class EndSchritte {
 			// Fliegt er: Bogen, sonst in der Nähe des Brunnens warten
 			var phase = drache.getPhaseManager().getCurrentPhase().getPhase();
 			boolean landet = phase == EnderDragonPhase.LANDING || phase == EnderDragonPhase.LANDING_APPROACH;
-			if (bogen && !landet && drache.distanceTo(p) < 55 && pfeile(p) > (kristalle.isEmpty() ? 0 : 12)) {
+			if (bogen && phase != EnderDragonPhase.LANDING && drache.distanceTo(p) < 55 && pfeile(p) > (kristalle.isEmpty() ? 0 : 12)) {
 				was = "schießt auf den Drachen";
 				Reise.stopp();
 				HolBot.tastenLos(mc);
@@ -695,6 +804,22 @@ final class EndSchritte {
 					.filter(w -> w.position().subtract(p.position()).horizontalDistance() < w.getRadius() + 1.8)
 					.min(Comparator.comparingDouble(w -> w.distanceToSqr(p))).orElse(null);
 			if (wolke == null) {
+				// Wütende Endermen: Wasser vor die Füße, von dort aus weiterkämpfen
+				if (p.level().dimension() == Level.END && !p.isPassenger()) {
+					int k = WasserKreis.tick(mc, p, (ClientLevel) p.level());
+					if (k != WasserKreis.NEIN) {
+						EnderDragon x = drache(p);
+						if (k == WasserKreis.STEHT && x != null && !x.getPhaseManager().getCurrentPhase().isSitting() && x.distanceTo(p) < 55
+								&& Werkbank.hat(p, s -> s.is(Items.BOW)) && pfeile(p) > 0) {
+							was = "schießt aus seinem Wasser auf den Drachen";
+							schiessen(mc, p, x.position().add(0, 1.6, 0), x.position().subtract(x.xo, x.yo, x.zo), 2.5F);
+							return true;
+						}
+						spannenLos(mc);
+						was = WasserKreis.was;
+						return true;
+					}
+				}
 				// Wenig Leben und der Drache ganz nah: erst weg von ihm, dann essen
 				EnderDragon x = p.getHealth() < 11 ? drache(p) : null;
 				if (x == null || x.head.distanceTo(p) > 11 && x.distanceTo(p) > 12) {
@@ -730,6 +855,18 @@ final class EndSchritte {
 		}
 
 		/** In einen Ring um den Brunnen gehen. */
+		/** Höhe, auf der man auf dem Endstein steht; Säulen und Selbstgebautes zählen nicht (0 = keine Insel). */
+		private static int insel(ClientLevel level, int x, int z) {
+			BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z), z);
+			for (int n = 0; n < 110 && m.getY() > 1; n++) {
+				m.setY(m.getY() - 1);
+				if (level.getBlockState(m).is(Blocks.END_STONE)) {
+					return m.getY() + 1;
+				}
+			}
+			return 0;
+		}
+
 		private void zurMitte(Minecraft mc, LocalPlayer p, ClientLevel level, int abstand) {
 			double d = Math.hypot(p.getX(), p.getZ());
 			if (Math.abs(d - abstand) < 4) {
@@ -777,15 +914,35 @@ final class EndSchritte {
 				spannenLos(mc);
 			}
 			if (kristall == null) {
-				kristall = da.stream().filter(c -> !spaeter.contains(c.getId()) && c.getY() > 66)
+				if (kaefig == null && p.getHealth() >= 13) {
+					// Erst alle freien, dann die im Käfig
+					kaefig = da.stream().anyMatch(c -> !spaeter.contains(c.getId()) && c.getY() > 66 && !gitter(level, c)) ? null
+							: da.stream().filter(c -> !spaeter.contains(c.getId()) && c.getY() > 66 && gitter(level, c))
+									.min(Comparator.comparingDouble(c -> c.distanceToSqr(p))).orElse(null);
+					kaefigZeit = 0;
+					kaefigHin = null;
+				}
+				if (kaefig != null) {
+					if (kaefigAuf(mc, p, level)) {
+						return "";
+					}
+					kaefig = null;
+				}
+				kristall = da.stream().filter(c -> !spaeter.contains(c.getId()) && c.getY() > 66 && !gitter(level, c))
 						.min(Comparator.comparingDouble(c -> c.distanceToSqr(p))).orElse(null);
 				kristallSeit = ticks;
 				standort = 0;
-				schuesse = 0;
-				Reise.stopp();
-				if (kristall == null) {
-					return null;
+				if (kristall != null && kristall.getId() == kaefigOffen && kaefigHin != null) {
+					// Von der Seite schießen, an der er das Gitter weggenommen hat
+					startWinkel = Math.atan2(kaefigHin.getZ() + 0.5 - kristall.getZ(), kaefigHin.getX() + 0.5 - kristall.getX());
+				} else {
+					startWinkel = Double.NaN;
 				}
+				schuesse = 0;
+				if (kristall == null) {
+					return null; // keiner mehr da: der Weg zum Brunnen läuft einfach weiter
+				}
+				Reise.stopp();
 			}
 			was = "schießt die Endkristalle ab (noch " + da.size() + ")";
 			Vec3 ziel = kristall.position().add(0, 1, 0);
@@ -809,7 +966,7 @@ final class EndSchritte {
 				}
 				double hoehe = ziel.y - p.getY();
 				double ab = Mth.clamp(hoehe * 1.1, 24, 42) - standort % 3 * 6;
-				double w0 = Math.atan2(p.getZ() - ziel.z, p.getX() - ziel.x) + standort * 0.9 * (standort % 2 == 0 ? 1 : -1);
+				double w0 = (Double.isNaN(startWinkel) ? Math.atan2(p.getZ() - ziel.z, p.getX() - ziel.x) : startWinkel) + standort * (Double.isNaN(startWinkel) ? 0.9 : 0.1) * (standort % 2 == 0 ? 1 : -1);
 				standort++;
 				int x = (int) (ziel.x + Math.cos(w0) * ab), z = (int) (ziel.z + Math.sin(w0) * ab);
 				if (Math.hypot(x, z) > 75 || level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) < 45) {
@@ -824,6 +981,81 @@ final class EndSchritte {
 			}
 			Reise.tick(mc, p);
 			return "";
+		}
+
+		private Entity kaefig;
+		private int kaefigZeit;
+		private int kaefigOffen = -1;
+		private BlockPos kaefigHin;
+		private double startWinkel = Double.NaN;
+
+		/** Steckt der Kristall noch ganz in seinem Eisenkäfig? */
+		private boolean gitter(ClientLevel level, Entity c) {
+			return c.getId() != kaefigOffen && BlockPos.betweenClosedStream(c.blockPosition().offset(-3, 0, -3), c.blockPosition().offset(3, 1, 3))
+					.anyMatch(b -> level.getBlockState(b).is(Blocks.IRON_BARS));
+		}
+
+		/** Neben der Säule hochbauen und auf einer Seite das Gitter wegnehmen, damit ein Pfeil hineinpasst. false = fertig oder geht nicht. */
+		private boolean kaefigAuf(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (!kaefig.isAlive()) {
+				return false;
+			}
+			was = "baut sich zum Kristall im Käfig hoch";
+			BlockPos c = kaefig.blockPosition();
+			if (++kaefigZeit > 20 * 100) {
+				spaeter.add(kaefig.getId());
+				Reise.stopp();
+				return false;
+			}
+			if (kaefigHin == null) {
+				// Die Seite zur Inselmitte: da ist unten genug Platz zum Schießen
+				Direction d = Math.abs(c.getX()) > Math.abs(c.getZ()) ? c.getX() > 0 ? Direction.WEST : Direction.EAST : c.getZ() > 0 ? Direction.NORTH : Direction.SOUTH;
+				int weit = 3;
+				while (weit < 6 && !level.getBlockState(c.relative(d, weit).below()).isAir()) {
+					weit++;
+				}
+				kaefigHin = c.relative(d, weit);
+				Reise.stopp();
+			}
+			List<BlockPos> stangen = new ArrayList<>();
+			Direction d = Direction.getApproximateNearest(kaefigHin.getX() - c.getX(), 0, kaefigHin.getZ() - c.getZ());
+			for (int seit = -1; seit <= 1; seit++) {
+				for (int hoch = -1; hoch <= 2; hoch++) {
+					for (int vor = 1; vor <= 3; vor++) {
+						BlockPos b = c.relative(d, vor).relative(d.getClockWise(), seit).above(hoch);
+						if (level.getBlockState(b).is(Blocks.IRON_BARS)) {
+							stangen.add(b);
+						}
+					}
+				}
+			}
+			if (stangen.isEmpty()) {
+				kaefigOffen = kaefig.getId();
+				Reise.stopp();
+				Sicht.loslassen(mc);
+				HolBot.melden("Der Käfig ist auf.", false);
+				return false;
+			}
+			BlockPos s = stangen.stream().min(Comparator.comparingDouble(b -> b.distToCenterSqr(p.getEyePosition()))).orElseThrow();
+			if (p.onGround() && p.getEyePosition().distanceTo(Vec3.atCenterOf(s)) < p.blockInteractionRange() - 0.4 && p.getY() > c.getY() - 3) {
+				was = "bricht das Gitter um den Kristall auf";
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				mc.options.keyShift.setDown(true);
+				int r = Sicht.abbauen(mc, p, s, 24F);
+				if (r == Sicht.IM_WEG && Sicht.imWeg != null && level.getBlockState(Sicht.imWeg).is(Blocks.IRON_BARS)) {
+					Sicht.abbauen(mc, p, Sicht.imWeg, 24F);
+				}
+				return true;
+			}
+			if (!Reise.unterwegs()) {
+				Reise.zu(kaefigHin, 0.8);
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				spaeter.add(kaefig.getId());
+				return false;
+			}
+			return true;
 		}
 
 		/** Fliegt ein Pfeil mit dieser Blickrichtung bis zum Ziel, ohne an der Säule hängen zu bleiben? */
@@ -938,8 +1170,8 @@ final class EndSchritte {
 		boolean turmErlaubt(LocalPlayer p) {
 			EnderDragon x = drache(p);
 			long wuetend = p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.EnderMan.class, p.getBoundingBox().inflate(16),
-					net.minecraft.world.entity.monster.EnderMan::isCreepy).size();
-			return wuetend >= 1 && (x == null || x.distanceTo(p) > (p.getHealth() < 12 ? 7 : 12));
+					Endermen::boese).size();
+			return wuetend >= (p.getHealth() < 12 ? 1 : 2) && !Werkbank.hat(p, s -> s.is(Items.WATER_BUCKET)) && (x == null || x.distanceTo(p) > (p.getHealth() < 12 ? 7 : 12));
 		}
 
 		private static EnderDragon drache(LocalPlayer p) {
@@ -1007,6 +1239,7 @@ final class EndSchritte {
 			}
 			if (d <= p.entityInteractionRange() - 0.05 && p.getAttackStrengthScale(0.5F) >= 0.95F) {
 				mc.gameMode.attack(p, drache.head);
+				Endermen.geschlagen(p);
 				p.swing(InteractionHand.MAIN_HAND);
 			}
 			return null;

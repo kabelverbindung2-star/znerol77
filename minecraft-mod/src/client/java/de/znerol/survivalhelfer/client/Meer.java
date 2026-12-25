@@ -73,8 +73,17 @@ final class Meer {
 			return false;
 		}
 		List<Entity> feinde = new ArrayList<>();
-		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(Float.isNaN(richtung) ? 14 : 28), e -> e instanceof Drowned && e.isAlive() && e.isInWater())) {
+		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(Float.isNaN(richtung) ? 14 : 28), e -> e instanceof Drowned && e.isAlive() && e.isInWater() && Gesehen.wesen(p, e))) {
 			feinde.add(e);
+		}
+		// Gut ausgerüstet und nur einer oder zwei ohne Dreizack: mit denen wird er im Kampf fertig
+		boolean dreizack = feinde.stream().anyMatch(e -> ((Drowned) e).getMainHandItem().is(net.minecraft.world.item.Items.TRIDENT));
+		boolean stark = p.getHealth() > 12 && p.getArmorValue() >= 10 && Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS));
+		if (stark && !dreizack && feinde.size() <= 2) {
+			if (!Float.isNaN(richtung)) {
+				aus(mc);
+			}
+			return false;
 		}
 		boolean los = feinde.stream().anyMatch(e -> e.distanceTo(p) < 12);
 		if (Float.isNaN(richtung)) {
