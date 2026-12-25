@@ -1783,6 +1783,11 @@ final class HolBot {
 			Schutz.ausweichen(mc, p); // Pfeilen ausweichen
 		}
 
+		if (!basenLauf && fortschritt && phase != Phase.TURM && notfallEssen(mc, p, monster, nah)) {
+			oben(p, "isst schnell, bevor der Schaden ihn umbringt", ChatFormatting.RED);
+			unterbrochen = true;
+			return;
+		}
 		// Anfliegende Feuerbälle und Pfeile mit dem Schild abfangen
 		if (!basenLauf && !Stellung.eilig(p) && !Stellung.rennt(p) && Schutz.schild(mc, p)) {
 			oben(p, "hält den Schild hoch", ChatFormatting.AQUA);
@@ -1869,6 +1874,8 @@ final class HolBot {
 		boolean hexe = monster instanceof net.minecraft.world.entity.monster.Witch;
 		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
 		schwach |= beschuss;
+		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
+		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
 		boolean pulk = fortschritt && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
 		schwach |= pulk;
 		// Vergiftet: das Gift nimmt noch viele Herzen, da darf kein Monster dazukommen. Früh eingraben und auskurieren
@@ -2009,7 +2016,8 @@ final class HolBot {
 		}
 		// 2. Essen
 		int essen = p.getFoodData().getFoodLevel();
-		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || p.getHealth() <= 15 && essen < 18 || (phase == Phase.ERHOLEN && essen < 20);
+		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || p.getHealth() <= 15 && essen < 18
+				|| fortschritt && p.getHealth() < 18 && essen < 18 && p.level().dimension() == net.minecraft.world.level.Level.NETHER && Durchspielen.essen(p) > 3 || (phase == Phase.ERHOLEN && essen < 20);
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
@@ -2035,7 +2043,7 @@ final class HolBot {
 			return;
 		}
 		// Im Nether nie halb verletzt weitergehen: erst in Ruhe erholen (satt genug, sonst heilt er nicht)
-		if (fortschritt && phase == Phase.SUCHEN && monster == null && p.hurtTime == 0 && p.getHealth() <= 14 && p.onGround()
+		if (fortschritt && phase == Phase.SUCHEN && monster == null && p.hurtTime == 0 && p.getHealth() <= 16 && p.onGround()
 				&& p.level().dimension() == net.minecraft.world.level.Level.NETHER && p.getFoodData().getFoodLevel() >= 18
 				&& Math.abs(p.tickCount - letzteErholung) > 20 * 60) {
 			letzteErholung = p.tickCount;
@@ -4346,6 +4354,47 @@ final class HolBot {
 			}
 		}
 		return n;
+	}
+
+	/** Wie viele gefährliche Gegner ihn sehen: Lohen und starke zählen ganz, andere Schützen halb. */
+	private static double gemischt(LocalPlayer p, double weite) {
+		double n = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(weite, 5, weite), e -> e instanceof Enemy && e.isAlive() && (stark(e) || schiesst(e)))) {
+			if (kaempfbar(e) && p.hasLineOfSight(e)) {
+				n += stark(e) || e instanceof net.minecraft.world.entity.monster.Blaze ? 1 : 0.5;
+			}
+		}
+		return n;
+	}
+
+	private static int notEssenTicks;
+
+	/**
+	 * Wither oder Gift frisst die letzten Herzen auf, und mit leerem Bauch heilt er nicht: sofort essen, solange keiner direkt vor ihm steht.
+	 * Satt heilt er schneller, als der Wither ihm nimmt.
+	 */
+	private static boolean notfallEssen(Minecraft mc, LocalPlayer p, Entity monster, double nah) {
+		var wither = p.getEffect(net.minecraft.world.effect.MobEffects.WITHER);
+		boolean not = p.getHealth() <= 9 && wither != null && wither.getDuration() > 30 && p.getFoodData().getFoodLevel() < 20;
+		if (!not || monster != null && nah < (notEssenTicks > 0 ? 2 : 3.2) || notEssenTicks > 60 || !Werkbank.hat(p, HolBot::istEssen)) {
+			if (notEssenTicks > 0) {
+				mc.options.keyUse.setDown(false);
+			}
+			notEssenTicks = not && notEssenTicks > 60 ? notEssenTicks + 1 : 0;
+			if (notEssenTicks > 100) {
+				notEssenTicks = 0;
+			}
+			return false;
+		}
+		if (notEssenTicks == 0) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+		}
+		if (nimm(p, HolBot::istEssen)) {
+			notEssenTicks++;
+			Sicht.essen(mc, p);
+		}
+		return true;
 	}
 
 	/** Ein Fernkämpfer sieht ihn: oben auf einem Turm wäre er nur eine Zielscheibe. */
