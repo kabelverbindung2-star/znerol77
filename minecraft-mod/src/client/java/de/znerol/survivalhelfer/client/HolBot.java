@@ -284,6 +284,7 @@ final class HolBot {
 			Durchspielen.netherit = 0;
 			Haus.an = false;
 			Essen.an = false;
+			Ziel.an = false;
 			weiterIn = 0;
 		}
 		Float richtungWort = null;
@@ -500,6 +501,45 @@ final class HolBot {
 		if (mc.player.isCreative() || mc.player.isSpectator()) {
 			return "Der Hol-Bot geht nur im Überleben-Modus.";
 		}
+		if (w.matches("(?:.* )?(schm[ie]l?z\\w*|brat\\w*|brät\\w*)(?: .*)?")) {
+			LocalPlayer ich = mc.player;
+			if (!Werkbank.hat(ich, Ofen::schmelzbar)) {
+				return "Ich habe nichts dabei, was ich im Ofen schmelzen oder braten kann (rohes Eisen, Gold, Fleisch, Fisch).";
+			}
+			sammelBlock = null;
+			DANACH.clear();
+			danachVerstauen = false;
+			if (!Werkbank.hat(ich, Ofen::brennstoff)) {
+				Auftraege.zuerst("schmelzen");
+				return "Mir fehlt etwas zum Heizen, ich hole erst Holz. " + starten(mc, "holz 4");
+			}
+			schmelzenMitOfen(ich);
+			return "Hol-Bot schmilzt und brät alles, was er dabeihat. Stoppen: !hol stop";
+		}
+		// Einfaches Werkzeug: "steinschwert", "schaufel", "axt" (wenn er noch keine aus Stein hat)
+		java.util.regex.Matcher einfach = java.util.regex.Pattern.compile("^(?:.* )?(stein|stone|holz|wooden)?[ _-]?(schwert|sword|axt|axe|schaufel|shovel|hacke|hoe)$").matcher(w);
+		if (einfach.matches() && !w.matches(".*(eisen|iron|diam|gold|netherit|kupfer).*")) {
+			String e = einfach.group(2), art = e.matches("schwert|sword") ? "_sword" : e.matches("axt|axe") ? "_axe" : e.matches("schaufel|shovel") ? "_shovel" : "_hoe";
+			boolean holz = einfach.group(1) != null && einfach.group(1).matches("holz|wooden");
+			if (einfach.group(1) != null || stufe(mc.player, art) < 2 || art.equals("_shovel") || art.equals("_hoe")) {
+				sammelBlock = null;
+				DANACH.clear();
+				danachVerstauen = false;
+				List<CraftPlan.Wunsch> l = new ArrayList<>();
+				if (!holz && besteSpitzhacke(mc.player) < 1) {
+					l.add(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1));
+				}
+				Item i = BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace((holz ? "wooden" : "stone") + art));
+				l.add(new CraftPlan.Wunsch(i, zaehlen(mc.player, s -> s.is(i)) + 1));
+				herstellen(l, i.getName(i.getDefaultInstance()).getString());
+				return "Hol-Bot macht: " + zielName + ". Stoppen: !hol stop";
+			}
+		}
+		String zielBefehl = Ziel.erkennen(w);
+		if (zielBefehl != null && !intern && !(zielBefehl.equals("pickaxe") && besteSpitzhacke(mc.player) < 2)) {
+			String schon = Ziel.setzen(mc.player, zielBefehl);
+			return schon != null ? schon : zielLos("Ich besorge: " + Ziel.name() + ". Alles, was ich dafür brauche (Werkzeug, Eisen, Ofen …), mache ich selbst.");
+		}
 		int anzahl = 0;
 		for (String t : w.split("\\s+")) {
 			if (t.matches("\\d{1,4}")) {
@@ -545,7 +585,7 @@ final class HolBot {
 		}
 		if (w.matches(".*(pickaxe|spitzhacke|picke|pickel|spitzhaue).*")) {
 			if (w.matches(".*(eisen|iron|diamant|diamond|gold|netherit).*")) {
-				return "Diese Spitzhacke braucht geschmolzenes Metall (Ofen). Das kann ich noch nicht, das kommt mit dem Auto-Modus.";
+				return "Diese Spitzhacke kann ich nicht einzeln machen. Eisen und Diamant gehen (!hol eisenspitzhacke), für Netherit: !hol netherit 1.";
 			}
 			boolean stein = w.contains("stein") || w.contains("stone") || besteSpitzhacke(p) >= 1;
 			List<CraftPlan.Wunsch> l = new ArrayList<>();
@@ -562,8 +602,7 @@ final class HolBot {
 		}
 		if (w.matches(".*(diamant|diamond|dias).*")) {
 			if (besteSpitzhacke(p) < 3) {
-				return "Für Diamanten brauche ich eine Eisenspitzhacke. Die kann ich noch nicht machen (dafür muss man Eisen "
-						+ "schmelzen, das kommt mit dem Auto-Modus).";
+				return erstEisen(p, "Diamanten", wunsch);
 			}
 			erzStarten(true, anzahl);
 			return "Hol-Bot gräbt eine Treppe bis Höhe -58 und macht dort Strip-Mining. Nur Diamanten, die ich wirklich sehe."
@@ -571,7 +610,7 @@ final class HolBot {
 		}
 		if (w.matches("gold(erz)?")) {
 			if (besteSpitzhacke(p) < 3) {
-				return "Für Gold brauche ich eine Eisenspitzhacke. Sag zuerst \"!hol besser\", dann mache ich eine.";
+				return erstEisen(p, "Gold", wunsch);
 			}
 			goldStarten(anzahl);
 			return "Hol-Bot gräbt bis Höhe -16 und sucht dort Golderz. Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
@@ -579,7 +618,11 @@ final class HolBot {
 		if (w.matches("(lapis(lazuli)?|redstone)(erz)?")) {
 			boolean lapis = w.startsWith("lapis");
 			if (besteSpitzhacke(p) < (lapis ? 2 : 3)) {
-				return "Für " + (lapis ? "Lapislazuli brauche ich eine Steinspitzhacke." : "Redstone brauche ich eine Eisenspitzhacke.") + " Sag zuerst \"!hol besser\", dann mache ich eine.";
+				if (!lapis) {
+					return erstEisen(p, "Redstone", wunsch);
+				}
+				Auftraege.zuerst(wunsch);
+				return "Für Lapislazuli brauche ich erst eine Steinspitzhacke. " + starten(mc, "steinpickaxe");
 			}
 			lapisStarten(lapis, anzahl);
 			return "Hol-Bot gräbt bis Höhe " + grabHoehe + " und sucht dort " + sammelName + ". Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
@@ -629,6 +672,23 @@ final class HolBot {
 		beginnen();
 		return "Hol-Bot holt " + zielName + "." + danach + " Bei Monstern: " + MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]
 				+ " (ändern: Rechtsklick auf die Kachel). Stoppen: !hol stop";
+	}
+
+	private static String erstEisen(LocalPlayer p, String wofuer, String wunsch) {
+		if (intern) {
+			return "Für " + wofuer + " brauche ich eine Eisenspitzhacke.";
+		}
+		Ziel.eisenspitzhacke(p, wunsch);
+		return zielLos("Für " + wofuer + " brauche ich eine Eisenspitzhacke. Die mache ich zuerst, danach hole ich " + wofuer + ".");
+	}
+
+	/** Plant wie bei "Immer besser werden", bis das {@link Ziel} erreicht ist. */
+	private static String zielLos(String text) {
+		fortschritt = true;
+		GESPERRT.clear();
+		runde = 0;
+		weiterIn = 1;
+		return text + " Das kann etwas dauern. Stoppen: !hol stop";
 	}
 
 	/** Alle Crafting-Rezepte: vom eingebauten Server, auf anderen Servern aus den Spieldateien. */
@@ -753,6 +813,7 @@ final class HolBot {
 			Durchspielen.an = false; // Spiel durchgespielt (oder Haus fertig): nichts mehr planen
 			Haus.an = false;
 			Essen.an = false;
+			Ziel.an = false;
 			fortschritt = false;
 			stoppen(mc, r.startsWith("SCHLUSS! ") ? r.substring(9) : r);
 		} else if (r.startsWith("!")) {
@@ -2150,13 +2211,13 @@ final class HolBot {
 		}
 	}
 
-	private record Teil(Item item, int kosten) {
+	record Teil(Item item, int kosten) {
 	}
 
-	private static final Teil[] EISEN = {new Teil(Items.IRON_PICKAXE, 3), new Teil(Items.IRON_SWORD, 2),
+	static final Teil[] EISEN = {new Teil(Items.IRON_PICKAXE, 3), new Teil(Items.IRON_SWORD, 2),
 			new Teil(Items.IRON_CHESTPLATE, 8), new Teil(Items.IRON_LEGGINGS, 7), new Teil(Items.IRON_HELMET, 5),
 			new Teil(Items.IRON_BOOTS, 4), new Teil(Items.IRON_AXE, 3)};
-	private static final Teil[] DIAMANT = {new Teil(Items.DIAMOND_PICKAXE, 3), new Teil(Items.DIAMOND_SWORD, 2),
+	static final Teil[] DIAMANT = {new Teil(Items.DIAMOND_PICKAXE, 3), new Teil(Items.DIAMOND_SWORD, 2),
 			new Teil(Items.DIAMOND_CHESTPLATE, 8), new Teil(Items.DIAMOND_LEGGINGS, 7), new Teil(Items.DIAMOND_HELMET, 5),
 			new Teil(Items.DIAMOND_BOOTS, 4), new Teil(Items.DIAMOND_AXE, 3)};
 
@@ -2267,7 +2328,7 @@ final class HolBot {
 				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
 			}});
 		}
-		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan);
+		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan) || Ziel.an && Ziel.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
@@ -2296,6 +2357,13 @@ final class HolBot {
 				metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 			}
 			plan.add(new Object[] {"Holzwerkzeug", "starter"});
+		}
+		// Das Metall für ein bestimmtes Teil ist schon da: gleich schmelzen und bauen, ohne Umwege
+		if (Ziel.an && picke >= 1 && Ziel.metallDa(p, 3)) {
+			metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
+		}
+		if (Ziel.an && picke >= 1 && Ziel.metallDa(p, 4)) {
+			metallPlanen(mc, p, plan, DIAMANT, 4, Items.DIAMOND, "Diamant", false);
 		}
 		// Essen erst, wenn wirklich fast nichts mehr da ist und der Hunger sinkt (Werkzeug ist wichtiger)
 		boolean essenNoetig = essen == 0 && (p.getFoodData().getFoodLevel() <= 14 || p.getHealth() <= 12 && p.getFoodData().getFoodLevel() < 18) || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
@@ -2400,7 +2468,7 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
-			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Essen.an ? "Essen" : "Immer besser werden") + " – nächster Schritt: " + name, false);
+			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Essen.an ? "Essen" : Ziel.an ? Ziel.name() : "Immer besser werden") + " – nächster Schritt: " + name, false);
 			intern = true;
 			try {
 				if (schritt[1] instanceof Runnable r) {
@@ -2525,14 +2593,14 @@ final class HolBot {
 			String name, boolean eisen) {
 		List<Teil> fehlt = new ArrayList<>();
 		for (Teil t : teile) {
-			if (stufe(p, endung(t.item())) < stufe) {
+			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item())) {
 				fehlt.add(t);
 			}
 		}
-		if (eisen && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
+		if (eisen && Ziel.brauche(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
 			fehlt.add(Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
 		}
-		if (eisen && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
+		if (eisen && Ziel.brauche(Items.BUCKET) && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
 			fehlt.add(new Teil(Items.BUCKET, 3));
 		}
 		if (fehlt.isEmpty()) {

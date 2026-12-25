@@ -290,7 +290,7 @@ final class Durchspielen {
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
 		}
-		if (!ruten && plan.isEmpty() && Fernwaffe.planen(p, plan)) {
+		if (!ruten && frei(plan) && Fernwaffe.planen(p, plan)) {
 			return true;
 		}
 		// Goldene Stiefel: dann greifen Piglins im Nether nicht an. Klappt es nicht, geht es auch ohne
@@ -318,17 +318,30 @@ final class Durchspielen {
 			}
 			if (hat(p, Items.OBSIDIAN) < 10) {
 				if (hat(p, Items.WATER_BUCKET) == 0) {
+					if (hat(p, Items.BUCKET) == 0 && hat(p, Items.IRON_INGOT) < 3) { // ohne Eimer kein Wasser, ohne Wasser kaum Obsidian
+						if (hat(p, Items.RAW_IRON) + hat(p, Items.IRON_INGOT) >= 3 && Werkbank.hat(p, Ofen::brennstoff)) {
+							plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+						} else {
+							plan.add(new Object[] {"Eisen für einen Eimer", "eisen 3"});
+						}
+					}
 					schritt(plan, "Wassereimer", WasserHolen::new);
 				}
 				schritt(plan, "Obsidian", () -> new Obsidian(10));
 			}
 			schritt(plan, "Netherportal bauen", PortalBauen::new);
-		} else if (!ruten && plan.isEmpty() && Fernwaffe.warten(p)) {
+		} else if (!ruten && frei(plan) && Fernwaffe.warten(p)) {
 			schritt(plan, "Auf die Nacht warten (Bogen und Pfeile)", Fernwaffe.Abend::new);
 		} else {
 			schritt(plan, "In den Nether", () -> new NetherSchritte.DurchPortal(true));
 		}
 		return true;
+	}
+
+	/** Steht nichts Dringenderes an, das gerade auch geht? Was eben nicht ging (z. B. Fleisch braten), hält den Rest nicht auf. */
+	private static boolean frei(List<Object[]> plan) {
+		Minecraft mc = Minecraft.getInstance();
+		return plan.stream().allMatch(s -> HolBot.gesperrt(mc, (String) s[0]));
 	}
 
 	/** Ist er schon auf dem Weg zum Endportal (und hat noch genug Augen dafür)? */

@@ -65,6 +65,7 @@ final class Ofen {
 	static void starten() {
 		laeuft = true;
 		stufe = Stufe.SUCHEN;
+		Werkbank.SCHLECHT.clear();
 		ofen = null;
 		unten = null;
 		punkt = null;
@@ -153,6 +154,7 @@ final class Ofen {
 		}
 		BlockPos ort = unten.above();
 		if (p.level().getBlockState(ort).is(Blocks.FURNACE)) {
+			Werkbank.SCHLECHT.clear();
 			ofen = ort;
 			punkt = null;
 			stufe = Stufe.OEFFNEN;
@@ -160,7 +162,14 @@ final class Ofen {
 			ticks = 0;
 			return null;
 		}
-		if (ticks > 20 * 5) {
+		if (ticks > 20 * 4) {
+			// Diese Stelle geht nicht (z. B. steht ein Tier darin): andere Stellen daneben versuchen
+			Werkbank.SCHLECHT.add(unten);
+			unten = null;
+			if (Werkbank.SCHLECHT.size() < 4 && Werkbank.platzFuerTisch(p) != null) {
+				return null;
+			}
+			Werkbank.SCHLECHT.clear();
 			return ende(mc, false, "Der Ofen ließ sich nicht hinstellen.");
 		}
 		if (!HolBot.nimm(p, s -> s.is(Items.FURNACE))) {

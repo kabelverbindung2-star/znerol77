@@ -114,6 +114,8 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.74.0: **der Hol-Bot baut Ausrüstung auf Zuruf.** `!hol eisenspitzhacke`, `!hol eisenrüstung`, `!hol diamantschwert`, `!hol schild`, `!hol steinschwert`: Alles, was er dafür braucht, holt und schmilzt er selbst und hört auf, wenn es fertig ist. Bei `!hol diamanten`, `gold` oder `redstone` ohne passende Spitzhacke baut er sie jetzt zuerst, statt abzulehnen. Neu ist auch `!hol schmelzen`. Dasselbe geht mit `!ki mach mir eine Eisenrüstung`.
+    Behoben: Steht ein Tier im Weg, stellt er den Ofen woanders hin.
   - **Neu in 1.73.0: **eigener Musik-Player und der Hol-Bot kämpft gegen Lohen mit Pfeil und Bogen.** Musik (mp3, ogg, wav) in den Ordner `config/survivalhelfer/musik` legen (`!musik ordner` öffnet ihn), dann `!musik`, `!musik <Name>`, `weiter`, `zurück`, `lauter`, `leiser`, `zufall`, `liste`, `stopp`. Eine Karte zeigt das Lied, verschiebbar im HUD-Editor. mp3 liest die Bibliothek JLayer (LGPL).
     Vor dem Nether besorgt sich der Bot beim Durchspielen jetzt Bogen und Pfeile. In der Lohen-Falle schießt er aus der Deckung und holt die Ruten in kurzen Ausfällen.
   - **Neu in 1.72.0: **Neu in 1.72.0:** Das Menü hat jetzt Spalten: Jede Zeile hat ihren Schalter, Rechtsklick klappt die Einstellungen direkt darunter auf (Regler, Taste, Schalter). Die anderen Ansichten gibt es weiter, umschalten mit Tab. Die Anzeigen im Spiel sind ruhiger.

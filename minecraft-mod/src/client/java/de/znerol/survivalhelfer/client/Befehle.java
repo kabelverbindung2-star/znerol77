@@ -13,6 +13,8 @@ final class Befehle {
 			{"!c", "diese Liste"},
 			{"!hol <Sache> [Anzahl]", "Hol-Bot holt etwas, z. B. !hol holz 10, !hol dirt 64"},
 			{"!hol pickaxe / steinpickaxe / starter", "Werkzeug bauen (starter = Holzwerkzeug + Essen)"},
+			{"!hol eisenspitzhacke / diamantrüstung / schild", "Ausrüstung aus Eisen oder Diamant, er holt alles dafür selbst"},
+			{"!hol schmelzen", "schmilzt Erz und brät Fleisch, das er dabeihat"},
 			{"!hol eisen / diamanten / kohle", "Erz abbauen (gräbt eine Treppe nach unten)"},
 			{"!hol essen [Anzahl] / !hol brot", "holt Essen aus allem, was da ist (Felder, Heu, Melonen, Beeren, Tiere), bis du stoppst"},
 			{"!hol keine Tiere töten / keine Höhlen …", "daran hält er sich, bis du es wieder erlaubst (du darfst wieder …)"},

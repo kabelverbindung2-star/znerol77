@@ -500,7 +500,8 @@ final class Werkbank {
 	}
 
 	/** Stellen, an denen das Hinstellen gerade nicht ging. */
-	private static final java.util.Set<BlockPos> SCHLECHT = new java.util.HashSet<>();
+	/** Hier ging das Hinstellen nicht (für Werkbank und Ofen). */
+	static final java.util.Set<BlockPos> SCHLECHT = new java.util.HashSet<>();
 
 	/** Beim Hinstellen ist aus Versehen ein Ofen oder eine Kiste aufgegangen: zumachen. */
 	static boolean falschesFenster(Minecraft mc, LocalPlayer p) {

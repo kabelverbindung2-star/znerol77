@@ -809,7 +809,7 @@ public final class Ki {
 						.append("Bei Monstern: was = weglaufen, anhalten (er bleibt stehen, der Spieler kämpft), weiter ")
 						.append("oder verteidigen (er wehrt sich gegen Monster, nie gegen Spieler, vor Creepern läuft er weg). ")
 						.append("Gerade bei Monstern: ").append(HolBot.MONSTER_MODI[Einstellungen.BOT_MONSTER.wert()]).append(". Gerade ").append(HolBot.aktiv() ? "läuft er." : "läuft er nicht.").append('\n');
-				s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10, such dorf (auch fluss, meer, wald, wüste, berge, schafe, kühe …), schwimmen, schlafen, geh westen 300, haus, handeln.\n")
+				s.append("Weitere was-Werte für holen: starter (Holzwerkzeug und Essen), steinpickaxe, diamanten, eisen, stein 10, eisenspitzhacke, eisenrüstung, diamantschwert (jedes Teil aus Eisen oder Diamant), schild, schmelzen, such dorf (auch fluss, meer, wald, wüste, berge, schafe, kühe …), schwimmen, schlafen, geh westen 300, haus, handeln.\n")
 						.append("WICHTIG beim Hol-Bot: Will der Spieler etwas holen, craften oder abbauen, rufe SOFORT holen oder craften ")
 						.append("auf. Sag NIE, dass du etwas machst oder der Bot etwas macht, ohne vorher das Werkzeug zu benutzen. Frag nicht nach, ob er sicher ist, und frag nicht nach Details. Fehlt eine Zahl, nimm eine sinnvolle.\n")
 						.append("Minecraft-Grundwissen (so spielt der Bot): Werkzeug braucht eine Werkbank. Holz → Bretter → Stöcke. ")

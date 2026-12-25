@@ -59,6 +59,12 @@ final class Auftraege {
 		return LISTE.isEmpty() && buch == null;
 	}
 
+	/** Als Nächstes dran, vor allem anderen auf der Liste. */
+	static void zuerst(String befehl) {
+		LISTE.addFirst(befehl);
+		pause = 20;
+	}
+
 	static void leeren() {
 		LISTE.clear();
 		if (sucht && AutoBibliothekar.laeuft()) {
@@ -107,6 +113,13 @@ final class Auftraege {
 		if (w.matches(".*\\b(?:net+h?[eia]r+[ie]t\\w*|ancient\\w*|antiker? schrott)\\b.*")) {
 			return "netherit" + zahl;
 		}
+		if (w.matches(".*\\b(?:schm[ie]l?z\\w*|brat\\w*|brät\\w*)\\b.*")) {
+			return "schmelzen";
+		}
+		String ziel = w.matches(".*\\b(?:mach\\w*|bau\\w*|craft\\w*|hol\\w*|besorg\\w*|brauch\\w*|will|möchte|herstell\\w*|stell\\w*|schmied\\w*|gib)\\b.*") || w.strip().split("\\s+").length <= 2 ? Ziel.erkennen(w) : null;
+		if (ziel != null) {
+			return ziel;
+		}
 		String[][] worte = {
 				{"diamant\\w*|diamond\\w*|dias?", "diamanten"}, {"eisen\\w*|iron", "eisen"}, {"gold\\w*", "gold"},
 				{"kohle|coal", "kohle"}, {"holz|wood", "holz"}, {"steine?|bruchsteine?|cobble\\w*", "stein"},
@@ -148,9 +161,12 @@ final class Auftraege {
 		String rest;
 		if (m.matches()) {
 			rest = m.group(1);
-		} else if (s.matches("(?:bitte )?(?:hole?|besorge?|gehe?|laufe?|suche?|finde?|jage?|töte|ernte|farme?|handel|handle|baue?|sammel|sammle)\\b.*")
+		} else if (s.matches("(?:bitte )?(?:hole?|besorge?|gehe?|laufe?|suche?|finde?|jage?|töte|ernte|farme?|handel|handle|baue?|sammel|sammle|brate?|schmelze?|schmilz|schmiede?|crafte?)\\b.*")
 				&& !s.matches(".*(?:\\besp\\b|x-?ray|menü|kachel|karte|skript|einstell|waypoint|wegpunkt|\\bbild).*")) {
 			rest = s;
+		} else if (s.matches("(?:bitte )?(?:mache?|ich (?:brauche?|will|möchte)) (?:mir |uns |bitte |mal )*(?:eine?n? |die )?.*") && Ziel.erkennen(s) != null && s.split("\\s+").length <= 7
+				&& !s.matches(".*(?:\\besp\\b|x-?ray|menü|kachel|karte|skript|einstell|anzeige|größer|kleiner|\\bhud\\b|\\ban$|\\baus$|\\bbild).*")) {
+			rest = s; // "mach mir eine Eisenrüstung"
 		} else {
 			return null;
 		}
@@ -225,6 +241,8 @@ final class Auftraege {
 		if (b.startsWith("buch ")) {
 			return "Buch mit " + b.substring(5).replace("mending", "Reparatur (Mending)").replace('_', ' ');
 		}
+		b = b.replaceFirst("^(eisen|diamant) ", "$1").replace("pickaxe", "spitzhacke").replace("sword", "schwert").replaceFirst("(?<!pick)axe$", "axt").replace("chestplate", "brustpanzer")
+				.replace("leggings", "hose").replace("boots", "stiefel").replace("helmet", "helm").replace("ausrüstung", "-Ausrüstung");
 		return b.isEmpty() ? b : Character.toUpperCase(b.charAt(0)) + b.substring(1);
 	}
 
