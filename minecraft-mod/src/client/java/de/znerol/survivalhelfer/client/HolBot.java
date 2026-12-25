@@ -1905,6 +1905,14 @@ final class HolBot {
 				oben(p, "baut sich aus dem Loch", ChatFormatting.RED);
 				return;
 			}
+			// Im Loch und ein Schütze (Lohe), an den er nicht herankommt: nicht im Feuer stehen bleiben, sondern tiefer graben und Deckel drauf
+			if (Lage.gefangen(p) && schwach && schiesst(monster) && p.onGround() && BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) == null
+					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
+				Sicht.loslassen(mc);
+				tastenLos(mc);
+				Schutz.startenKurz(p);
+				return;
+			}
 			if (Lage.gefangen(p)) {
 				// Eingebaut oder im Loch: Weglaufen geht nicht. Nicht so tun, als ob, sondern zuhauen
 				oben(p, "kommt hier nicht weg und kämpft gegen " + monster.getName().getString(), ChatFormatting.RED);

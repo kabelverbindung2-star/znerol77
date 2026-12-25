@@ -174,7 +174,7 @@ final class BotKampf {
 		if (stossPause > 0) {
 			stossPause--;
 		}
-		if (benutzt || p.isUsingItem() || !schwimmt && !HolBot.flieht() || stossPause > 0) {
+		if (benutzt || p.isUsingItem() || !schwimmt && !HolBot.flieht() || stossPause > 0 || Schutz.laeuft()) { // eingegraben: in Ruhe essen
 			stossZeit = 0;
 			return false;
 		}
@@ -184,6 +184,9 @@ final class BotKampf {
 		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(5), x -> x instanceof net.minecraft.world.entity.monster.Enemy && x.isAlive())) {
 			if (!HolBot.angreifbar(e) && !(e instanceof net.minecraft.world.entity.monster.zombie.Drowned)) {
 				continue;
+			}
+			if (!p.hasLineOfSight(e)) {
+				continue; // eine Wand dazwischen
 			}
 			if (stossZeit == 0 && Werkbank.leisteMit(p, x -> staerke(x) > 0) >= 0) {
 				waffeNehmen(p, e); // schon beim Näherkommen, sonst ist der Schlag nicht geladen

@@ -762,6 +762,11 @@ final class Stellung {
 		return nest == null || Math.abs(e.getY() - nest.getY()) < 5 && Vec3.atBottomCenterOf(nest).subtract(e.position()).horizontalDistance() < 7.5;
 	}
 
+	/** Liegt der Boden dort so tief unter dem Häuschen, dass er nicht mehr einfach zurücklaufen kann? */
+	static boolean zuTief(BlockPos b) {
+		return nest != null && b.getY() < nest.getY() - 2;
+	}
+
 	/** Die nächste Lohe, zu der er hinlaufen kann (nicht zu hoch oder zu tief), oder null. */
 	static Entity naechste(LocalPlayer p, boolean weit) {
 		return p.level().getEntities(p, new net.minecraft.world.phys.AABB(nest).inflate(weit ? 15 : 5, 1.5, weit ? 15 : 5), e -> e instanceof net.minecraft.world.entity.monster.Blaze && e.isAlive())

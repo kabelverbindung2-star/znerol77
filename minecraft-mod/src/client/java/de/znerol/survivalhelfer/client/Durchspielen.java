@@ -44,7 +44,7 @@ final class Durchspielen {
 	/** So viele Enderaugen will er haben: 12 fürs Portal und eins zum Werfen; kennt er das Portal, nur die leeren Rahmen. */
 	static int augenZiel() {
 		Merk m = merk(Minecraft.getInstance());
-		return m.leereRahmen >= 0 ? m.leereRahmen : 13;
+		return m.leereRahmen >= 0 ? m.leereRahmen : m.sparsam ? 12 : 13;
 	}
 
 	// ------------------------------------------------------------------ Merken, je Welt
@@ -66,6 +66,8 @@ final class Durchspielen {
 		/** Nether-Gebiete (432er-Raster), in denen er schon war. */
 		List<int[]> gebiete = new ArrayList<>();
 		boolean gewonnen;
+		/** Bei den Lohen wurde es brenzlig: mit 12 Augen auskommen (in den meisten Portalen stecken schon ein paar). */
+		boolean sparsam;
 		/** So viele Rahmen am Endportal sind noch leer; -1 = noch nicht gesehen. */
 		int leereRahmen = -1;
 	}
@@ -230,6 +232,13 @@ final class Durchspielen {
 		return essen < 2 && satt < 12 || essen == 0 && satt < 18 && p.getHealth() < 15;
 	}
 
+	/** Rechtzeitig umkehren, solange er noch stark genug für den Rückweg ist. Gilt, bis er wieder oben ist. */
+	static boolean essenHolen;
+
+	static int essen(LocalPlayer p) {
+		return Griff.zaehlen(p, HolBot::istEssen);
+	}
+
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
 		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= 4;
@@ -268,7 +277,7 @@ final class Durchspielen {
 				schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
 				return true;
 			}
-			if (hungert(p)) {
+			if (hungert(p) || essenHolen) {
 				schritt(plan, "Zurück, Essen holen", () -> new NetherSchritte.DurchPortal(false));
 			}
 			if (!ruten) {
@@ -281,6 +290,7 @@ final class Durchspielen {
 			return true;
 		}
 		// Oberwelt
+		essenHolen = false;
 		if (p.isInWater() && !endeOffen && !HolBot.unterErde(p) && p.level().getFluidState(p.blockPosition().below(2)).is(net.minecraft.tags.FluidTags.WATER)) {
 			schritt(plan, "An Land gehen", EndSchritte.AnLand::new);
 			return true;

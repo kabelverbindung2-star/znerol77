@@ -88,7 +88,7 @@ final class EnderDuell {
 			}
 		}
 		// Witherskelette erreichen ihn auch auf dem Turm (sie springen) und laufen genauso schnell: auch gegen mehrere durchziehen
-		if (andere > (e instanceof WitherSkeleton ? 3 : 1)) {
+		if (andere > (e instanceof WitherSkeleton ? 9 : 1)) {
 			return false;
 		}
 		Reise.stopp();

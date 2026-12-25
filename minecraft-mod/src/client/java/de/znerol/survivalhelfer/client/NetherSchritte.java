@@ -262,6 +262,16 @@ final class NetherSchritte {
 			if (ticks % 40 == 0 && Durchspielen.hungert(p)) {
 				return "!Mein Essen ist alle, ich hole erst neues.";
 			}
+			// Bei den Lohen heilt er sich mit Essen: gehen, bevor es ganz alle ist
+			if (ticks % 40 == 20 && Durchspielen.essen(p) <= 3 && p.getHealth() >= 13 && p.level().dimension() == Level.NETHER) {
+				if (fehlen(p) == 1) {
+					m.sparsam = true;
+					Durchspielen.speichern();
+					return "Genug Lohenruten, das Essen wird knapp.";
+				}
+				Durchspielen.essenHolen = true;
+				return "!Das Essen wird knapp, ich hole erst neues.";
+			}
 			if (!(Stellung.steht(p) && !ruteDraussen(p)) && !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 14)) {
 				was = "holt eine Lohenrute";
 				return null;
@@ -302,6 +312,7 @@ final class NetherSchritte {
 						if (!Reise.unterwegs() || lohenOrt == null || !lohenOrt.closerThan(e.blockPosition(), 3)) {
 							lohenOrt = e.blockPosition();
 							Reise.zu(lohenOrt, 2);
+							Reise.nurLaufen();
 							Reise.hoechstens(ohneLohe > 20 * 8 ? 90 : 40);
 						}
 						if (Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
@@ -463,9 +474,18 @@ final class NetherSchritte {
 			for (int i = 0; i < 4 && p.level().getBlockState(b.below()).getCollisionShape(p.level(), b.below()).isEmpty(); i++) {
 				b = b.below(); // der Boden unter ihr
 			}
+			// Nicht hinunterspringen: Der Rückweg müsste mitten im Feuer gebaut werden. Und nicht weiter, wenn es schon weh tut
+			if (Stellung.zuTief(b) || p.getHealth() < 13) {
+				zuSchwer.put(beute.getId(), ticks + 20 * 6);
+				beute = null;
+				lohenOrt = null;
+				Reise.stopp();
+				return false;
+			}
 			if (!Reise.unterwegs() || lohenOrt == null || !lohenOrt.closerThan(b, 2.5)) {
 				lohenOrt = b;
 				Reise.zu(b, 1.6);
+				Reise.nurLaufen();
 				Reise.hoechstens(35);
 			}
 			was = "stürmt auf eine Lohe zu";
@@ -513,6 +533,7 @@ final class NetherSchritte {
 			}
 			if (zurueck && hinZeit < 20 * 12) {
 				hinZeit++;
+				was = "läuft zurück in die Deckung";
 				if (Stellung.imVorbeigehen(mc, p)) {
 					was = "schlägt sich in die Deckung durch";
 					return true;
