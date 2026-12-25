@@ -208,21 +208,11 @@ final class Reise {
 			try {
 				suchen();
 				if (!ganz && !abbrechen && knoten >= GRENZE) {
-					// Verzettelt (dicker Stein, riesige Höhlen): nochmal, diesmal zielstrebig statt möglichst billig
-					List<BlockPos> weg1 = weg;
-					double kostet1 = kostet;
-					int knoten1 = knoten;
-					weg = List.of();
-					knoten = 0;
-					kostet = 0;
-					gewicht = 25;
-					schluessel.clear();
-					suchen();
-					if (!ganz && !weg1.isEmpty() && (weg.isEmpty() || rest(weg1) <= rest(weg))) {
-						weg = weg1;
-						kostet = kostet1;
+					// Verzettelt (dicker Stein, riesige Höhlen, weite Hügel): nochmal, erst möglichst zu Fuß außen herum, sonst zielstrebig
+					nochmal(2.2, 3);
+					if (!ganz && !abbrechen && (weg.isEmpty() || rest(weg) > ziel.rest(start.getX(), start.getY(), start.getZ()) - 50)) {
+						nochmal(25, 1);
 					}
-					knoten += knoten1;
 				}
 			} catch (RuntimeException e) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Reise: Suche abgebrochen", e);
@@ -232,7 +222,27 @@ final class Reise {
 		}
 
 		private double gewicht = 1;
-		private final double grabMal = Reise.grabMal;
+		private double grabMal = Reise.grabMal;
+
+		/** Noch eine Suche mit anderen Regeln; der bessere Weg bleibt (Kosten bis dorthin plus geschätzter Rest). */
+		private void nochmal(double wieGierig, double grabenTeurer) {
+			List<BlockPos> weg1 = weg;
+			double kostet1 = kostet, vorher = grabMal;
+			int knoten1 = knoten;
+			weg = List.of();
+			knoten = 0;
+			kostet = 0;
+			gewicht = wieGierig;
+			grabMal = Reise.grabMal * grabenTeurer;
+			schluessel.clear();
+			suchen();
+			if (!ganz && !weg1.isEmpty() && (weg.isEmpty() || kostet1 + rest(weg1) * 3 <= kostet + rest(weg) * 3)) {
+				weg = weg1;
+				kostet = kostet1;
+			}
+			grabMal = vorher;
+			knoten += knoten1;
+		}
 
 		private double rest(List<BlockPos> w) {
 			BlockPos e = w.get(w.size() - 1);
@@ -267,7 +277,7 @@ final class Reise {
 			offen.add(new double[] {startRest, 0, 0});
 			long bester = s;
 			double besterWert = Double.MAX_VALUE;
-			long ende = System.currentTimeMillis() + (gewicht == 1 ? 3000 : 2500);
+			long ende = System.currentTimeMillis() + (gewicht == 1 ? 3000 : 2000);
 			while (!offen.isEmpty() && knoten < GRENZE && !abbrechen) {
 				double[] kopf = offen.poll();
 				long jetzt = schluessel.get((int) kopf[1]);

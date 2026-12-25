@@ -299,11 +299,12 @@ final class Boot {
 					return;
 				}
 				boot = b;
-				float diff = Mth.wrapDegrees(richtung - b.getYRot());
+				float kurs = kurs(level, b);
+				float diff = Mth.wrapDegrees(kurs - b.getYRot());
 				mc.options.keyLeft.setDown(diff < -6);
 				mc.options.keyRight.setDown(diff > 6);
 				mc.options.keyUp.setDown(Math.abs(diff) < 60);
-				Mensch.drehenWeich(p, richtung, 15F, 6F);
+				Mensch.drehenWeich(p, kurs, 15F, 6F);
 				HolBot.obenText(p, "fährt Boot", net.minecraft.ChatFormatting.AQUA);
 				// Ufer voraus?
 				Vec3 vorne = b.position().add(Vec3.directionFromRotation(0, b.getYRot()).scale(2.2));
@@ -347,11 +348,12 @@ final class Boot {
 					ticks = 0;
 					return;
 				}
+				HolBot.nimm(p, st -> st.is(ItemTags.AXES) || st.is(ItemTags.SWORDS)); // mit der Faust geht es kaum kaputt
 				Vec3 auge = p.getEyePosition();
 				Vec3 m = boot.position();
 				double dx = m.x - auge.x, dy = m.y + 0.3 - auge.y, dz = m.z - auge.z;
 				if (Mensch.drehen(p, (float) Math.toDegrees(Math.atan2(-dx, dz)),
-						(float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))), 15F) && ticks % 5 == 0) {
+						(float) -Math.toDegrees(Math.atan2(dy, Math.sqrt(dx * dx + dz * dz))), 15F) && ticks > 8 && p.getAttackStrengthScale(0.5F) > 0.9F) {
 					mc.gameMode.attack(p, boot);
 					p.swing(InteractionHand.MAIN_HAND);
 				}
@@ -378,7 +380,7 @@ final class Boot {
 					ticks = 0;
 					return;
 				}
-				if (item == null && ticks > (danachLos ? 20 : 0) || ticks > 80) {
+				if (item == null && ticks > (danachLos || boot != null ? 20 : 0) || ticks > 80) {
 					if (danachLos && fund != null) {
 						KLAPPT_NICHT.add(fund.getId());
 					}
@@ -396,6 +398,43 @@ final class Boot {
 		}
 	}
 
+	private static float ausweichen;
+	private static int umweg;
+
+	/** Kleine Insel oder Sandbank im Weg: drum herum fahren statt aussteigen. Nur wenn es nirgends weitergeht, ist es das Ufer. */
+	private static float kurs(ClientLevel level, AbstractBoat b) {
+		if (ticks % 4 == 1) {
+			double best = -1e9;
+			float wahl = 0;
+			for (int w : new int[] {0, 14, -14, 28, -28, 42, -42, 56, -56, 72, -72, 88, -88}) {
+				int frei = freieFahrt(level, b, richtung + w);
+				double gut = Math.min(frei, 14) * 6 - Math.abs(w) * 0.55 - Math.abs(w - ausweichen) * 0.15;
+				if (frei >= 4 && gut > best) {
+					best = gut;
+					wahl = w;
+				}
+			}
+			ausweichen = umweg > 20 * 25 ? 0 : wahl;
+		}
+		umweg = Math.abs(ausweichen) > 40 ? umweg + 1 : Math.max(0, umweg - 2);
+		return richtung + ausweichen;
+	}
+
+	/** So viele Blöcke ist in dieser Richtung Wasser, breit genug fürs Boot. */
+	private static int freieFahrt(ClientLevel level, AbstractBoat b, float yaw) {
+		Vec3 r = Vec3.directionFromRotation(0, yaw), quer = new Vec3(-r.z, 0, r.x);
+		for (int w = 1; w <= 14; w++) {
+			for (double q : new double[] {-0.8, 0, 0.8}) {
+				BlockPos v = BlockPos.containing(b.getX() + r.x * w + quer.x * q, b.getY() + 0.3, b.getZ() + r.z * w + quer.z * q);
+				if (!level.getFluidState(v).is(FluidTags.WATER) && !level.getFluidState(v.below()).is(FluidTags.WATER)
+						|| !level.getBlockState(v).getCollisionShape(level, v).isEmpty() || !level.getBlockState(v.above()).getCollisionShape(level, v.above()).isEmpty()) {
+					return w - 1;
+				}
+			}
+		}
+		return 14;
+	}
+
 	private static void ende(Minecraft mc, String text) {
 		laeuft = false;
 		HolBot.tastenLos(mc);
@@ -405,12 +444,15 @@ final class Boot {
 	}
 
 	private static BlockPos wasserInReichweite(ClientLevel level, LocalPlayer p) {
-		Vec3 r = Vec3.directionFromRotation(0, richtung);
-		for (double w = 3.5; w >= 1; w -= 0.5) { // lieber weiter draußen (Platz fürs Boot)
-			BlockPos s = oberflaeche(level, BlockPos.containing(p.position().add(r.scale(w))), p.getBlockY());
-			if (s != null && level.getFluidState(s).is(FluidTags.WATER) && level.getBlockState(s.above()).isAir() && rundumWasser(level, s)
-					&& Vec3.atCenterOf(s).distanceTo(p.getEyePosition()) < 4.3) {
-				return s;
+		int nummer = 0;
+		for (int winkel : new int[] {0, 25, -25, 50, -50}) {
+			Vec3 r = Vec3.directionFromRotation(0, richtung + winkel);
+			for (double w = 3.5; w >= 1; w -= 0.5) { // lieber weiter draußen (Platz fürs Boot)
+				BlockPos s = oberflaeche(level, BlockPos.containing(p.position().add(r.scale(w))), p.getBlockY());
+				if (s != null && level.getFluidState(s).is(FluidTags.WATER) && level.getBlockState(s.above()).isAir() && rundumWasser(level, s)
+						&& Vec3.atCenterOf(s).distanceTo(p.getEyePosition()) < 4.3 && nummer++ >= versuche * 2) { // hat es dort nicht geklappt: woanders
+					return s;
+				}
 			}
 		}
 		return null;

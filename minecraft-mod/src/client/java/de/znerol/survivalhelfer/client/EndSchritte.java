@@ -184,6 +184,9 @@ final class EndSchritte {
 				} else {
 					if (ufer == null && !unten && stufe != 2) {
 						ufer = land(level, ziel, p.blockPosition(), fehler);
+						if (ufer != null && fehler == 0 && Math.hypot(ufer.getX() - ziel.getX(), ufer.getZ() - ziel.getZ()) > 60) {
+							ufer = null; // weit weg: lieber genau darüber tauchen, als sich ewig unter dem Meer durchzugraben
+						}
 					}
 					if (ufer != null && Math.hypot(ufer.getX() - p.getX(), ufer.getZ() - p.getZ()) > 2.5 && stufe != 2) {
 						stufe = 1;
@@ -213,6 +216,11 @@ final class EndSchritte {
 				return true;
 			}
 			return false;
+		}
+
+		/** Wohin das Boot fahren soll: zum Ufer, an dem er hinuntergräbt, sonst zum Ziel. null = er gräbt schon, kein Boot. */
+		int[] bootZiel(int[] ziel) {
+			return stufe == 2 ? null : stufe == 1 && ufer != null ? new int[] {ufer.getX(), ufer.getY(), ufer.getZ()} : ziel;
 		}
 
 		/** Der nächste trockene Platz zum Ziel; {@code auslassen}: so viele Versuche gingen schon schief, dann weiter weg suchen. */
@@ -316,7 +324,7 @@ final class EndSchritte {
 		@Override
 		public boolean vorrang(Minecraft mc, LocalPlayer p) {
 			Durchspielen.Merk m = Durchspielen.merk(mc);
-			int[] z = m.endportal != null ? m.endportal : m.stronghold;
+			int[] z = abstieg.bootZiel(m.endportal != null ? m.endportal : m.stronghold);
 			if (z == null || !Boot.reise(mc, p, z[0], z[2])) {
 				return false;
 			}
