@@ -1843,10 +1843,15 @@ final class HolBot {
 		int wuerfel = fortschritt && monster != null && nah < 10 ? grosseWuerfel(p, 9) : 0;
 		schwach |= starke >= 2 || wuerfel >= 3 || wuerfel == 2 && p.getHealth() <= 13;
 		// Vor Lohen kann man nicht weglaufen, sie schießen hinterher und das Feuer brennt nach: früher in Deckung gehen
-		boolean beschuss = fortschritt && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
+		boolean hexe = monster instanceof net.minecraft.world.entity.monster.Witch;
+		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
 		schwach |= beschuss;
 		boolean pulk = fortschritt && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
 		schwach |= pulk;
+		// Vergiftet: das Gift nimmt noch viele Herzen, da darf kein Monster dazukommen. Früh eingraben und auskurieren
+		var gift = p.getEffect(net.minecraft.world.effect.MobEffects.POISON);
+		schwach |= gift != null && gift.getDuration() > 100 && monster != null && nah < 12 && p.getHealth() <= 14
+				&& !(monster instanceof net.minecraft.world.entity.monster.Witch && nah < 3.5 && p.getHealth() > 7);
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -1895,7 +1900,7 @@ final class HolBot {
 				return;
 			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
-			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && !level.canSeeSky(p.blockPosition()) && p.onGround() && !p.isInWater()
+			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -1928,7 +1933,7 @@ final class HolBot {
 		}
 		// Verteidigen: nur Monster, nie Spieler. Fliehende Monster sprintend verfolgen.
 		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT || p.hurtTime > 0) && sieht(p, monster)
-				&& !(p.isInWater() && !p.onGround() && !monsterJagd && !Lage.gefangen(p)) // im tiefen Wasser nur wegstoßen und weiterschwimmen
+				&& !(p.isInWater() && !p.onGround() && !monsterJagd && !Lage.gefangen(p) && !(monster instanceof net.minecraft.world.entity.monster.Witch && nah < 8)) // im tiefen Wasser nur wegstoßen und weiterschwimmen
 				&& !(monster instanceof net.minecraft.world.entity.monster.Blaze && art == Art.SCHRITT && nah > 5 && !(schritt instanceof NetherSchritte.Lohen))) {
 			if (kampfTicks == 0) {
 				Sicht.loslassen(mc);
@@ -3038,11 +3043,32 @@ final class HolBot {
 	/** Rundum nur Wasser (beim letzten Umschauen). */
 	private static boolean insel;
 
+	private static int uferStuecke;
+
 	/** Weit in eine Richtung laufen (mit {@link Reise}), ohne etwas kaputt zu machen. false = lieber der alte Weg. */
 	private static boolean erkundenWeit(LocalPlayer p) {
 		if (reiseFehler >= 4) {
 			reiseFehler = 0;
 			return false;
+		}
+		if (art != Art.RUECKWEG && Ufer.dort(sammelBlock) && p.level() instanceof ClientLevel level) {
+			BlockPos ufer = Ufer.naechstes(level, p);
+			if (ufer != null) {
+				Ufer.abhaken(ufer);
+				if (++uferStuecke % 4 != 0 && erkundet > 1) {
+					erkundet--; // am Ufer sind es kurze Stücke: dranbleiben, solange es weitergeht
+				}
+				Vec3 hin = Vec3.atCenterOf(ufer).subtract(p.position());
+				erkundWinkel = (float) Math.toDegrees(Math.atan2(-hin.x, hin.z));
+				Reise.zuXZ(ufer.getX(), ufer.getZ(), 4);
+				Reise.nurLaufen();
+				Reise.hoechstens(260);
+				phase = Phase.REISEN;
+				erkunden = true;
+				ticks = 0;
+				oben(p, "sieht kein " + sammelName + ", sucht am Wasser weiter (" + erkundet + "/" + maxErkunden() + ")", ChatFormatting.YELLOW);
+				return true;
+			}
 		}
 		Vec3 r = Vec3.directionFromRotation(0, erkundWinkel);
 		int weit = art == Art.RUECKWEG && todOrt != null ? (int) Math.min(80, Math.sqrt(p.blockPosition().distSqr(todOrt))) : Mensch.ticks(55, 80);
@@ -3462,8 +3488,10 @@ final class HolBot {
 
 	/** Weit weg laufen, ohne stehen zu bleiben, und um das Monster danach einen Bogen machen. true = er ist gerade unterwegs. */
 	private static boolean fluchtTick(Minecraft mc, LocalPlayer p, ClientLevel level, Entity monster, double nah) {
+		// Hexen werfen hinterher: lieber eingraben als weglaufen
 		if (basenLauf || monsterJagd || spielerJagd || art == Art.SCHRITT && schritt != null && !(schritt instanceof Umziehen) && p.getHealth() > 8 && fluchtZiel == null
-				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || turmPlatz != null || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
+				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || turmPlatz != null
+				|| monster instanceof net.minecraft.world.entity.monster.Witch && fluchtZiel == null && Schutz.lochMoeglich(p) || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
 			fluchtZiel = null;
 			return false;
 		}
