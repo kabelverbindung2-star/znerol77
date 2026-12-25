@@ -1,6 +1,6 @@
 name: Launcher für den Mac
 
-# Baut den Launcher auf einem echten Intel-Mac, startet Minecraft mit der Mod kurz an, prüft das Selbst-Update und legt
+# Baut den Launcher für Intel-Macs (läuft auf neueren Macs über Rosetta), startet Minecraft mit der Mod kurz an, prüft das Selbst-Update und legt
 # alles in die feste Release "launcher-mac". Von dort holt sich der Mac-Launcher seine Updates (kern/macupdate.ts).
 on:
   push:
@@ -20,7 +20,8 @@ concurrency:
 
 jobs:
   mac:
-    runs-on: macos-15-intel
+    # Intel-Macs sind bei GitHub kaum noch zu bekommen. Darum ein neuer Mac mit Intel-Node: Alles (Launcher, Java, Spiel) läuft dann als Intel-Programm.
+    runs-on: macos-15
     timeout-minutes: 45
     env:
       GH_TOKEN: ${{ github.token }}
@@ -31,6 +32,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          architecture: x64
           cache: npm
           cache-dependency-path: minecraft-launcher/package-lock.json
 
@@ -46,6 +48,8 @@ jobs:
       - name: Launcher bauen und prüfen
         working-directory: minecraft-launcher
         run: |
+          /usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license
+          node -p 'process.platform+" "+process.arch'
           npm ci
           npm version "$V" --no-git-tag-version
           npm run typecheck
