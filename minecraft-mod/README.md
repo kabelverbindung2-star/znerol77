@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.77.0: **Der Hol-Bot besiegt den Enderdrachen allein – ohne Hacks.** Er nutzt nur noch, was ein normaler Spieler auch sieht. Er schießt die Kristalle ab, bricht die Käfige auf und geht danach durchs Portal nach Hause (im Test 2 Siege hintereinander, der letzte in gut 7 Minuten).
+  - Hexen greift er jetzt an, statt wegzulaufen, und er isst auch direkt nach dem Blocken mit dem Schild.
+  - Zuckerrohr, Ton und Sand sucht er am Ufer.
   - **Neu in 1.76.0: **Der Hol-Bot findet aus dem Nether zurück:**
 - Die Mod merkt sich jetzt jedes Netherportal, durch das du gehst, auch ohne Bot.
 - Vor langen Brücken zählt er, wie viele Blöcke er braucht, und holt sie zuerst.
