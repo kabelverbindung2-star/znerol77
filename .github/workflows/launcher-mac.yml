@@ -1,7 +1,7 @@
 name: Launcher für den Mac
 
-# Baut den Launcher für Intel-Macs (läuft auf neueren Macs über Rosetta), startet Minecraft mit der Mod kurz an, prüft das Selbst-Update und legt
-# alles in die feste Release "launcher-mac". Von dort holt sich der Mac-Launcher seine Updates (kern/macupdate.ts).
+# Baut den Launcher für Intel-Macs (läuft auf neueren Macs über Rosetta) und legt ihn in die feste Release "launcher-mac".
+# Von dort holt sich der Mac-Launcher seine Updates (kern/macupdate.ts). Danach wird er auf echten Macs getestet.
 on:
   push:
     branches:
@@ -19,10 +19,10 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  mac:
-    # Intel-Macs sind bei GitHub kaum noch zu bekommen. Darum ein neuer Mac mit Intel-Node: Alles (Launcher, Java, Spiel) läuft dann als Intel-Programm.
-    runs-on: macos-15
-    timeout-minutes: 45
+  bauen:
+    # Auf Linux, weil bei GitHub oft kein Mac frei ist. Getestet wird danach auf einem Mac.
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       GH_TOKEN: ${{ github.token }}
       V: 0.5.${{ github.run_number }}
@@ -32,7 +32,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          architecture: x64
           cache: npm
           cache-dependency-path: minecraft-launcher/package-lock.json
 
@@ -48,48 +47,29 @@ jobs:
       - name: Launcher bauen und prüfen
         working-directory: minecraft-launcher
         run: |
-          /usr/bin/pgrep -q oahd || softwareupdate --install-rosetta --agree-to-license
-          node -p 'process.platform+" "+process.arch'
           npm ci
           npm version "$V" --no-git-tag-version
           npm run typecheck
           npm test
           npm run build
 
-      - name: Minecraft mit dem Launcher-Kern laden (Mac)
-        working-directory: minecraft-launcher
-        run: npx tsx test/kern-test.ts "$RUNNER_TEMP/Application Support/lt"
-
-      - name: Minecraft kurz starten (Fabric und Mod laden?)
-        working-directory: minecraft-launcher
-        run: node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt"
-
       - name: App packen
         working-directory: minecraft-launcher
         run: |
           npx electron-builder --mac --x64 --publish never
-          ls -la release release/mac
-
-      - name: Startet die App, und tauscht sie sich bei einem Update selbst aus?
-        working-directory: minecraft-launcher
-        run: npx tsx test/mac-update-test.ts "$(ls -d "$PWD"/release/mac/*.app)" "$RUNNER_TEMP/Programme Test"
-
-      - name: Bilder vom Launcher und vom Spiel (nur zum Anschauen)
-        continue-on-error: true
-        working-directory: minecraft-launcher
-        run: |
-          mkdir -p bilder
-          open "$(ls -d "$PWD"/release/mac/*.app)" && sleep 12 && screencapture -x bilder/launcher.png
-          pkill -f 'Contents/MacOS/SO4-Launcher' || true
-          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 100 > bilder/spiel.log 2>&1 &
-          sleep 90; screencapture -x bilder/spiel.png; wait || true
-          tail -40 bilder/spiel.log
+          cd release
+          ZIP="SO4-Launcher-Mac-$V.zip"
+          # -y: die Verknüpfungen in den Frameworks müssen bleiben, sonst startet die App nicht
+          (cd mac && zip -qry "../$ZIP" ./*.app)
+          cp "$ZIP" SO4-Launcher-Mac.zip
+          printf '{"version":"%s","datei":"%s","sha256":"%s"}\n' "$V" "$ZIP" "$(sha256sum "$ZIP" | cut -d' ' -f1)" > mac.json
+          cat mac.json
+          ls -la
 
       - uses: actions/upload-artifact@v4
-        if: always()
         with:
-          name: mac-bilder
-          path: minecraft-launcher/bilder
+          name: mac-app
+          path: minecraft-launcher/release/SO4-Launcher-Mac.zip
           retention-days: 7
 
       - name: Veröffentlichen
@@ -97,10 +77,6 @@ jobs:
         run: |
           R="$GITHUB_REPOSITORY"
           ZIP="SO4-Launcher-Mac-$V.zip"
-          ditto -c -k --sequesterRsrc --keepParent "$(ls -d mac/*.app)" "$ZIP"
-          cp "$ZIP" SO4-Launcher-Mac.zip
-          printf '{"version":"%s","datei":"%s","sha256":"%s"}\n' "$V" "$ZIP" "$(shasum -a 256 "$ZIP" | cut -d' ' -f1)" > mac.json
-          cat mac.json
           gh release view launcher-mac --repo "$R" > /dev/null 2>&1 || gh release create launcher-mac --repo "$R" \
             --target "$GITHUB_SHA" --latest=false --title "SO₄²⁻ Launcher für den Mac (Updates)" \
             --notes "Automatisch gebaut. Zum Installieren: SO4-Launcher-Mac.zip. Der installierte Launcher holt sich Updates von hier selbst."
@@ -110,3 +86,66 @@ jobs:
           gh release view launcher-mac --repo "$R" --json assets --jq '.assets[].name' | grep -E '^SO4-Launcher-Mac-[0-9.]+\.zip$' | grep -vx "$ZIP" | while read -r a; do
             gh release delete-asset launcher-mac "$a" --repo "$R" --yes
           done
+
+  testen:
+    needs: bauen
+    strategy:
+      fail-fast: false
+      matrix:
+        # Mehrere, weil oft nicht jeder frei ist. Auf Macs mit Apple-Chip läuft alles als Intel-Programm (Rosetta).
+        os: [macos-14, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          architecture: x64
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: mac-app
+          path: ${{ runner.temp }}/app
+
+      - name: Auspacken wie beim Nutzer
+        working-directory: minecraft-launcher
+        run: |
+          /usr/bin/pgrep -q oahd || [ "$(uname -m)" = x86_64 ] || softwareupdate --install-rosetta --agree-to-license
+          node -p 'process.platform+" "+process.arch'
+          npm ci
+          ditto -x -k "$RUNNER_TEMP/app/SO4-Launcher-Mac.zip" "$RUNNER_TEMP/app"
+          mkdir -p bilder resources/mods && cp "$RUNNER_TEMP"/app/SO4-Launcher.app/Contents/Resources/mods/*.jar resources/mods/
+
+      - name: Startet die App, und tauscht sie sich bei einem Update selbst aus?
+        working-directory: minecraft-launcher
+        run: npx tsx test/mac-update-test.ts "$RUNNER_TEMP/app/SO4-Launcher.app" "$RUNNER_TEMP/Programme Test"
+
+      - name: Minecraft mit dem Launcher-Kern laden (Mac)
+        if: always()
+        working-directory: minecraft-launcher
+        run: npx tsx test/kern-test.ts "$RUNNER_TEMP/Application Support/lt"
+
+      - name: Minecraft kurz starten (Fabric und Mod laden?)
+        if: always()
+        working-directory: minecraft-launcher
+        run: node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt"
+
+      - name: Bilder vom Launcher und vom Spiel (nur zum Anschauen)
+        if: always()
+        continue-on-error: true
+        working-directory: minecraft-launcher
+        run: |
+          open "$RUNNER_TEMP/app/SO4-Launcher.app" && sleep 12 && screencapture -x bilder/launcher.png
+          pkill -f 'Contents/MacOS/SO4-Launcher' || true
+          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 100 > bilder/spiel.log 2>&1 &
+          sleep 90; screencapture -x bilder/spiel.png; wait || true
+          tail -40 bilder/spiel.log
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-bilder-${{ matrix.os }}
+          path: minecraft-launcher/bilder
+          retention-days: 7

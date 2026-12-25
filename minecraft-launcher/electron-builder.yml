@@ -36,7 +36,7 @@ publish:
   provider: generic
   url: https://github.com/kabelverbindung2-star/znerol77/releases/download/launcher-update
 mac:
-  # Ohne bezahltes Apple-Entwicklerkonto: nur „ad hoc“ signiert (scripts/mac-signieren.cjs). Beim ersten Öffnen: Rechtsklick → Öffnen.
+  # Ohne bezahltes Apple-Entwicklerkonto: nicht signiert, auf einem Mac gebaut „ad hoc“ (scripts/mac-signieren.cjs). Beim ersten Öffnen: Rechtsklick → Öffnen.
   identity: null
   category: public.app-category.games
   icon: build/icon.png
