@@ -3378,6 +3378,20 @@ final class HolBot {
 		return true;
 	}
 
+	/** Steht er auf etwas Dünnem, unter dem es tief hinuntergeht? */
+	private static boolean duennerBoden(LocalPlayer p) {
+		int luft = 0;
+		for (int i = 1; i <= 12; i++) {
+			BlockPos b = p.blockPosition().below(i);
+			if (!frei((ClientLevel) p.level(), b) || !p.level().getFluidState(b).isEmpty()) {
+				luft = 0;
+			} else if (++luft >= 4) {
+				return i <= 7;
+			}
+		}
+		return false;
+	}
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
@@ -3385,6 +3399,11 @@ final class HolBot {
 			return;
 		}
 		if (!grabenLaeuft && insTrockene(p)) {
+			return;
+		}
+		if (!grabenLaeuft && duennerBoden(p)) {
+			// Auf einer Brücke oder Plattform in der Luft: wer hier nach unten gräbt, fällt
+			stoppen(mc, "Gestoppt: Unter mir ist nur Luft, hier grabe ich nicht nach unten.");
 			return;
 		}
 		if (!grabenLaeuft) {

@@ -607,12 +607,36 @@ final class Reise {
 		darfGraben = true;
 		darfBauen = true;
 		hoechstens = Double.MAX_VALUE;
+		vorratPruefen = false;
+		brauchtBloecke = 0;
 	}
 
 	/** Nach {@link #zu}: nichts kaputt machen und nichts hinsetzen (z. B. beim Umschauen oben). */
 	static void nurLaufen() {
 		darfGraben = false;
 		darfBauen = false;
+	}
+
+	private static boolean vorratPruefen;
+	/** So viele Blöcke sollte er dabeihaben (nur nach {@link #vorratPruefen}, wenn KEIN_WEG kam). */
+	static int brauchtBloecke;
+
+	/** Nach {@link #zu}: nicht mit zu wenig Blöcken auf eine lange Brücke gehen, sondern vorher KEIN_WEG und {@link #brauchtBloecke}. */
+	static void vorratPruefen() {
+		vorratPruefen = true;
+	}
+
+	/** So viele Blöcke muss er auf diesem Weg setzen. */
+	private static int setzt(ClientLevel level, List<BlockPos> w) {
+		int n = 0;
+		for (int k = 1; k < w.size(); k++) {
+			BlockPos a = w.get(k - 1), b = w.get(k);
+			int weite = Math.abs(a.getX() - b.getX()) + Math.abs(a.getZ() - b.getZ());
+			if (weite == 0 ? b.getY() > a.getY() : weite == 1 && b.getY() >= a.getY() && art(level, b).typ != WASSER && art(level, b.below()).typ != FEST) {
+				n++;
+			}
+		}
+		return n;
 	}
 
 	/** Nach {@link #zu}: aufgeben, wenn der Weg aufwendiger ist. */
@@ -751,6 +775,21 @@ final class Reise {
 				}
 				SPERREN.clear();
 				return Stand.LAEUFT;
+			}
+			if (vorratPruefen) {
+				int n = setzt(level, s.weg);
+				if (!s.ganz) { // erst ein Stück geplant: hochrechnen
+					double ab = ziel.rest(s.start.getX(), s.start.getY(), s.start.getZ());
+					BlockPos e = s.weg.get(s.weg.size() - 1);
+					double geschafft = ab - ziel.rest(e.getX(), e.getY(), e.getZ());
+					n = geschafft > 1 ? (int) (n * Math.min(4, ab / geschafft)) : n;
+				}
+				n = Math.min(n + n / 10 + 4, 300);
+				if (n > 12 && Griff.zaehlen(p, Werkbank::bauBlock) < n) {
+					stopp();
+					brauchtBloecke = n + 24; // etwas mehr holen, sonst reicht es nach dem Umplanen wieder knapp nicht
+					return Stand.KEIN_WEG;
+				}
 			}
 			weg = s.weg;
 			ganz = s.ganz;

@@ -27,6 +27,8 @@ final class NetherSchritte {
 	static final class DurchPortal extends Durchspielen.Basis {
 		private final boolean hin;
 		private BlockPos portal;
+		/** Nur ausgerechnet: hier ungefähr müsste es stehen. */
+		private int[] vermutung;
 		private int drin;
 		private int versuche;
 
@@ -61,7 +63,7 @@ final class NetherSchritte {
 				return "!Ich komme nicht zum Portal.";
 			}
 			if (portal == null || !level.getBlockState(portal).is(Blocks.NETHER_PORTAL)) {
-				List<BlockPos> l = nebenbei(p, portal == null ? 0 : 60, 1, s -> s.is(Blocks.NETHER_PORTAL),
+				List<BlockPos> l = nebenbei(p, portal == null && vermutung == null ? 0 : 60, 1, s -> s.is(Blocks.NETHER_PORTAL),
 						(w, b) -> !w.getBlockState(b.below()).is(Blocks.NETHER_PORTAL));
 				if (l != null && !l.isEmpty()) {
 					portal = l.get(0);
@@ -69,7 +71,17 @@ final class NetherSchritte {
 				} else if (l != null) {
 					BlockPos alt = Durchspielen.ort(nether ? m.portalNether : m.portalOben);
 					if (alt == null) {
-						return "!Ich weiß nicht, wo ein Portal ist.";
+						// Nur die andere Seite ist bekannt: die Stelle ausrechnen (acht Blöcke oben sind einer im Nether) und dort suchen
+						BlockPos drueben = Durchspielen.ort(nether ? m.portalOben : m.portalNether);
+						if (drueben == null) {
+							return "!Ich weiß nicht, wo ein Portal ist.";
+						}
+						int x = nether ? Math.floorDiv(drueben.getX(), 8) : drueben.getX() * 8, z = nether ? Math.floorDiv(drueben.getZ(), 8) : drueben.getZ() * 8;
+						if (Mth.square(p.getX() - x) + Mth.square(p.getZ() - z) < 24 * 24) {
+							return "!Hier müsste das Portal sein, aber ich sehe keins.";
+						}
+						vermutung = new int[] {x, z};
+						return null;
 					}
 					if (p.blockPosition().closerThan(alt, 24)) {
 						// Es steht nicht mehr (z. B. von einem Ghast ausgeblasen)
@@ -82,6 +94,22 @@ final class NetherSchritte {
 						return "!Das Portal ist aus oder weg.";
 					}
 					portal = alt;
+				} else if (portal == null && vermutung != null) {
+					was = "geht dorthin, wo das Portal sein müsste";
+					if (!Reise.unterwegs()) {
+						Reise.zuXZ(vermutung[0], vermutung[1], 12);
+						if (nether && !HolBot.gesperrt(mc, "Blöcke für die Brücke")) {
+							Reise.vorratPruefen();
+						}
+					}
+					Reise.Stand st = Reise.tick(mc, p);
+					if (st == Reise.Stand.KEIN_WEG && Reise.brauchtBloecke > 0) {
+						return bloecke();
+					}
+					if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {
+						return "!Ich finde keinen Weg zum Portal.";
+					}
+					return null;
 				} else if (portal == null) {
 					HolBot.tastenLos(mc);
 					was = "sucht das Portal";
@@ -123,8 +151,15 @@ final class NetherSchritte {
 				} else {
 					Reise.zu(portal, 6);
 				}
+				if (nether && !HolBot.gesperrt(mc, "Blöcke für die Brücke")) {
+					Reise.vorratPruefen();
+				}
 			}
-			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++versuche > 4) {
+			Reise.Stand st = Reise.tick(mc, p);
+			if (st == Reise.Stand.KEIN_WEG && Reise.brauchtBloecke > 0) {
+				return bloecke();
+			}
+			if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {
 				return "!Ich finde keinen Weg zum Portal.";
 			}
 			return null;
@@ -135,6 +170,12 @@ final class NetherSchritte {
 			super.unterbrochen();
 			drin = 0;
 		}
+	}
+
+	/** Der Weg braucht mehr Blöcke, als er hat: der Plan holt sie zuerst. */
+	private static String bloecke() {
+		Durchspielen.bloeckeZiel = Reise.brauchtBloecke;
+		return "Für die Brücke brauche ich " + Reise.brauchtBloecke + " Blöcke, die hole ich zuerst.";
 	}
 
 	/** Nächste Mitte eines Nether-Gebiets (in jedem steht eine Festung oder Bastion), in dem er noch nicht war. */

@@ -114,8 +114,13 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.76.0: **Der Hol-Bot findet aus dem Nether zurück:**
+- Die Mod merkt sich jetzt jedes Netherportal, durch das du gehst, auch ohne Bot.
+- Vor langen Brücken zählt er, wie viele Blöcke er braucht, und holt sie zuerst.
+- Bei Lag hält er eine Stelle nicht mehr fälschlich für einen geschützten Bereich.
+- Steht er hoch oben auf einer dünnen Brücke, gräbt er sich nicht mehr selbst den Boden weg.
   - **Neu in 1.75.0: **Der Hol-Bot überlebt im Nether länger:**
-- **Lava:** Er schwimmt zum Ufer oder baut sich mit Blöcken heraus. Mit Wassereimer löscht er danach das Feuer.
+- **Lava:** Er schwimmt zum Ufer oder baut sich mit Blöcken heraus. In der Oberwelt löscht er danach das Feuer mit dem Wassereimer.
 - **Endermen:** Er baut ein kleines Dach, unter das sie nicht passen, lockt sie an und kämpft von dort.
 - Er baut keine langen Brücken über Lava mehr, nur um einen Enderman zu holen.
 - Hängt er an einer zu hohen Stufe, merkt er es schneller.

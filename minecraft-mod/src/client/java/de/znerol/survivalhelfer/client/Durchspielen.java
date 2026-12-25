@@ -232,6 +232,12 @@ final class Durchspielen {
 		boolean ruten = pulver + augen >= augenZiel(), genugPerlen = perlen + augen >= augenZiel();
 		boolean endeOffen = sucheEnde(m, augen);
 		if (welt == Level.NETHER) {
+			int bloecke = Griff.zaehlen(p, Werkbank::bauBlock);
+			if (bloecke >= bloeckeZiel) {
+				bloeckeZiel = 0;
+			} else {
+				plan.add(new Object[] {"Blöcke für die Brücke", "netherrack " + (bloeckeZiel - bloecke)});
+			}
 			if (augen >= augenZiel() || ruten && genugPerlen || endeOffen) {
 				schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
 				return true;
@@ -265,12 +271,8 @@ final class Durchspielen {
 		if (netherit == 0 && ruten && genugPerlen) {
 			int fehlt = augenZiel() - augen;
 			plan.add(new Object[] {"Enderaugen", (Runnable) () -> {
-				List<CraftPlan.Wunsch> l = new ArrayList<>();
-				int pu = hat(p, Items.BLAZE_POWDER);
-				if (pu < fehlt) {
-					l.add(new CraftPlan.Wunsch(Items.BLAZE_POWDER, Math.min(fehlt + 1, pu + 2 * hat(p, Items.BLAZE_ROD))));
-				}
-				l.add(new CraftPlan.Wunsch(Items.ENDER_EYE, augen + fehlt));
+				// Den Lohenstaub macht er dabei selbst aus den Ruten
+				List<CraftPlan.Wunsch> l = List.of(new CraftPlan.Wunsch(Items.ENDER_EYE, augen + fehlt));
 				HolBot.herstellen(l, "Enderaugen");
 			}});
 			return true;
@@ -337,6 +339,9 @@ final class Durchspielen {
 		}
 		return true;
 	}
+
+	/** So viele Bau-Blöcke braucht er für den nächsten Weg im Nether (0 = egal). */
+	static int bloeckeZiel;
 
 	/** Steht nichts Dringenderes an, das gerade auch geht? Was eben nicht ging (z. B. Fleisch braten), hält den Rest nicht auf. */
 	private static boolean frei(List<Object[]> plan) {

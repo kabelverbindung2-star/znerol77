@@ -46,6 +46,8 @@ final class Gemerkt {
 	private static final List<Bereich> SCHUTZ = new CopyOnWriteArrayList<>();
 	private static final List<Bereich> MEIDEN = new CopyOnWriteArrayList<>();
 	private static final Map<BlockPos, Bruch> BRUECHE = new LinkedHashMap<>();
+	/** Kam zurück: welcher Block und wann. Bleibt er? */
+	private static final Map<BlockPos, Object[]> ZWEIFEL = new LinkedHashMap<>();
 	private static final Map<String, Integer> FEHLER = new HashMap<>();
 	private static final Deque<BlockPos> SPUR = new ArrayDeque<>();
 	private static BlockPos ersterRest;
@@ -78,6 +80,8 @@ final class Gemerkt {
 	static void gesetzt(BlockPos an, BlockPos daneben) {
 		BRUECHE.remove(an);
 		BRUECHE.remove(daneben);
+		ZWEIFEL.remove(an);
+		ZWEIFEL.remove(daneben);
 	}
 
 	/** true, wenn gerade ein Block zurückgekommen ist (dann zählt er nicht als abgebaut). */
@@ -89,6 +93,7 @@ final class Gemerkt {
 			FEHLER.clear();
 			SPUR.clear();
 			BRUECHE.clear();
+			ZWEIFEL.clear();
 			ersterRest = null;
 		}
 		welt = p.level().dimension();
@@ -118,11 +123,26 @@ final class Gemerkt {
 					continue; // Kies oder Sand ist von oben nachgerutscht
 				}
 				zurueck |= b.gesehen;
-				kamZurueck(mc, p, e.getKey());
+				if (Boolean.getBoolean("holbot.debug")) {
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("ZURUECK {} {} weg vor {} angefasst vor {} gesehen={}", e.getKey(), b.vorher.getBlock(), p.tickCount - b.wegSeit, p.tickCount - b.angefasst, b.gesehen);
+				}
+				ZWEIFEL.putIfAbsent(e.getKey(), new Object[] {b.vorher.getBlock(), p.tickCount});
 				continue;
 			}
 			if (Math.abs(p.tickCount - Math.max(b.angefasst, b.wegSeit)) > 60) {
 				it.remove();
+			}
+		}
+		// Bei Lag kommt ein Block kurz zurück und bricht dann doch: Erst wenn er stehen bleibt, ist es ein Schutz
+		for (Iterator<Map.Entry<BlockPos, Object[]>> it = ZWEIFEL.entrySet().iterator(); it.hasNext();) {
+			var e = it.next();
+			int her = p.tickCount - (int) e.getValue()[1];
+			if (her >= 0 && her < 25) {
+				continue;
+			}
+			it.remove();
+			if (her >= 0 && her < 40 && p.level().getBlockState(e.getKey()).is((net.minecraft.world.level.block.Block) e.getValue()[0])) {
+				kamZurueck(mc, p, e.getKey());
 			}
 		}
 		return zurueck;
