@@ -2676,18 +2676,20 @@ final class HolBot {
 
 	/** Schmelzen; fehlt ein Ofen (auch keiner in der Nähe), erst einen bauen. */
 	static void schmelzenMitOfen(LocalPlayer p) {
-		boolean ofenDa = Werkbank.hat(p, s -> s.is(Items.FURNACE));
+		int da = zaehlen(p, s -> s.is(Items.FURNACE)), dabei = da;
 		BlockPos fuss = p.blockPosition();
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {
 			if (p.level().getBlockState(b).is(Blocks.FURNACE)) {
-				ofenDa = true;
-				break;
+				da++;
 			}
 		}
-		if (ofenDa) {
+		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
+		int soll = Ofen.wieViele(zaehlen(p, Ofen::schmelzbar)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - 24) / 8;
+		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
+		if (mehr <= 0) {
 			schmelzenStarten();
 		} else {
-			herstellen(List.of(new CraftPlan.Wunsch(Items.FURNACE, 1)), "Ofen");
+			herstellen(List.of(new CraftPlan.Wunsch(Items.FURNACE, dabei + mehr)), mehr > 1 ? mehr + " Öfen" : "Ofen");
 			DANACH.add(HolBot::schmelzenStarten);
 		}
 	}
@@ -3805,6 +3807,15 @@ final class HolBot {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			stoppen(mc, null); // kurz neue bauen, dann geht es hier weiter
+			weiterIn = 12;
+			return;
+		}
+		// Es wird Nacht, und er ist draußen unterwegs: schlafen, danach geht es hier weiter
+		if (fortschritt && Durchspielen.an && ticks % 40 == 17 && p.onGround() && (art == Art.JAGEN || art == Art.SAMMELN || art == Art.SCHRITT && !(schritt instanceof Nachtlager))
+				&& Nachtlager.lohnt(mc, p)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			stoppen(mc, null);
 			weiterIn = 12;
 			return;
 		}

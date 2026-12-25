@@ -1,5 +1,7 @@
 package de.znerol.survivalhelfer.client;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.function.Predicate;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.AbstractFurnaceScreen;
@@ -20,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 /**
  * Schmelzen wie ein Mensch (seit 1.23.0): Ofen in der Nähe suchen oder hinstellen, öffnen, Rohes Eisen (danach rohes
  * Fleisch) und Brennstoff hineinlegen, warten und die Barren herausnehmen. Übrigen Brennstoff nimmt er wieder mit.
+ * Bei vielen Sachen stellt er mehrere Öfen hin und verteilt alles: dann steht er nicht minutenlang herum.
  */
 final class Ofen {
 	private Ofen() {
@@ -36,6 +39,19 @@ final class Ofen {
 	private static int pause;
 	private static int geschmolzen;
 	private static String fehler = "";
+
+	/** Die Öfen, in denen gerade etwas von ihm liegt oder liegen soll: Stelle → fertig um (Spieler-Ticks), 0 = leer. */
+	private static final Map<BlockPos, Integer> OEFEN = new LinkedHashMap<>();
+	private static final int MEHR = 4;
+
+	/** So viele Öfen lohnen sich für so viele Sachen (jede braucht 10 Sekunden). */
+	static int wieViele(int sachen) {
+		return sachen >= 24 ? MEHR : sachen >= 14 ? 3 : sachen >= 6 ? 2 : 1;
+	}
+
+	private static int sachen(LocalPlayer p) {
+		return Griff.zaehlen(p, Ofen::schmelzbar) + holzkohle;
+	}
 
 	/** So viele Stämme soll er noch zu Holzkohle brennen (für Fackeln, ohne Kohle zu suchen). */
 	static int holzkohle;
@@ -71,6 +87,7 @@ final class Ofen {
 		punkt = null;
 		ticks = 0;
 		pause = 0;
+		OEFEN.values().removeIf(v -> v == 0); // was nach einer Störung noch in einem Ofen liegt, holt er sich
 		geschmolzen = 0;
 		fehler = "";
 	}
@@ -111,26 +128,24 @@ final class Ofen {
 	}
 
 	private static Boolean suchen(Minecraft mc, LocalPlayer p) {
-		if (!Werkbank.hat(p, Ofen::schmelzbar) && !(holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS)))) {
+		OEFEN.keySet().removeIf(b -> !b.closerThan(p.blockPosition(), 16) || !p.level().getBlockState(b).is(Blocks.FURNACE));
+		if (OEFEN.isEmpty() && !Werkbank.hat(p, Ofen::schmelzbar) && !(holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS)))) {
 			return ende(mc, true, "Nichts zu schmelzen.");
 		}
-		if (!Werkbank.hat(p, Ofen::brennstoff)) {
+		if (OEFEN.isEmpty() && !Werkbank.hat(p, Ofen::brennstoff)) {
 			return ende(mc, false, "Ich habe keinen Brennstoff (Kohle, Holz oder Bretter).");
 		}
 		BlockPos fuss = p.blockPosition();
-		double beste = 99;
+		int soll = wieViele(sachen(p));
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {
 			if (p.level().getBlockState(b).is(Blocks.FURNACE) && Sicht.sichtbar(p.level(), p, b)) {
-				double d = b.distToCenterSqr(p.position());
-				if (d < beste) {
-					beste = d;
-					ofen = b.immutable();
+				if (OEFEN.size() < soll) {
+					OEFEN.putIfAbsent(b.immutable(), 0);
 				}
 			}
 		}
-		if (ofen != null) {
-			stufe = Stufe.OEFFNEN;
-			return null;
+		if (OEFEN.size() >= soll || !OEFEN.isEmpty() && !Werkbank.hat(p, s -> s.is(Items.FURNACE))) {
+			return naechster(mc, p);
 		}
 		if (!Werkbank.hat(p, s -> s.is(Items.FURNACE))) {
 			return ende(mc, false, "Ich habe keinen Ofen.");
@@ -147,6 +162,9 @@ final class Ofen {
 				if (Werkbank.nischeGraben(mc, p)) {
 					return null;
 				}
+				if (!OEFEN.isEmpty()) {
+					return naechster(mc, p); // dann eben mit denen, die schon stehen
+				}
 				return ende(mc, false, "Hier ist kein Platz für den Ofen.");
 			}
 			ticks = 0;
@@ -155,12 +173,15 @@ final class Ofen {
 		BlockPos ort = unten.above();
 		if (p.level().getBlockState(ort).is(Blocks.FURNACE)) {
 			Werkbank.SCHLECHT.clear();
-			ofen = ort;
+			OEFEN.put(ort, 0);
+			unten = null;
 			punkt = null;
-			stufe = Stufe.OEFFNEN;
 			pause = Mensch.ticks(3, 8);
 			ticks = 0;
-			return null;
+			if (OEFEN.size() < wieViele(sachen(p)) && Werkbank.hat(p, s -> s.is(Items.FURNACE))) {
+				return null; // gleich den nächsten daneben
+			}
+			return naechster(mc, p);
 		}
 		if (ticks > 20 * 4) {
 			// Diese Stelle geht nicht (z. B. steht ein Tier darin): andere Stellen daneben versuchen
@@ -170,6 +191,9 @@ final class Ofen {
 				return null;
 			}
 			Werkbank.SCHLECHT.clear();
+			if (!OEFEN.isEmpty()) {
+				return naechster(mc, p);
+			}
 			return ende(mc, false, "Der Ofen ließ sich nicht hinstellen.");
 		}
 		if (!HolBot.nimm(p, s -> s.is(Items.FURNACE))) {
@@ -188,12 +212,51 @@ final class Ofen {
 		return null;
 	}
 
+	/** Zum nächsten Ofen: erst alle leeren füllen, dann zu dem, der zuerst fertig ist. Bleibt er am selben, bleibt das Fenster offen. */
+	private static Boolean naechster(Minecraft mc, LocalPlayer p) {
+		BlockPos ziel = null;
+		if (Werkbank.hat(p, Ofen::schmelzbar) || holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS))) {
+			for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
+				if (e.getValue() == 0 && (ziel == null || e.getKey().equals(ofen))) {
+					ziel = e.getKey();
+				}
+			}
+		}
+		if (ziel == null) {
+			for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
+				if (e.getValue() != 0 && (ziel == null || e.getValue() < OEFEN.get(ziel))) {
+					ziel = e.getKey();
+				}
+			}
+		}
+		if (ziel == null) {
+			OEFEN.clear();
+			return ende(mc, true, "");
+		}
+		if (!ziel.equals(ofen) || !(mc.gui.screen() instanceof AbstractFurnaceScreen<?>)) {
+			if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
+				p.closeContainer();
+			}
+			ofen = ziel;
+			punkt = null;
+			stufe = Stufe.OEFFNEN;
+			ticks = 0;
+			pause = Mensch.ticks(3, 8);
+		}
+		return null;
+	}
+
 	private static Boolean oeffnen(Minecraft mc, LocalPlayer p) {
 		if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
 			stufe = Stufe.LEGEN;
 			pause = Mensch.ticks(4, 9);
 			ticks = 0;
 			return null;
+		}
+		if (ofen != null && OEFEN.size() > 1 && (!p.level().getBlockState(ofen).is(Blocks.FURNACE) || ticks > 20 * 20)) {
+			OEFEN.remove(ofen); // an den kommt er nicht: mit den anderen weiter
+			ofen = null;
+			return naechster(mc, p);
 		}
 		if (ofen == null || !p.level().getBlockState(ofen).is(Blocks.FURNACE) || ticks > 20 * 40) {
 			return ende(mc, false, "Der Ofen ging nicht auf.");
@@ -241,7 +304,12 @@ final class Ofen {
 				q = inventarSlot(menu, p, Ofen::schmelzbar);
 			}
 			if (q != null) {
-				zweiKlicks(mc, p, menu, q, 0);
+				// Gleichmäßig auf die noch leeren Öfen verteilen
+				int leer = 1;
+				for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
+					leer += e.getValue() == 0 && !e.getKey().equals(ofen) ? 1 : 0;
+				}
+				teilen(mc, p, menu, q, 0, (sachen(p) + leer - 1) / leer);
 				return null;
 			}
 			q = holzkohle > 0 ? inventarSlot(menu, p, s -> s.is(ItemTags.LOGS)) : null;
@@ -263,7 +331,8 @@ final class Ofen {
 				klick(mc, p, menu, 1, ContainerInput.QUICK_MOVE);
 				return null;
 			}
-			return ende(mc, true, "");
+			OEFEN.remove(ofen);
+			return naechster(mc, p);
 		}
 		if (brenn.isEmpty() && !menu.isLit()) {
 			Integer q = inventarSlot(menu, p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK));
@@ -276,8 +345,18 @@ final class Ofen {
 			if (q == null) {
 				return ende(mc, geschmolzen > 0, "Mir ist der Brennstoff ausgegangen.");
 			}
-			zweiKlicks(mc, p, menu, q, 1);
+			ItemStack b = menu.getSlot(q).getItem();
+			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : 1.5;
+			teilen(mc, p, menu, q, 1, OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64);
 			return null;
+		}
+		OEFEN.put(ofen, p.tickCount + ein.getCount() * 200);
+		if (OEFEN.size() > 1) {
+			BlockPos hier = ofen;
+			Boolean e = naechster(mc, p);
+			if (e != null || !hier.equals(ofen)) {
+				return e;
+			}
 		}
 		stufe = Stufe.WARTEN;
 		if (ticks > 20 * 60 * 12) {
@@ -287,10 +366,19 @@ final class Ofen {
 		return null;
 	}
 
-	private static void zweiKlicks(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int von, int nach) {
+	/** Von einem Stapel {@code n} Stück hineinlegen (Rechtsklicks), der Rest geht zurück. */
+	private static void teilen(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int von, int nach, int n) {
+		int da = menu.getSlot(von).getItem().getCount();
 		klick(mc, p, menu, von, ContainerInput.PICKUP);
-		klick(mc, p, menu, nach, ContainerInput.PICKUP);
-		pause = Mensch.ticks(5, 10);
+		if (n >= da) {
+			klick(mc, p, menu, nach, ContainerInput.PICKUP);
+		} else {
+			for (int i = 0; i < n; i++) {
+				mc.gameMode.handleContainerInput(menu.containerId, nach, 1, ContainerInput.PICKUP, p);
+			}
+			klick(mc, p, menu, von, ContainerInput.PICKUP);
+		}
+		pause = Mensch.ticks(5, 10) + Math.min(n, da) / 3;
 	}
 
 	private static void klick(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int slot, ContainerInput art) {

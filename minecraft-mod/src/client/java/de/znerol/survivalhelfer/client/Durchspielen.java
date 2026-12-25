@@ -265,6 +265,10 @@ final class Durchspielen {
 			schritt(plan, "An Land gehen", EndSchritte.AnLand::new);
 			return true;
 		}
+		// Nachts draußen verliert er nur Leben und Zeit: schlafen, wenn er kann
+		if (Nachtlager.planen(mc, p, plan)) {
+			return true;
+		}
 		if (netherit == 0 && (augen >= augenZiel() || endeOffen)) {
 			// Ohne Rüstung ist der Drache nicht zu schaffen: erst nachrüsten (aber nicht ewig)
 			if (!geruestet(p) && nachruesten++ < 40) {
@@ -289,11 +293,12 @@ final class Durchspielen {
 		// Vorräte für den Nether
 		int essen = Griff.zaehlen(p, HolBot::istEssen);
 		int roh = Griff.zaehlen(p, Ofen::schmelzbar);
-		if (essen < 20) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
-			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(3, (21 - essen) / 2)});
-		}
+		// Gebraten macht es dreimal so satt: erst braten, dann weiterjagen (sonst isst er alles roh wieder auf)
 		if (roh > 3 && Werkbank.hat(p, Ofen::brennstoff)) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+		}
+		if (essen < 20) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(3, (21 - essen) / 2)});
 		}
 		// Ein Schild hält nur etwa 12 Endermen aus: Ersatz mitnehmen
 		int schilde = hat(p, Items.SHIELD), schildZiel = genugPerlen ? 2 : 3;
