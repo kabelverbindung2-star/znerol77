@@ -168,6 +168,14 @@ final class HolBot {
 	private static BlockPos todOrt;
 	private static long todZeit;
 	private static boolean rueckwegOffen;
+	private static int rueckwegJagd, rueckwegFehler;
+	private static double todWert = 20; // nach einem Neustart unbekannt: nicht für Steinwerkzeug aufgeben
+
+	/** Der Weg zu seinen Sachen ging schief: true = er probiert es später noch einmal. */
+	static boolean rueckwegNochmal() {
+		return rueckwegOffen = todOrt != null && ++rueckwegFehler < 3;
+	}
+
 	static net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> todWelt;
 
 	/** Läuft starten() gerade aus dem Fortschritt-Modus heraus (dann den Modus nicht beenden)? */
@@ -1462,12 +1470,18 @@ final class HolBot {
 			return;
 		}
 		if (!p.isAlive()) {
-			if (fortschritt && letzterOrt != null && letzterWert >= (Durchspielen.an ? 6 : 10)) {
+			if (fortschritt && todOrt != null && Durchspielen.an && Durchspielen.merk(mc).tod != null && letzterWert < todWert) {
+				rueckwegOffen = true; // auf dem Rückweg gestorben: die gute Ausrüstung liegt immer noch am alten Ort
+				rueckwegJagd = 0;
+			} else if (fortschritt && letzterOrt != null && letzterWert >= (Durchspielen.an ? 6 : 10)) {
+				todWert = letzterWert;
 				// Wertvolles Zeug (Diamant, Netherit, Totem, Verzaubertes): nach dem Wiederbeleben zurücklaufen
 				todOrt = letzterOrt;
 				todZeit = level.getGameTime();
 				todWelt = level.dimension();
 				rueckwegOffen = true;
+				rueckwegJagd = 0;
+				rueckwegFehler = 0;
 				BlockPos nest = Durchspielen.an ? Durchspielen.ort(Durchspielen.merk(mc).spawner) : null;
 				if (nest != null && todWelt == net.minecraft.world.level.Level.NETHER && nest.closerThan(todOrt, 26)) {
 					// Mitten im Lohen-Nest: ohne Rüstung zurück wäre gleich der nächste Tod
@@ -2387,6 +2401,14 @@ final class HolBot {
 			if (tief && stufe(p, "_pickaxe") == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
 						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
+			}
+			// Mit leerem Magen und ohne Rüstung in den Nether wäre gleich der nächste Tod. Die Sachen altern dort nicht, solange keiner da ist
+			if (todWelt == net.minecraft.world.level.Level.NETHER && mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD
+					&& (zaehlen(p, s -> istEssen(s)) < 4 || p.getHealth() < 10 && p.getFoodData().getFoodLevel() < 18) && rueckwegJagd < 3) {
+				plan.add(new Object[] {"Essen für den Rückweg", (Runnable) () -> {
+					rueckwegJagd++;
+					jagenStarten(7);
+				}});
 			}
 			BlockPos ort = todOrt;
 			plan.add(new Object[] {"Rückweg zu meinen Sachen", (Runnable) () -> {

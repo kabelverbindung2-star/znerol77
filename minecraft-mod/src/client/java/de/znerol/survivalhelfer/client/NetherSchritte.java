@@ -54,6 +54,14 @@ final class NetherSchritte {
 			return Math.hypot(x - p.getX(), z - p.getZ()) > 160 && obenHerum(p, x, z);
 		}
 
+		private final EndSchritte.Abstieg abstieg = new EndSchritte.Abstieg();
+		private boolean absteigen;
+
+		private static boolean unterWasser(ClientLevel level, BlockPos b) {
+			int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, b.getX(), b.getZ());
+			return level.hasChunk(b.getX() >> 4, b.getZ() >> 4) && !level.getFluidState(new BlockPos(b.getX(), y - 1, b.getZ())).isEmpty();
+		}
+
 		DurchPortal(boolean hin) {
 			this.hin = hin;
 		}
@@ -181,6 +189,18 @@ final class NetherSchritte {
 				HolBot.gehe(mc, p, z, p.horizontalCollision || portal.getY() > p.getY() + 0.5 && d < 1.5);
 				if (ticks % 100 == 0 && ++versuche > 4) {
 					return "!Ich komme nicht ins Portal hinein.";
+				}
+				return null;
+			}
+			if (level.dimension() == Level.OVERWORLD && (abstieg.taucht() || p.getY() - portal.getY() > 14 && d < 150 && (absteigen || p.isInWater() || unterWasser(level, portal)))) {
+				// Das Portal steht tief unter einem See oder dem Meer: vom Ufer aus hinunter, sonst läuft der Schacht voll
+				if (!absteigen) {
+					absteigen = true;
+					Reise.stopp();
+				}
+				was = "gräbt sich zum Portal hinunter";
+				if (abstieg.tick(mc, p, level, portal) && ++versuche > 6) {
+					return "!Ich finde keinen Weg zum Portal.";
 				}
 				return null;
 			}

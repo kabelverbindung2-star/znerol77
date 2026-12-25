@@ -500,6 +500,9 @@ final class Durchspielen {
 		private int fehler;
 
 		private static String ende(Minecraft mc, String s) {
+			if (s.startsWith("!") && HolBot.rueckwegNochmal()) {
+				return s; // später noch einmal versuchen, dort liegt seine ganze Ausrüstung
+			}
 			todMerken(mc, null, null, 0);
 			return s;
 		}

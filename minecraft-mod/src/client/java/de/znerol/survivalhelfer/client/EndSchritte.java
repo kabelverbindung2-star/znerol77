@@ -52,7 +52,10 @@ final class EndSchritte {
 			boolean schief = mitte.subtract(p.position()).horizontalDistance() > 0.22;
 			HolBot.tastenLos(mc);
 			mc.options.keyJump.setDown(false);
-			if (stufe < 3 && stufe != 9 && p.getHealth() < 9) {
+			if (stufe == 0 && ticks > 20 * 40) {
+				return Reise.Stand.KEIN_WEG; // zu schwach zum Tauchen und es heilt nicht
+			}
+			if (stufe > 0 && stufe < 3 && p.getHealth() < 9) {
 				stufe = 9; // auftauchen, sonst ertrinkt er
 			}
 			switch (stufe) {
@@ -61,7 +64,7 @@ final class EndSchritte {
 					if (schief) {
 						HolBot.gehe(mc, p, mitte, true);
 					}
-					if (p.getAirSupply() >= p.getMaxAirSupply() && p.getHealth() >= 14 && ticks > 20) {
+					if (p.getAirSupply() >= p.getMaxAirSupply() && (p.getHealth() >= 14 || ticks > 200 && p.getHealth() > 9) && ticks > 20) {
 						stufe = 1;
 						ticks = 0;
 					}
@@ -159,6 +162,10 @@ final class EndSchritte {
 		private int stufe;
 		private int fehler;
 
+		boolean taucht() {
+			return tauchen != null;
+		}
+
 		/** Ein Tick; true = eine Etappe ging schief (darf man ein paar Mal probieren). */
 		boolean tick(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos ziel) {
 			double weit = Math.hypot(ziel.getX() - p.getX(), ziel.getZ() - p.getZ());
@@ -173,6 +180,12 @@ final class EndSchritte {
 				mc.options.keyShift.setDown(false);
 				unten = s == Reise.Stand.DA;
 				return !unten;
+			}
+			if (stufe == 2 && !unten && tief && p.isInWater()) {
+				Reise.stopp(); // hier ist doch Wasser: so liefe der Schacht voll. Neu überlegen (Ufer oder abdichten)
+				stufe = 0;
+				ufer = null;
+				hin = 3;
 			}
 			if (!Reise.unterwegs()) {
 				if (!tief) {
