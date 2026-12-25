@@ -1038,7 +1038,11 @@ final class Reise {
 			}
 		}
 		Vec3 punkt = Vec3.atBottomCenterOf(weg.get(zielIndex));
-		boolean weit = zielIndex > i + 1 || zielIndex == i && weg.size() - i > 3 && !gefahr && dy >= 0;
+		boolean bald = gefahr; // gleich kommt Lava oder ein Abgrund: vorher den Schwung herausnehmen, sonst rutscht er in der Kurve hinein
+		for (int k = i + 1; k <= Math.min(weg.size() - 1, i + 3) && !bald; k++) {
+			bald = lavaNah(level, weg.get(k));
+		}
+		boolean weit = !bald && (zielIndex > i + 1 || zielIndex == i && weg.size() - i > 3 && dy >= 0);
 		boolean springen = false;
 		double hoehe = bodenHoehe(level, nach) - p.getY();
 		if (luecke) {
@@ -1075,6 +1079,13 @@ final class Reise {
 				mc.options.keySprint.setDown(false);
 				p.setSprinting(false);
 				mc.options.keyShift.setDown(true);
+				Vec3 r = v.normalize();
+				BlockPos davor = BlockPos.containing(p.getX() + r.x * 0.75, p.getY() + 0.1, p.getZ() + r.z * 0.75);
+				if (level.getFluidState(davor).is(FluidTags.LAVA)) { // Lava auf gleicher Höhe: Schleichen hält ihn da nicht auf, gegensteuern
+					float zurueck = (float) Math.toDegrees(Math.atan2(r.x, -r.z));
+					Mensch.laufTasten(mc, p, zurueck);
+					mc.options.keyDown.setDown(Math.abs(Mth.wrapDegrees(zurueck - p.getYRot())) > 112F);
+				}
 			}
 		}
 		boolean watet = schwimmt && p.onGround() && nach.getY() <= p.getY() + 0.3 && art(level, p.blockPosition().above()).typ == FREI;

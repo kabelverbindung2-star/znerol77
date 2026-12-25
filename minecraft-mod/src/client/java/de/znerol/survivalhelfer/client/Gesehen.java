@@ -53,6 +53,7 @@ final class Gesehen {
 			BLOECKE.clear();
 			WESEN.clear();
 			Erkunden.vergessen();
+			Hoehlen.vergessen();
 		}
 		if (p == null || mc.level == null || !HolBot.aktiv()) {
 			return;

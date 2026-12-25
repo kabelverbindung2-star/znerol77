@@ -165,7 +165,7 @@ final class Durchspielen {
 		int fehlt = netherit * 4 - schrott(p);
 		if (nether) {
 			if (fehlt > 0 && HolBot.stufe(p, "_pickaxe") >= 4) {
-				if (Griff.zaehlen(p, HolBot::istEssen) < 2 && p.getFoodData().getFoodLevel() < 12) {
+				if (hungert(p)) {
 					schritt(plan, "Zurück, Essen holen", () -> new NetherSchritte.DurchPortal(false));
 				}
 				plan.add(new Object[] {"Antiker Schrott", (Runnable) () -> HolBot.schrottStarten(fehlt)});
@@ -204,6 +204,12 @@ final class Durchspielen {
 		return true;
 	}
 
+	/** Essen (fast) alle, und er wird schwach: ohne Essen heilt er nicht mehr, dann muss er zurück und neues holen. */
+	static boolean hungert(LocalPlayer p) {
+		int essen = Griff.zaehlen(p, HolBot::istEssen), satt = p.getFoodData().getFoodLevel();
+		return essen < 2 && satt < 12 || essen == 0 && satt < 18 && p.getHealth() < 15;
+	}
+
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
 		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= 4;
@@ -236,13 +242,13 @@ final class Durchspielen {
 			if (bloecke >= bloeckeZiel) {
 				bloeckeZiel = 0;
 			} else {
-				plan.add(new Object[] {"Blöcke für die Brücke", "netherrack " + (bloeckeZiel - bloecke)});
+				plan.add(new Object[] {"Blöcke für die Brücke", "netherrack " + Math.max(16, bloeckeZiel - bloecke)});
 			}
 			if (augen >= augenZiel() || ruten && genugPerlen || endeOffen) {
 				schritt(plan, "Zurück in die Oberwelt", () -> new NetherSchritte.DurchPortal(false));
 				return true;
 			}
-			if (Griff.zaehlen(p, HolBot::istEssen) < 2 && p.getFoodData().getFoodLevel() < 12) {
+			if (hungert(p)) {
 				schritt(plan, "Zurück, Essen holen", () -> new NetherSchritte.DurchPortal(false));
 			}
 			if (!ruten) {
@@ -283,11 +289,22 @@ final class Durchspielen {
 		// Vorräte für den Nether
 		int essen = Griff.zaehlen(p, HolBot::istEssen);
 		int roh = Griff.zaehlen(p, Ofen::schmelzbar);
-		if (essen < 12) {
-			plan.add(new Object[] {"Essen für die Reise", "jagen 5"});
+		if (essen < 20) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(3, (21 - essen) / 2)});
 		}
 		if (roh > 3 && Werkbank.hat(p, Ofen::brennstoff)) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+		}
+		// Ein Schild hält nur etwa 12 Endermen aus: Ersatz mitnehmen
+		int schilde = hat(p, Items.SHIELD), schildZiel = genugPerlen ? 2 : 3;
+		if (schilde < schildZiel) {
+			if (hat(p, Items.IRON_INGOT) >= schildZiel - schilde) {
+				plan.add(new Object[] {"Ersatz-Schild", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.SHIELD, p.getOffhandItem().is(Items.SHIELD) ? schildZiel - 1 : schildZiel)), "Ersatz-Schild")});
+			} else if (hat(p, Items.IRON_INGOT) + hat(p, Items.RAW_IRON) >= schildZiel - schilde && Werkbank.hat(p, Ofen::brennstoff)) {
+				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+			} else {
+				plan.add(new Object[] {"Eisen für Ersatz-Schilde", "eisen " + (schildZiel - schilde)});
+			}
 		}
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});

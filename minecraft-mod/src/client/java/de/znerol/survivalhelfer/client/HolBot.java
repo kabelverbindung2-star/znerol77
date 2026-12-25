@@ -991,7 +991,6 @@ final class HolBot {
 		erkundet = 0;
 		grabenLaeuft = false;
 		ausgraben = false;
-		hoehlen.clear();
 		hoehlenPlan = null;
 		hoehlenLeer = 0;
 		HOEHLEN_WAR.clear();
@@ -1664,7 +1663,7 @@ final class HolBot {
 		if (fortschritt && ticks % 40 == 0 && aufraeumen(mc, p) && (monster == null || nah > 10)) {
 			return;
 		}
-		if (aktiv && ticks % 100 == 0) {
+		if (aktiv && ticks % 15 == 0) {
 			BasenSuche.schildNehmen(mc, p); // Schild immer in die zweite Hand
 		}
 		if (basenLauf) {
@@ -2628,6 +2627,10 @@ final class HolBot {
 				fehlt.add(t);
 			}
 		}
+		// Zum Durchspielen zählt zuerst die Diamantspitzhacke: die ersten Diamanten nicht für ein Schwert ausgeben
+		if (!eisen && Durchspielen.an && fehlt.stream().anyMatch(t -> t.item() == Items.DIAMOND_PICKAXE)) {
+			fehlt.removeIf(t -> t.item() != Items.DIAMOND_PICKAXE);
+		}
 		if (eisen && Ziel.brauche(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
 			fehlt.add(Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
 		}
@@ -2912,10 +2915,6 @@ final class HolBot {
 				stoppen(mc, "Gestoppt: Keine Kiste oder kein Fass in der Nähe, an das ich drankomme.");
 			} else if (art == Art.ERZ && vordenken(p, level)) {
 				return;
-			} else if (art == Art.ERZ && hoehlenPlan == null && !hoehlenErlaubt(p, level) && hoehleStarten(p, level)) {
-				if (hoehlen.size() <= 1) {
-					melden("Da ist eine Höhle. Ich schaue dort nach Erz (geht schneller als graben).", false);
-				}
 			} else if (art == Art.ERZ || steinSuche) {
 				grabenStarten(mc, p);
 			} else if (sammelName.equals("Holz") && ausgrabenStarten(mc, p, level)) {
@@ -3262,7 +3261,6 @@ final class HolBot {
 	}
 
 	/** Höhlen, in denen er bei dieser Aufgabe schon war. */
-	private static final List<BlockPos> hoehlen = new ArrayList<>();
 
 	/**
 	 * Erz suchen: eine Höhle in der Nähe (offen erreichbar, ohne Himmel, etwas tiefer, viel Luft) ist schneller als
@@ -3292,7 +3290,7 @@ final class HolBot {
 	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
-		if (hoehlenLeer >= 4 || !hoehlenErlaubt(p, level)) {
+		if (hoehlenLeer >= 14 || !hoehlenErlaubt(p, level)) {
 			return false;
 		}
 		// Nach jedem Erz von hier aus neu rechnen: sonst läuft er quer durch die Höhle und wieder zurück
@@ -3318,8 +3316,7 @@ final class HolBot {
 			ticks = 0;
 			return true;
 		}
-		BlockPos ziel = hoehlenPlan.tief != null ? hoehlenPlan.tief : hoehlenPlan.zu;
-		boolean laufen = hoehlenPlan.tief != null;
+		BlockPos ziel = hoehlenPlan.tief;
 		hoehlenPlan = null;
 		hoehlenLeer++;
 		if (ziel == null) {
@@ -3327,60 +3324,17 @@ final class HolBot {
 			hoehlenOrt = p.blockPosition();
 			return false;
 		}
-		// Nur wenn er wirklich am Wasser steht (aus einer Höhle läuft er nicht wieder hoch)
-		if (!laufen && level.canSeeSky(p.blockPosition()) && insTrockene(p)) {
-			return true;
-		}
 		HOEHLEN_WAR.add(ziel);
-		melden(laufen ? "Da ist eine Höhle. Ich schaue dort nach Erz." : "Unter mir ist eine Höhle, zu der grabe ich mich durch.", false);
-		Reise.zu(ziel, 1.5);
-		if (laufen) {
-			Reise.nurLaufen();
+		if (HOEHLEN_WAR.size() == 1) {
+			melden("Da ist eine Höhle. Ich schaue dort nach Erz.", false);
 		}
+		Reise.zu(ziel, 1.5);
+		Reise.nurLaufen();
 		grabenLaeuft = false;
 		erkunden = true;
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
-	}
-
-	private static boolean hoehleStarten(LocalPlayer p, ClientLevel level) {
-		if (hoehlen.size() >= 6 || level.dimension() == net.minecraft.world.level.Level.NETHER || Durchspielen.an && stufe(p, "_chestplate") < 3) {
-			return false; // ohne Rüstung nicht in Höhlen
-		}
-		BlockPos fuss = p.blockPosition();
-		List<BlockPos> kandidaten = new ArrayList<>();
-		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-20, -14, -20), fuss.offset(20, 3, 20))) {
-			if (((b.getX() | b.getZ()) & 1) != 0 || b.distSqr(fuss) < 64 || level.canSeeSky(b) || !begehbar(level, b)) {
-				continue;
-			}
-			BlockPos k = b.immutable();
-			if (hoehlen.stream().anyMatch(h -> h.distSqr(k) < 16 * 16)) {
-				continue;
-			}
-			int luft = 0;
-			for (BlockPos l : BlockPos.betweenClosed(k.offset(-2, 0, -2), k.offset(2, 2, 2))) {
-				if (level.getBlockState(l).isAir()) {
-					luft++;
-				}
-			}
-			if (luft >= 40 && !level.getFluidState(k).is(net.minecraft.tags.FluidTags.LAVA)) {
-				kandidaten.add(k);
-			}
-		}
-		kandidaten.sort(Comparator.comparingInt((BlockPos k) -> k.getY()).thenComparingDouble(k -> k.distSqr(fuss)));
-		BlockPos start = stehPlatz(level, p);
-		for (int i = 0; i < Math.min(4, kandidaten.size()); i++) {
-			BlockPos k = kandidaten.get(i);
-			List<BlockPos> w = wegFinden(level, start, k);
-			if (w != null && w.size() > 3) {
-				hoehlen.add(k);
-				wegStarten(p, w);
-				erkunden = true;
-				return true;
-			}
-		}
-		return false;
 	}
 
 	private static int trockenVersuche;

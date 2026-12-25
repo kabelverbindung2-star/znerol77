@@ -245,6 +245,9 @@ final class NetherSchritte {
 			if (ticks > 20 * 60 * 60) {
 				return "!Die Suche nach Lohen dauert zu lange.";
 			}
+			if (ticks % 40 == 0 && Durchspielen.hungert(p)) {
+				return "!Mein Essen ist alle, ich hole erst neues.";
+			}
 			if (!(Stellung.steht(p) && !ruteDraussen(p)) && !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 14)) {
 				was = "holt eine Lohenrute";
 				return null;
@@ -597,6 +600,9 @@ final class NetherSchritte {
 			}
 			if (ticks > 20 * 60 * 60) {
 				return "!Enderperlen sammeln dauert zu lange.";
+			}
+			if (ticks % 40 == 0 && Durchspielen.hungert(p)) {
+				return "!Mein Essen ist alle, ich hole erst neues.";
 			}
 			if (!Griff.aufheben(mc, p, s -> s.is(Items.ENDER_PEARL), 16)) {
 				was = "holt eine Enderperle";

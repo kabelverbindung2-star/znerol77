@@ -17,10 +17,12 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.Vec3;
 
 /**
- * Vordenken beim Erz-Holen: Wohin kommt er zu Fuß durch Höhlen, ohne zu graben, und wo liegt dort Erz offen an der Wand? Erst wenn es
- * keine Höhle gibt, gräbt er eine Treppe. Rechnet im Hintergrund.
+ * Vordenken beim Erz-Holen: Wohin kommt er zu Fuß durch die Höhle, ohne zu graben, und wo liegt dort Erz an der Wand? Es zählt nur, was
+ * er von hier aus sehen kann oder schon gesehen hat: Er geht so weit, wie er sieht, und schaut dann neu. Rechnet im Hintergrund.
  */
 final class Hoehlen {
 	private static final int WEIT = 80, MAX = 220_000;
@@ -36,14 +38,14 @@ final class Hoehlen {
 		private final int hoehe;
 		private final Set<BlockPos> war;
 		final List<Fund> funde = new ArrayList<>();
-		/** Tief unten in einer Höhle, wo er noch nicht war (null = keine Höhle zu Fuß erreichbar). */
+		/** Der nächste Aussichtspunkt in der Höhle, wo er noch nicht war (null = keine Höhle zu sehen). */
 		BlockPos tief;
-		/** Eine Höhle, an die er erst herangraben muss (null = keine in der Nähe). */
-		BlockPos zu;
+		private final Vec3 auge;
 		private volatile boolean fertig;
 
 		Plan(LocalPlayer p, BlockPos start, Predicate<BlockState> erz, int hoehe, Set<BlockPos> war) {
 			level = (ClientLevel) p.level();
+			auge = p.getEyePosition();
 			this.start = start;
 			this.erz = erz;
 			this.hoehe = hoehe;
@@ -101,11 +103,19 @@ final class Hoehlen {
 					int n = schritte.get(b.asLong());
 					if (unten(b)) {
 						erzAnDerWand(b, n, gesehen);
-						// Am liebsten nah an der Erz-Höhe und nicht zu weit
-						double w = Math.abs(b.getY() - hoehe) * 3 + n;
-						if (w < beste && start.getY() - b.getY() + n / 8 > 8 && n > 12 && war.stream().noneMatch(x -> x.closerThan(b, 20))) {
-							beste = w;
-							tief = b;
+						// So weit, wie er sehen kann, am liebsten in Richtung der Erz-Höhe. Sonst zurück zu einer Abzweigung, die er schon gesehen hat
+						if (n > 5 && (b.getX() + b.getZ() & 1) == 0) {
+							boolean sieht = sicht(b), bekannt = !sieht && OFFEN.contains(b);
+							double w = Math.abs(b.getY() - hoehe) * 1.5 + (sieht ? -Math.min(n, 30) : 40 + n);
+							if ((sieht || bekannt) && w < beste + 60 && war.stream().noneMatch(x -> x.closerThan(b, 9)) && geraeumig(b)) {
+								if (sieht && (b.getX() & 3) == 0 && OFFEN.size() < 4000) {
+									OFFEN.add(b);
+								}
+								if (w < beste) {
+									beste = w;
+									tief = b;
+								}
+							}
 						}
 					}
 					for (Direction d : Direction.Plane.HORIZONTAL) {
@@ -132,13 +142,10 @@ final class Hoehlen {
 						}
 					}
 				}
-				if (funde.isEmpty() && tief == null) {
-					zugraben(schritte);
-				}
 				funde.sort(Comparator.comparingInt(Fund::schritte));
 				if (Boolean.getBoolean("holbot.debug")) {
-					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Höhlen: {} Felder, {} Erze, erstes {}, tief {}, zu {}", schritte.size(), funde.size(),
-							funde.isEmpty() ? null : funde.get(0), tief, zu);
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Höhlen: {} Felder, {} Erze, erstes {}, tief {}, gemerkt {}", schritte.size(), funde.size(),
+							funde.isEmpty() ? null : funde.get(0), tief, OFFEN.size());
 				}
 			} catch (RuntimeException e) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Höhlen: abgebrochen", e);
@@ -154,7 +161,7 @@ final class Hoehlen {
 					if (y >= 0 && y < 2 && d[0] == 0 && d[1] == 0 || !erz.test(level.getBlockState(e)) || !gesehen.add(e)) {
 						continue;
 					}
-					if (y > 1 && !leer(b.above(y - (d[0] == 0 && d[1] == 0 ? 1 : 0))) || lava(e) || Gemerkt.schutz(e)) {
+					if (y > 1 && !leer(b.above(y - (d[0] == 0 && d[1] == 0 ? 1 : 0))) || lava(e) || Gemerkt.schutz(e) || !Gesehen.kennt(level, auge, e, 48)) {
 						gesehen.remove(e);
 						continue;
 					}
@@ -163,37 +170,28 @@ final class Hoehlen {
 			}
 		}
 
-		/** Oben drüber ist ein See oder Fluss: da gräbt man nicht hinunter. */
-		private boolean nass(int x, int z) {
-			return !level.getFluidState(new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING, x, z) - 1, z)).isEmpty();
+		/** Eine echte Höhle, nicht nur sein eigener Gang. */
+		private boolean geraeumig(BlockPos b) {
+			int luft = 0;
+			for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 2, 3))) {
+				luft += level.getBlockState(l).isAir() ? 1 : 0;
+			}
+			return luft >= 46;
 		}
 
-		/** Keine offene Höhle: die nächste größere unter ihm, zu der sich das Graben lohnt. */
-		private void zugraben(Long2IntOpenHashMap schon) {
-			double nah = 60;
-			for (int x = -28; x <= 28; x += 2) {
-				for (int z = -28; z <= 28; z += 2) {
-					if (nass(start.getX() + x, start.getZ() + z)) {
-						continue;
-					}
-					for (int y = start.getY() - 6; y >= Math.max(hoehe - 8, start.getY() - 45); y--) {
-						BlockPos b = new BlockPos(start.getX() + x, y, start.getZ() + z);
-						double d = Math.max(start.getY() - y, Math.sqrt(x * x + z * z)) + Math.sqrt(x * x + z * z) * 0.3;
-						if (d >= nah || !level.hasChunkAt(b) || !steh(b) || !unten(b) || lava(b) || schon.get(b.asLong()) >= 0 || war.stream().anyMatch(w -> w.closerThan(b, 16))) {
-							continue;
-						}
-						int luft = 0;
-						for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 2, 3))) {
-							luft += level.getBlockState(l).isAir() ? 1 : 0;
-						}
-						if (luft >= 50) {
-							nah = d;
-							zu = b;
-						}
-					}
-				}
-			}
+		/** Sieht er diese freie Stelle von hier aus? */
+		private boolean sicht(BlockPos b) {
+			Vec3 m = Vec3.atBottomCenterOf(b).add(0, 0.9, 0);
+			return m.distanceToSqr(auge) < 48 * 48 && level.clip(new ClipContext(auge, m, ClipContext.Block.VISUAL, ClipContext.Fluid.NONE,
+					net.minecraft.world.phys.shapes.CollisionContext.empty())).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
 		}
+	}
+
+	/** Stellen in Höhlen, die er gesehen hat (Abzweigungen für später). */
+	private static final Set<BlockPos> OFFEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
+	static void vergessen() {
+		OFFEN.clear();
 	}
 
 	private Hoehlen() {
