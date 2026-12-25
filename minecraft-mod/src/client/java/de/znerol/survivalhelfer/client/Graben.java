@@ -40,20 +40,23 @@ final class Graben {
 	private static int zubauVersuche;
 	/** Für die Anzeige. */
 	static String was = "";
-	/** Welches Erz er "erahnt" (null = kein Gespür). Gesetzt vom Hol-Bot beim Erz-Graben. */
+	/** Welches Erz er sucht (null = keins). Gesetzt vom Hol-Bot beim Erz-Graben. */
 	static java.util.function.Predicate<BlockState> gespuer;
 
 	/**
-	 * Erz-Gespür: grob, in welcher Himmelsrichtung im Umkreis von 24 Blöcken viel Erz ist. Kein genauer Ort, nur
-	 * etwa die Hälfte der Blöcke zählt mit, dazu etwas Zufall – besser als ein normaler Spieler, aber kein X-Ray.
+	 * In welcher Himmelsrichtung liegt im Umkreis von 24 Blöcken das meiste Erz, das er schon gesehen hat (z. B. vorhin in
+	 * einer Höhle)? Verstecktes Erz zählt nicht, er spielt ohne X-Ray.
 	 */
 	private static Direction ahnung(Level level, BlockPos fuss) {
 		if (gespuer == null) {
 			return null;
 		}
 		int[] n = new int[4];
+		var ich = net.minecraft.client.Minecraft.getInstance().player;
+		Vec3 auge = ich == null ? Vec3.atCenterOf(fuss) : ich.getEyePosition();
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-24, -4, -24), fuss.offset(24, 4, 24))) {
-			if (((b.getX() + b.getY() + b.getZ()) & 1) != 0 || !gespuer.test(level.getBlockState(b))) {
+			if (((b.getX() + b.getY() + b.getZ()) & 1) != 0 || !gespuer.test(level.getBlockState(b))
+					|| !(level instanceof net.minecraft.client.multiplayer.ClientLevel c) || !Gesehen.kennt(c, auge, b, 40)) { // nur Erz, das er wirklich gesehen hat
 				continue;
 			}
 			int dx = b.getX() - fuss.getX();
@@ -85,6 +88,7 @@ final class Graben {
 		gaenge = 0;
 		quer = false;
 		drehungen = 0;
+		zaehOrt = null;
 		flach = 0;
 		flachJetzt = false;
 		zubauOrt = null;
@@ -94,6 +98,9 @@ final class Graben {
 
 	/** Treppe nach oben (zum Ausgraben), statt nach unten. */
 	private static boolean hoch;
+
+	private static BlockPos zaehOrt;
+	private static int zaehTicks;
 
 	static boolean strip() {
 		return strip;
@@ -120,6 +127,14 @@ final class Graben {
 			return null; // erst landen
 		}
 		ticks++;
+		// Nur am Zubauen und Drehen (Wasser, lauter Höhlen): nach einer Dreiviertelminute woanders weitermachen
+		if (zaehOrt == null || !zaehOrt.closerThan(p.blockPosition(), 6)) {
+			zaehOrt = p.blockPosition();
+			zaehTicks = 0;
+		} else if (++zaehTicks > 20 * 45) {
+			zaehOrt = null;
+			return "Hier komme ich kaum voran.";
+		}
 		// Zuerst gefährliche Stellen zubauen
 		if (zubauOrt != null) {
 			if (!offen(level, zubauOrt)) {
@@ -169,7 +184,7 @@ final class Graben {
 				Direction a = ahnung(p.level(), fuss);
 				if (a != null) {
 					richtung = a;
-					was = "hat ein Gefühl, wo Erz ist";
+					was = "gräbt dorthin, wo er Erz gesehen hat";
 				}
 			}
 			BlockPos vorne = fuss.relative(richtung);

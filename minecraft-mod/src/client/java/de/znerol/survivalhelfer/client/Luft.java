@@ -48,7 +48,7 @@ final class Luft {
 			// Pro Block Weg etwa 8 Ticks, dazu etwas Reserve
 			boolean gerade = weg.size() > 3 && weg.get(weg.size() - 1).getX() == weg.get(1).getX() && weg.get(weg.size() - 1).getZ() == weg.get(1).getZ()
 					&& p.getFoodData().getFoodLevel() > 6; // freies Wasser darüber: da ist er schnell oben
-			if (luft > 60 + (gerade ? 5 : 8) * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
+			if (luft > (gerade ? 60 : 100) + (gerade ? 5 : 8) * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
 				return false;
 			}
 			holt = true;
@@ -64,7 +64,7 @@ final class Luft {
 	/** Zur nächsten Luft schwimmen (ein Tick). */
 	static void schwimmen(Minecraft mc, LocalPlayer p) {
 		if (p.tickCount % 10 == 0 && Boolean.getBoolean("holbot.debug")) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("LUFT {} weg={} nach={} bei={} pose={} v={}", p.getAirSupply(), weg.size(), weg.size() > 1 ? weg.get(1) : null, p.position(), p.getPose(), p.getDeltaMovement());
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("LUFT {} weg={} nach={} bei={} pose={} v={} blick={}/{} boden={} stoss={} up={} gerade={} still={}", p.getAirSupply(), weg.size(), weg.size() > 1 ? weg.get(1) : null, p.position(), p.getPose(), p.getDeltaMovement(), (int) p.getYRot(), (int) p.getXRot(), p.onGround(), p.horizontalCollision, mc.options.keyUp.isDown(), gerade, stillstand);
 		}
 		HolBot.tastenLos(mc);
 		mc.options.keyUse.setDown(false);
@@ -75,6 +75,10 @@ final class Luft {
 		}
 		if (++alter % 8 == 0 || weg.isEmpty()) {
 			suchen(p);
+		}
+		int hier = weg.lastIndexOf(p.blockPosition());
+		if (hier > 0) {
+			weg = new ArrayList<>(weg.subList(hier, weg.size())); // schon geschafft: nicht wieder umdrehen
 		}
 		// Kein Fortschritt (z. B. weil Welt und Server gerade nicht zusammenpassen): eine Zeit lang gerade nach oben,
 		// was im Weg ist, abbauen – das gleicht den Block auch wieder mit dem Server ab
@@ -95,7 +99,13 @@ final class Luft {
 			return;
 		}
 		Sicht.loslassen(mc);
-		BlockPos nach = weg.get(1);
+		// Bis zum Ende des geraden Stücks zielen, sonst dreht und bremst er bei jedem Block
+		int vor = 1;
+		while (vor + 1 < weg.size() && vor < 6 && weg.get(vor + 1).getY() == weg.get(1).getY() && weg.get(1).getY() == weg.get(0).getY()
+				&& weg.get(vor + 1).subtract(weg.get(vor)).equals(weg.get(1).subtract(weg.get(0)))) {
+			vor++;
+		}
+		BlockPos nach = weg.get(vor);
 		// Freies Wasser über ihm: nach oben schauen und kraulen, das ist viel schneller als nur zu strampeln.
 		// Wichtig auch am Grund: Wer dort schwimmt und nach unten schaut, kommt mit Springen allein nicht mehr hoch.
 		int hoch = 0;
@@ -112,12 +122,16 @@ final class Luft {
 		Vec3 z = Vec3.atBottomCenterOf(nach).subtract(p.position());
 		if (z.horizontalDistance() > 0.2) {
 			float yaw = (float) Math.toDegrees(Math.atan2(-z.x, z.z));
-			Mensch.drehen(p, yaw, z.y > 0.5 ? -35F : 0F, 30F);
-			mc.options.keyUp.setDown(Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 60F);
+			boolean kraulen = p.getFoodData().getFoodLevel() > 6 && z.y > -0.6 && z.y < 0.6;
+			Mensch.drehen(p, yaw, z.y > 0.5 ? -35F : kraulen ? (float) Math.clamp(-z.y * 40, -25, 25) : 0F, 30F);
+			boolean hin = Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 60F;
+			mc.options.keyUp.setDown(hin);
+			mc.options.keySprint.setDown(hin && kraulen); // kraulend ist er dreimal so schnell
 		}
 		boolean runter = nach.getY() < p.getY() - 0.4;
-		mc.options.keyJump.setDown(!runter);
-		mc.options.keyShift.setDown(runter);
+		mc.options.keyJump.setDown(!runter && !(p.isSwimming() && Math.abs(z.y) < 0.3));
+		// Auf festem Grund nie schleichen: An einer Kante hält ihn das fest (so ist er schon ertrunken). Er sinkt auch von allein
+		mc.options.keyShift.setDown(runter && !p.onGround());
 	}
 
 	private static boolean passt(Level level, BlockPos b) {

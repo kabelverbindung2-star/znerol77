@@ -3478,6 +3478,14 @@ final class HolBot {
 		if (!grabenLaeuft && insTrockene(p)) {
 			return;
 		}
+		// Unterwegs unterbrochen (Werkzeug bauen, Kampf): nicht gleich wieder an derselben schlechten Stelle graben
+		if (!grabenLaeuft && grabWeg != null && Math.abs(p.tickCount - grabWegZeit) < 20 * 120 && grabWeg.closerThan(p.blockPosition(), 9)
+				&& grabWegStarts++ < 4) {
+			grabWinkel = Mensch.zufall(0, Math.PI * 2);
+			grabenWoanders(mc, p, mc.level);
+			return;
+		}
+		grabWegStarts = 0;
 		if (!grabenLaeuft && duennerBoden(p)) {
 			// Auf einer Brücke oder Plattform in der Luft: wer hier nach unten gräbt, fällt
 			stoppen(mc, "Gestoppt: Unter mir ist nur Luft, hier grabe ich nicht nach unten.");
@@ -3948,24 +3956,42 @@ final class HolBot {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE neu: graben ging nicht: {}", r);
 			}
 			// Hier geht es nicht (auf einem Baum, am Wasser, lauter Höhlen): ein Stück weiter weg nochmal
-			Sicht.loslassen(mc);
-			tastenLos(mc);
-			double w = Mensch.zufall(0, Math.PI * 2);
-			int x = (int) (p.getX() + Math.cos(w) * 16), z = (int) (p.getZ() + Math.sin(w) * 16);
-			int y = unterErde(p) ? p.getBlockY() - 2 : level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
-			grabenLaeuft = false;
-			ausgraben = false;
-			Reise.zu(new BlockPos(x, y, z), 3);
-			Reise.hoechstens(150);
-			erkunden = true;
-			phase = Phase.REISEN;
-			ticks = 0;
+			grabWeg = p.blockPosition();
+			grabWegZeit = p.tickCount;
+			grabWinkel = Mensch.zufall(0, Math.PI * 2);
+			grabenWoanders(mc, p, level);
 			return;
 		}
 		if (r != null) {
 			Sicht.loslassen(mc);
 			stoppen(mc, r.equals("TIEFE") ? "Gestoppt: Ich habe tief gegraben und nicht genug Stein gefunden." : "Gestoppt: " + r);
 		}
+	}
+
+	private static BlockPos grabWeg;
+	private static int grabWegZeit, grabWegStarts;
+	private static double grabWinkel;
+
+	/** Von der Stelle weg, an der das Graben nicht ging; jedes Mal weiter. */
+	private static void grabenWoanders(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			double w = grabWinkel;
+			int weit = 14 + 10 * grabFehler;
+			int x = (int) (grabWeg.getX() + Math.cos(w) * weit), z = (int) (grabWeg.getZ() + Math.sin(w) * weit);
+			int y = unterErde(p) ? p.getBlockY() - 2 : level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+			grabenLaeuft = false;
+			ausgraben = false;
+			if (unterErde(p)) {
+				Reise.zuXZ(x, z, 4); // die Höhe ist egal, Hauptsache weg vom Wasser
+				Reise.hoechstens(150 + 60 * grabFehler);
+			} else {
+				Reise.zu(new BlockPos(x, y, z), 3);
+				Reise.hoechstens(150);
+			}
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
 	}
 
 	// ------------------------------------------------------------------ Laufen
