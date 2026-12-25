@@ -211,7 +211,7 @@ final class NetherSchritte {
 			}
 		}
 		int x = jetzt[0][0] * 432 + 184, z = jetzt[0][1] * 432 + 184;
-		if (Math.hypot(x - p.getX(), z - p.getZ()) < 48) {
+		if (Math.hypot(x - p.getX(), z - p.getZ()) < 48 || blick.haengt()) {
 			m.gebiete.add(jetzt[0]);
 			Durchspielen.speichern();
 			jetzt[0] = null;
@@ -602,7 +602,6 @@ final class NetherSchritte {
 
 	/** Endermen suchen (am besten im Wirrwald), ansehen, damit sie herkommen, und besiegen. */
 	static final class Perlen extends Durchspielen.Basis {
-		private final int[][] gebiet = new int[1][];
 		private final Fernblick blick = new Fernblick();
 		private BlockPos wald;
 		private Entity ziel;
@@ -858,7 +857,8 @@ final class NetherSchritte {
 				return null;
 			}
 			was = "sucht Endermen (" + hab + "/" + Durchspielen.augenZiel() + " Perlen)";
-			return gebieteAblaufen(mc, p, Durchspielen.merk(mc), gebiet, blick) ? null : "!Ich finde keine Endermen.";
+			blick.erkunden(mc, p);
+			return null;
 		}
 	}
 }

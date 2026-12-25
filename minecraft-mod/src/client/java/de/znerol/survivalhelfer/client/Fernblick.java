@@ -1,7 +1,6 @@
 package de.znerol.survivalhelfer.client;
 
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 
 import net.minecraft.client.Minecraft;
@@ -31,6 +30,33 @@ final class Fernblick {
 	private int schauen = DREHEN;
 	private BlockPos hin;
 	private boolean graebt;
+	/** Ohne festes Ziel: einfach neues Gelände erkunden, möglichst weiter in dieselbe Richtung. */
+	private boolean frei;
+	private Vec3 richtung;
+	private BlockPos grabAb;
+	private int zeit, hoechstens;
+	private double beste = 1e9;
+	private int ohneFortschritt;
+
+	/** Erkunden ohne festes Ziel. */
+	void erkunden(Minecraft mc, LocalPlayer p) {
+		frei = true;
+		if (richtung == null) {
+			double w = Math.random() * Math.PI * 2;
+			richtung = new Vec3(Math.cos(w), 0, Math.sin(w));
+		}
+		tick(mc, p, (int) (p.getX() + richtung.x * 200), (int) (p.getZ() + richtung.z * 200));
+	}
+
+	/** Kommt er seinem Ziel schon lange nicht mehr näher (z. B. ein Lavameer dazwischen)? */
+	boolean haengt() {
+		if (ohneFortschritt < 7) {
+			return false;
+		}
+		ohneFortschritt = 0;
+		beste = 1e9;
+		return true;
+	}
 
 	/** Ein Tick in Richtung (zx, zz). */
 	void tick(Minecraft mc, LocalPlayer p, int zx, int zz) {
@@ -51,18 +77,20 @@ final class Fernblick {
 		if (!Reise.unterwegs()) { // unterbrochen (Kampf, Essen …)
 			los(p);
 		}
-		Reise.Stand st = Reise.tick(mc, p);
+		zeit++;
+		if (zeit % 20 == 0) {
+			spur(p, 14);
+		}
+		Reise.Stand st = zeit > hoechstens ? Reise.Stand.KEIN_WEG : Reise.tick(mc, p);
 		if (st == Reise.Stand.LAEUFT) {
-			if (!graebt || p.tickCount % 10 != 0 || !p.onGround() || !war.isEmpty() && war.getLast().closerThan(p.blockPosition(), 12) || !offen(p, level)) {
+			if (!graebt || p.tickCount % 10 != 0 || !p.onGround() || zeit < 40 || frei && nahWar(p.blockPosition(), 24) && grabAb.closerThan(p.blockPosition(), 45) || !offen(p, level)) {
 				return;
 			}
 			Reise.stopp(); // der Gang ist in einer Höhle herausgekommen: neu umschauen statt stur weiterzugraben
 		}
-		if (st == Reise.Stand.DA || graebt) {
-			war.add(p.blockPosition());
-			if (war.size() > 60) {
-				war.remove(0);
-			}
+		if (st == Reise.Stand.DA || graebt || zeit > 20 * 8) {
+			Reise.stopp();
+			spur(p, 0);
 			stellen.clear();
 			schauen = DREHEN;
 		} else {
@@ -70,6 +98,16 @@ final class Fernblick {
 			stellen.removeIf(b -> b.closerThan(h, 10)); // kein Weg dorthin: die nächstbeste Stelle
 		}
 		hin = null;
+	}
+
+	/** Seine Spur: dort muss er nicht noch einmal suchen. */
+	private void spur(LocalPlayer p, double abstand) {
+		if (abstand == 0 || !nahWar(p.blockPosition(), abstand)) {
+			war.add(p.blockPosition());
+			if (war.size() > 400) {
+				war.remove(0);
+			}
+		}
 	}
 
 	/** Alles, wo man stehen kann und was er beim Umdrehen gerade sieht. */
@@ -130,28 +168,89 @@ final class Fernblick {
 
 	private void waehlen(LocalPlayer p, ClientLevel level, int zx, int zz) {
 		double jetzt = Math.hypot(zx - p.getX(), zz - p.getZ());
-		hin = stellen.stream().filter(b -> gut(p, b, jetzt, zx, zz) > 6).max(Comparator.comparingDouble(b -> gut(p, b, jetzt, zx, zz))).orElse(null);
-		if (hin == null) {
+		hin = null;
+		BlockPos seite = null;
+		double best = 6, bestSeite = -60;
+		for (BlockPos b : stellen) {
+			double w = gut(p, b, jetzt, zx, zz);
+			if (w <= bestSeite && w <= best) {
+				continue;
+			}
+			w -= 1.6 * lava(p, level, b); // Brücken über Lava dauern lange und sind gefährlich: lieber am Ufer entlang
+			if (w > best && !(frei && nahWar(b, 38))) {
+				best = w;
+				hin = b;
+			}
 			// Geradeaus geht es nicht weiter: lieber im Offenen zur Seite, wo er noch nicht war
-			hin = stellen.stream().filter(b -> !b.closerThan(p.blockPosition(), 24) && war.stream().noneMatch(x -> x.closerThan(b, 26)))
-					.max(Comparator.comparingDouble(b -> gut(p, b, jetzt, zx, zz))).filter(b -> gut(p, b, jetzt, zx, zz) > -50).orElse(null);
+			if (w > bestSeite && !b.closerThan(p.blockPosition(), 24) && war.stream().noneMatch(x -> x.closerThan(b, frei ? 38 : 30))) {
+				bestSeite = w;
+				seite = b;
+			}
 		}
+		if (hin == null) {
+			hin = seite;
+		}
+		double rest = frei ? 0 : jetzt;
+		ohneFortschritt = rest < beste - 25 ? 0 : ohneFortschritt + 1;
+		beste = ohneFortschritt == 0 ? rest : beste;
+		if (hin != null) {
+			Vec3 d = Vec3.atBottomCenterOf(hin).subtract(p.position()).multiply(1, 0, 1).normalize();
+			richtung = richtung == null ? d : richtung.scale(0.4).add(d.scale(0.6)).normalize();
+		} else if (frei) {
+			// Alles hier schon gesehen: weg von der eigenen Spur, durch die Wand oder über die Lava, bis neues Gelände kommt
+			Vec3 weg = Vec3.ZERO;
+			for (BlockPos x : war) {
+				Vec3 v = p.position().subtract(Vec3.atBottomCenterOf(x)).multiply(1, 0, 1);
+				double d = Math.max(4, v.length());
+				weg = weg.add(v.scale(1 / (d * d)));
+			}
+			richtung = (weg.length() < 0.01 ? richtung : weg.normalize().add(richtung.scale(0.4))).yRot((float) ((Math.random() - 0.5) * 1.2)).normalize();
+		}
+		zeit = 0;
 		graebt = hin == null;
 		if (graebt) {
 			double k = Math.min(1, 36 / Math.max(1, jetzt));
-			hin = BlockPos.containing(p.getX() + (zx - p.getX()) * k, p.getY(), p.getZ() + (zz - p.getZ()) * k);
+			hin = frei ? BlockPos.containing(p.position().add(richtung.scale(70)))
+					: BlockPos.containing(p.getX() + (zx - p.getX()) * k, p.getY(), p.getZ() + (zz - p.getZ()) * k);
+			grabAb = p.blockPosition();
 		}
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("FERN {} Stellen, hin {} graebt {} ziel {}/{}", stellen.size(), hin, graebt, zx, zz);
 		}
+		hoechstens = 20 * (graebt ? 120 : 15 + (int) (Math.sqrt(hin.distToCenterSqr(p.position())) * 0.6));
 		Reise.stopp();
+	}
+
+	/** Wie viele Blöcke Lava liegen auf der geraden Linie dorthin? */
+	private static int lava(LocalPlayer p, ClientLevel level, BlockPos b) {
+		double dx = b.getX() + 0.5 - p.getX(), dz = b.getZ() + 0.5 - p.getZ(), weit = Math.hypot(dx, dz);
+		int n = 0, oben = Math.max(p.getBlockY(), b.getY());
+		BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
+		for (double t = 2; t < weit; t += 2) {
+			for (int y = oben; y > oben - 40; y--) {
+				BlockState s = level.getBlockState(m.set(p.getX() + dx * t / weit, y, p.getZ() + dz * t / weit));
+				if (!s.isAir()) {
+					n += s.getFluidState().is(FluidTags.LAVA) ? 2 : 0;
+					break;
+				}
+			}
+		}
+		return n;
+	}
+
+	private boolean nahWar(BlockPos b, double weit) {
+		return war.stream().anyMatch(x -> x.closerThan(b, weit));
 	}
 
 	/** Näher am Ziel ist gut; weit, hoch oder tief kostet Zeit; wo er schon war, nur ungern. */
 	private double gut(LocalPlayer p, BlockPos b, double jetzt, int zx, int zz) {
 		double weit = Math.hypot(b.getX() - p.getX(), b.getZ() - p.getZ());
-		return jetzt - Math.hypot(zx - b.getX(), zz - b.getZ()) - 0.35 * weit - 0.6 * Math.abs(b.getY() - p.getY())
-				- 25 * war.stream().filter(x -> x.closerThan(b, 18)).count();
+		double naeher = jetzt - Math.hypot(zx - b.getX(), zz - b.getZ());
+		if (frei) {
+			naeher = 0.6 * weit + 0.4 * naeher; // Hauptsache weiter weg, die Richtung ist nicht so wichtig
+		}
+		return naeher - 0.35 * weit - 0.6 * Math.abs(b.getY() - p.getY())
+				- (nahWar(b, 18) ? 60 : nahWar(b, 38) ? 35 : 0);
 	}
 
 	private void los(LocalPlayer p) {
@@ -160,7 +259,7 @@ final class Fernblick {
 		} else {
 			Reise.zu(hin, 3);
 			Reise.imOffenen();
-			Reise.hoechstens(40 + 4 * Math.sqrt(hin.distToCenterSqr(p.position())));
+			Reise.hoechstens(30 + 3 * Math.sqrt(hin.distToCenterSqr(p.position())));
 		}
 	}
 }
