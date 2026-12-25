@@ -1035,6 +1035,9 @@ final class Durchspielen {
 				}
 			}
 			vergeblich++;
+			if (p.onGround() && !p.isInWater() && !level.getFluidState(p.blockPosition().below()).is(FluidTags.WATER)) {
+				land = p.blockPosition();
+			}
 			if (bekannt != null) {
 				was = "geht zu der Lava, die er gesehen hat";
 				if (!Reise.unterwegs() || Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
@@ -1052,6 +1055,21 @@ final class Durchspielen {
 			}
 			if (vergeblich < 20 * 80 && p.getY() > 20) {
 				return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
+			}
+			if (Float.isNaN(gang) && p.isInWater() && zumLand < 20 * 90) { // nicht mitten im Meer hinuntergraben: erst zurück ans Land
+				was = "geht zum Graben an Land";
+				zumLand++;
+				if (land == null || !land.closerThan(p.blockPosition(), 200)) {
+					return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
+				}
+				if (!landWeg) {
+					landWeg = true;
+					Reise.zu(land, 2);
+				}
+				if (!Reise.unterwegs() || Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					land = null;
+				}
+				return null;
 			}
 			was = "gräbt nach unten zur Lava";
 			if (Float.isNaN(gang)) {
@@ -1073,7 +1091,10 @@ final class Durchspielen {
 			return null;
 		}
 
-		private int ankunft, sackgasse;
+		private int ankunft, sackgasse, zumLand;
+		/** Zuletzt trockener Boden unter den Füßen. */
+		private BlockPos land;
+		private boolean landWeg;
 
 		private String abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			if (p.isUnderWater()) {
