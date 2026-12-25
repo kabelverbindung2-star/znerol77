@@ -203,25 +203,28 @@ final class NetherSchritte {
 	}
 
 	/** Läuft die Gebiete ab. false = nichts mehr übrig. */
-	private static boolean gebieteAblaufen(Minecraft mc, LocalPlayer p, Durchspielen.Merk m, int[][] jetzt) {
-		if (jetzt[0] == null || !Reise.unterwegs()) {
+	private static boolean gebieteAblaufen(Minecraft mc, LocalPlayer p, Durchspielen.Merk m, int[][] jetzt, Fernblick blick) {
+		if (jetzt[0] == null) {
 			jetzt[0] = naechstesGebiet(m, p);
 			if (jetzt[0] == null) {
 				return false;
 			}
-			Reise.zuXZ(jetzt[0][0] * 432 + 184, jetzt[0][1] * 432 + 184, 40);
 		}
-		if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+		int x = jetzt[0][0] * 432 + 184, z = jetzt[0][1] * 432 + 184;
+		if (Math.hypot(x - p.getX(), z - p.getZ()) < 48) {
 			m.gebiete.add(jetzt[0]);
 			Durchspielen.speichern();
 			jetzt[0] = null;
+			return true;
 		}
+		blick.tick(mc, p, x, z);
 		return true;
 	}
 
 	/** Festung suchen, zum Lohen-Spawner gehen und Lohen töten, bis genug Ruten da sind. */
 	static final class Lohen extends Durchspielen.Basis {
 		private final int[][] gebiet = new int[1][];
+		private final Fernblick blick = new Fernblick();
 		private BlockPos spawner;
 		private BlockPos ziegel;
 		private boolean zurLohe;
@@ -434,7 +437,7 @@ final class NetherSchritte {
 				}
 			}
 			was = "sucht eine Netherfestung";
-			return gebieteAblaufen(mc, p, m, gebiet) ? null : "!Ich habe überall gesucht und keine Festung gefunden.";
+			return gebieteAblaufen(mc, p, m, gebiet, blick) ? null : "!Ich habe überall gesucht und keine Festung gefunden.";
 		}
 
 		private Vec3 umschauen;
@@ -600,6 +603,7 @@ final class NetherSchritte {
 	/** Endermen suchen (am besten im Wirrwald), ansehen, damit sie herkommen, und besiegen. */
 	static final class Perlen extends Durchspielen.Basis {
 		private final int[][] gebiet = new int[1][];
+		private final Fernblick blick = new Fernblick();
 		private BlockPos wald;
 		private Entity ziel;
 		private int zielSeit;
@@ -854,7 +858,7 @@ final class NetherSchritte {
 				return null;
 			}
 			was = "sucht Endermen (" + hab + "/" + Durchspielen.augenZiel() + " Perlen)";
-			return gebieteAblaufen(mc, p, Durchspielen.merk(mc), gebiet) ? null : "!Ich finde keine Endermen.";
+			return gebieteAblaufen(mc, p, Durchspielen.merk(mc), gebiet, blick) ? null : "!Ich finde keine Endermen.";
 		}
 	}
 }

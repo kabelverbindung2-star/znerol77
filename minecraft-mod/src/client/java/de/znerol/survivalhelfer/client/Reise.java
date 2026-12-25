@@ -159,7 +159,7 @@ final class Reise {
 			if (a.typ != FEST || !graben || a.graben < 0 || Gemerkt.schutz(new BlockPos(x, y, z))) {
 				return -1;
 			}
-			double k = a.graben;
+			double k = a.graben * grabMal;
 			for (int i = 0; i < 5; i++) { // oben und an den vier Seiten
 				int t = art(x + SX[i], y + SY[i], z + SZ[i]).typ;
 				if (t == LAVA) {
@@ -232,6 +232,7 @@ final class Reise {
 		}
 
 		private double gewicht = 1;
+		private final double grabMal = Reise.grabMal;
 
 		private double rest(List<BlockPos> w) {
 			BlockPos e = w.get(w.size() - 1);
@@ -609,6 +610,7 @@ final class Reise {
 		ziel = z;
 		darfGraben = true;
 		darfBauen = true;
+		grabMal = 1;
 		hoechstens = Double.MAX_VALUE;
 		vorratPruefen = false;
 		brauchtBloecke = 0;
@@ -618,6 +620,13 @@ final class Reise {
 	static void nurLaufen() {
 		darfGraben = false;
 		darfBauen = false;
+	}
+
+	private static double grabMal = 1;
+
+	/** Nach {@link #zu}: lieber außen herum laufen als durch den Stein (beim Suchen sieht er im Gang nichts). */
+	static void imOffenen() {
+		grabMal = 3;
 	}
 
 	private static boolean vorratPruefen;
@@ -707,6 +716,11 @@ final class Reise {
 			// Steht am Rand: der Block, der ihn wirklich trägt
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos n = b.relative(d);
+				VoxelShape niedrig = level.getBlockState(n).getCollisionShape(level, n);
+				if (!niedrig.isEmpty() && Math.abs(p.getY() - n.getY() - niedrig.max(Direction.Axis.Y)) < 0.05 && p.getY() - n.getY() > 0.4
+						&& Vec3.atBottomCenterOf(n).subtract(p.position()).horizontalDistance() < 0.85) {
+					return n.above(); // am Rand von Seelensand, Schlamm, einer Stufe …: der Block ist niedriger, er steht trotzdem darauf
+				}
 				if (!level.getBlockState(n.below()).getCollisionShape(level, n.below()).isEmpty()
 						&& level.getBlockState(n).getCollisionShape(level, n).isEmpty()
 						&& Vec3.atBottomCenterOf(n).subtract(p.position()).horizontalDistance() < 0.85) {
@@ -1418,6 +1432,9 @@ final class Reise {
 		}
 		if (!bauBlockNehmen(p)) {
 			return Stand.LAEUFT;
+		}
+		if (turmAb == null && !p.isInWater() && p.onGround() && art(level, von.below()).typ != FEST) {
+			return misslungen(mc, p, "hochbauen über dem Nichts"); // er steht nur am Rand: in der Mitte wäre kein Boden
 		}
 		if (turmAb == null) {
 			// Zuerst in die Mitte

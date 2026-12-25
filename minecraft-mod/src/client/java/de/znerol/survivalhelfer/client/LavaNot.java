@@ -41,6 +41,12 @@ final class LavaNot {
 		return level.getBlockState(b).isCollisionShapeFullBlock(level, b);
 	}
 
+	/** Kann man darauf stehen (auch Seelensand, der etwas niedriger ist)? */
+	private static boolean traegt(ClientLevel level, BlockPos b) {
+		var s = level.getBlockState(b).getCollisionShape(level, b);
+		return !s.isEmpty() && s.max(Direction.Axis.Y) > 0.8 && s.max(Direction.Axis.Y) <= 1;
+	}
+
 	/** Die oberste Lava in seiner Säule. */
 	private static int spiegel(LocalPlayer p, ClientLevel level) {
 		BlockPos b = BlockPos.containing(p.getX(), p.getY() + 0.1, p.getZ());
@@ -59,7 +65,7 @@ final class LavaNot {
 		double b0 = 1e9;
 		BlockPos hier = BlockPos.containing(p.getX(), oben, p.getZ());
 		for (BlockPos b : BlockPos.betweenClosed(hier.offset(-8, 0, -8), hier.offset(8, 1, 8))) {
-			if (!fest(level, b.below()) || !frei(level, b) || !frei(level, b.above())) {
+			if (!traegt(level, b.below()) || !frei(level, b) || !frei(level, b.above())) {
 				continue;
 			}
 			double dx = Math.max(0, Math.abs(b.getX() + 0.5 - p.getX()) - 0.8), dz = Math.max(0, Math.abs(b.getZ() + 0.5 - p.getZ()) - 0.8);
