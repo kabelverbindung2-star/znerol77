@@ -53,7 +53,8 @@ final class Fernwaffe {
 		}
 		int n = plan.size();
 		boolean bogen = hat(p, Items.BOW) > 0, faden = hat(p, Items.STRING) >= 3, nacht = !p.level().isBrightOutside();
-		int federn = hat(p, Items.FEATHER), stein = hat(p, Items.FLINT), fehlen = (PFEILE - pfeile(p) + 3) / 4;
+		int federn = hat(p, Items.FEATHER), feuerzeug = hat(p, Items.FLINT_AND_STEEL) == 0 && Durchspielen.merk(net.minecraft.client.Minecraft.getInstance()).portalOben == null ? 1 : 0, // ein Feuerstein bleibt für das Portal
+				stein = Math.max(0, hat(p, Items.FLINT) - feuerzeug), fehlen = (PFEILE - pfeile(p) + 3) / 4;
 		if (!bogen && faden) {
 			dazu(plan, "Bogen", () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BOW, 1)), "Bogen"));
 		} else if (fehlen > 0 && Math.min(federn, stein) >= Math.min(fehlen, 5)) {
@@ -66,7 +67,7 @@ final class Fernwaffe {
 			dazu(plan, "Federn für Pfeile (Hühner)", () -> HolBot.huehnerStarten(Math.min(4, fehlen - federn)));
 		} else if (fehlen > 0 && federn > 0 && kies < 3 && stein < Math.min(fehlen, federn)) {
 			kies++;
-			dazu(plan, "Feuerstein für Pfeile", () -> HolBot.schrittStarten("Feuerstein für Pfeile", new Durchspielen.Feuerstein(Math.min(fehlen, federn))));
+			dazu(plan, "Feuerstein für Pfeile", () -> HolBot.schrittStarten("Feuerstein für Pfeile", new Durchspielen.Feuerstein(Math.min(fehlen, federn) + feuerzeug)));
 		} else if (hat(p, Items.SNOWBALL) < BAELLE - 16 && schnee(p) >= 24) {
 			dazu(plan, "Schneebälle für die Lohen", () -> HolBot.schrittStarten("Schneebälle für die Lohen", new Schneebaelle()));
 		}
@@ -84,6 +85,12 @@ final class Fernwaffe {
 	static boolean warten(LocalPlayer p) {
 		long zeit = p.level().getOverworldClockTime() % 24000;
 		return !bereit(p) && versuche <= 14 && p.level().isBrightOutside() && zeit > 7000;
+	}
+
+	/** Ihm fehlt noch der Faden für den Bogen, und er ist gut gerüstet: Spinnen gibt es nur nachts, dann nicht schlafen. */
+	static boolean brauchtNacht(LocalPlayer p) {
+		return versuche <= 14 && hat(p, Items.BOW) == 0 && hat(p, Items.STRING) < 3 && hat(p, Items.BLAZE_ROD) + hat(p, Items.ENDER_EYE) < 6
+				&& HolBot.stufe(p, "_chestplate") >= 3 && HolBot.stufe(p, "_leggings") >= 3 && HolBot.stufe(p, "_sword") >= 3 && HolBot.stufe(p, "_pickaxe") >= 4;
 	}
 
 	/** Wie viele Säulen mit Schnee obenauf sind in der Nähe? */

@@ -885,6 +885,11 @@ final class HolBot {
 		if (Haus.an && Haus.zaubern && (s.is(Blocks.LAPIS_ORE) || s.is(Blocks.DEEPSLATE_LAPIS_ORE)) && zaehlen(p, x -> x.is(Items.LAPIS_LAZULI)) < 16) {
 			return true;
 		}
+		// Gold für die Goldstiefel gleich mitnehmen, sonst muss er dafür später nochmal hinunter
+		if (Durchspielen.an && (s.is(Blocks.GOLD_ORE) || s.is(Blocks.DEEPSLATE_GOLD_ORE)) && besteSpitzhacke(p) >= 3
+				&& zaehlen(p, x -> x.is(Items.RAW_GOLD) || x.is(Items.GOLD_INGOT)) < 4 && !Werkbank.hat(p, x -> x.is(Items.GOLDEN_BOOTS))) {
+			return true;
+		}
 		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) < 32;
 	}
 
@@ -4191,10 +4196,17 @@ final class HolBot {
 		return p.hasLineOfSight(e) || e.distanceTo(p) < 5 && BotKampf.trefferPunkt(p, e, p.entityInteractionRange()) != null;
 	}
 
+	/** Zombies und Creeper, die tief unter ihm stehen, kommen nicht (gleich) hoch: nicht zu ihnen hinunterspringen. */
+	private static boolean tiefUnten(LocalPlayer p, Entity e) {
+		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
+		return p.getY() - e.getY() > 3.6 && dx * dx + dz * dz < 64 && p.onGround()
+				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
+	}
+
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
 						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
-								&& !(p.hurtTime == 0 && ignoriert(e))
+								&& !(p.hurtTime == 0 && (ignoriert(e) || tiefUnten(p, e)))
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.
 								&& (sieht(p, e) || (p.hurtTime > 0 && e.distanceTo(p) < 4)))

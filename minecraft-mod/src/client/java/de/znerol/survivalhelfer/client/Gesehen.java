@@ -95,6 +95,9 @@ final class Gesehen {
 			if (!s.isAir()) {
 				if (merken != null && wichtig(s)) {
 					merken.put(m.asLong(), Boolean.TRUE);
+					if (s.is(Blocks.LAVA) && level.dimension() == Level.OVERWORLD) {
+						Durchspielen.lavaGesehen(level, m.immutable());
+					}
 				}
 				if (!durch(s) || s.getFluidState().is(FluidTags.LAVA) || s.getFluidState().is(FluidTags.WATER) && ++wasser > 14) {
 					return false;

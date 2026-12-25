@@ -56,6 +56,8 @@ final class Durchspielen {
 		int[] spawner;
 		int[] endportal;
 		int[] stronghold;
+		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
+		List<int[]> lava = new ArrayList<>();
 		/** Augen-Würfe: {x, z, Richtung x, Richtung z}. */
 		List<double[]> wuerfe = new ArrayList<>();
 		/** Nether-Gebiete (432er-Raster), in denen er schon war. */
@@ -67,6 +69,21 @@ final class Durchspielen {
 
 	private static Map<String, Merk> alle;
 	private static int goldVersuche;
+
+	/** Unterwegs einen Lavasee gesehen: merken, für das Netherportal braucht er später Obsidian. */
+	static void lavaGesehen(ClientLevel level, BlockPos b) {
+		if (!an || !level.getBlockState(b.above()).isAir()) {
+			return;
+		}
+		Merk m = merk(Minecraft.getInstance());
+		if (m.lava == null) {
+			m.lava = new ArrayList<>();
+		}
+		if (m.lava.size() < 40 && m.lava.stream().noneMatch(x -> ort(x).closerThan(b, 24)) && Obsidian.see(level, b)) {
+			m.lava.add(new int[] {b.getX(), b.getY(), b.getZ()});
+			speichern();
+		}
+	}
 
 	private static Path datei() {
 		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-durchspielen.json");
@@ -293,12 +310,18 @@ final class Durchspielen {
 		// Vorräte für den Nether
 		int essen = Griff.zaehlen(p, HolBot::istEssen);
 		int roh = Griff.zaehlen(p, Ofen::schmelzbar);
+		// Etwas zu schmelzen, aber keine Kohle und kein Holz mehr: erst Brennstoff (sonst sucht er dasselbe Erz nochmal)
+		boolean goldRoh = hat(p, Items.RAW_GOLD) > 0 && hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && hat(p, Items.GOLDEN_BOOTS) == 0
+				&& !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS);
+		if ((roh > 3 || goldRoh) && !Werkbank.hat(p, Ofen::brennstoff)) {
+			plan.add(new Object[] {"Brennstoff", "holz 8"});
+		}
 		// Gebraten macht es dreimal so satt: erst braten, dann weiterjagen (sonst isst er alles roh wieder auf)
 		if (roh > 3 && Werkbank.hat(p, Ofen::brennstoff)) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
 		}
-		if (essen < 20) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
-			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(3, (21 - essen) / 2)});
+		if (essen < 16) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)});
 		}
 		// Ein Schild hält nur etwa 12 Endermen aus: Ersatz mitnehmen
 		int schilde = hat(p, Items.SHIELD), schildZiel = genugPerlen ? 2 : 3;
@@ -737,6 +760,12 @@ final class Durchspielen {
 
 		private enum Stufe { SUCHEN, HIN, KIPPEN, WARTEN, ABBAUEN, EIMER }
 
+		/** Lavasee, den er von früher kennt und zu dem er gerade geht. */
+		private int[] bekannt;
+		/** So lange sucht er schon vergeblich (Ticks). Oben gibt es selten Lava, ganz unten fast überall. */
+		private int vergeblich;
+		private float gang = Float.NaN;
+
 		private final int braucht;
 		private Stufe stufe = Stufe.SUCHEN;
 		private BlockPos rand;
@@ -824,6 +853,7 @@ final class Durchspielen {
 							} else {
 								BlockPos u = ufer(level, b);
 								if (u != null) {
+									bekannt = null;
 									Reise.zu(u, 0.4);
 									rand = u;
 									zu(Stufe.HIN);
@@ -832,7 +862,7 @@ final class Durchspielen {
 							}
 						}
 					}
-					return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
+					return wohin(mc, p, level);
 				}
 				case HIN -> {
 					was = "geht zur Lava";
@@ -904,6 +934,64 @@ final class Durchspielen {
 			return null;
 		}
 
+		/** Nichts zu sehen: zu einem Lavasee, den er kennt. Sonst kurz oben suchen, dann ganz nach unten (unter Höhe -54 ist jede Höhle voll Lava). */
+		private String wohin(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (bekannt == null && m.lava != null && (vergeblich & 63) == 0) {
+				double nah = 350;
+				for (int[] x : m.lava) {
+					double d = Math.sqrt(ort(x).distSqr(p.blockPosition()));
+					if (d < nah && schlecht.stream().noneMatch(y -> y.closerThan(ort(x), 12))) {
+						nah = d;
+						bekannt = x;
+					}
+				}
+				if (bekannt != null) {
+					HolBot.melden("Ich habe unterwegs Lava gesehen, da gehe ich hin.", false);
+					Reise.zu(ort(bekannt).above(), 7);
+				}
+			}
+			vergeblich++;
+			if (bekannt != null) {
+				was = "geht zu der Lava, die er gesehen hat";
+				if (!Reise.unterwegs() || Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					if (++ankunft > 80) { // da, aber nichts gefunden (oder kein Weg)
+						schlecht.add(ort(bekannt));
+						bekannt = null;
+						ankunft = 0;
+						Reise.stopp();
+					} else {
+						HolBot.tastenLos(mc);
+						Mensch.drehen(p, (float) Math.toDegrees(Math.atan2(p.getX() - bekannt[0] - 0.5, bekannt[2] + 0.5 - p.getZ())), 30F, 12F);
+					}
+				}
+				return null;
+			}
+			if (vergeblich < 20 * 80 && p.getY() > 20) {
+				return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
+			}
+			was = "gräbt nach unten zur Lava";
+			if (Float.isNaN(gang)) {
+				HolBot.melden("Oben sehe ich keine Lava. Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
+				gang = Math.round(p.getYRot() / 90) * 90F;
+				Reise.stopp();
+			}
+			if (!Reise.unterwegs()) {
+				Vec3 r = Vec3.directionFromRotation(0, gang);
+				int runter = Math.min(24, Math.max(0, p.getBlockY() + 52)), vor = runter > 4 ? runter : 32;
+				Reise.zu(new BlockPos((int) Math.floor(p.getX() + r.x * vor), p.getBlockY() - runter, (int) Math.floor(p.getZ() + r.z * vor)), 1.5);
+			}
+			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+				gang += 90;
+				if (++sackgasse > 10) {
+					return "!Ich komme hier nicht weiter.";
+				}
+			}
+			return null;
+		}
+
+		private int ankunft, sackgasse;
+
 		private String abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			if (p.isUnderWater()) {
 				was = "steigt aus dem Wasserloch"; // unter Wasser dauert Obsidian viel zu lange
@@ -949,7 +1037,7 @@ final class Durchspielen {
 				blockSeit = ticks;
 			}
 			was = "baut Obsidian ab (" + hat(p, Items.OBSIDIAN) + "/" + braucht + ")";
-			if (ticks - blockSeit > 20 * 40) {
+			if (ticks - blockSeit > 20 * 40 + (Reise.unterwegs() ? 20 * 60 : 0)) {
 				schlecht.add(block);
 				block = null;
 				return null;
@@ -976,7 +1064,7 @@ final class Durchspielen {
 			halt = null;
 			if (!Reise.unterwegs()) {
 				Reise.zu(block, 2.6);
-				Reise.hoechstens(120);
+				Reise.hoechstens(120 + (int) Math.sqrt(block.distSqr(p.blockPosition())) * 8); // auch weit weg (Ruinenportal) lohnt sich
 			}
 			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 				schlecht.add(block);

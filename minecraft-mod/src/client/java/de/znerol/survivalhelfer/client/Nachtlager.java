@@ -39,7 +39,7 @@ final class Nachtlager extends Durchspielen.Basis {
 	/** Ist es Nacht, ist er allein in der Welt (sonst müssten alle schlafen), und hat er ein Bett oder Wolle dafür? */
 	static boolean lohnt(Minecraft mc, LocalPlayer p) {
 		if (p.level().dimension() != Level.OVERWORLD || HolBot.gesperrt(mc, "Schlafen") || mc.getConnection() == null
-				|| mc.getConnection().getOnlinePlayers().size() > 1 || HolBot.unterErde(p) || p.isInWater()) {
+				|| mc.getConnection().getOnlinePlayers().size() > 1 || HolBot.unterErde(p) || p.isInWater() || Fernwaffe.brauchtNacht(p)) {
 			return false;
 		}
 		long zeit = p.level().getOverworldClockTime() % 24000;
