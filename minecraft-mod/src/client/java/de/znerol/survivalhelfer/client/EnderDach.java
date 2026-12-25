@@ -234,6 +234,9 @@ final class EnderDach {
 
 	private static EnderMan holen;
 	private static int holZeit;
+	/** Wo er zuletzt stand, während er einen holt, und wie lange schon. */
+	private static Vec3 holOrt;
+	private static int holSteht;
 
 	/** Ruhige Endermen anlocken: hinschauen, und wenn er keinen sieht, ein Stück hinausgehen. */
 	private static boolean hinaus(Minecraft mc, LocalPlayer p, ClientLevel level, NetherSchritte.Perlen perlen) {
@@ -255,10 +258,26 @@ final class EnderDach {
 		if (z == null) {
 			return false;
 		}
+		// Bei einem bleiben: sonst wechselt er zwischen zweien hin und her und kommt nirgends an
+		if (holen != null && holen != z && holen.isAlive() && holen.level() == level && holen.distanceTo(p) < 24 && !holen.isCreepy()
+				&& !perlen.aufgegeben(holen)) {
+			z = holen;
+		}
 		if (z != holen) {
 			holen = z;
 			holZeit = 0;
 			Reise.stopp();
+		}
+		if (holOrt == null || holOrt.distanceTo(p.position()) > 2) {
+			holOrt = p.position();
+			holSteht = 0;
+		}
+		if (++holSteht > 20 * 5) { // kommt nicht vom Fleck: da geht es nicht hin
+			holSteht = 0;
+			perlen.aufgeben(z);
+			holen = null;
+			Reise.stopp();
+			return false;
 		}
 		if (++holZeit > 20 * 15 || !p.blockPosition().closerThan(mitte, 15)) {
 			perlen.aufgeben(z);

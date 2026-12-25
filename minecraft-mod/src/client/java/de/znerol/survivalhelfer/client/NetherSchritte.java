@@ -537,6 +537,10 @@ final class NetherSchritte {
 			stur.add(e.getId());
 		}
 
+		boolean aufgegeben(Entity e) {
+			return stur.contains(e.getId());
+		}
+
 		/** Lohnt es sich, oben auf Endermen zu warten? */
 		boolean wartet(LocalPlayer p) {
 			return Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE) < Durchspielen.augenZiel() && !liegtPerle(p)

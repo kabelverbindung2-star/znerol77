@@ -10,6 +10,15 @@ Ein Klick auf **Spielen**, und er holt alles, was fehlt:
 
 Alles liegt in einem **eigenen Ordner** (`%APPDATA%\.survival-helfer`). Dein normales `.minecraft` bleibt unberührt.
 
+## Auf dem Mac
+
+1. [SO4-Launcher-Mac.zip](https://github.com/kabelverbindung2-star/znerol77/releases/download/launcher-mac/SO4-Launcher-Mac.zip) laden und doppelt anklicken (entpacken).
+2. Rechtsklick auf **SO4-Launcher** → **Öffnen** → **Öffnen** (nur beim ersten Mal, weil die App nicht bei Apple angemeldet ist).
+3. Bei „In den Ordner Programme legen?“ auf **Ja** klicken, nur dort kann sich der Launcher selbst aktualisieren.
+4. Den offiziellen Minecraft-Launcher installieren, einmal öffnen, anmelden und wieder schließen. Danach im SO₄²⁻-Launcher auf **SPIELEN**.
+
+Getestet auf einem Intel-Mac bei GitHub: Launcher startet, holt sich Updates selbst, lädt Minecraft mit Fabric und Mod. Das Spielfenster ließ sich dort nicht testen (keine echte Grafikkarte).
+
 ## Seiten
 
 | Seite | Was |
