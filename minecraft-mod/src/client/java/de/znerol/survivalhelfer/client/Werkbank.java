@@ -459,7 +459,7 @@ final class Werkbank {
 			ticks = Math.min(ticks, 20 * 60);
 			return null;
 		}
-		if (ticks > 20 * 4) {
+		if (ticks > 20 * 3) {
 			// Diese Stelle geht nicht: erst andere Stellen daneben versuchen
 			SCHLECHT.add(tischUnten);
 			tischUnten = null;
@@ -479,6 +479,12 @@ final class Werkbank {
 		}
 		if (falschesFenster(mc, p)) {
 			return null;
+		}
+		if (ticks == 24) {
+			tischPunkt = Vec3.atBottomCenterOf(tischUnten).add(0, 0.99, 0); // der Rand ist verdeckt: auf die Mitte zielen, die hat er vorher geprüft
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("TISCH klemmt: {} von {} trifft {}", tischUnten, p.position(), Sicht.fadenkreuz(p) == null ? null : Sicht.fadenkreuz(p).getBlockPos());
+			}
 		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);

@@ -333,8 +333,14 @@ final class Durchspielen {
 		if (roh > 3 && Werkbank.hat(p, Ofen::brennstoff)) {
 			plan.add(new Object[] {"Fleisch braten", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
 		}
+		// Ist er gerade tief unten (nach den Diamanten), erledigt er dort erst alles andere: Eisen, Gold, Obsidian. Sonst läuft er den Weg zweimal
+		boolean tief = p.getY() < 5 && essen >= 4 && p.getFoodData().getFoodLevel() >= 10;
+		Object[] jagen = null;
 		if (essen < 16) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
-			plan.add(new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)});
+			jagen = new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)};
+			if (!tief) {
+				plan.add(jagen);
+			}
 		}
 		// Ein Schild hält nur etwa 12 Endermen aus: Ersatz mitnehmen
 		int schilde = hat(p, Items.SHIELD), schildZiel = genugPerlen ? 2 : 3;
@@ -350,7 +356,7 @@ final class Durchspielen {
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
 		}
-		if (!ruten && frei(plan) && Fernwaffe.planen(p, plan)) {
+		if (!tief && !ruten && frei(plan) && Fernwaffe.planen(p, plan)) {
 			return true;
 		}
 		// Goldene Stiefel: dann greifen Piglins im Nether nicht an. Klappt es nicht, geht es auch ohne
@@ -389,7 +395,12 @@ final class Durchspielen {
 				}
 				schritt(plan, "Obsidian", () -> new Obsidian(10));
 			}
+			if (tief && jagen != null) {
+				plan.add(jagen);
+			}
 			schritt(plan, "Netherportal bauen", PortalBauen::new);
+		} else if (tief && jagen != null) {
+			plan.add(jagen);
 		} else if (!ruten && frei(plan) && Fernwaffe.warten(p)) {
 			schritt(plan, "Auf die Nacht warten (Bogen und Pfeile)", Fernwaffe.Abend::new);
 		} else {

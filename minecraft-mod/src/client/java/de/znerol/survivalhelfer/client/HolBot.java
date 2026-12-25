@@ -2681,6 +2681,13 @@ final class HolBot {
 		if (!bauen.isEmpty()) {
 			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
 		}
+		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
+		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
+		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
+		if (eisen && holen != null && stufe(p, "_pickaxe") >= 3 && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12) {
+			plan.add(holen);
+			holen = null;
+		}
 		if (eisen && zaehlen(p, s -> s.is(Items.RAW_IRON)) > 0) {
 			if (Werkbank.hat(p, Ofen::brennstoff)) {
 				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> schmelzenMitOfen(p)});
@@ -2688,9 +2695,8 @@ final class HolBot {
 				plan.add(new Object[] {"Brennstoff", "holz 6"});
 			}
 		}
-		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
-		if (fehltMetall > 0) {
-			plan.add(new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))});
+		if (holen != null) {
+			plan.add(holen);
 		}
 	}
 
@@ -4894,10 +4900,16 @@ final class HolBot {
 		return false;
 	}
 
+	/** Hat eine Eisenspitzhacke noch reichlich übrig? */
+	private static boolean frischeEisenpicke(LocalPlayer p) {
+		return Werkbank.hat(p, s -> s.is(Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > 110);
+	}
+
 	static void besteWerkzeug(LocalPlayer p, BlockState zustand) {
 		Inventory inv = p.getInventory();
-		// Die Eisenspitzhacke schonen: für normalen Stein und Kohle reicht die aus Stein
-		if (fortschritt && zustand.is(BlockTags.MINEABLE_WITH_PICKAXE) && stufe(p, "_pickaxe") == 3
+		// Mit der aus Eisen geht es ein Drittel schneller. Erst wenn sie sich abnutzt, schont er sie (für die Diamanten):
+		// für normalen Stein und Kohle reicht dann die aus Stein
+		if (fortschritt && !frischeEisenpicke(p) && zustand.is(BlockTags.MINEABLE_WITH_PICKAXE) && stufe(p, "_pickaxe") == 3
 				&& new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(zustand)) {
 			if (inv.getSelectedItem().is(Items.STONE_PICKAXE)) {
 				return;
