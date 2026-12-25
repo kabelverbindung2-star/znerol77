@@ -364,7 +364,12 @@ final class BotKampf {
 		}
 		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
 		boolean kopfFrei = p.level().getBlockState(p.blockPosition().above(2)).getCollisionShape(p.level(), p.blockPosition().above(2)).isEmpty();
-		boolean krit = kopfFrei && !monster && !ender && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		// Neben Friedlichen mit dem Schwert nur im Fallen schlagen: dann gibt es keinen Rundumschlag
+		boolean daneben = p.getMainHandItem().is(ItemTags.SWORDS) && friedlichNeben(p, ziel, 1.7);
+		if (daneben && !kopfFrei) {
+			return;
+		}
+		boolean krit = daneben || kopfFrei && !monster && !ender && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
@@ -592,6 +597,22 @@ final class BotKampf {
 		return ziel instanceof Player && d < 3.5 && !bereit && p.getAttackStrengthScale(0.5F) < 0.6F && Mensch.chance(0.7);
 	}
 
+	/**
+	 * Steht jemand Friedliches (Zombie-Piglin, Piglin, ruhiger Enderman, Dorfbewohner, Golem, Spieler …) so nah am Ziel, dass ihn der
+	 * Rundumschlag des Schwerts mit träfe? Dann würde gleich die ganze Gruppe wütend.
+	 */
+	private static boolean friedlichNeben(LocalPlayer p, Entity ziel, double weit) {
+		return !p.level().getEntities(p, ziel.getBoundingBox().inflate(weit, 0.8, weit), x -> x != ziel && x.isAlive() && (
+				x instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin z && !z.isAggressive()
+				|| x instanceof net.minecraft.world.entity.monster.piglin.Piglin pi && !pi.isAggressive()
+				|| x instanceof net.minecraft.world.entity.monster.EnderMan em && !Endermen.boese(em)
+				|| x instanceof net.minecraft.world.entity.npc.Npc || x instanceof net.minecraft.world.entity.animal.golem.AbstractGolem
+				|| x instanceof net.minecraft.world.entity.NeutralMob && !(x instanceof net.minecraft.world.entity.monster.Enemy) || x instanceof Player)).isEmpty();
+	}
+
+	/** So lange nimmt er lieber die Axt (die schlägt nur einen). */
+	private static int axtBis = -1;
+
 	/** Beste Nahkampfwaffe in die Hand: Axt gegen Schilde, Streitkolben im Fallen, sonst das stärkste Schwert. */
 	static void waffe(LocalPlayer p, Entity ziel) {
 		waffeNehmen(p, ziel);
@@ -602,11 +623,20 @@ final class BotKampf {
 		boolean blockt = ziel instanceof Player s && s.isBlocking();
 		int bester = -1;
 		int besteWertung = -1;
+		if (axtBis > p.tickCount + 200) {
+			axtBis = -1;
+		}
+		if (friedlichNeben(p, ziel, 3)) {
+			axtBis = p.tickCount + 60;
+		}
 		for (int i = 0; i < Inventory.SELECTION_SIZE; i++) {
 			ItemStack s = inv.getItem(i);
 			int w = staerke(s);
 			if (s.is(ItemTags.AXES) && blockt) {
 				w += 100;
+			}
+			if (s.is(ItemTags.AXES) && w >= 30 && p.tickCount < axtBis) {
+				w += 60;
 			}
 			if (s.is(Items.MACE) && p.fallDistance > 1.5) {
 				w += 200;

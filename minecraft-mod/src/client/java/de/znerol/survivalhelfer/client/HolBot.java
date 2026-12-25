@@ -1762,6 +1762,12 @@ final class HolBot {
 			Schutz.starten(p);
 			return;
 		}
+		// Wütende Zombie-Piglins kommen immer als ganze Gruppe: nicht kämpfen, sofort hochbauen und oben warten, bis sie sich beruhigen
+		if (!basenLauf && fortschritt && phase != Phase.TURM && turmPlatz == null && turmPause == 0 && !Stellung.steht(p) && p.onGround() && !p.isInWater()
+				&& ticks % 3 == 0 && piglinWut(p, 12) >= 2 && Griff.zaehlen(p, Werkbank::bauBlock) >= 4) {
+			turmStarten(mc, p, 4, "Die Zombie-Piglins sind wütend. Ich baue mich hoch und warte, bis sie sich beruhigen.");
+			return;
+		}
 		// Ein wütender Enderman: erst zu Ende kämpfen, dann alles andere
 		if (!basenLauf && phase != Phase.TURM && turmPlatz == null && !Stellung.steht(p) && (monsterJagd || fortschritt || Einstellungen.BOT_MONSTER.wert() == 3)
 				&& EnderDuell.tick(mc, p)) {
@@ -4524,17 +4530,18 @@ final class HolBot {
 		}
 		// Enderperlen: Endermen von hier oben ansehen, damit sie wütend herkommen
 		Entity locken = ziel == null && art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen pl && p.getHealth() > 8 ? pl.locken(p) : null;
-		turmLeer = unten == 0 && locken == null ? turmLeer + 1 : 0;
+		boolean piglins = piglinWut(p, 20) > 0 && turmZeit < 20 * 120; // oben bleiben, bis sie sich beruhigt haben
+		turmLeer = unten == 0 && locken == null && !piglins ? turmLeer + 1 : 0;
 		boolean isstNoch = p.isUsingItem() && istEssen(p.getUseItem()) && (p.getTicksUsingItem() > 3 || p.getFoodData().getFoodLevel() < 15);
 		boolean reichbar = ziel != null && Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())) <= p.entityInteractionRange() + 0.4;
-		turmOhne = reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
+		turmOhne = piglins || reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
 		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts
 		boolean wirkt = ziel instanceof net.minecraft.world.entity.LivingEntity w && w.hurtTime > 0;
 		turmNutzlos = wirkt || ziel == null || isstNoch || p.getHealth() < 14 ? 0 : turmNutzlos + 1;
 		boolean nutzlos = turmNutzlos > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan ? 30 : 12);
 		boolean hunger = p.getFoodData().needsFood() && (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 15) && Werkbank.hat(p, HolBot::istEssen);
 		boolean wartetAufEndermen = art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen q && q.wartet(p);
-		if (++turmZeit > (locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
+		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
 			turmPlatz = null;
 			turmNutzlos = 0;
 			turmPause = nutzlos || turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
@@ -4564,7 +4571,7 @@ final class HolBot {
 			Sicht.abbauen(mc, p, f.below(), 30F);
 			return true;
 		}
-		oben(p, ziel == null ? "wartet oben" : "kämpft von oben gegen " + ziel.getName().getString(), ChatFormatting.RED);
+		oben(p, ziel == null ? piglins ? "wartet oben, bis sich die Piglins beruhigen" : "wartet oben" : "kämpft von oben gegen " + ziel.getName().getString(), ChatFormatting.RED);
 		if (locken != null) {
 			oben(p, "schaut dem Enderman in die Augen", ChatFormatting.AQUA);
 			Mensch.starren(p, locken.getEyePosition(), 16F);
@@ -4664,6 +4671,12 @@ final class HolBot {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, klick);
 			p.swing(InteractionHand.MAIN_HAND);
 		}
+	}
+
+	/** Wie viele Zombie-Piglins in der Nähe sind wütend (Arme oben)? */
+	private static int piglinWut(LocalPlayer p, double weit) {
+		return p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombifiedPiglin.class, p.getBoundingBox().inflate(weit, 6, weit),
+				z -> z.isAlive() && z.isAggressive()).size();
 	}
 
 	/** Warten, bis wieder genug Leben da ist (gegessen wird oben im Tick). */

@@ -626,6 +626,11 @@ final class NetherSchritte {
 			return true;
 		}
 
+		/** Stehen hier Zombie-Piglins so nah, dass sie in den Kampf geraten würden? */
+		private static boolean piglins(ClientLevel level, BlockPos b) {
+			return !level.getEntitiesOfClass(net.minecraft.world.entity.monster.zombie.ZombifiedPiglin.class, new net.minecraft.world.phys.AABB(b).inflate(6, 3, 6)).isEmpty();
+		}
+
 		/** Vom Turm aus: der nächste ruhige Enderman, den er sehen kann. Reagiert einer lange nicht, nimmt er einen anderen. */
 		Entity locken(LocalPlayer p) {
 			if (Durchspielen.hat(p, Items.ENDER_PEARL) + Durchspielen.hat(p, Items.ENDER_EYE) >= Durchspielen.augenZiel()
@@ -753,7 +758,7 @@ final class NetherSchritte {
 					zielSeit = ticks;
 				} else if (turm == null && ruhig && ziel.distanceTo(p) < LOCKWEITE && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
 						&& tuerme.stream().noneMatch(x -> x.closerThan(p.blockPosition(), 14))) {
-					turm = EnderDach.stelle(level, p.blockPosition(), 12, b -> vonHier(p, b, z));
+					turm = EnderDach.stelle(level, p.blockPosition(), 12, b -> vonHier(p, b, z) && !piglins(level, b));
 					if (turm == null && ziel.distanceTo(p) < 26 && !stark(p)) {
 						// Sieht man ihn von keinem guten Platz aus, tritt er eben kurz unter dem Dach heraus und lockt ihn
 						turm = EnderDach.stelle(level, p.blockPosition(), 12, b -> true);
@@ -819,6 +824,12 @@ final class NetherSchritte {
 				if (p.getHealth() < (stark(p) ? 14 : 17) || !HolBot.ohneAbgrund(level, p.blockPosition(), stark(p) ? 2 : 3)
 						|| level.getEntities(p, p.getBoundingBox().inflate(14), e -> e instanceof EnderMan && Gesehen.wesen(p, e)).size() > (stark(p) ? 3 : 1)) {
 					sagen("ohne Turm zu gefährlich", p);
+					lassen.add(ziel.getId());
+					ziel = null;
+					return null;
+				}
+				if (piglins(level, p.blockPosition())) { // ein Treffer daneben, und die ganze Gruppe ist wütend
+					sagen("Piglins daneben", p);
 					lassen.add(ziel.getId());
 					ziel = null;
 					return null;
