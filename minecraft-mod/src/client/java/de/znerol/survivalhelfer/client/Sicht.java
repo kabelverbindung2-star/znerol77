@@ -130,6 +130,10 @@ final class Sicht {
 			p.closeContainer();
 			return;
 		}
+		if (p.isUsingItem() && p.getUsedItemHand() != net.minecraft.world.InteractionHand.MAIN_HAND) {
+			mc.options.keyUse.setDown(false); // der Schild ist noch oben: erst einen Tick loslassen, sonst blockt er endlos statt zu essen
+			return;
+		}
 		if (!p.isUsingItem() && klickbar(mc, p)) {
 			mc.options.keyUse.setDown(false);
 			Mensch.drehen(p, p.getYRot() + 8F, p.getXRot() > -50F ? -60F : 20F, 14F); // wegschauen

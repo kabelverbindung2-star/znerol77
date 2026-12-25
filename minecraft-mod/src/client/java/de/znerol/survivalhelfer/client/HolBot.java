@@ -1717,8 +1717,8 @@ final class HolBot {
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
 			Entity nahe = naechstesMonster(p, 3);
-			if (nahe != null && p.hurtTime > 0) {
-				kaempfen(mc, p, nahe); // eins ist mit reingekommen
+			if (nahe != null && p.hurtTime > 0 && p.hasLineOfSight(nahe)) {
+				kaempfen(mc, p, nahe); // eins ist mit reingekommen (nicht eins, das oben auf dem Deckel steht: Gift tut auch so weh)
 				return;
 			}
 			oben(p, "hat sich eingegraben und wartet", ChatFormatting.AQUA);
@@ -1851,7 +1851,9 @@ final class HolBot {
 		// Vergiftet: das Gift nimmt noch viele Herzen, da darf kein Monster dazukommen. Früh eingraben und auskurieren
 		var gift = p.getEffect(net.minecraft.world.effect.MobEffects.POISON);
 		schwach |= gift != null && gift.getDuration() > 100 && monster != null && nah < 12 && p.getHealth() <= 14
-				&& !(monster instanceof net.minecraft.world.entity.monster.Witch && nah < 3.5 && p.getHealth() > 7);
+				&& !(hexe && nah < 3.5 && p.getHealth() > 7);
+		// Weglaufen vor einer Hexe kostet nur Leben, sie wirft hinterher: hin und schnell erschlagen
+		schwach &= !(modus == 3 && hexeAngreifen(p, monster, nah));
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -1976,7 +1978,7 @@ final class HolBot {
 		}
 		// 2. Essen
 		int essen = p.getFoodData().getFoodLevel();
-		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || fortschritt && p.getHealth() <= 15 && essen < 18 || (phase == Phase.ERHOLEN && essen < 20);
+		boolean hunger = (p.getHealth() <= 10 && essen < 20) || essen <= 13 || p.getHealth() <= 15 && essen < 18 || (phase == Phase.ERHOLEN && essen < 20);
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
@@ -3482,6 +3484,13 @@ final class HolBot {
 		return creeper <= 2 && andere <= 3;
 	}
 
+	/** Eine einzelne Hexe in der Nähe und ein Schwert dabei: angreifen ist sicherer als weglaufen. */
+	private static boolean hexeAngreifen(LocalPlayer p, Entity monster, double nah) {
+		return monster instanceof net.minecraft.world.entity.monster.Witch && nah < 9 && p.hasLineOfSight(monster) && !Lage.gefangen(p)
+				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES))
+				&& p.level().getEntities(p, p.getBoundingBox().inflate(8), e -> e != monster && e instanceof Enemy && e.isAlive() && p.hasLineOfSight(e)).isEmpty();
+	}
+
 	private static BlockPos fluchtZiel;
 	private static int fluchtSeit;
 	private static int fluchtFehler;
@@ -3491,7 +3500,7 @@ final class HolBot {
 		// Hexen werfen hinterher: lieber eingraben als weglaufen
 		if (basenLauf || monsterJagd || spielerJagd || art == Art.SCHRITT && schritt != null && !(schritt instanceof Umziehen) && p.getHealth() > 8 && fluchtZiel == null
 				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || turmPlatz != null
-				|| monster instanceof net.minecraft.world.entity.monster.Witch && fluchtZiel == null && Schutz.lochMoeglich(p) || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
+				|| monster instanceof net.minecraft.world.entity.monster.Witch && fluchtZiel == null && (Schutz.lochMoeglich(p) || hexeAngreifen(p, monster, nah)) || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
 			fluchtZiel = null;
 			return false;
 		}
