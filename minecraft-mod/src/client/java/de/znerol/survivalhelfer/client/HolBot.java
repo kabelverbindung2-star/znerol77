@@ -3099,7 +3099,7 @@ final class HolBot {
 		if (art != Art.RUECKWEG && reiseFehler % 2 == 0) { // sitzt er in einer Grube fest, darf er beim nächsten Mal auch graben
 			Reise.nurLaufen();
 		}
-		Reise.hoechstens(260);
+		Reise.hoechstens(260 + 700 * Gemerkt.abgesucht(p));
 		phase = Phase.REISEN;
 		erkunden = true;
 		ticks = 0;

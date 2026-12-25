@@ -213,6 +213,8 @@ final class Gemerkt {
 		double bestWert = -1.0E9;
 		boolean land = false;
 		float start = (float) Mensch.zufall(0, 360);
+		// Hier (Insel, Halbinsel) war er schon überall: dann lieber hinüberschwimmen, statt im Kreis zu laufen
+		double wasser = 6 - 5 * abgesucht(p);
 		for (int i = 0; i < 24; i++) {
 			float winkel = start + i * 15;
 			Vec3 r = Vec3.directionFromRotation(0, winkel);
@@ -241,7 +243,7 @@ final class Gemerkt {
 			if (da == 0) {
 				continue;
 			}
-			double wert = Mensch.zufall(0, 0.5) - 6.0 * nass / da - 1.0 * hoch / da + (holz ? 4.0 * Math.min(6, baum) / 6 : 0);
+			double wert = Mensch.zufall(0, 0.5) - wasser * nass / da - 1.0 * hoch / da + (holz ? 4.0 * Math.min(6, baum) / 6 : 0);
 			Vec3 ziel = p.position().add(r.scale(64));
 			for (BlockPos war : SPUR) {
 				if (war.distToCenterSqr(ziel.x, war.getY(), ziel.z) < 40 * 40) {
@@ -258,6 +260,15 @@ final class Gemerkt {
 			}
 		}
 		return land || weg != null ? beste : Float.NaN;
+	}
+
+	/** Wie gründlich war er in dieser Gegend schon? 0 = neu, 1 = überall. */
+	static double abgesucht(LocalPlayer p) {
+		int n = 0;
+		for (BlockPos war : SPUR) {
+			n += war.distSqr(p.blockPosition()) < 90 * 90 ? 1 : 0;
+		}
+		return net.minecraft.util.Mth.clamp((n - 8) / 8.0, 0, 1);
 	}
 
 	/** Aus dem geschützten Bereich heraus: ein Ziel knapp dahinter, möglichst über Land. */
