@@ -204,6 +204,8 @@ public final class Hacks {
 					() -> Items.STONE_BUTTON, "Zeigt W A S D, Leertaste und Maus-Klicks pro Sekunde (CPS)."),
 			new Hack("status_leiste", "Status-Leiste", AUSSEHEN, KEINE, HudMehr.LEISTE::an, v -> HudMehr.LEISTE.setzen(v ? 1 : 0),
 					() -> Items.NAME_TAG, "Kleine Leiste mit FPS, Ping und deinem Tempo."),
+			new Hack("musik", "Musik-Player", AUSSEHEN, KEINE, Musik::laeuft, Musik::schalten,
+					() -> Items.JUKEBOX, "Spielt deine eigenen Lieder (mp3, ogg, wav) aus dem Musik-Ordner. Nur du hörst sie. Im Chat: !musik, !musik weiter, !musik <Name>."),
 			new Hack("kein_nebel", "Kein Nebel", AUSSEHEN, KEINE, PvpOptik.KEIN_NEBEL::an, v -> PvpOptik.KEIN_NEBEL.setzen(v ? 1 : 0),
 					() -> Items.GLASS, "Klare Sicht im Nether, unter Wasser und in Lava."),
 			new Hack("kleine_offhand", "Kleine Offhand", AUSSEHEN, KEINE, PvpOptik.KLEINE_OFFHAND::an, v -> PvpOptik.KLEINE_OFFHAND.setzen(v ? 1 : 0),

@@ -105,6 +105,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Speer", mc -> Speer.tick(mc, tasteSpeer)));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bibliothekar", Bibliothekar::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bilder", Bild::tick));
+		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Musik", Musik::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Hol-Bot", () -> HolBot.tick(mc), () -> HolBot.nachFehler(mc)));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Aufträge", Auftraege::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Extras", Extras::tick));
@@ -148,7 +149,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	 * Gibt true zurück, wenn er erkannt wurde (dann geht er nicht in den Chat).
 	 */
 	public static boolean eigenerBefehl(String nachricht) {
-		return !(Befehle.chat(nachricht) && Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && HolBot.chat(nachricht) && Skripte.chat(nachricht));
+		return !(Befehle.chat(nachricht) && Ki.chat(nachricht) && Craften.chat(nachricht) && Bibliothekar.chat(nachricht) && HolBot.chat(nachricht) && Musik.chat(nachricht) && Skripte.chat(nachricht));
 	}
 
 	private static KeyMapping taste(String name, int key) {

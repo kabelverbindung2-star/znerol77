@@ -37,7 +37,7 @@ final class ReiterMenue extends SaskiaScreen {
 			"SEHEN", new String[][] {{"Blöcke", "xray", "xray_bloecke", "truhen_esp", "block_esp", "loch_esp", "ziel_esp"},
 					{"Mobs", "mob_esp", "mob_auswahl", "mob_radar", "mob_warnung", "warn_abstand"}, {"Basen finden", "base_esp", "grab_spuren", "spawn_anzeige", "kuchen", "esp_pfeile"},
 					{"Welt", "hell", "zeit", "info", "freecam"}, {"Spieler und Items", "nametags", "tracers", "item_esp", "flugbahn"}},
-			"AUSSEHEN", new String[][] {{"Anzeigen", "ziel_anzeige", "ruestung_anzeige", "tasten_anzeige", "status_leiste", "hilfen_liste", "hud"},
+			"AUSSEHEN", new String[][] {{"Anzeigen", "ziel_anzeige", "ruestung_anzeige", "tasten_anzeige", "status_leiste", "hilfen_liste", "musik", "hud"},
 					{"Weniger im Bild", "kein_nebel", "low_fire", "keine_explosion", "kein_totem", "kein_wackeln", "kleine_offhand", "sauber"},
 					{"Kamera", "sichtfeld", "zoom", "freelook"}, {"Fadenkreuz", "fadenkreuz", "farbe"}});
 	/** Stehen im Reiter "Einstellungen", nicht noch einmal unter "Aussehen". */

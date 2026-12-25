@@ -105,6 +105,7 @@ final class Durchspielen {
 		String w = Besucht.welt(mc);
 		alle.put(w == null ? "?" : w, new Merk());
 		goldVersuche = 0;
+		Fernwaffe.neuerLauf();
 		speichern();
 	}
 
@@ -289,6 +290,9 @@ final class Durchspielen {
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
 		}
+		if (!ruten && plan.isEmpty() && Fernwaffe.planen(p, plan)) {
+			return true;
+		}
 		// Goldene Stiefel: dann greifen Piglins im Nether nicht an. Klappt es nicht, geht es auch ohne
 		if (hat(p, Items.GOLDEN_BOOTS) == 0 && !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS)) {
 			if (hat(p, Items.GOLD_INGOT) >= 4) {
@@ -319,6 +323,8 @@ final class Durchspielen {
 				schritt(plan, "Obsidian", () -> new Obsidian(10));
 			}
 			schritt(plan, "Netherportal bauen", PortalBauen::new);
+		} else if (!ruten && plan.isEmpty() && Fernwaffe.warten(p)) {
+			schritt(plan, "Auf die Nacht warten (Bogen und Pfeile)", Fernwaffe.Abend::new);
 		} else {
 			schritt(plan, "In den Nether", () -> new NetherSchritte.DurchPortal(true));
 		}
@@ -521,6 +527,15 @@ final class Durchspielen {
 		private int legeFehler;
 		private final java.util.Set<BlockPos> meiden = new java.util.HashSet<>();
 		private int versuche;
+		private final int genug;
+
+		Feuerstein() {
+			this(1);
+		}
+
+		Feuerstein(int genug) {
+			this.genug = genug;
+		}
 
 		@Override
 		public void unterbrochen() {
@@ -531,11 +546,11 @@ final class Durchspielen {
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			ticks++;
-			if (hat(p, Items.FLINT) > 0) {
+			if (hat(p, Items.FLINT) >= genug) {
 				return "Feuerstein gefunden.";
 			}
 			if (ticks > 20 * 60 * 8) {
-				return "!Ich finde keinen Kies mit Feuerstein.";
+				return hat(p, Items.FLINT) > 0 ? "Etwas Feuerstein gefunden." : "!Ich finde keinen Kies mit Feuerstein.";
 			}
 			if (kies == null) {
 				if (!Griff.aufheben(mc, p, s -> s.is(Items.FLINT) || s.is(Items.GRAVEL), 5)) {

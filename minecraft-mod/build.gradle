@@ -34,6 +34,10 @@ dependencies {
 	// Lua für die Skripte. "include" packt es mit in die Mod-Datei.
 	implementation "org.luaj:luaj-jse:${project.luaj_version}"
 	include "org.luaj:luaj-jse:${project.luaj_version}"
+
+	// mp3 für den Musik-Player (LGPL)
+	implementation "javazoom:jlayer:${project.jlayer_version}"
+	include "javazoom:jlayer:${project.jlayer_version}"
 }
 
 processResources {

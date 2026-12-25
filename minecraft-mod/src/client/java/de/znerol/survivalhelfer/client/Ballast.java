@@ -131,6 +131,9 @@ final class Ballast {
 		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") && Haus.wolleNoetig() || id.endsWith("_bed"))) {
 			return 0;
 		}
+		if (Durchspielen.an && Durchspielen.netherit == 0 && (id.equals("snowball") || id.equals("feather")) && s.getCount() > 1) {
+			return 0; // zum Schießen auf Lohen
+		}
 		if (MUELL.contains(id) || id.endsWith("_banner") || id.endsWith("_sapling") && s.getCount() < 3 || id.endsWith("_tulip")) {
 			return 100;
 		}

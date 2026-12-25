@@ -15,6 +15,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
@@ -34,6 +35,9 @@ final class Stellung {
 	private static BlockPos ort;
 	private static Direction vorn;
 	private static boolean draussen;
+	private static int amRand;
+	/** Mit dem Schwert hinaus zu den letzten ein, zwei Lohen (sonst nur zum Einsammeln). */
+	private static boolean jagd;
 	private static int ruhig;
 	private static int schildFrei;
 	private static int klick;
@@ -245,11 +249,15 @@ final class Stellung {
 	/** Von drinnen auf Füße schlagen, Schlitze auf- und zumachen. true = dieser Tick ist verbraucht. */
 	private static boolean lauern(Minecraft mc, LocalPlayer p, ClientLevel level, List<Entity> gesehen) {
 		// Etwas sieht ihn durch einen Schlitz: diese Seite eine Weile zumachen
+		boolean fern = p.getHealth() >= 11 && fernWaffe(p) != null;
 		for (Entity e : gesehen) {
-			if (e.distanceTo(p) > 3 && p.hurtTime > 0) {
+			if (!fern && e.distanceTo(p) > 3 && p.hurtTime > 0) {
 				Vec3 r = e.position().subtract(p.position());
 				SCHLITZ_ZU.put(Direction.getApproximateNearest(r.x, 0, r.z), zeit + 20 * 40);
 			}
+		}
+		if (fern && ruhig > 40 && p.getHealth() >= 15) {
+			SCHLITZ_ZU.clear(); // erholt: wieder hinausschauen und schießen, sonst sammeln sich draußen immer mehr
 		}
 		Entity ziel = null;
 		Vec3 punkt = null;
@@ -266,6 +274,9 @@ final class Stellung {
 		}
 		if (ziel != null) {
 			kaempfen(mc, p, ziel, punkt);
+			return true;
+		}
+		if (fern && schiessen(mc, p, gesehen)) {
 			return true;
 		}
 		if (voll(level, ort.below()) && voll(level, ort.below(2))) {
@@ -286,8 +297,111 @@ final class Stellung {
 				return true;
 			}
 		}
-		locken(p, level, gesehen);
+		if (!fern) {
+			locken(p, level, gesehen);
+		}
 		return false;
+	}
+
+	/** Bogen mit Pfeilen, sonst Schneebälle (3 Schaden bei Lohen), oder null. */
+	private static Item fernWaffe(LocalPlayer p) {
+		return Werkbank.hat(p, s -> s.is(Items.BOW)) && Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.ARROWS)) ? Items.BOW
+				: Werkbank.hat(p, s -> s.is(Items.SNOWBALL)) ? Items.SNOWBALL : null;
+	}
+
+	/** Wie viele Lohen leben im Umkreis, auch hinter Wänden? */
+	private static int lohen(LocalPlayer p, double weit) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(weit), e -> e instanceof net.minecraft.world.entity.monster.Blaze && e.isAlive()).size();
+	}
+
+	private static Entity schussZiel;
+	private static int schuesse;
+	private static float schussLeben;
+	/** Lohen, die er mehrmals nicht getroffen hat (Nummer → bis wann er sie in Ruhe lässt). */
+	private static final Map<Integer, Integer> DANEBEN = new HashMap<>();
+
+	private static void geschossen() {
+		float leben = ((net.minecraft.world.entity.LivingEntity) schussZiel).getHealth();
+		schuesse = leben == schussLeben ? schuesse + 1 : 0;
+		schussLeben = leben;
+		if (schuesse >= 3) {
+			DANEBEN.put(schussZiel.getId(), zeit + 20 * 4);
+			schuesse = 0;
+		}
+	}
+
+	/** Eine Stelle an ihr, zu der ein Pfeil frei fliegt: nicht nur die Sichtlinie, auch knapp daneben muss Platz sein. */
+	private static Vec3 freierPunkt(LocalPlayer p, Entity e) {
+		Vec3 auge = p.getEyePosition().add(0, -0.1, 0);
+		for (double h : new double[] {0.5, 0.35, 0.7, 0.2, 0.85}) {
+			Vec3 z = e.position().add(0, e.getBbHeight() * h, 0);
+			boolean ok = true;
+			for (double y : new double[] {-0.12, 0.12}) {
+				ok &= p.level().clip(new ClipContext(auge.add(0, y, 0), z.add(0, y, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p)).getType() == HitResult.Type.MISS;
+			}
+			if (ok) {
+				return z;
+			}
+		}
+		return null;
+	}
+
+	private static int schussPause;
+
+	/** Durch den Schlitz auf Lohen schießen, die für das Schwert zu weit weg sind. true = dieser Tick ist verbraucht. */
+	private static boolean schiessen(Minecraft mc, LocalPlayer p, List<Entity> gesehen) {
+		DANEBEN.values().removeIf(t -> t < zeit);
+		if (schussZiel == null || !schussZiel.isAlive() || !gesehen.contains(schussZiel) || schussZiel.distanceTo(p) > 15 || DANEBEN.containsKey(schussZiel.getId()) || freierPunkt(p, schussZiel) == null) {
+			schussZiel = null;
+			schuesse = 0;
+			for (Entity e : gesehen) {
+				if (e instanceof net.minecraft.world.entity.monster.Blaze && e.distanceTo(p) <= 14 && !DANEBEN.containsKey(e.getId()) && freierPunkt(p, e) != null && (schussZiel == null || e.distanceToSqr(p) < schussZiel.distanceToSqr(p))) {
+					schussZiel = e;
+				}
+			}
+		}
+		Item womit = fernWaffe(p);
+		if (schussZiel == null || womit == null) {
+			if (p.isUsingItem() && p.getMainHandItem().is(Items.BOW)) {
+				mc.options.keyUse.setDown(false);
+			}
+			return false;
+		}
+		HolBot.oben(p, "schießt aus der Falle", net.minecraft.ChatFormatting.RED);
+		Sicht.loslassen(mc);
+		if (!p.getMainHandItem().is(womit)) {
+			mc.options.keyUse.setDown(false);
+			HolBot.nimm(p, x -> x.is(womit));
+			return true;
+		}
+		// Flugbahn: Pfeil 3 Blöcke je Tick und wenig Fall, Schneeball 1,5 Blöcke je Tick
+		double v = womit == Items.BOW ? 3 : 1.5, g = womit == Items.BOW ? 0.05 : 0.03;
+		Vec3 auge = p.getEyePosition();
+		double flug = schussZiel.distanceTo(p) / v;
+		Vec3 hin = freierPunkt(p, schussZiel).add(schussZiel.getDeltaMovement().multiply(flug, flug * 0.5, flug)).add(0, 0.5 * g * flug * flug, 0);
+		boolean drauf = Mensch.schauen(p, hin, 30F);
+		if (womit == Items.BOW) {
+			boolean fertig = p.isUsingItem() && p.getTicksUsingItem() >= 21 && drauf;
+			mc.options.keyUse.setDown(!fertig);
+			if (fertig) {
+				geschossen();
+			}
+			if (fertig && Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHUSS d={} zhp={}", schussZiel.distanceTo(p), ((net.minecraft.world.entity.LivingEntity) schussZiel).getHealth());
+			}
+			return true;
+		}
+		mc.options.keyUse.setDown(false);
+		if (drauf && zeit >= schussPause) { // öfter bringt nichts: nach einem Treffer ist sie eine halbe Sekunde lang geschützt
+			mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
+			p.swing(InteractionHand.MAIN_HAND);
+			schussPause = zeit + 10;
+			geschossen();
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHUSS d={} zhp={}", schussZiel.distanceTo(p), ((net.minecraft.world.entity.LivingEntity) schussZiel).getHealth());
+			}
+		}
+		return true;
 	}
 
 	private static int lockPause;
@@ -488,11 +602,12 @@ final class Stellung {
 	/** Der letzte halbe Schritt: genau in die Mitte des Platzes. */
 	static boolean fastDa(Minecraft mc, LocalPlayer p) {
 		Vec3 m = Vec3.atBottomCenterOf(ort);
-		if (falle && ausgang != null && rausTick > 0 && zeitSeit(p) < 20 * 12 && m.subtract(p.position()).horizontalDistance() < 4.5 && Math.abs(m.y - p.getY()) < 1.3) {
+		if (falle && ausgang != null && rausTick > 0 && zeitSeit(p) < 20 * 12 && Math.abs(m.y - p.getY()) < 1.3
+				&& (m.subtract(p.position()).horizontalDistance() < 4.5 || gerade(p, Vec3.atBottomCenterOf(ort.relative(ausgang))))) {
 			// Nach dem Ruten-Holen auf direktem Weg durch dieselbe Tür zurück
 			BlockPos vorTuer = ort.relative(ausgang);
 			Reise.stopp();
-			HolBot.gehe(mc, p, p.blockPosition().equals(vorTuer) ? m : Vec3.atBottomCenterOf(vorTuer), p.horizontalCollision);
+			HolBot.renne(mc, p, p.blockPosition().equals(vorTuer) ? m : Vec3.atBottomCenterOf(vorTuer), p.horizontalCollision);
 			return true;
 		}
 		if (m.subtract(p.position()).horizontalDistance() > 1.1 || Math.abs(m.y - p.getY()) > 0.6) {
@@ -504,6 +619,57 @@ final class Stellung {
 		return true;
 	}
 
+	/** Beim Ruten-Holen zählt nur das Tempo: Schild und Ausweichen würden ihn jedes Mal umdrehen, dann steht er auf der Stelle. */
+	static boolean rennt(LocalPlayer p) {
+		return sammelt(p) || falle && !draussen && !steht(p) && rausTick > 0 && zeitSeit(p) < 20 * 20 && ort != null && ort.closerThan(p.blockPosition(), 20)
+				&& Werkbank.hat(p, s -> s.is(Items.BOW));
+	}
+
+	/** Ist die gerade Strecke dorthin frei und der Boden überall fest? Dann kann er ohne Wegsuche losrennen. */
+	private static boolean gerade(LocalPlayer p, Vec3 ziel) {
+		ClientLevel level = (ClientLevel) p.level();
+		Vec3 weg = ziel.subtract(p.position());
+		double lang = weg.horizontalDistance();
+		if (lang > 18 || Math.abs(weg.y) > 1.1) {
+			return false;
+		}
+		int y = (int) Math.floor(ziel.y + 0.1);
+		Vec3 quer = new Vec3(-weg.z, 0, weg.x).normalize().scale(0.3);
+		for (double s = 0.8; s < lang; s += 0.4) {
+			for (int seite = -1; seite <= 1; seite += 2) {
+				Vec3 v = p.position().add(weg.scale(s / lang)).add(quer.scale(seite));
+				BlockPos b = BlockPos.containing(v.x, y, v.z);
+				if (b.getX() == ort.getX() && b.getZ() == ort.getZ()) {
+					continue;
+				}
+				if (!leer(level, b) || !leer(level, b.above()) || !level.getFluidState(b).isEmpty() || level.getBlockState(b).is(net.minecraft.tags.BlockTags.FIRE)
+						|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP)) {
+					return false;
+				}
+			}
+		}
+		return true;
+	}
+
+	/** Geradeaus zur nächsten Rute rennen. false = da ist etwas im Weg, dann mit Wegsuche. */
+	static boolean zurRute(Minecraft mc, LocalPlayer p) {
+		Entity e = beute(p);
+		if (e == null || !gerade(p, e.position())) {
+			return false;
+		}
+		Reise.stopp();
+		Sicht.loslassen(mc);
+		mc.options.keyUse.setDown(false);
+		mc.options.keyShift.setDown(false);
+		HolBot.renne(mc, p, e.position(), p.horizontalCollision);
+		return true;
+	}
+
+	/** Mit Bogen in der Tasche geht er nur hinaus, um Ruten zu holen (kämpfen kann er besser aus der Falle). */
+	static boolean sammelt(LocalPlayer p) {
+		return falle && draussen && ort != null && Werkbank.hat(p, s -> s.is(Items.BOW)) && beute(p) != null;
+	}
+
 	/** Mehrere Schützen und die Deckung ist nah: erst dorthin statt draußen zu kämpfen. */
 	static boolean hin(LocalPlayer p) {
 		if (ort == null || steht(p) || !ort.closerThan(p.blockPosition(), 45)) {
@@ -512,14 +678,25 @@ final class Stellung {
 		int n = schuetzen(p).size();
 		// Lange nichts getroffen: Sie sind so nicht zu erreichen. Hineingehen, essen, dann neu ansetzen
 		boolean patt = BotKampf.ohneSchlag(p) > 20 * 15 && zeitSeit(p) > 20 * 15;
-		if (draussen && (n > 0 && (schwach(p, n) || patt) || falle && (zeitSeit(p) > 20 * 4 || beute(p) == null))) {
+		if (sammelt(p)) {
+			// Mit Bogen: draußen nur im Laufen einsammeln. Lohen, die ihn neu sehen, laden erst 3 Sekunden auf: so lange rennt er
+			// auf jeden Fall, danach nur noch zu nahen Ruten
+			int t = zeitSeit(p);
+			double d = beute(p).distanceTo(p);
+			boolean um = t > 20 * 14 || p.getHealth() < 11 || um(p, p, 3.4) >= 3 || t > 45 && (n >= 4 && d > 2.5 || n >= 2 && d > 5 || n == 1 && d > 10);
+			if (um) {
+				draussen = false;
+			}
+		} else if (draussen && jagd && falle && zeitSeit(p) < 20 * 12 && p.getHealth() >= 15 && lohen(p, 14) >= 1 && lohen(p, 14) <= 2) {
+			return false; // die ein, zwei Lohen mit dem Schwert
+		} else if (draussen && (n > 0 && (schwach(p, n) || patt) || falle && (beute(p) == null || zeitSeit(p) > 20 * 4))) {
 			draussen = false; // genug, zurück ins Häuschen
 		}
 		if (draussen && n == 0 && p.getHealth() <= 12) {
 			draussen = false; // keiner sieht ihn: gute Gelegenheit zum Erholen
 		}
 		// Steht das Häuschen noch nicht, bringt es mitten im Kampf nichts: bei gutem Leben erst kämpfen
-		return !draussen && n > 0 && (falle || gebaut || p.getHealth() < 15);
+		return !draussen && (n > 0 && (falle || gebaut || p.getHealth() < 15) || rennt(p)); // nach dem Ruten-Holen immer erst zurück
 	}
 
 	/** Auf den letzten Metern des Rückzugs: nicht mehr für jeden Feuerball stehen bleiben. */
@@ -532,10 +709,13 @@ final class Stellung {
 
 	/** Auf dem Rückweg: eine Lohe direkt neben ihm bekommt einen Schlag (und fliegt ein Stück weg). true = dieser Tick ist verbraucht. */
 	static boolean imVorbeigehen(Minecraft mc, LocalPlayer p) {
-		if (p.getAttackStrengthScale(0.5F) < 0.9F || !ort.closerThan(p.blockPosition(), 4)) {
-			return false; // weiter weg gilt: rennen, nicht anhalten
+		if (p.getAttackStrengthScale(0.5F) < 0.9F) {
+			return false;
 		}
-		for (Entity e : schuetzen(p)) {
+		// Auch Magmawürfel und Witherskelette: sie springen ihm nach und versperren die Grube
+		boolean nah = ort.closerThan(p.blockPosition(), 4); // weiter weg gilt bei Lohen: rennen, nicht anhalten
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(3), x -> x instanceof Enemy && x.isAlive()
+				&& !(x instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin) && (nah || !(x instanceof net.minecraft.world.entity.monster.Blaze)))) {
 			Vec3 punkt = e.distanceTo(p) < 2.7F ? treffPunkt(p, (ClientLevel) p.level(), e) : null;
 			if (punkt != null) {
 				kaempfen(mc, p, e, punkt);
@@ -685,7 +865,7 @@ final class Stellung {
 	/** Hier geht er hinaus: eine Seite mit Boden, am liebsten vorn. */
 	/** Eine Lohenrute gleich vor der Falle, die er schnell holen kann. */
 	private static net.minecraft.world.entity.item.ItemEntity beute(LocalPlayer p) {
-		return p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(ort).inflate(7, 1.6, 7),
+		return p.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new net.minecraft.world.phys.AABB(ort).inflate(Werkbank.hat(p, s -> s.is(Items.BOW)) ? 15 : 7, 1.6, Werkbank.hat(p, s -> s.is(Items.BOW)) ? 15 : 7),
 				e -> e.getItem().is(Items.BLAZE_ROD) && !e.isInLava()).stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 	}
 
@@ -727,23 +907,47 @@ final class Stellung {
 		float hp = p.getHealth();
 		ohneTreffer = p.hurtTime > 0 ? 0 : ohneTreffer + 1;
 		if (falle && zeit % 100 == 0 && Boolean.getBoolean("holbot.debug")) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: ruhig {} ohneTreffer {} sehen {} dran {} rute {} dach {}", ruhig, ohneTreffer, feinde.size(), um(p, p, 2.2), beute(p) != null, !leer(level, ort.above()));
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Falle: ruhig {} ohneTreffer {} sehen {} dran {} rute {} dach {} lohen {}", ruhig, ohneTreffer, feinde.size(), um(p, p, 2.2), beute(p) != null, !leer(level, ort.above()), lohen(p, 14));
 		}
 		if (draussen) {
-			if (zeit - draussenSeit < 80 && !schwach(p, schuetzen(p).size())) {
+			if (zeit - draussenSeit < 80 && (sammelt(p) || !schwach(p, schuetzen(p).size()))) {
 				HolBot.tastenLos(mc);
+				mc.options.keyShift.setDown(false);
 				HolBot.oben(p, "stürmt hinaus", net.minecraft.ChatFormatting.RED);
-				HolBot.gehe(mc, p, Vec3.atBottomCenterOf(ort.relative(tuer(p, level), 2)), p.horizontalCollision);
+				HolBot.renne(mc, p, Vec3.atBottomCenterOf(ort.relative(tuer(p, level), 2)), p.horizontalCollision);
 				return true; // erst ganz vor die Tür, dann kämpfen
 			}
 			draussen = false;
 			zuSeit = zeit;
 		}
+		// Steht er noch auf dem Rand der Grube: zuerst hinein. Schleichend fällt er nicht hinunter und wäre oben ein leichtes Ziel
+		if (falle && p.onGround() && p.getY() > ort.getY() - 0.4 && leer(level, ort.below()) && ++amRand < 30) {
+			HolBot.tastenLos(mc);
+			Sicht.loslassen(mc);
+			mc.options.keyShift.setDown(false);
+			HolBot.oben(p, "geht in Deckung", net.minecraft.ChatFormatting.AQUA);
+			schritt(mc, p, Vec3.atBottomCenterOf(ort));
+			return true;
+		}
+		if (p.getY() < ort.getY() - 0.4) {
+			amRand = 0;
+		}
 		// Erholt und eine Weile unsichtbar gewesen: die Lohen haben ihn vergessen. Jetzt hinaus und schnell zuschlagen.
 		voll = hp >= 19F ? voll + 1 : 0; // je länger er drin sitzt, desto mehr Lohen kommen dazu
 		boolean satt = p.getFoodData().getFoodLevel() >= 18 || !Werkbank.hat(p, HolBot::istEssen);
-		boolean raus = !falle || // Lohen, die ihn neu sehen, laden erst 3 Sekunden auf: hat ihn lange keine gesehen, kann er kurz hinausflitzen
-				beute(p) != null && holSeite == null && (holFehler >= 3 || Direction.Plane.HORIZONTAL.stream().noneMatch(d -> ruteBei(level, d) && grabenGeht(level, d))) && (ruhig > 65 || ohneTreffer > 100 && feinde.size() <= 4) && hp >= 18 && um(p, p, 2.2) == 0 && zeit - ausfall > 20 * 5 || BotKampf.ohneSchlag(p) > 20 * 240 && voll > 20 * 240;
+		boolean fern = falle && fernWaffe(p) != null;
+		// Mit Bogen: Lohen abschießen, bis nur noch wenige da sind, dann gleich einsammeln. Wartet er auf völlige Ruhe,
+		// kommt schon die nächste Welle, und am Ende sind die Pfeile leer und keine Rute ist geholt
+		// Sieht er länger keine und es sind nur ein, zwei da: hinaus und mit dem Schwert hin, sonst wartet er ewig
+		boolean raus = fern && beute(p) == null && hp >= 19 && ruhig > 100 && lohen(p, 14) >= 1 && lohen(p, 14) <= 2 && zeit - ausfall > 20 * 8
+				|| fern && beute(p) != null && holSeite == null && zeit - ausfall > 20 * 4
+				&& (hp >= 17 && ruhig > 12 && lohen(p, 14) <= (hp < 19 ? 0 : ruhig > 60 ? 2 : 1)
+						|| hp >= 19 && ohneTreffer > 20 && (feinde.size() <= 2 && lohen(p, 14) <= 3 || ruhig > 20 && lohen(p, 14) <= 6))
+				|| !fern && (!falle || // Lohen, die ihn neu sehen, laden erst 3 Sekunden auf: hat ihn lange keine gesehen, kann er kurz hinausflitzen
+				beute(p) != null && holSeite == null && (holFehler >= 3 || Direction.Plane.HORIZONTAL.stream().noneMatch(d -> ruteBei(level, d) && grabenGeht(level, d))) && (ruhig > 65 || ohneTreffer > 100 && feinde.size() <= 4) && hp >= 18 && um(p, p, 2.2) == 0 && zeit - ausfall > 20 * 5 || BotKampf.ohneSchlag(p) > 20 * 240 && voll > 20 * 240);
+		if (falle && lohen(p, 18) > 7 && (beute(p) == null || beute(p).distanceTo(p) > 3)) {
+			raus = false; // so viele auf einmal überlebt er draußen nicht
+		}
 		if (raus && (satt || falle) && (falle || voll > 20 * 7 || voll > 10 && ruhig > 30 && anDerTuer(p, tuer(p, level)) <= 2 || zeit - zuSeit > 20 * 40 && hp > 14) || tuerAuf) {
 			tuerAuf = hp > 10;
 			Direction t = tuer(p, level);
@@ -760,6 +964,7 @@ final class Stellung {
 				tuerAuf = false;
 				voll = 0;
 				draussen = true;
+				jagd = fern && beute(p) == null;
 				ausfall = zeit;
 				draussenSeit = zeit;
 				rausTick = p.tickCount;
@@ -783,7 +988,9 @@ final class Stellung {
 		}
 		HolBot.tastenLos(mc);
 		// Steht eine Lohe direkt neben ihm, bringt Mauern nichts (sie steht im Weg und schlägt zu): erst sie erledigen
-		for (Entity e : feinde) {
+		// Sitzt er aber schon in der Grube und mehrere schießen, hält der Deckel mehr ab als jeder Schlag
+		boolean erstZu = falle && feinde.size() >= 2 && p.getY() < ort.getY() + 0.5 && amBlock < 25 && um(p, p, 0.9) == 0 && Griff.zaehlen(p, Werkbank::bauBlock) > 0 && naechsterBlock(level) != null;
+		for (Entity e : erstZu ? List.<Entity>of() : feinde) {
 			Vec3 punkt = e.distanceTo(p) < 2.6F ? treffPunkt(p, level, e) : null;
 			if (punkt != null) {
 				kaempfen(mc, p, e, punkt);

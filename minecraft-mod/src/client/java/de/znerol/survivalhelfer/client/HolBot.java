@@ -147,6 +147,7 @@ final class HolBot {
 	/** Jagt der Bot Monster statt Tiere ("!hol monster")? */
 	private static boolean monsterJagd;
 	private static boolean naechsteMonsterJagd;
+	private static boolean nurHuehner, naechsteHuehner;
 	/** Jagt der Bot Spieler ("!hol pvp" / "!hol spieler Name")? Nur auf erlaubten Servern, nie Verbündete. */
 	private static boolean spielerJagd;
 	private static boolean naechsteSpielerJagd;
@@ -337,6 +338,7 @@ final class HolBot {
 			}
 			fortschritt = true;
 			Durchspielen.an = true;
+			Fernwaffe.neuerLauf();
 			GESPERRT.clear();
 			runde = 0;
 			weiterIn = 1;
@@ -858,6 +860,17 @@ final class HolBot {
 		beginnen();
 	}
 
+	/** Für Federn. */
+	static void huehnerStarten(int anzahl) {
+		naechsteHuehner = true;
+		jagenStarten(anzahl);
+	}
+
+	static void monsterStarten(int anzahl) {
+		naechsteMonsterJagd = true;
+		jagenStarten(anzahl);
+	}
+
 	static void jagenStarten(int anzahl) {
 		art = Art.JAGEN;
 		jagdZiel = Math.max(1, Math.min(32, anzahl));
@@ -905,6 +918,8 @@ final class HolBot {
 	private static void beginnen() {
 		monsterJagd = naechsteMonsterJagd;
 		naechsteMonsterJagd = false;
+		nurHuehner = naechsteHuehner;
+		naechsteHuehner = false;
 		spielerJagd = naechsteSpielerJagd;
 		naechsteSpielerJagd = false;
 		abgebaut = 0;
@@ -1197,7 +1212,7 @@ final class HolBot {
 				return;
 			}
 		}
-		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || p.getAbilities().flying) {
+		if (!aktiv || p == null || uebernahme > 0 || !p.onGround() || p.isInWater() || p.getAbilities().flying || Stellung.rennt(p) && !Reise.unterwegs()) {
 			return;
 		}
 		if (Reise.unterwegs()) {
@@ -1254,7 +1269,7 @@ final class HolBot {
 		tick0(mc);
 		if (aktiv && uebernahme <= 0 && p != null && p == mc.player && p.isAlive() && !blockiert(mc) && !AutoMlg.beschaeftigt() && !Reise.imSprung(p)) {
 			boolean stoss = BotKampf.stoss(mc, p, yaw, pitch);
-			if (!stoss && !Schutz.laeuft() && turmPlatz == null && phase != Phase.TURM && Pfeile.tick(mc, p)) {
+			if (!stoss && !Schutz.laeuft() && turmPlatz == null && phase != Phase.TURM && !Stellung.rennt(p) && Pfeile.tick(mc, p)) {
 				oben(p, "weicht einem Pfeil aus", ChatFormatting.AQUA);
 			}
 		}
@@ -1675,7 +1690,7 @@ final class HolBot {
 		}
 
 		// Anfliegende Feuerbälle und Pfeile mit dem Schild abfangen
-		if (!basenLauf && !Stellung.eilig(p) && Schutz.schild(mc, p)) {
+		if (!basenLauf && !Stellung.eilig(p) && !Stellung.rennt(p) && Schutz.schild(mc, p)) {
 			oben(p, "hält den Schild hoch", ChatFormatting.AQUA);
 			return;
 		}
@@ -3568,6 +3583,16 @@ final class HolBot {
 
 	private static boolean rennt;
 
+	/** Wie gehe, aber so schnell es geht: schnell umdrehen und sprinten. */
+	static void renne(Minecraft mc, LocalPlayer p, Vec3 ziel, boolean springen) {
+		rennt = true;
+		try {
+			gehe(mc, p, ziel, springen);
+		} finally {
+			rennt = false;
+		}
+	}
+
 	/** Ab wann er sich um ein Monster kümmert: Schützen früh, andere erst, wenn sie nah sind; beim Schwimmen nur, wenn sie zubeißen. */
 	private static double angriffAb(LocalPlayer p, Entity e) {
 		if (monsterJagd) {
@@ -4888,7 +4913,7 @@ final class HolBot {
 				|| (e instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())) {
 			return false;
 		}
-		if (Regeln.gilt(Regeln.KEINE_TIERE)) {
+		if (Regeln.gilt(Regeln.KEINE_TIERE) || nurHuehner && !nebenJagd && t != net.minecraft.world.entity.EntityTypes.CHICKEN) {
 			return false;
 		}
 		// Früher blieben die letzten 2 jeder Art übrig. Das lohnt sich nur mit einer Tierfarm (die baut er noch nicht).

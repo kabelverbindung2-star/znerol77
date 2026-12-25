@@ -46,6 +46,7 @@ final class Befehle {
 			{"!hol nein", "Ersatz-Rüstung nicht anziehen (wenn er fragt)"},
 			{"!hol stop", "Hol-Bot stoppen"},
 			{"!farm / !jagen / !verstauen", "Kurzformen"},
+			{"!musik", "eigene Lieder spielen (!musik hilfe)"},
 			{"!craft <Item> [Anzahl]", "craften wie ein Mensch"},
 			{"!bibliothekar <Verzauberung> / !bib", "Auto-Bibliothekar"},
 			{"!ki <Frage>", "lokale KI fragen oder steuern"},

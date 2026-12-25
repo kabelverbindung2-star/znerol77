@@ -42,7 +42,7 @@ final class SpaltenMenue extends SaskiaScreen {
 			new Thema("SAMMELN", "Sammeln", 0xFF9CCB4A, "", List.of("holbot", "bibliothekar", "bibliothekar_ziel", "truhen_leerer", "nachfuellen", "auto_tool", "auto_ernte", "auto_angeln",
 					"ader_abbau", "abbau_3x3")),
 			new Thema("SEHEN", null, 0xFFE3B341, "SEHEN", List.of()),
-			new Thema("ANZEIGEN", "HUD", 0xFF36BACB, "", List.of("info", "hilfen_liste", "ziel_anzeige", "ruestung_anzeige", "tasten_anzeige", "status_leiste", "hud")),
+			new Thema("ANZEIGEN", "HUD", 0xFF36BACB, "", List.of("info", "hilfen_liste", "ziel_anzeige", "ruestung_anzeige", "tasten_anzeige", "status_leiste", "musik", "hud")),
 			new Thema("AUSSEHEN", null, 0xFFD27CDB, "AUSSEHEN", List.of()));
 	private static final int CLIENT_FARBE = 0xFF7F88F6;
 	private static final String[] ANSICHTEN = {"Karten", "Spalten", "Reiter"};

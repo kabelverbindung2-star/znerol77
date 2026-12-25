@@ -386,6 +386,15 @@ final class NetherSchritte {
 			}
 			boolean zurueck = Stellung.hin(p);
 			// Bei einem Ausfall liegt eine Rute gleich nebenan: mitnehmen, bevor er weiterkämpft
+			if (!zurueck && Stellung.sammelt(p)) {
+				was = "sammelt die Lohenruten ein";
+				if (Stellung.imVorbeigehen(mc, p)) {
+					return true;
+				}
+				if (Stellung.zurRute(mc, p) || !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 18)) {
+					return true;
+				}
+			}
 			if (!zurueck && p.getHealth() > 9 && ruteNah(p) && !Griff.aufheben(mc, p, s -> s.is(Items.BLAZE_ROD), 5)) {
 				was = "holt eine Lohenrute";
 				return true;

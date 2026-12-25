@@ -107,6 +107,13 @@ public final class KachelOptionen {
 				l.add(Esp.schalter("truhen_esp"));
 			}
 			case "kleine_offhand" -> l.add(regler(PvpOptik.OFFHAND_GROESSE, "Größe", "Wie groß das Item in der zweiten Hand ist.", v -> v + " %"));
+			case "musik" -> {
+				l.add(new Knopf("Lied", "Klick: das nächste Lied.", Musik::kurz, () -> Musik.naechstes(1)));
+				l.add(regler(Musik.LAUT, "Lautstärke", "Wie laut die Musik ist (Minecraft bleibt, wie es ist).", v -> v + " %"));
+				l.add(schalter(Musik.ZUFALL, "Zufall", "Spielt die Lieder durcheinander."));
+				l.add(schalter(Musik.KARTE, "Anzeige", "Kleine Karte mit dem Lied. Verschieben im HUD-Editor."));
+				l.add(new Knopf("Lieder", "Leg hier deine mp3-, ogg- oder wav-Dateien hinein.", () -> "Ordner öffnen  ›", Musik::ordnerOeffnen));
+			}
 			case "low_fire" -> l.add(regler(PvpOptik.FEUER_HOEHE, "Höhe", "Wie viel vom Feuer noch zu sehen ist.", v -> v + " %"));
 			case "esp_pfeile" -> l.addAll(Esp.liste());
 			case "kuchen" -> {

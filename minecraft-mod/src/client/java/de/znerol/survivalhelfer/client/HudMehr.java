@@ -51,7 +51,8 @@ public final class HudMehr {
 			new Teil("Ziel-Anzeige", ZIEL, stelle("ziel_x", 780), stelle("ziel_y", 620), () -> new int[] {132, 42}, HudMehr::ziel),
 			new Teil("Rüstungs-Anzeige", RUESTUNG, stelle("ruestung_x", 1000), stelle("ruestung_y", 420), () -> new int[] {52, 5 * 17 + 6}, HudMehr::ruestung),
 			new Teil("Tasten-Anzeige", TASTEN, stelle("tasten_x", 0), stelle("tasten_y", 300), () -> new int[] {62, 78}, HudMehr::tasten),
-			new Teil("Status-Leiste", LEISTE, stelle("leiste_x", 500), stelle("leiste_y", 0), () -> new int[] {leisteBreite(), 16}, HudMehr::leiste));
+			new Teil("Status-Leiste", LEISTE, stelle("leiste_x", 500), stelle("leiste_y", 0), () -> new int[] {leisteBreite(), 16}, HudMehr::leiste),
+			new Teil("Musik", Musik.KARTE, stelle("musik_x", 1000), stelle("musik_y", 850), Musik::groesse, Musik::malen));
 
 	private HudMehr() {
 	}
@@ -65,7 +66,7 @@ public final class HudMehr {
 
 	static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, LocalPlayer p, boolean ruhe) {
 		for (Teil t : TEILE) {
-			if (t.an().an() && !(ruhe && t.an() != RUESTUNG && t.an() != LEISTE)) {
+			if (t.an().an() && !(ruhe && t.an() != RUESTUNG && t.an() != LEISTE && t.an() != Musik.KARTE) && (t.an() != Musik.KARTE || Musik.zeigen())) {
 				int[] k = t.kasten(g.guiWidth(), g.guiHeight());
 				t.malen().malen(g, mc, p, k[0], k[1], false);
 			}
@@ -79,7 +80,7 @@ public final class HudMehr {
 		}
 	}
 
-	private static void grund(GuiGraphicsExtractor g, float x, float y, float b, float h) {
+	static void grund(GuiGraphicsExtractor g, float x, float y, float b, float h) {
 		if (HelferMenu.ruhig()) {
 			Stil.rund(g, x, y, x + b, y + h, 8, grundFarbe());
 			return;
