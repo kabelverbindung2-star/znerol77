@@ -119,10 +119,13 @@ final class Mensch {
 	}
 
 	private static boolean starrt;
+	/** Wann er zuletzt mit Absicht hingeschaut hat: dann nicht im selben Moment wieder wegschauen. */
+	private static int starrZeit = -99;
 
 	/** Einem Enderman mit Absicht in die Augen schauen (macht ihn wütend). */
 	static void starren(LocalPlayer p, Vec3 augen, float maxProTick) {
 		starrt = true;
+		starrZeit = p.tickCount;
 		schauen(p, augen, maxProTick);
 		starrt = false;
 	}
@@ -153,7 +156,7 @@ final class Mensch {
 	 * er gerade nur dasteht und den Kopf gar nicht bewegt.
 	 */
 	static void wegschauen(LocalPlayer p) {
-		if (starrt || p == null || !HolBot.aktiv()) {
+		if (starrt || p == null || !HolBot.aktiv() || Math.abs(p.tickCount - starrZeit) <= 2) {
 			return;
 		}
 		Vec3 auge = p.getEyePosition(), blick = p.getViewVector(1F);

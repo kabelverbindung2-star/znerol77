@@ -125,6 +125,11 @@ final class Griff {
 				return LAEUFT;
 			}
 		}
+		if (!jetzt.isAir() && !jetzt.canBeReplaced() && jetzt.getFluidState().isEmpty() && jetzt.getCollisionShape(level, b).isEmpty()) {
+			// Pilz, Blume, Setzling, Fackel: da lässt sich nichts draufsetzen, also erst wegmachen
+			Sicht.abbauen(mc, p, b, 22F);
+			return LAEUFT;
+		}
 		BlockPos halt = null;
 		Direction hd = null;
 		Vec3 wo = null;

@@ -26,8 +26,10 @@ final class EnderDach {
 
 	private static BlockPos mitte;
 	private static boolean fertig;
-	private static int schritt, dran, leer, leerSeit, bauZeit, klick;
+	private static int sieht, schritt, dran, leer, leerSeit, bauZeit, klick;
 	private static long zuletzt;
+	/** So lange nicht wieder von selbst darunter: der wütende Enderman steckt irgendwo fest und kommt nicht. */
+	private static long ruheBis;
 
 	private EnderDach() {
 	}
@@ -80,6 +82,46 @@ final class EnderDach {
 		return mitte != null && fertig;
 	}
 
+	/**
+	 * Ein Platz für das Dach: 3x3 eben und frei, drumherum an genug Stellen Platz für einen Enderman (3 hoch), und nirgends
+	 * in der Nähe ein Abgrund. Büsche und Pilze stören nicht.
+	 */
+	static BlockPos stelle(ClientLevel level, BlockPos um, int weite, java.util.function.Predicate<BlockPos> passt) {
+		BlockPos beste = null;
+		double best = 1e9;
+		for (BlockPos b : BlockPos.betweenClosed(um.offset(-weite, -4, -weite), um.offset(weite, 4, weite))) {
+			double k = b.distSqr(um) + 4 * Math.abs(b.getY() - um.getY());
+			if (k >= best || frei(level, b.below())) {
+				continue;
+			}
+			boolean gut = true;
+			for (int x = -1; x <= 1 && gut; x++) {
+				for (int z = -1; z <= 1 && gut; z++) {
+					BlockPos n = b.offset(x, 0, z);
+					gut = frei(level, n) && frei(level, n.above()) && level.getFluidState(n).isEmpty() && (x == 0 && z == 0 || frei(level, n.above(2)) || x != 0 && z != 0)
+							&& level.getBlockState(n.below()).isFaceSturdy(level, n.below(), net.minecraft.core.Direction.UP);
+				}
+			}
+			int platz = 0;
+			for (int x = -2; x <= 2 && gut; x++) {
+				for (int z = -2; z <= 2; z++) {
+					if (Math.abs(x) < 2 && Math.abs(z) < 2) {
+						continue;
+					}
+					BlockPos n = b.offset(x, 0, z);
+					if (frei(level, n) && frei(level, n.above()) && frei(level, n.above(2)) && !frei(level, n.below())) {
+						platz++;
+					}
+				}
+			}
+			if (gut && platz >= 6 && passt.test(b) && HolBot.ohneAbgrund(level, b, 3)) {
+				best = k;
+				beste = b.immutable();
+			}
+		}
+		return beste;
+	}
+
 	private static boolean frei(ClientLevel level, BlockPos b) {
 		return level.getBlockState(b).getCollisionShape(level, b).isEmpty();
 	}
@@ -103,7 +145,7 @@ final class EnderDach {
 		ClientLevel level = (ClientLevel) p.level();
 		if (mitte == null) {
 			// Wütender Enderman und ein altes Dach in der Nähe: schnell darunter
-			BlockPos alt = p.onGround() && !boese(p, 12).isEmpty() ? nahes(p, 13, 0) : null;
+			BlockPos alt = p.onGround() && (level.getGameTime() > ruheBis || p.hurtTime > 0) && !boese(p, 12).isEmpty() ? nahes(p, 13, 0) : null;
 			if (alt == null) {
 				return false;
 			}
@@ -197,9 +239,17 @@ final class EnderDach {
 			EnderMan e = boese.stream().min(Comparator.comparingDouble(x -> x.distanceToSqr(p))).orElseThrow();
 			float yaw = (float) Math.toDegrees(Math.atan2(p.getX() - e.getX(), e.getZ() - p.getZ()));
 			Mensch.drehen(p, yaw, 55F, 14F);
-			if (leer < 20 * 40) {
+			// Sieht er ihn nicht einmal, steckt er irgendwo fest: nicht lange warten
+			sieht = p.hasLineOfSight(e) || p.hurtTime > 0 ? 0 : sieht + 1;
+			if (leer < 20 * 25 && sieht < 20 * 6) {
 				return true;
 			}
+			ruheBis = level.getGameTime() + 20 * 40;
+			sieht = 0;
+			perlen.aufgeben(e);
+			perlen.lassen(e);
+			ende("kommt nicht her");
+			return false;
 		}
 		if (p.getHealth() < 13 && Werkbank.hat(p, HolBot::istEssen)) {
 			was = "erholt sich unter dem Dach";
@@ -241,7 +291,7 @@ final class EnderDach {
 	/** Ruhige Endermen anlocken: hinschauen, und wenn er keinen sieht, ein Stück hinausgehen. */
 	private static boolean hinaus(Minecraft mc, LocalPlayer p, ClientLevel level, NetherSchritte.Perlen perlen) {
 		Entity l = perlen.locken(p);
-		if (l != null && l.distanceTo(p) < 24) {
+		if (l != null) {
 			leer = 0;
 			Reise.stopp();
 			heim = false;
@@ -357,14 +407,14 @@ final class EnderDach {
 
 	private static boolean dachBauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		was = "baut ein Dach gegen Endermen";
-		if (++bauZeit > 20 * (schritt == 0 ? 15 : 40) || !Werkbank.hat(p, Werkbank::bauBlock)) {
+		if (++bauZeit > 20 * (schritt == 0 ? 10 : 40) || !Werkbank.hat(p, Werkbank::bauBlock)) {
 			ende("dauert");
 			return false;
 		}
 		mc.options.keyUse.setDown(false);
 		// Säule in der Ecke, gebaut von der ersten Zelle des Kreises aus
 		BlockPos ecke = mitte.offset(1, 0, 1), block = null;
-		for (int h = 0; h <= 2 && block == null; h++) {
+		for (int h = -1; h <= 2 && block == null; h++) { // -1: hat er sich hier hochgegraben, fehlt der Boden unter der Säule
 			if (frei(level, ecke.above(h))) {
 				block = ecke.above(h);
 			}

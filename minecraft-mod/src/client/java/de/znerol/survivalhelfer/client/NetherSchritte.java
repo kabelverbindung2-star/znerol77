@@ -148,6 +148,9 @@ final class NetherSchritte {
 					boolean plus = (laengsZ ? p.getX() > portal.getX() + 0.5 : p.getZ() > portal.getZ() + 0.5) == (versuche % 2 == 0);
 					Direction seite = laengsZ ? plus ? Direction.EAST : Direction.WEST : plus ? Direction.SOUTH : Direction.NORTH;
 					Reise.zu(portal.relative(seite), 0.6);
+				} else if (d > 120 && level.dimension() == Level.OVERWORLD) {
+					// Weit weg: erst auf dem Boden hin. Liegt das Portal hoch oben, baut er sich sonst gleich am Start hoch und eine riesige Brücke
+					Reise.zuXZ(portal.getX(), portal.getZ(), 60);
 				} else {
 					Reise.zu(portal, 6);
 				}
@@ -516,8 +519,8 @@ final class NetherSchritte {
 					|| liegtPerle(p)) {
 				return null;
 			}
-			if (gelockt == null || !gelockt.isAlive() || gelockt.distanceTo(p) > 32 || !p.hasLineOfSight(gelockt)) {
-				gelockt = p.level().getEntities(p, p.getBoundingBox().inflate(30, 16, 30), e -> e instanceof EnderMan && e.isAlive()
+			if (gelockt == null || !gelockt.isAlive() || gelockt.distanceTo(p) > LOCKWEITE || !p.hasLineOfSight(gelockt)) {
+				gelockt = p.level().getEntities(p, p.getBoundingBox().inflate(LOCKWEITE - 4, 24, LOCKWEITE - 4), e -> e instanceof EnderMan && e.isAlive()
 						&& !stur.contains(e.getId()) && p.hasLineOfSight(e)).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 				lockZeit = 0;
 			} else if (++lockZeit > 20 * 10) {
@@ -533,8 +536,41 @@ final class NetherSchritte {
 					&& !stur.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 		}
 
+		/** So weit weg darf ein Enderman sein, den er durch Anschauen herlockt (sie merken es bis 64 Blöcke). */
+		private static final double LOCKWEITE = 44;
+		private int wildSeit, vergeblich;
+
+		/** Sieht man ihn von diesem Platz aus, auch wenn darüber ein Dach ist? */
+		private static boolean vonHier(LocalPlayer p, BlockPos platz, Entity e) {
+			Vec3 auge = Vec3.atBottomCenterOf(platz).add(0, p.getEyeHeight(), 0), ziel = e.getEyePosition(), d = ziel.subtract(auge);
+			return d.y < d.horizontalDistance() * 0.18 && p.level().clip(new net.minecraft.world.level.ClipContext(auge, ziel, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+					net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+		}
+
+		/** Grob, wie mühsam es dorthin ist: Hoch und runter kostet im Wirrwald viel Zeit. */
+		private static double umweg(LocalPlayer p, BlockPos b) {
+			return Math.hypot(b.getX() - p.getX(), b.getZ() - p.getZ()) + 3 * Math.abs(b.getY() - p.getY());
+		}
+
+		/** Schild, gutes Schwert und genug Leben: dann schlägt er einen Enderman im offenen Kampf, ohne viel abzubekommen. */
+		private static boolean stark(LocalPlayer p) {
+			return p.getOffhandItem().is(Items.SHIELD) && p.getHealth() >= 12 && (Werkbank.hat(p, s -> s.is(Items.IRON_SWORD) || s.is(Items.DIAMOND_SWORD) || s.is(Items.NETHERITE_SWORD)));
+		}
+
+		private void sagen(String was, LocalPlayer p) {
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("PERLEN {}: {} d={} sieht={} hp={}", was, ziel == null ? null : ziel.blockPosition(),
+						ziel == null ? -1 : (int) ziel.distanceTo(p), ziel != null && p.hasLineOfSight(ziel), p.getHealth());
+			}
+		}
+
 		void aufgeben(Entity e) {
 			stur.add(e.getId());
+		}
+
+		/** Diesen eine Weile nicht mehr suchen. */
+		void lassen(Entity e) {
+			lassen.add(e.getId());
 		}
 
 		boolean aufgegeben(Entity e) {
@@ -576,23 +612,36 @@ final class NetherSchritte {
 			}
 			if (ziel != null) {
 				if (ticks - zielSeit > 20 * 40) {
+					sagen("zu lange", p);
 					lassen.add(ziel.getId());
 					ziel = null;
 					Reise.stopp();
 					return null;
 				}
 				was = "sammelt Enderperlen (" + hab + "/" + Durchspielen.augenZiel() + ")";
-				boolean ruhig = !((EnderMan) ziel).isCreepy();
+				// Endermen merken den Blick auch von weitem und teleportieren sich dann her: nicht hinlaufen. Das Dach muss nur da stehen,
+				// wo man ihn von darunter sieht
+				boolean wild = ((EnderMan) ziel).isCreepy();
+				wildSeit = wild ? wildSeit + 1 : 0;
+				boolean ruhig = p.hasLineOfSight(ziel) && (!wild || ziel.distanceTo(p) > 8 && p.hurtTime == 0 && wildSeit < 40);
+				Entity z = ziel;
 				// Erst auf einen kleinen Turm an einer flachen Stelle: da oben kommen Endermen nicht an ihn heran
-				BlockPos altes = turm == null && ruhig && ziel.distanceTo(p) < 26 ? EnderDach.nahes(p, 14, 20 * 60) : null;
+				BlockPos altes = turm == null && ruhig && ziel.distanceTo(p) < LOCKWEITE ? EnderDach.nahes(p, 14, 20 * 60) : null;
+				if (altes != null && !vonHier(p, altes, z)) {
+					altes = null;
+				}
 				if (altes != null) {
 					turm = altes;
 					Reise.zu(turm, 0.4);
 					Reise.hoechstens(40);
 					zielSeit = ticks;
-				} else if (turm == null && ruhig && ziel.distanceTo(p) < 26 && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
+				} else if (turm == null && ruhig && ziel.distanceTo(p) < LOCKWEITE && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
 						&& tuerme.stream().noneMatch(x -> x.closerThan(p.blockPosition(), 14))) {
-					turm = HolBot.turmStelle(level, p.blockPosition(), 9);
+					turm = EnderDach.stelle(level, p.blockPosition(), 12, b -> vonHier(p, b, z));
+					if (turm == null && ziel.distanceTo(p) < 26 && !stark(p)) {
+						// Sieht man ihn von keinem guten Platz aus, tritt er eben kurz unter dem Dach heraus und lockt ihn
+						turm = EnderDach.stelle(level, p.blockPosition(), 12, b -> true);
+					}
 					if (turm != null) {
 						Reise.zu(turm, 0.4);
 						Reise.hoechstens(70);
@@ -606,10 +655,13 @@ final class NetherSchritte {
 					}
 					tuerme.add(turm);
 					boolean da = st == Reise.Stand.DA && p.blockPosition().closerThan(turm, 1.2);
+					sagen(da ? "am Bauplatz" : "Bauplatz nicht erreicht", p);
 					turm = null;
 					if (da) {
 						if (EnderDach.nahes(p, 2, 0) != null) {
 							EnderDach.nutzen(EnderDach.nahes(p, 2, 0));
+						} else if (stark(p)) {
+							tuerme.add(p.blockPosition()); // mit Schild und Schwert schafft er einen einzelnen ohne Dach: gleich hier anlocken
 						} else if (Griff.zaehlen(p, Werkbank::bauBlock) >= EnderDach.BLOECKE) {
 							EnderDach.bauen(p);
 						} else {
@@ -618,15 +670,20 @@ final class NetherSchritte {
 					}
 					return null;
 				}
-				if (ziel.distanceTo(p) > 14 || !p.hasLineOfSight(ziel)) {
+				if (ziel.distanceTo(p) > LOCKWEITE || !p.hasLineOfSight(ziel) || wildSeit > 20 * 6) { // wütend, kommt aber nicht her: hingehen
 					// Nur neu planen, wenn er weit weg gelaufen ist (sonst fängt er beim Graben immer wieder von vorn an)
 					if (!Reise.unterwegs() || zielOrt == null || !zielOrt.closerThan(ziel.blockPosition(), 9)) {
 						zielOrt = ziel.blockPosition();
-						Reise.zu(zielOrt, p.hasLineOfSight(ziel) || ziel.distanceTo(p) > 14 ? 8 : 2.5);
+						Reise.zu(zielOrt, wildSeit == 0 && (p.hasLineOfSight(ziel) || ziel.distanceTo(p) > 14) ? 8 : 2.5);
 						Reise.hoechstens(75); // keine langen Brücken über Lava, nur um einen Enderman zu holen
 						Reise.nurLaufen();
 					}
-					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					Reise.Stand st = Reise.tick(mc, p);
+					// Ganz nah, aber durch die Wand nicht zu sehen (oder er kommt einfach nicht): nicht ewig danebenstehen
+					vergeblich = st == Reise.Stand.LAEUFT ? 0 : vergeblich + 1;
+					if (st == Reise.Stand.KEIN_WEG || vergeblich > 40) {
+						sagen(vergeblich > 40 ? "nah, kommt aber nicht" : "kein Weg", p);
+						vergeblich = 0;
 						lassen.add(ziel.getId());
 						ziel = null;
 					}
@@ -634,8 +691,18 @@ final class NetherSchritte {
 				}
 				Reise.stopp();
 				HolBot.tastenLos(mc);
-				// Ohne Turm nur, wenn er fit ist und es ein einzelner ist
-				if (p.getHealth() < 17 || !besucht.isEmpty() || level.getEntities(p, p.getBoundingBox().inflate(20), e -> e instanceof EnderMan).size() > 1) {
+				if (wild) {
+					// Schon wütend: Solange man ihn ansieht, bleibt er stehen. Also nach unten schauen, dann kommt er
+					was = "lässt den Enderman kommen";
+					HolBot.nimm(p, st -> st.is(net.minecraft.tags.ItemTags.SWORDS));
+					Vec3 d = ziel.position().subtract(p.position());
+					Mensch.drehen(p, (float) Math.toDegrees(Math.atan2(-d.x, d.z)), 60F, 20F);
+					return null;
+				}
+				// Ohne Turm nur, wenn er fit ist, es ein einzelner ist und neben ihm kein Abgrund und keine Lava ist
+				if (p.getHealth() < (stark(p) ? 14 : 17) || !HolBot.ohneAbgrund(level, p.blockPosition(), stark(p) ? 2 : 3)
+						|| level.getEntities(p, p.getBoundingBox().inflate(14), e -> e instanceof EnderMan && Gesehen.wesen(p, e)).size() > (stark(p) ? 3 : 1)) {
+					sagen("ohne Turm zu gefährlich", p);
 					lassen.add(ziel.getId());
 					ziel = null;
 					return null;
@@ -647,7 +714,11 @@ final class NetherSchritte {
 			List<BlockPos> l = nebenbei(p, 80, 200, s -> s.is(Blocks.WARPED_NYLIUM), (w, b) -> (b.getX() & 7) == 0 && (b.getZ() & 7) == 0 && w.getBlockState(b.above()).isAir());
 			if (l != null && l.size() >= 4) {
 				if (wald == null) {
-					wald = l.stream().filter(b -> besucht.stream().noneMatch(x -> x.closerThan(b, 24))).findFirst().orElse(null);
+					// Am liebsten dorthin, wo es eben ist (Platz für ein Dach, kein Abgrund) und wo er nicht erst hochklettern muss
+					List<BlockPos> neu = l.stream().filter(b -> besucht.stream().noneMatch(x -> x.closerThan(b, 24)))
+							.filter(b -> umweg(p, b) < 75).sorted(java.util.Comparator.comparingDouble(b -> umweg(p, b))).limit(12).toList();
+					wald = neu.stream().filter(b -> EnderDach.stelle(level, b.above(), 5, x -> true) != null).findFirst()
+							.orElse(neu.isEmpty() ? null : neu.get(0));
 					if (wald == null) {
 						besucht.clear(); // alles abgelaufen: nochmal von vorn, Endermen kommen nach
 					} else {

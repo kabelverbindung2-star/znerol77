@@ -600,6 +600,9 @@ final class Reise {
 
 	static void starten(Ziel z) {
 		stopp();
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE los nach {} von {}", z.fern(), StackWalker.getInstance().walk(st -> st.skip(1).limit(4).map(x -> x.getMethodName() + ":" + x.getLineNumber()).toList()));
+		}
 		SPERREN.clear();
 		fehlversuche = 0;
 		fehltBau = false;

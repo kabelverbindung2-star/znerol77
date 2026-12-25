@@ -236,8 +236,8 @@ final class BotKampf {
 		}
 		double d = p.distanceTo(ziel);
 		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
-			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("KAMPF {} id={} zhp={} reakt={} d={} dy={} schild={} blockt={} taste={} ladung={} brennt={} feuer={} hp={} neben={}", ziel.getType().toShortString(), ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, reaktion, String.format("%.1f", d),
-					String.format("%.1f", ziel.getY() - p.getEyeY()), p.isUsingItem(), p.isBlocking(), mc.options.keyUse.isDown(), String.format("%.2f", p.getAttackStrengthScale(0.5F)), ziel.isOnFire(), p.isOnFire(), p.getHealth(), p.getOffhandItem().getItem());
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("KAMPF {} id={} zhp={} reakt={} d={} dy={} schild={} blockt={} taste={} ladung={} brennt={} hieb={} hp={} hand={}", ziel.getType().toShortString(), ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, reaktion, String.format("%.1f", d),
+					String.format("%.1f", ziel.getY() - p.getEyeY()), p.isUsingItem(), p.isBlocking(), mc.options.keyUse.isDown(), String.format("%.2f", p.getAttackStrengthScale(0.5F)), ziel.isOnFire(), p.tickCount - hieb, p.getHealth(), p.getMainHandItem().getItem());
 		}
 		boolean spieler = ziel instanceof Player;
 
@@ -313,6 +313,19 @@ final class BotKampf {
 		// Schild gegen gespannte Bögen, explodierende Creeper und Spieler, während wir noch nicht schlagen können
 		boolean bereit = p.getAttackStrengthScale(0.5F) >= 0.92F;
 		boolean schild = p.getOffhandItem().is(Items.SHIELD) && blockenSinnvoll(p, ziel, d, bereit);
+		boolean ender = ziel instanceof net.minecraft.world.entity.monster.EnderMan;
+		if (ender) {
+			// Im Takt: Er schlägt einmal pro Sekunde. Den Schlag mit dem Schild abfangen, dann ist Zeit für ein bis zwei eigene
+			takt((LivingEntity) ziel, p);
+			schild = p.getOffhandItem().is(Items.SHIELD) && Endermen.boese((net.minecraft.world.entity.monster.EnderMan) ziel) && d < 14
+					&& (d > 3.6 || p.tickCount - hieb > 8);
+			if (schild && d < 3.6 && p.tickCount - schildSeit > 50) {
+				schild = false; // er schlägt gerade gar nicht zu
+			}
+		}
+		if (!schild || d >= 3.6) {
+			schildSeit = p.tickCount;
+		}
 		if (schild) {
 			mc.options.keyUse.setDown(true);
 			schildFrei = 2;
@@ -340,14 +353,14 @@ final class BotKampf {
 			return;
 		}
 		if (klickWarten < 0) {
-			klickWarten = aura ? 0 : monster ? Mensch.ticks(0, 1) : Mensch.ticks(0, 3); // nicht jeder Klick im gleichen Takt
+			klickWarten = aura ? 0 : monster || ender ? Mensch.ticks(0, 1) : Mensch.ticks(0, 3); // nicht jeder Klick im gleichen Takt
 		}
 		if (klickWarten-- > 0) {
 			return;
 		}
 		// Kritischer Treffer: springen und im Fallen schlagen. Gegen Spieler manchmal lieber Sprint-Schlag (Rückstoß).
 		boolean kopfFrei = p.level().getBlockState(p.blockPosition().above(2)).getCollisionShape(p.level(), p.blockPosition().above(2)).isEmpty();
-		boolean krit = kopfFrei && !monster && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		boolean krit = kopfFrei && !monster && !ender && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
@@ -358,7 +371,7 @@ final class BotKampf {
 		mc.options.keyJump.setDown(false);
 		kritWarten = 0;
 		klickWarten = -1;
-		if (!monster && !aura && Mensch.chance(0.04)) {
+		if (!monster && !ender && !aura && Mensch.chance(0.04)) {
 			p.swing(InteractionHand.MAIN_HAND); // auch ein guter Spieler verfehlt mal
 			return;
 		}
@@ -405,7 +418,9 @@ final class BotKampf {
 	}
 
 	private static void neuerKoerperPunkt(Entity ziel) {
-		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * Mensch.zufall(0.5, 0.88), Mensch.zufall(-0.15, 0.15));
+		// Endermen auf Bauch und Beine: Schaut man ihnen aus der Nähe in die Augen, teleportieren sie sich weg
+		boolean lang = ziel instanceof net.minecraft.world.entity.monster.EnderMan;
+		koerperPunkt = new Vec3(Mensch.zufall(-0.15, 0.15), ziel.getBbHeight() * (lang ? Mensch.zufall(0.3, 0.52) : Mensch.zufall(0.5, 0.88)), Mensch.zufall(-0.15, 0.15));
 		punktWechsel = Mensch.ticks(60, 120);
 	}
 
@@ -417,6 +432,24 @@ final class BotKampf {
 	}
 
 	private static int seitlich;
+	private static int hieb = -100, hiebVon = -1, schildSeit;
+	private static boolean schwang;
+
+	/** Merkt sich, wann dieses Monster zuletzt ausgeholt hat (die Armbewegung sieht man). */
+	private static void takt(LivingEntity e, LocalPlayer p) {
+		if (hiebVon != e.getId() || hieb > p.tickCount) {
+			hiebVon = e.getId();
+			hieb = -100;
+			schwang = false;
+		}
+		if (e.swinging && (!schwang || e.swingTime <= 0)) {
+			hieb = p.tickCount;
+		}
+		schwang = e.swinging;
+		if (p.hurtTime > 0 && p.hurtTime == p.hurtDuration && e.distanceTo(p) < 4) {
+			hieb = p.tickCount; // gerade getroffen worden: ab jetzt wieder eine Sekunde bis zum nächsten
+		}
+	}
 
 	private static void aufAbstand(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
 		double arm = Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition()));
@@ -473,6 +506,7 @@ final class BotKampf {
 		}
 		mc.options.keySprint.setDown(vor && p.getFoodData().getFoodLevel() > 6);
 		mc.options.keyJump.setDown(p.isInWater() || p.onGround() && p.horizontalCollision && (vor || zurueck) && Lage.stufeVor(p, vor ? hin : hin.scale(-1)));
+		Rand.weg(mc, p, ziel, d);
 	}
 
 	private static boolean wand(LocalPlayer p, Vec3 d) {
@@ -530,6 +564,7 @@ final class BotKampf {
 		} else if (kritWarten == 0) {
 			mc.options.keyJump.setDown(false);
 		}
+		Rand.weg(mc, p, ziel, d);
 	}
 
 	private static boolean blockenSinnvoll(LocalPlayer p, Entity ziel, double d, boolean bereit) {

@@ -1758,6 +1758,16 @@ final class HolBot {
 			Schutz.starten(p);
 			return;
 		}
+		// Ein wütender Enderman: erst zu Ende kämpfen, dann alles andere
+		if (!basenLauf && phase != Phase.TURM && turmPlatz == null && !Stellung.steht(p) && (monsterJagd || fortschritt || Einstellungen.BOT_MONSTER.wert() == 3)
+				&& EnderDuell.tick(mc, p)) {
+			if (phase == Phase.ESSEN) {
+				phase = Phase.SUCHEN;
+			}
+			oben(p, "kämpft gegen Enderman", ChatFormatting.RED);
+			unterbrochen = true;
+			return;
+		}
 		if (phase != Phase.TURM) {
 			Schutz.ausweichen(mc, p); // Pfeilen ausweichen
 		}
@@ -1806,7 +1816,9 @@ final class HolBot {
 			return;
 		}
 		// Ohne Waffe oder schwach: richtig weg von dem Monster und woanders weitermachen (nicht 10 Blöcke und zurück)
-		if (fluchtTick(mc, p, level, monster, nah)) {
+		boolean enderNah = monster instanceof net.minecraft.world.entity.monster.EnderMan && nah < 6 && zornigerEnderman(p, 7) && p.getOffhandItem().is(Items.SHIELD)
+				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES)); // vor dem hilft Weglaufen nicht, er teleportiert hinterher
+		if (!enderNah && fluchtTick(mc, p, level, monster, nah)) {
 			unterbrochen = true;
 			return;
 		}
@@ -2856,8 +2868,11 @@ final class HolBot {
 	private static List<BlockPos> sichtbareZiele(ClientLevel level, LocalPlayer p, int radius, int max) {
 		BlockPos mitte = p.blockPosition();
 		List<BlockPos> kandidaten = new ArrayList<>();
+		boolean duenn = duennerBoden(p);
 		for (BlockPos pos : BlockPos.betweenClosed(mitte.offset(-radius, -8, -radius), mitte.offset(radius, 8, radius))) {
 			if (sammelBlock.test(level.getBlockState(pos)) && !UNERREICHBAR.contains(pos)
+					// Auf einer Brücke nicht den Block abbauen, auf dem er steht
+					&& !(duenn && pos.getY() < mitte.getY() && Math.abs(pos.getX() - mitte.getX()) < 2 && Math.abs(pos.getZ() - mitte.getZ()) < 2)
 					// Das eigene Feld ernten und die eigenen Kisten benutzen darf er
 					&& !(art == Art.FARM || art == Art.VERSTAUEN ? Gemerkt.schutz(pos.getX(), pos.getZ()) : Gemerkt.schutz(pos)) && !(art != Art.VERSTAUEN && Gemerkt.gemieden(pos)) && freiLiegend(level, pos)
 					&& (art == Art.VERSTAUEN || !anLava(level, pos) && !Lernen.meiden(pos))) {
@@ -4169,7 +4184,7 @@ final class HolBot {
 		return bis != null && e.level().getGameTime() < bis;
 	}
 
-	private static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
+	static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
 		ohneTreffer = p.hurtTime > 0 || monster instanceof net.minecraft.world.entity.LivingEntity l && l.hurtTime > 0 ? 0 : ohneTreffer + 1;
 		if (ohneTreffer > 20 * 15) {
 			ohneTreffer = 0;
@@ -4388,6 +4403,10 @@ final class HolBot {
 		if (!stark && nahkampf < 3 && p.getHealth() > 9) {
 			return false;
 		}
+		if (nahkampf < 2 && monster instanceof net.minecraft.world.entity.monster.EnderMan && p.getOffhandItem().is(Items.SHIELD) && p.getHealth() > 7
+				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES))) {
+			return false; // beim Hochbauen ist er wehrlos und ein Enderman ist sofort da: einen einzelnen mit Schild und Schwert schlagen
+		}
 		BlockPos f = p.blockPosition();
 		for (int i = 2; i <= 5; i++) {
 			if (!frei((ClientLevel) p.level(), f.above(i))) {
@@ -4418,6 +4437,10 @@ final class HolBot {
 
 	/** Guter Platz für einen Kampf-Turm: flach rundherum, damit Monster nah herankommen, aber nirgends höher stehen. */
 	static BlockPos turmStelle(ClientLevel level, BlockPos um, int weite) {
+		return turmStelle(level, um, weite, b -> true);
+	}
+
+	static BlockPos turmStelle(ClientLevel level, BlockPos um, int weite, Predicate<BlockPos> passt) {
 		BlockPos beste = null;
 		double best = 1e9;
 		for (BlockPos b : BlockPos.betweenClosed(um.offset(-weite, -3, -weite), um.offset(weite, 3, weite))) {
@@ -4438,12 +4461,35 @@ final class HolBot {
 					}
 				}
 			}
-			if (gut) {
+			if (gut && passt.test(b)) {
 				best = k;
 				beste = b.immutable();
 			}
 		}
 		return beste;
+	}
+
+	/** Geht es im Umkreis nirgends tief hinunter oder in Lava? Ein Treffer schleudert einen leicht ein paar Blöcke weit. */
+	static boolean ohneAbgrund(ClientLevel level, BlockPos b, int weite) {
+		for (int x = -weite; x <= weite; x++) {
+			for (int z = -weite; z <= weite; z++) {
+				if (x * x + z * z > weite * weite + 1) {
+					continue;
+				}
+				boolean boden = false;
+				for (int i = -2; i <= 5 && !boden; i++) {
+					BlockPos n = b.offset(x, -i, z);
+					if (level.getFluidState(n).is(net.minecraft.tags.FluidTags.LAVA)) {
+						return false;
+					}
+					boden = i >= 0 && !frei(level, n) || i < 0 && !frei(level, n) && !frei(level, n.above());
+				}
+				if (!boden) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/** Baut einen Kampf-Turm, wenn hier Platz ist (für Schritte wie "Enderperlen"). */
