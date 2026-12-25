@@ -2391,12 +2391,15 @@ final class HolBot {
 		// Sachen altern nur, solange jemand in der Nähe ist. Liegen sie tief unten, braucht er zuerst wieder Werkzeug
 		boolean tief = todOrt != null && todWelt == net.minecraft.world.level.Level.OVERWORLD && todOrt.getY() < 52;
 		int[] tor = Durchspielen.merk(mc).portalOben;
+		// Im Nether altern sie nicht, solange keiner da ist. Ohne Rüstung dorthin zurück wäre gleich der nächste Tod: erst neu ausrüsten
+		boolean drueben = todWelt == net.minecraft.world.level.Level.NETHER;
 		tief |= todOrt != null && todWelt == net.minecraft.world.level.Level.NETHER && tor != null && tor[1] < 52;
 		if (rueckwegOffen && todOrt != null && todWelt == mc.level.dimension() && !p.blockPosition().closerThan(todOrt, 1500)) {
 			rueckwegOffen = false; // viel zu weit: neu besorgen geht schneller
 			melden("Meine Sachen liegen zu weit weg. Ich besorge alles neu.", false);
 		}
-		if (rueckwegOffen && todOrt != null && mc.level.getGameTime() - todZeit < 20 * 60 * 40
+		if (rueckwegOffen && todOrt != null && (drueben || mc.level.getGameTime() - todZeit < 20 * 60 * 40)
+				&& (!drueben || mc.level.dimension() != net.minecraft.world.level.Level.OVERWORLD || p.getArmorValue() >= 12 && stufe(p, "_sword") >= 3)
 				&& (!tief || stufe(p, "_pickaxe") >= 2 && stufe(p, "_sword") >= 2)) {
 			if (tief && stufe(p, "_pickaxe") == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
@@ -2404,7 +2407,7 @@ final class HolBot {
 			}
 			// Mit leerem Magen und ohne Rüstung in den Nether wäre gleich der nächste Tod. Die Sachen altern dort nicht, solange keiner da ist
 			if (todWelt == net.minecraft.world.level.Level.NETHER && mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD
-					&& (zaehlen(p, s -> istEssen(s)) < 4 || p.getHealth() < 10 && p.getFoodData().getFoodLevel() < 18) && rueckwegJagd < 3) {
+					&& (zaehlen(p, s -> istEssen(s)) < 8 || p.getHealth() < 10 && p.getFoodData().getFoodLevel() < 18) && rueckwegJagd < 3) {
 				plan.add(new Object[] {"Essen für den Rückweg", (Runnable) () -> {
 					rueckwegJagd++;
 					jagenStarten(7);

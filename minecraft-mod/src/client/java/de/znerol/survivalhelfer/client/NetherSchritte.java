@@ -297,6 +297,23 @@ final class NetherSchritte {
 		private BlockPos ziegel;
 		private boolean zurLohe;
 		private int rueckkehr, umsehen;
+		private int nestVersuche, nestWarten;
+		private boolean nestNeu;
+
+		/** Die Mitte der Stellen, an denen er Lohen gesehen hat. */
+		private static BlockPos nest(Durchspielen.Merk m) {
+			if (m.lohen.isEmpty()) {
+				return null;
+			}
+			int x = 0, y = 0, z = 0;
+			for (int[] o : m.lohen) {
+				x += o[0];
+				y += o[1];
+				z += o[2];
+			}
+			int n = m.lohen.size();
+			return new BlockPos(x / n, y / n, z / n);
+		}
 		private int leer;
 
 		private static boolean warDa(Durchspielen.Merk m, BlockPos b) {
@@ -483,6 +500,40 @@ final class NetherSchritte {
 				}
 				return null;
 			}
+			// Hier irgendwo flogen Lohen: rundherum nachsehen und ihnen auflauern, bevor er eine neue Festung sucht
+			BlockPos nest = nest(m);
+			if (nest != null && nestVersuche < 7 && nest.closerThan(p.blockPosition(), 900)) {
+				if (nestVersuche == 0 && !nestNeu) {
+					nestNeu = true;
+					m.festungTeile.removeIf(x -> Durchspielen.ort(x).closerThan(nest, 30)); // mit frischem Blick noch einmal
+				}
+				if (nestWarten > 0) {
+					nestWarten--;
+					was = "wartet, ob hier wieder Lohen auftauchen";
+					Reise.stopp();
+					HolBot.tastenLos(mc);
+					Mensch.drehen(p, p.getYRot() + 4, nestWarten % 80 > 40 ? -14F : 8F, 8F);
+					if (nestWarten == 0) {
+						umsehen = 36;
+					}
+					return null;
+				}
+				was = "geht dahin, wo er Lohen gesehen hat";
+				if (!Reise.unterwegs()) {
+					BlockPos z = nest.offset(nestVersuche == 0 ? 0 : (int) (Math.random() * 25) - 12, nestVersuche % 3 == 2 ? 4 : 0, nestVersuche == 0 ? 0 : (int) (Math.random() * 25) - 12);
+					Reise.zu(z, 6);
+					Reise.hoechstens(400);
+				}
+				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					nestVersuche++;
+					nestWarten = 20 * 6;
+				}
+				return null;
+			}
+			if (nest != null && nestVersuche >= 7) {
+				m.lohen.clear();
+				Durchspielen.speichern();
+			}
 			// Er war schon einmal in einer Festung: wieder dorthin, statt eine neue zu suchen
 			if (m.festung != null && rueckkehr < 3) {
 				BlockPos f = Durchspielen.ort(m.festung);
@@ -633,7 +684,9 @@ final class NetherSchritte {
 
 		/** Welchen Teil der Festung als Nächstes? Gänge und Brücken ablaufen, nicht an Mauern und Pfeilern graben. Der Spawner steht oben auf einer Plattform. */
 		private void teilWaehlen(LocalPlayer p, ClientLevel level, Durchspielen.Merk m, List<BlockPos> l) {
+			BlockPos nest = nest(m);
 			ziegel = l.stream().filter(b -> begehbar(level, b) && !warDa(m, b)).min(Comparator.comparingDouble(b -> Math.sqrt(b.distToCenterSqr(p.position()))
+					+ (nest == null ? 0 : 0.8 * Math.sqrt(b.distSqr(nest)))
 					+ (b.getY() + 1 > p.getY() ? 1 : 3) * Math.abs(b.getY() + 1 - p.getY()))).orElse(null);
 			if (Boolean.getBoolean("holbot.debug")) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("FEST {} Stellen, {} neu, nächste {}", l.size(), l.stream().filter(b -> !warDa(m, b)).count(), ziegel);

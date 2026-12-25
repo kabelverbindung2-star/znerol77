@@ -59,6 +59,8 @@ final class Durchspielen {
 		/** Wo er zuletzt in der Netherfestung war, und welche Teile er schon abgesucht hat. */
 		int[] festung;
 		List<int[]> festungTeile = new ArrayList<>();
+		/** Wo er zuletzt Lohen gesehen hat (solange er den Spawner nicht kennt). */
+		List<int[]> lohen = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
 		List<int[]> lava = new ArrayList<>();
 		/** Wasser, das er unterwegs gesehen hat (für den Eimer). */
@@ -95,6 +97,22 @@ final class Durchspielen {
 	}
 
 	/** Unterwegs Wasser gesehen: merken, für das Netherportal braucht er später einen vollen Eimer. */
+	/** Lohen fliegen nicht weit weg vom Spawner: jede, die er sieht, ist eine Spur. */
+	static void loheGesehen(Minecraft mc, BlockPos b) {
+		Merk m = merk(mc);
+		if (!an || m.spawner != null || m.lohen.stream().anyMatch(x -> ort(x).closerThan(b, 5))) {
+			return;
+		}
+		if (!m.lohen.isEmpty() && !ort(m.lohen.get(0)).closerThan(b, 80)) {
+			m.lohen.clear(); // eine andere Festung
+		}
+		m.lohen.add(ort(b));
+		if (m.lohen.size() > 12) {
+			m.lohen.remove(0);
+		}
+		speichern();
+	}
+
 	static void wasserGesehen(ClientLevel level, BlockPos b) {
 		if (!an || !level.getFluidState(b).isSource() || !level.getBlockState(b.above()).isAir()) {
 			return;
@@ -273,7 +291,8 @@ final class Durchspielen {
 
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
-		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= 4;
+		// Die Diamantspitzhacke braucht er nur für den Obsidian. Steht das Portal schon (z. B. nach einem Tod), reicht Eisen
+		return geruestet(p) && HolBot.stufe(p, "_pickaxe") >= (netherit == 0 && merk(Minecraft.getInstance()).portalOben != null ? 3 : 4);
 	}
 
 	private static int nachruesten;
@@ -390,11 +409,13 @@ final class Durchspielen {
 		if (Griff.zaehlen(p, Werkbank::bauBlock) < 96) {
 			plan.add(new Object[] {"Bau-Blöcke", "stein 96"});
 		}
-		if (!tief && !ruten && frei(plan) && Fernwaffe.planen(p, plan)) {
+		// Bogen und Goldstiefel liegen noch bei seinen Sachen im Nether: nicht alles doppelt besorgen
+		boolean drueben = m.tod != null && m.tod[3] == 1;
+		if (!drueben && !tief && !ruten && frei(plan) && Fernwaffe.planen(p, plan)) {
 			return true;
 		}
 		// Goldene Stiefel: dann greifen Piglins im Nether nicht an. Klappt es nicht, geht es auch ohne
-		if (hat(p, Items.GOLDEN_BOOTS) == 0 && !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS)) {
+		if (!drueben && hat(p, Items.GOLDEN_BOOTS) == 0 && !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS)) {
 			if (hat(p, Items.GOLD_INGOT) >= 4) {
 				plan.add(new Object[] {"Goldstiefel", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.GOLDEN_BOOTS, 1)), "Goldstiefel")});
 			} else if (hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && Werkbank.hat(p, Ofen::brennstoff)) {
@@ -438,7 +459,7 @@ final class Durchspielen {
 			schritt(plan, "Netherportal bauen", PortalBauen::new);
 		} else if (tief && jagen != null) {
 			plan.add(jagen);
-		} else if (!ruten && frei(plan) && Fernwaffe.warten(p)) {
+		} else if (!drueben && !ruten && frei(plan) && Fernwaffe.warten(p)) {
 			schritt(plan, "Auf die Nacht warten (Bogen und Pfeile)", Fernwaffe.Abend::new);
 		} else {
 			schritt(plan, "In den Nether", () -> new NetherSchritte.DurchPortal(true));

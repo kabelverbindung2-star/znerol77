@@ -494,7 +494,7 @@ final class Schutz {
 			fitSeit = fit ? fitSeit + 1 : 0;
 			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
 			// Wieder gesund und bewaffnet: nicht ewig warten, sondern hinaus und kämpfen
-			if (ticks > 20 * (fit ? 0 : heilt ? 75 : 20) && (ticks > 20 * 60 * 4 || waffe && fitSeit > 20 * 20 || ticks % 10 == 0 && obenFrei(p))) {
+			if (ticks > 20 * (fit ? 0 : heilt ? 75 : 20) && (ticks > 20 * 60 * (heilt ? 4 : 1) || waffe && fitSeit > 20 * 20 || ticks % 10 == 0 && obenFrei(p))) {
 				stufe = hin != null ? Stufe.AUFBRECHEN : Stufe.AUF;
 				ticks = 0;
 			}

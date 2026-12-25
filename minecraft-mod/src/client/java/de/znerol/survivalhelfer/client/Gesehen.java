@@ -68,6 +68,13 @@ final class Gesehen {
 			float yaw = p.getYRot() + (float) ((Math.random() - 0.5) * 95), pitch = Mth.clamp(p.getXRot() + (float) ((Math.random() - 0.5) * 65), -90, 90);
 			strahl(mc.level, auge, auge.add(Vec3.directionFromRotation(pitch, yaw).scale(weit)), null, da);
 		}
+		if (p.tickCount % 20 == 0 && mc.level.dimension() == net.minecraft.world.level.Level.NETHER) {
+			for (net.minecraft.world.entity.Entity e : mc.level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), x -> x instanceof net.minecraft.world.entity.monster.Blaze && x.isAlive())) {
+				if (wesen(p, e)) {
+					Durchspielen.loheGesehen(mc, e.blockPosition());
+				}
+			}
+		}
 		if (p.tickCount % 200 == 0) {
 			WESEN.values().removeIf(t -> Math.abs(p.tickCount - t) > 20 * 600);
 		}
