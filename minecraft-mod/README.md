@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.72.0: **Neu in 1.72.0:** Das Menü hat jetzt Spalten: Jede Zeile hat ihren Schalter, Rechtsklick klappt die Einstellungen direkt darunter auf (Regler, Taste, Schalter). Die anderen Ansichten gibt es weiter, umschalten mit Tab. Die Anzeigen im Spiel sind ruhiger.
+
+**`!haus bewohner`:** Der Hol-Bot holt einen Dorfbewohner nach Hause. Er setzt ihn in ein Boot, zieht es an einer Leine heim, baut einen Zaun und stellt einen Arbeitsblock dazu. Danach geht `!hol handeln` direkt am Haus.
   - **Neu in 1.71.0: **Neu in 1.71.0:** Das Menü hat ein neues Aussehen: Reiter oben, darunter ruhige Karten mit Schaltern und kurzer Erklärung.
 Mit Tab (oder unter Einstellungen → Ansicht) wechselst du zwischen Reitern, Spalten und Karten.
 Unter „Einstellungen“ gibt es jetzt Configs: Speichere, was an ist und wie es eingestellt ist, und lade es später mit einem Klick.

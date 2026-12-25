@@ -22,6 +22,7 @@ final class Befehle {
 			{"!hol pvp / !hol spieler <Name>", "gegen Spieler kämpfen (nur freigegebene Server)"},
 			{"!haus", "baut ein Haus mit Kisten, Ofen, Fackeln und Weizenfeld (holt alles selbst)"},
 			{"!haus besser", "macht das Haus schöner: Holzboden, Fenster, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohrbeet, Bücherregale um den Zaubertisch"},
+			{"!haus bewohner", "holt einen Dorfbewohner aus dem nächsten Dorf nach Hause (im Boot an der Leine) und baut einen Zaun und einen Arbeitsblock dazu"},
 			{"!haus dorf", "sucht ein Dorf und baut das Haus daneben (die Häuser der Dorfbewohner bleiben ganz)"},
 			{"!haus zaubern", "baut einen Zaubertisch ins Haus und verzaubert deine gute Ausrüstung"},
 			{"!haus neu", "vergisst das alte Haus und baut woanders ein neues"},

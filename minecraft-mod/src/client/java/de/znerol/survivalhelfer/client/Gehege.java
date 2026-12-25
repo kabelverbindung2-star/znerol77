@@ -198,12 +198,12 @@ final class Gehege {
 		}
 	}
 
-	private static Item ding(String id) {
+	static Item ding(String id) {
 		return BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(id));
 	}
 
 	/** Holzart, von der er genug für so viele Bretter hat (als Bretter gezählt), oder null. */
-	private static Item holz(LocalPlayer p, int bretter) {
+	static Item holz(LocalPlayer p, int bretter) {
 		Map<Item, Integer> n = new HashMap<>();
 		for (int i = 0; i < 36; i++) {
 			ItemStack s = p.getInventory().getItem(i);

@@ -266,7 +266,7 @@ public final class HelferHud {
 		for (String zeile : zeilen) {
 			breite = Math.max(breite, Stil.breite(zeile));
 		}
-		return new int[] {breite + 14, zeilen.size() * ZEILE};
+		return HelferMenu.ruhig() ? new int[] {breite + 24, zeilen.size() * ZEILE + 6} : new int[] {breite + 14, zeilen.size() * ZEILE};
 	}
 
 	/** Linke obere Ecke eines Blocks. fx und fy gehen von 0 (links/oben) bis 1 (rechts/unten). */
@@ -286,6 +286,21 @@ public final class HelferHud {
 		boolean rechts = fx > 0.5F;
 		int y = ecke[1];
 		int n = 0;
+		if (HelferMenu.ruhig()) { // eine ruhige Karte statt einzelner Streifen
+			if (!zeilen.isEmpty()) {
+				Stil.rund(g, ecke[0], y, ecke[0] + groesse[0], y + groesse[1], 8, 0xE0171916);
+			}
+			for (String zeile : zeilen) {
+				float zy = y + 3 + n * ZEILE;
+				if (farbe == 0) {
+					Stil.rund(g, ecke[0] + 8, zy + 5, ecke[0] + 11, zy + 8, 1.5F, HelferMenu.AKZENT);
+				}
+				Stil.text(g, zeile, ecke[0] + (farbe == 0 ? 16 : 11), zy + 3, farbe == 0 || farbe == 0xFFF4F4F5 ? n == 0 || farbe == 0 ? 0xFFE9EBE6 : 0xFFB4B8AF : farbe);
+				n++;
+			}
+			besetzt(ecke[0], ecke[1], ecke[0] + groesse[0], ecke[1] + groesse[1]);
+			return new int[] {ecke[0], ecke[1], groesse[0], groesse[1]};
+		}
 		for (String zeile : zeilen) {
 			int breite = Stil.breite(zeile) + 12;
 			int x = rechts ? ecke[0] + groesse[0] - breite : ecke[0];
@@ -458,7 +473,7 @@ public final class HelferHud {
 	}
 
 	private static void kasten(GuiGraphicsExtractor g, float x, float y, float b, float h, int farbe) {
-		Stil.rund(g, x, y, x + b, y + h, 4.5F, 0xDC0E0E13);
+		Stil.rund(g, x, y, x + b, y + h, 4.5F, HelferMenu.ruhig() ? 0xE0171916 : 0xDC0E0E13);
 		Stil.verlauf(g, x, y, x + b, y + h, 4.5F, Stil.deck(farbe, 0.22F), Stil.deck(farbe, 0.03F));
 		Stil.rahmen(g, x, y, x + b, y + h, 4.5F, Stil.deck(farbe, 0.65F));
 	}

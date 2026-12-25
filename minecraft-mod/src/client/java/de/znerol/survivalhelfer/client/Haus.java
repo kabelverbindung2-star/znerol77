@@ -53,6 +53,8 @@ final class Haus {
 	static boolean zaubern;
 	/** "!haus dorf": Das Haus soll neben ein Dorf. */
 	static boolean dorf;
+	/** "!haus bewohner": einen Dorfbewohner nach Hause holen. */
+	static boolean bewohner;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -78,6 +80,9 @@ final class Haus {
 		/** Frühere Häuser, Felder und Gehege (nach !haus neu): die baut er auch nicht ab. */
 		List<int[]> alt;
 		long gefuettert = -1000000;
+		/** Plätze mit einem Dorfbewohner im Boot (umzäunt), und wo der nächste hin soll. */
+		List<int[]> staende;
+		int[] standZiel;
 	}
 
 	private static Map<String, Merk> alle;
@@ -215,6 +220,11 @@ final class Haus {
 		if (m.alt != null) {
 			for (int[] a : m.alt) {
 				l.add(new Kasten(new BlockPos(a[0], a[1], a[2]), new BlockPos(a[3], a[4], a[5])));
+			}
+		}
+		if (m.staende != null) {
+			for (int[] a : m.staende) {
+				l.add(new Kasten(new BlockPos(a[0] - 2, a[1] - 1, a[2] - 2), new BlockPos(a[0] + 2, a[1] + 1, a[2] + 2)));
 			}
 		}
 		alte = l;
@@ -494,10 +504,13 @@ final class Haus {
 			verbessern(mc, p, m, plan);
 			beetPlanen(mc, p, m, plan);
 			regalePlanen(p, m, plan);
-			if (m.dorf != null) {
+			if (m.dorf != null || m.staende != null) {
 				Handel.planen(p, plan);
 			}
 			Gehege.planen(mc, p, m, plan);
+		}
+		if (bewohner && plan.stream().allMatch(x -> HolBot.gesperrt(mc, (String) x[0]))) {
+			Siedler.planen(mc, p, m, plan);
 		}
 		if (m.tisch != tischSteht(m, p)) {
 			m.tisch = !m.tisch;
@@ -564,9 +577,13 @@ final class Haus {
 	}
 
 	private static String ende(Merk m, LocalPlayer p) {
+		if (bewohner) {
+			String s = Siedler.offen(p);
+			return s != null ? "SCHLUSS! " + s : "GESCHAFFT! Beim Haus wohnt jetzt ein Dorfbewohner. Handeln: !hol handeln. Noch einen holen: !haus bewohner";
+		}
 		if (zaubern) {
 			if (!tischSteht(m, p)) {
-				return "GESCHAFFT! Den Zaubertisch bekomme ich gerade nicht fertig. Sag später nochmal !haus zaubern.";
+				return "SCHLUSS! Den Zaubertisch bekomme ich gerade nicht fertig. Sag später nochmal !haus zaubern.";
 			}
 			List<ItemStack> l = Zaubern.offen(p);
 			return "GESCHAFFT! " + (l.isEmpty() ? "Deine Ausrüstung ist verzaubert." : Zaubern.verzaubert + " Sachen verzaubert, " + l.size() + " noch offen"
@@ -638,6 +655,7 @@ final class Haus {
 	private static int kuhRunden, rohrRunden;
 
 	static void neuerLauf() {
+		Siedler.neuerLauf();
 		regaleAmAnfang = -1;
 		regaleSoll = 0;
 		kuhRunden = 0;
@@ -1167,7 +1185,7 @@ final class Haus {
 	static BlockPos wieseSuchen(ClientLevel level, Merk m, int r, double bestWert) {
 		BlockPos h = ort(m.mitte), beste = null;
 		Direction vor = tuer(m);
-		int aussen = r == 2 ? 14 : 30;
+		int aussen = r == 2 && !bewohner ? 14 : 30;
 		for (int x = -aussen; x <= aussen; x++) {
 			for (int z = -aussen; z <= aussen; z++) {
 				if (Math.max(Math.abs(x), Math.abs(z)) < 5 + r || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
@@ -1187,6 +1205,10 @@ final class Haus {
 								&& b.getZ() <= zaunKasten.b.getZ() + 1 || beetKasten != null && r != 1 && b.getX() >= beetKasten.a.getX() - 1 && b.getX() <= beetKasten.b.getX() + 1
 								&& b.getZ() >= beetKasten.a.getZ() - 1 && b.getZ() <= beetKasten.b.getZ() + 1) {
 							wert += 99; // da ist schon das Gehege oder das Beet
+							break;
+						}
+						if (!Siedler.frei(m, b)) {
+							wert += 99;
 							break;
 						}
 						if (feldKasten != null && b.getX() >= feldKasten.a.getX() - 1 && b.getX() <= feldKasten.b.getX() + 1 && b.getZ() >= feldKasten.a.getZ() - 1

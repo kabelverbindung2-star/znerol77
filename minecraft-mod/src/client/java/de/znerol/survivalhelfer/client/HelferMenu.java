@@ -528,7 +528,12 @@ public class HelferMenu extends SaskiaScreen {
 	}
 
 	/** 0 = Karten, 1 = Spalten (alle Bereiche nebeneinander), 2 = Reiter oben. */
-	static final Einstellungen.Zahl ANSICHT = new Einstellungen.Zahl("menue_stil", 0, 2, 2);
+	static final Einstellungen.Zahl ANSICHT = new Einstellungen.Zahl("menue_stil", 0, 2, 1);
+
+	/** Der ruhige Stil (Reiter-Ansicht): gilt auch für die Anzeigen im Spiel. */
+	static boolean ruhig() {
+		return ANSICHT.wert() != 0;
+	}
 
 	/** Das Menü in der eingestellten Ansicht. */
 	static net.minecraft.client.gui.screens.Screen neu() {
@@ -689,7 +694,7 @@ public class HelferMenu extends SaskiaScreen {
 		Stil.verlauf(g, x + 2, py + 15, x + 26, py + 39, 7, AKZENT, AKZENT2);
 		Stil.mitte(g, "S", x + 14, py + 22, 13.5F, true, 0xFFFFFFFF);
 		Stil.text(g, "Saskia Client", x + 33, py + 18, 11F, true, TEXT);
-		Stil.text(g, "Version 1.71.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
+		Stil.text(g, "Version 1.72.0 · 26.2", x + 33, py + 31, 7.5F, false, GRAU);
 
 		int y = py + 54;
 		List<Seite> seiten = alleSeiten(false);

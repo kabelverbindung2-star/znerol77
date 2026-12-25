@@ -344,11 +344,12 @@ final class HolBot {
 					+ "Ich bin bei " + Durchspielen.stand(mc, mc.player) + ". Sterbe ich oder stoppst du mich, geht es beim nächsten Mal da weiter. "
 					+ "Stoppen: !hol stop";
 		}
-		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu|zaubern|verzaubern|zaubertisch|((im|am|beim|neben dem|in einem|in ein) )?dorf( neu)?))?")) {
+		if (w.matches("(ein |eine )?(haus|base bauen|baue? (eine? )?(base|haus)|haus bauen)( (besser|verbessern|schöner|neu|zaubern|verzaubern|zaubertisch|(dorf)?bewohner|villager|händler|((im|am|beim|neben dem|in einem|in ein) )?dorf( neu)?))?")) {
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
 			}
-			boolean dorf = w.contains("dorf");
+			Haus.bewohner = w.matches(".*(bewohner|villager|händler)");
+			boolean dorf = w.contains("dorf") && !Haus.bewohner;
 			if (w.endsWith(" neu")) {
 				Haus.vergessen(mc);
 			} else if (dorf && Haus.merk(mc).mitte != null) {
@@ -376,6 +377,10 @@ final class HolBot {
 			if (Haus.zaubern) {
 				return "Modus \"Haus zaubern\": Steht das Haus noch nicht, baue ich es zuerst. Dann hole ich alles für einen Zaubertisch (Leder, Zuckerrohr, "
 						+ "Diamanten, Obsidian), Lapislazuli dazu, und verzaubere deine gute Ausrüstung. Das dauert. Stoppen: !hol stop";
+			}
+			if (Haus.bewohner) {
+				return "Modus \"Dorfbewohner holen\": Steht das Haus noch nicht, baue ich es zuerst. Dann hole ich einen Dorfbewohner aus dem nächsten Dorf: Ich setze ihn in ein Boot und ziehe "
+						+ "es an einer Leine nach Hause. Für die Leine brauche ich 5 Fäden. Das kann dauern. Stoppen: !hol stop";
 			}
 			if (Haus.dorf) {
 				return "Modus \"Haus am Dorf\": Ich suche ein Dorf und baue mein Haus daneben. Die Häuser der Dorfbewohner lasse ich ganz. Das kann dauern. Stoppen: !hol stop";
@@ -742,12 +747,12 @@ final class HolBot {
 		}
 		Reise.stopp();
 		mc.options.keyShift.setDown(false);
-		if (r.startsWith("GESCHAFFT!")) {
+		if (r.startsWith("GESCHAFFT!") || r.startsWith("SCHLUSS! ")) { // SCHLUSS: auch fertig, aber es hat nicht geklappt
 			Durchspielen.an = false; // Spiel durchgespielt (oder Haus fertig): nichts mehr planen
 			Haus.an = false;
 			Essen.an = false;
 			fortschritt = false;
-			stoppen(mc, r);
+			stoppen(mc, r.startsWith("SCHLUSS! ") ? r.substring(9) : r);
 		} else if (r.startsWith("!")) {
 			stoppen(mc, r.substring(1));
 		} else {
@@ -1276,6 +1281,8 @@ final class HolBot {
 
 	private static net.minecraft.client.gui.screens.Screen letztesFenster, deinMenue;
 	private static int menueRuhe;
+	/** Wann er zuletzt einen Block hinsetzen wollte (Millisekunden). */
+	static long gesetztUm;
 
 	/** Ein Fenster von dir (Client-Menü, Chat, Pause-Menü auf einem Server): dabei kann er weitermachen. */
 	static boolean deinFenster(Minecraft mc) {
@@ -1551,6 +1558,10 @@ final class HolBot {
 			if (phase == Phase.KISTE && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> fenster) {
 				ticks++;
 				kisteAusraeumen(mc, p, fenster);
+				return;
+			}
+			if (behaelterOffen(mc) && !(mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.InventoryScreen) && System.currentTimeMillis() - gesetztUm < 900) {
+				p.closeContainer(); // beim Bauen aus Versehen eine Werkbank oder Kiste aufgemacht
 				return;
 			}
 			if (blockiert(mc)) {

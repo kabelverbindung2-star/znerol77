@@ -1328,6 +1328,7 @@ final class Reise {
 		if (Mensch.schauen(p, punkt, 18F) && schrittTicks % 12 == 5) {
 			BlockHitResult h = Sicht.fadenkreuz(p);
 			if (h != null) {
+				HolBot.gesetztUm = System.currentTimeMillis();
 				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 				p.swing(InteractionHand.MAIN_HAND);
 			}
@@ -1372,10 +1373,12 @@ final class Reise {
 		mc.options.keyUp.setDown(false);
 		Mensch.drehen(p, p.getYRot(), 87F, 28F);
 		Mensch.halten(mc, p, Vec3.atBottomCenterOf(von)); // in der Luft über dem Block bleiben
+		mc.options.keyShift.setDown(Sicht.geht(level, von.below())); // auf einer Werkbank oder Kiste: geduckt, sonst geht sie auf
 		mc.options.keyJump.setDown(p.onGround() && p.getXRot() > 74F);
 		if (!p.onGround() && p.getY() > von.getY() + 1.02 && level.getBlockState(von).canBeReplaced()) {
 			BlockHitResult h = Sicht.fadenkreuz(p);
 			if (h != null && (h.getBlockPos().relative(h.getDirection()).equals(von) || h.getBlockPos().equals(von))) {
+				HolBot.gesetztUm = System.currentTimeMillis();
 				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 				p.swing(InteractionHand.MAIN_HAND);
 			}
@@ -1419,6 +1422,7 @@ final class Reise {
 		rueckwaerts(mc, p, von, nach);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below()) && p.tickCount % 4 == 0) {
+			HolBot.gesetztUm = System.currentTimeMillis();
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 		}
@@ -1468,6 +1472,7 @@ final class Reise {
 			}
 			BlockHitResult h = Sicht.fadenkreuz(p);
 			if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below())) {
+				HolBot.gesetztUm = System.currentTimeMillis();
 				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 				p.swing(InteractionHand.MAIN_HAND);
 				fest = art(level, nach.below()).typ == FEST;
@@ -1515,6 +1520,7 @@ final class Reise {
 		rueckwaerts(mc, p, von, nach);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below()) && schrittTicks % 3 == 0) {
+			HolBot.gesetztUm = System.currentTimeMillis();
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 		}

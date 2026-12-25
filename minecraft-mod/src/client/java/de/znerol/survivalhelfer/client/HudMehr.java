@@ -25,7 +25,9 @@ public final class HudMehr {
 	public static final Einstellungen.Zahl TASTEN = new Einstellungen.Zahl("tasten_anzeige", 0, 1, 0);
 	public static final Einstellungen.Zahl LEISTE = new Einstellungen.Zahl("status_leiste", 0, 1, 0);
 
-	private static final int GRUND = 0xD80E0E13;
+	private static int grundFarbe() {
+		return HelferMenu.ruhig() ? 0xE0171916 : 0xD80E0E13;
+	}
 
 	/** Eine Anzeige: Stelle in Promille vom Bild (0 links/oben, 1000 rechts/unten) und Größe. */
 	record Teil(String name, Einstellungen.Zahl an, Einstellungen.Zahl x, Einstellungen.Zahl y, java.util.function.Supplier<int[]> groesse,
@@ -72,14 +74,18 @@ public final class HudMehr {
 			int n = Geruest.uebrig(p);
 			String s = n == 0 ? "Keine Blöcke" : n + (n == 1 ? " Block" : " Blöcke");
 			float b = Stil.breite(s, 8.5F, true) + 14, x = g.guiWidth() / 2F, y = g.guiHeight() / 2F + 14;
-			Stil.rund(g, x - b / 2, y, x + b / 2, y + 14, 5, GRUND);
+			Stil.rund(g, x - b / 2, y, x + b / 2, y + 14, 5, grundFarbe());
 			Stil.mitte(g, s, x, y + 3.6F, 8.5F, true, n == 0 ? 0xFFFF6B6B : n < 16 ? 0xFFFFC857 : HelferMenu.TEXT);
 		}
 	}
 
 	private static void grund(GuiGraphicsExtractor g, float x, float y, float b, float h) {
+		if (HelferMenu.ruhig()) {
+			Stil.rund(g, x, y, x + b, y + h, 8, grundFarbe());
+			return;
+		}
 		Stil.schatten(g, x, y + 2, x + b, y + h + 2, 8, 0x70000000);
-		Stil.rund(g, x, y, x + b, y + h, 6, GRUND);
+		Stil.rund(g, x, y, x + b, y + h, 6, grundFarbe());
 		Stil.rahmen(g, x, y, x + b, y + h, 6, 0x38FFFFFF);
 	}
 
@@ -135,7 +141,7 @@ public final class HudMehr {
 		float x1 = x + 6, x2 = x + b - 6, by = y + h - 8;
 		Stil.rund(g, x1, by, x2, by + 4, 2, 0xFF26262F);
 		if (balken > 0.02F) {
-			Stil.verlauf(g, x1, by, x1 + (x2 - x1) * balken, by + 4, 2, HelferMenu.AKZENT, HelferMenu.AKZENT2);
+			Stil.verlauf(g, x1, by, x1 + (x2 - x1) * balken, by + 4, 2, HelferMenu.AKZENT, HelferMenu.ruhig() ? HelferMenu.AKZENT : HelferMenu.AKZENT2);
 		}
 		float ich = p.getHealth() + p.getAbsorptionAmount();
 		if (da && z instanceof net.minecraft.world.entity.player.Player) {
@@ -213,18 +219,20 @@ public final class HudMehr {
 
 	private static void taste(GuiGraphicsExtractor g, String id, KeyMapping k, String text, float x, float y, float b, float h) {
 		float t = Stil.weich("hudtaste:" + id, k.isDown(), 0.08F);
-		Stil.rund(g, x, y, x + b, y + h, 4, GRUND);
+		Stil.rund(g, x, y, x + b, y + h, HelferMenu.ruhig() ? 6 : 4, grundFarbe());
 		if (t > 0) {
-			Stil.verlauf(g, x, y, x + b, y + h, 4, Stil.deck(HelferMenu.AKZENT, 0.9F * t), Stil.deck(HelferMenu.AKZENT2, 0.9F * t));
+			Stil.verlauf(g, x, y, x + b, y + h, HelferMenu.ruhig() ? 6 : 4, Stil.deck(HelferMenu.AKZENT, 0.9F * t), Stil.deck(HelferMenu.ruhig() ? HelferMenu.AKZENT : HelferMenu.AKZENT2, 0.9F * t));
 		}
-		Stil.rahmen(g, x, y, x + b, y + h, 4, 0x38FFFFFF);
+		if (!HelferMenu.ruhig()) {
+			Stil.rahmen(g, x, y, x + b, y + h, 4, 0x38FFFFFF);
+		}
 		if ("".equals(text)) {
 			Stil.rund(g, x + b / 2 - 11, y + h / 2 - 1, x + b / 2 + 11, y + h / 2 + 1, 1, HelferMenu.GRAU_HELL);
 			return;
 		}
 		String s = text != null ? text : k.getTranslatedKeyMessage().getString().toUpperCase(Locale.ROOT);
 		float gr = s.length() > 2 ? 7F : 9F;
-		Stil.mitte(g, Stil.kurz(s, b - 3, gr, true), x + b / 2, y + h / 2 - gr * 0.38F, gr, true, Stil.mischen(HelferMenu.GRAU_HELL, 0xFFFFFFFF, t));
+		Stil.mitte(g, Stil.kurz(s, b - 3, gr, true), x + b / 2, y + h / 2 - gr * 0.38F, gr, true, Stil.mischen(HelferMenu.GRAU_HELL, HelferMenu.ruhig() ? 0xFF10120F : 0xFFFFFFFF, t));
 	}
 
 	// ---------------------------------------------------------------- Status-Leiste
@@ -271,7 +279,11 @@ public final class HudMehr {
 	private static void leiste(GuiGraphicsExtractor g, Minecraft mc, LocalPlayer p, int x, int y, boolean beispiel) {
 		float b = leisteBreite();
 		grund(g, x, y, b, 16);
-		Stil.verlauf(g, x + 6, y + 4, x + 9, y + 12, 1.5F, HelferMenu.AKZENT, HelferMenu.AKZENT2);
+		if (HelferMenu.ruhig()) {
+			Stil.rund(g, x + 5, y + 6, x + 9, y + 10, 2, HelferMenu.AKZENT);
+		} else {
+			Stil.verlauf(g, x + 6, y + 4, x + 9, y + 12, 1.5F, HelferMenu.AKZENT, HelferMenu.AKZENT2);
+		}
 		float tx = x + 12;
 		Stil.text(g, "Saskia", tx, y + 4.6F, 8.5F, true, HelferMenu.TEXT);
 		tx += Stil.breite("Saskia", 8.5F, true);

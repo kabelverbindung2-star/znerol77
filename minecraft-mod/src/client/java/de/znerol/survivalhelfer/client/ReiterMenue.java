@@ -32,7 +32,7 @@ final class ReiterMenue extends SaskiaScreen {
 					{"Fliegen", "fliegen", "flug_hoehe", "elytra_fly", "elytra_wechsel", "boot_fly"}, {"Gelände", "jesus", "spider", "schnell_klettern", "parkour"},
 					{"Bauen und Fallen", "scaffold", "safe_walk", "kein_fallschaden"}},
 			"UEBERLEBEN", new String[][] {{"Bots", "holbot", "bibliothekar", "bibliothekar_ziel"}, {"Inventar", "auto_ruestung", "nachfuellen", "truhen_leerer", "auto_tool", "fast_use"},
-					{"Sammeln", "auto_ernte", "auto_angeln", "ader_abbau", "flaechen_abbau", "flaeche"}, {"Am Leben bleiben", "auto_essen", "auto_mlg", "leben_warnung", "todespunkt", "haltbarkeit"},
+					{"Sammeln", "auto_ernte", "auto_angeln", "ader_abbau", "abbau_3x3"}, {"Am Leben bleiben", "auto_essen", "auto_mlg", "leben_warnung", "todespunkt", "haltbarkeit"},
 					{"Server", "auto_reconnect", "wetter_melder"}},
 			"SEHEN", new String[][] {{"Blöcke", "xray", "xray_bloecke", "truhen_esp", "block_esp", "loch_esp", "ziel_esp"},
 					{"Mobs", "mob_esp", "mob_auswahl", "mob_radar", "mob_warnung", "warn_abstand"}, {"Basen finden", "base_esp", "grab_spuren", "spawn_anzeige", "kuchen", "esp_pfeile"},

@@ -119,6 +119,9 @@ final class Auftraege {
 				return x[1] + (x[1].matches("handeln|farm|verstauen|starter|durchspielen|besser") ? "" : zahl);
 			}
 		}
+		if (w.matches(".*(?:dorfbewohner|villager|händler).*") && w.matches(".*\\b(?:hol\\w*|bring\\w*|ran\\w*|her\\w*|nach hause|zum haus)\\b.*")) {
+			return "haus bewohner";
+		}
 		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*")) {
 			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : w.matches(".*\\bdorf\\b.*") ? "haus dorf" : "haus";
 		}

@@ -116,6 +116,7 @@ final class Griff {
 				Mensch.schauen(p, da, 22F);
 				BlockHitResult h = Sicht.fadenkreuz(p);
 				if (h != null && h.getBlockPos().equals(b)) {
+					HolBot.gesetztUm = System.currentTimeMillis();
 					mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 					p.swing(InteractionHand.MAIN_HAND);
 					pause = eilig ? Mensch.ticks(1, 3) : Mensch.ticks(4, 8);
@@ -173,6 +174,7 @@ final class Griff {
 		// Egal welcher Nachbar: Hauptsache, der Block kommt an die richtige Stelle
 		if (h != null && (h.getBlockPos().equals(halt) && h.getDirection() == hd
 				|| h.getBlockPos().relative(h.getDirection()).equals(b) && !Sicht.geht(level, h.getBlockPos()))) {
+			HolBot.gesetztUm = System.currentTimeMillis();
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = eilig ? Mensch.ticks(1, 3) : Mensch.ticks(4, 8);
@@ -204,6 +206,7 @@ final class Griff {
 		Mensch.schauen(p, wo, 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().equals(b) && (d == null || h.getDirection() == d)) {
+			HolBot.gesetztUm = System.currentTimeMillis();
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = Mensch.ticks(5, 10);

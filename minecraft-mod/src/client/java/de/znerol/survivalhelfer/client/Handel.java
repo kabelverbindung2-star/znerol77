@@ -31,6 +31,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * "!hol handeln": Der Bot geht im Dorf von einem Dorfbewohner zum nächsten, verkauft, was er übrig hat (Weizen, Karotten, Stöcke …), und
@@ -359,10 +360,18 @@ final class Handel {
 				weiter(p);
 				return null;
 			}
-			if (dran.distanceTo(p) > 2.7F || !p.hasLineOfSight(dran)) {
+			if (Boolean.getBoolean("holbot.debug") && zeit % 20 == 1) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HANDEL zeit={} d={} sicht={} reise={} leer={} p={} v={}", zeit, dran.distanceTo(p), p.hasLineOfSight(dran), Reise.unterwegs(), leer, p.position(), dran.position());
+			}
+			boolean imZaun = dran.isPassenger(); // bei uns zu Hause: über den Zaun hinweg
+			if (dran.distanceTo(p) > (imZaun ? 3.2F : 2.7F) || !p.hasLineOfSight(dran)) {
 				if (!Reise.unterwegs() || laufZiel == null || laufZiel.distManhattan(dran.blockPosition()) > 3) {
 					laufZiel = dran.blockPosition();
-					Reise.zu(laufZiel, 1.8);
+					if (imZaun) {
+						zumZaun(p, level);
+					} else {
+						Reise.zu(laufZiel, 1.8);
+					}
 				}
 				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 					weiter(p);
@@ -380,6 +389,25 @@ final class Handel {
 				}
 			}
 			return null;
+		}
+
+		/** An einen Platz am Zaun, von dem aus er den Dorfbewohner auch wirklich sieht (nicht hinter einem Pfosten oder Stein). */
+		private void zumZaun(LocalPlayer p, ClientLevel level) {
+			Vec3 auge = dran.getEyePosition(), da = dran.position();
+			Reise.starten(new Reise.Ziel() {
+				@Override
+				public double rest(int x, int y, int z) {
+					return Math.max(0, new Vec3(x + 0.5, y, z + 0.5).distanceTo(da) - 2.8);
+				}
+
+				@Override
+				public boolean da(int x, int y, int z) {
+					Vec3 fuss = new Vec3(x + 0.5, y, z + 0.5);
+					return fuss.distanceTo(da) < 2.95 && level.clip(new net.minecraft.world.level.ClipContext(fuss.add(0, p.getEyeHeight(), 0), auge,
+							net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType()
+							== net.minecraft.world.phys.HitResult.Type.MISS;
+				}
+			});
 		}
 
 		/** Einem Dorfbewohner ohne Beruf den passenden Block hinstellen und warten, bis er ihn annimmt. true = ist noch dabei. */

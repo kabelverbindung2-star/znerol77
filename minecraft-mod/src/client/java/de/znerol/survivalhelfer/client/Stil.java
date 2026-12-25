@@ -303,6 +303,11 @@ final class Stil {
 		form(g, bild, echt(g, x1, y1, x2, y2), 0, 0, 1, 0xFFFFFFFF, 0xFFFFFFFF, true);
 	}
 
+	/** Dasselbe Bild eingefärbt. */
+	static void bild(GuiGraphicsExtractor g, Identifier bild, float x1, float y1, float x2, float y2, int farbe) {
+		form(g, bild, echt(g, x1, y1, x2, y2), 0, 0, 1, farbe, farbe, true);
+	}
+
 	/** Haarlinie waagerecht, immer gleich dünn. */
 	static void linie(GuiGraphicsExtractor g, float x1, float y, float x2, int farbe) {
 		int[] e = echt(g, x1, y, x2, y);
