@@ -1089,11 +1089,12 @@ final class Reise {
 		if (!luecke && !schwimmt && p.onGround() && !springen) {
 			// Mit Schwung auf eine tiefe Kante oder Lava zu (z. B. nach einem neuen Plan): bremsen, geduckt fällt man nicht
 			Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
-			if (v.lengthSqr() > 0.004 && HolBot.abgrund(p, v.normalize(), Math.max(4, -dy + 1))) {
+			boolean aufDerKante = HolBot.haengtUeber(p); // an der Kante entlang: ein Schritt weiter, und ihn trägt nichts mehr
+			if (aufDerKante || v.lengthSqr() > 0.004 && HolBot.abgrund(p, v.normalize(), Math.max(4, -dy + 1))) {
 				mc.options.keySprint.setDown(false);
 				p.setSprinting(false);
 				mc.options.keyShift.setDown(true);
-				Vec3 r = v.normalize();
+				Vec3 r = v.lengthSqr() > 1.0E-6 ? v.normalize() : Vec3.ZERO;
 				BlockPos davor = BlockPos.containing(p.getX() + r.x * 0.75, p.getY() + 0.1, p.getZ() + r.z * 0.75);
 				if (level.getFluidState(davor).is(FluidTags.LAVA)) { // Lava auf gleicher Höhe: Schleichen hält ihn da nicht auf, gegensteuern
 					float zurueck = (float) Math.toDegrees(Math.atan2(r.x, -r.z));

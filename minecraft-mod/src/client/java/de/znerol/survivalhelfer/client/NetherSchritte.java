@@ -32,6 +32,28 @@ final class NetherSchritte {
 		private int drin;
 		private int versuche;
 
+		private final Fernblick blick = new Fernblick();
+		private int[] blickZiel;
+		private Vec3 blickAb;
+		/** Im Offenen kam er nicht näher: erst wieder zu Fuß suchen, wenn es nur noch so weit ist. */
+		private double nurGeradeBis = 1e9;
+
+		/** Weit weg (im Offenen ist er drei- bis viermal so schnell wie im Tunnel) oder der Weg bräuchte eine sehr lange Brücke: erst einmal zu Fuß in die Richtung, wo Boden zu sehen ist. */
+		private boolean obenHerum(LocalPlayer p, int x, int z) {
+			double rest = Math.hypot(x - p.getX(), z - p.getZ());
+			if (rest > nurGeradeBis || p.level().dimension() != Level.NETHER || rest < 90) {
+				return false;
+			}
+			nurGeradeBis = 1e9;
+			blickZiel = new int[] {x, z};
+			blickAb = p.position();
+			return true;
+		}
+
+		private boolean weit(LocalPlayer p, int x, int z) {
+			return Math.hypot(x - p.getX(), z - p.getZ()) > 160 && obenHerum(p, x, z);
+		}
+
 		DurchPortal(boolean hin) {
 			this.hin = hin;
 		}
@@ -61,6 +83,20 @@ final class NetherSchritte {
 			}
 			if (ticks > 20 * 60 * 20) {
 				return "!Ich komme nicht zum Portal.";
+			}
+			if (blickAb != null) {
+				// Zu Fuß durchs offene Gelände, statt eine Riesenbrücke zu bauen. Ist er ein Stück weiter, plant er wieder richtig
+				was = "sucht einen Weg zum Portal";
+				blick.tick(mc, p, blickZiel[0], blickZiel[1]);
+				double rest = Math.hypot(blickZiel[0] - p.getX(), blickZiel[1] - p.getZ());
+				if (blick.haengt()) {
+					nurGeradeBis = rest - 120;
+				} else if (rest > 60 && Math.hypot(blickZiel[0] - blickAb.x, blickZiel[1] - blickAb.z) - rest < 90) {
+					return null;
+				}
+				blickAb = null;
+				Reise.stopp();
+				return null;
 			}
 			if (portal == null || !level.getBlockState(portal).is(Blocks.NETHER_PORTAL)) {
 				List<BlockPos> l = nebenbei(p, portal == null && vermutung == null ? 0 : 60, 1, s -> s.is(Blocks.NETHER_PORTAL),
@@ -97,6 +133,9 @@ final class NetherSchritte {
 				} else if (portal == null && vermutung != null) {
 					was = "geht dorthin, wo das Portal sein müsste";
 					if (!Reise.unterwegs()) {
+						if (weit(p, vermutung[0], vermutung[1])) {
+							return null;
+						}
 						Reise.zuXZ(vermutung[0], vermutung[1], 12);
 						if (nether && !HolBot.gesperrt(mc, "Blöcke für die Brücke")) {
 							Reise.vorratPruefen();
@@ -104,6 +143,9 @@ final class NetherSchritte {
 					}
 					Reise.Stand st = Reise.tick(mc, p);
 					if (st == Reise.Stand.KEIN_WEG && Reise.brauchtBloecke > 0) {
+						if (Reise.brauchtBloecke > 60 && obenHerum(p, vermutung[0], vermutung[1])) {
+							return null;
+						}
 						return bloecke();
 					}
 					if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {
@@ -144,6 +186,9 @@ final class NetherSchritte {
 			}
 			was = "geht zum Portal";
 			if (!Reise.unterwegs()) {
+				if (weit(p, portal.getX(), portal.getZ())) {
+					return null;
+				}
 				if (d < 40 && tor.is(Blocks.NETHER_PORTAL)) {
 					boolean plus = (laengsZ ? p.getX() > portal.getX() + 0.5 : p.getZ() > portal.getZ() + 0.5) == (versuche % 2 == 0);
 					Direction seite = laengsZ ? plus ? Direction.EAST : Direction.WEST : plus ? Direction.SOUTH : Direction.NORTH;
@@ -160,6 +205,9 @@ final class NetherSchritte {
 			}
 			Reise.Stand st = Reise.tick(mc, p);
 			if (st == Reise.Stand.KEIN_WEG && Reise.brauchtBloecke > 0) {
+				if (Reise.brauchtBloecke > 60 && obenHerum(p, portal.getX(), portal.getZ())) {
+					return null;
+				}
 				return bloecke();
 			}
 			if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {

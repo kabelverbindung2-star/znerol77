@@ -259,6 +259,10 @@ final class Griff {
 		ItemEntity e = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(weite, weite / 2, weite),
 						i -> i.isAlive() && was.test(i.getItem()) && !LASSEN.containsKey(i.getId()) && !i.isInLava())
 				.stream().min(Comparator.comparingDouble(i -> i.distanceToSqr(p))).orElse(null);
+		if (e != null && !e.onGround() && !e.isInWater() && e.getY() < p.getY() - 0.4 && inDenAbgrund(p.level(), e.blockPosition())) {
+			LASSEN.put(e.getId(), p.level().getGameTime() + 20 * 90); // fällt gerade in die Schlucht: weg ist weg
+			return false;
+		}
 		if (e == null) {
 			if (aufhebenId != -1) {
 				aufhebenId = -1;
@@ -274,7 +278,7 @@ final class Griff {
 		}
 		aufhebenTicks++;
 		if (!Reise.unterwegs()) {
-			boolean nah = p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2;
+			boolean nah = !inDenAbgrund(p.level(), e.blockPosition()) && p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2;
 			nahSeit = nah ? nahSeit + 1 : 0;
 			if (nah && nahSeit > 18) {
 				nahSeit = 0; // liegt in einem Loch oder hinter einer Ecke: nicht dagegen springen, sondern den Weg freimachen
@@ -303,6 +307,19 @@ final class Griff {
 	}
 
 	private static final java.util.Map<Integer, Long> LASSEN = new java.util.HashMap<>();
+
+	/** Geht es an dieser Stelle tief hinunter oder in Lava? */
+	private static boolean inDenAbgrund(net.minecraft.world.level.Level level, BlockPos b) {
+		for (int i = 0; i <= 5; i++) {
+			if (level.getFluidState(b.below(i)).is(net.minecraft.tags.FluidTags.LAVA)) {
+				return true;
+			}
+			if (!level.getFluidState(b.below(i)).isEmpty() || !level.getBlockState(b.below(i)).getCollisionShape(level, b.below(i)).isEmpty()) {
+				return false;
+			}
+		}
+		return true;
+	}
 
 	private static boolean lavaBei(net.minecraft.world.level.Level level, BlockPos m) {
 		for (BlockPos b : BlockPos.betweenClosed(m.offset(-1, -2, -1), m.offset(1, 1, 1))) {

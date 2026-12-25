@@ -1222,7 +1222,8 @@ final class HolBot {
 	/** Solange ein Schritt das jeden Tick setzt, darf er über die Kante (Sprung ins Endportal). */
 	static int springtHinein = -100;
 
-	private static boolean haengtUeber(LocalPlayer p) {
+	/** Unter seiner Mitte geht es tief hinunter: ihn trägt nur noch die Kante des Nachbarblocks. */
+	static boolean haengtUeber(LocalPlayer p) {
 		ClientLevel level = (ClientLevel) p.level();
 		for (int i = 1; i <= 4; i++) {
 			BlockPos b = BlockPos.containing(p.getX(), p.getY() + 0.1 - i, p.getZ());
