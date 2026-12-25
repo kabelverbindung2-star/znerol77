@@ -3200,15 +3200,18 @@ final class HolBot {
 
 	/** Unter der Erde (kein Himmel zu sehen): eine Treppe nach oben graben, oben weitersuchen. */
 	private static boolean ausgrabenStarten(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (phase != Phase.GRABEN) {
+			ausgraben = false; // beim Hochgraben unterbrochen (gegessen, gekämpft): wieder damit anfangen
+		}
 		if (!unterErde(p) || ausgraben) {
 			return false;
 		}
 		// Zuerst mit der Wegfindung (durch Höhlen, graben, hochbauen), das geht auch ohne Spitzhacke
 		if (nachObenVersuche < 3 && ++nachObenStarts < 15) {
 			BlockPos platz = null;
-			for (int dx = -24; dx <= 24; dx += 4) {
-				for (int dz = -24; dz <= 24; dz += 4) {
-					int x = p.getBlockX() + dx, z = p.getBlockZ() + dz;
+			for (int i = 0; i < 338 && (i != 169 || platz == null); i++) { // erst nah, dann doppelt so weit (über ihm kann das Meer sein)
+				{
+					int schritt = i < 169 ? 4 : 9, x = p.getBlockX() + (i % 13 - 6) * schritt, z = p.getBlockZ() + (i / 13 % 13 - 6) * schritt;
 					BlockPos b = new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
 					if (level.getFluidState(b.below()).isEmpty() && (platz == null || b.distSqr(p.blockPosition()) < platz.distSqr(p.blockPosition()))) {
 						platz = b;

@@ -356,7 +356,9 @@ final class Durchspielen {
 		// Ist er gerade tief unten (nach den Diamanten), erledigt er dort erst alles andere: Eisen, Gold, Obsidian. Sonst läuft er den Weg zweimal
 		boolean tief = p.getY() < 5 && essen >= 4 && p.getFoodData().getFoodLevel() >= 10;
 		Object[] jagen = null;
-		if (essen < 16) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+		// Ist fürs Portal schon alles da, reicht unten auch etwas weniger: hochlaufen und jagen kostet zehn Minuten
+		boolean portalFertig = m.portalOben == null ? hat(p, Items.OBSIDIAN) >= 10 && hat(p, Items.FLINT_AND_STEEL) > 0 : ort(m.portalOben).closerThan(p.blockPosition(), 100);
+		if (essen < (tief && portalFertig ? 10 : 16)) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
 			jagen = new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)};
 			if (!tief) {
 				plan.add(jagen);
@@ -1271,7 +1273,7 @@ final class Durchspielen {
 				}
 				was = "baut das Netherportal (" + index + "/" + TEILE.length + ")";
 				int hoch = Math.max(0, t[1] - 1); // er muss von oben auf den Block darunter schauen können
-				BlockPos platz = stelle(1, hoch, 2);
+				BlockPos platz = stelle(fehlversuche % 2 == 1 ? t[0] : 1, hoch, 2); // trifft er von der Mitte nicht, stellt er sich direkt davor
 				if (hoch != oben || !p.blockPosition().closerThan(platz, 1.5) && !Reise.unterwegs() && versuche == 0) {
 					oben = hoch;
 					Reise.zu(platz, 0.5);
@@ -1283,6 +1285,22 @@ final class Durchspielen {
 						ecke = null;
 					}
 					return null;
+				}
+				if (hoch == 0 && maehen < 20 * 25) { // hohes Gras davor: sonst trifft er die Blöcke dahinter nicht
+					for (int d = 1; d >= 0; d--) {
+						for (int seite = 0; seite < 4; seite++) {
+							for (int h = 1; h >= 0; h--) {
+								BlockPos g = stelle(seite, h, d);
+								BlockState gs = level.getBlockState(g);
+								if (!gs.isAir() && gs.getFluidState().isEmpty() && gs.getCollisionShape(level, g).isEmpty() && Sicht.sichtbar(level, p, g)) {
+									maehen++;
+									was = "macht den Bauplatz frei";
+									Sicht.abbauen(mc, p, g, 22F);
+									return null;
+								}
+							}
+						}
+					}
 				}
 				Predicate<ItemStack> mit = t[2] == 1 ? x -> x.is(Items.OBSIDIAN) : Werkbank::bauBlock;
 				int r = Griff.setzen(mc, p, b, mit);
@@ -1327,6 +1345,6 @@ final class Durchspielen {
 			return null;
 		}
 
-		private int fehlversuche;
+		private int fehlversuche, maehen;
 	}
 }
