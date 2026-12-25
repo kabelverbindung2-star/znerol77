@@ -4433,7 +4433,7 @@ final class HolBot {
 		// Enderperlen: Endermen von hier oben ansehen, damit sie wütend herkommen
 		Entity locken = ziel == null && art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen pl && p.getHealth() > 8 ? pl.locken(p) : null;
 		turmLeer = unten == 0 && locken == null ? turmLeer + 1 : 0;
-		boolean isstNoch = p.isUsingItem() && istEssen(p.getMainHandItem()) && (p.getTicksUsingItem() > 3 || p.getFoodData().getFoodLevel() < 15);
+		boolean isstNoch = p.isUsingItem() && istEssen(p.getUseItem()) && (p.getTicksUsingItem() > 3 || p.getFoodData().getFoodLevel() < 15);
 		boolean reichbar = ziel != null && Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())) <= p.entityInteractionRange() + 0.4;
 		turmOhne = reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
 		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts

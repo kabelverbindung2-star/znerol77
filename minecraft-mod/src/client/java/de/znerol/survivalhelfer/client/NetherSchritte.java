@@ -451,12 +451,23 @@ final class NetherSchritte {
 		private int zielSeit;
 		private final List<BlockPos> besucht = new ArrayList<>();
 		private final java.util.Set<Integer> lassen = new java.util.HashSet<>();
+		/** Ließen sich vom Turm oder Dach aus nicht anlocken. */
+		private final java.util.Set<Integer> stur = new java.util.HashSet<>();
 		private BlockPos turm;
 		private BlockPos zielOrt;
 		/** Hier stand er schon auf einem Turm: den nächsten woanders bauen. */
 		private final List<BlockPos> tuerme = new ArrayList<>();
 		private Entity gelockt;
 		private int lockZeit;
+
+		@Override
+		public boolean vorrang(Minecraft mc, LocalPlayer p) {
+			if (!EnderDach.tick(mc, p, this)) {
+				return false;
+			}
+			was = EnderDach.was;
+			return true;
+		}
 
 		/** Vom Turm aus: der nächste ruhige Enderman, den er sehen kann. Reagiert einer lange nicht, nimmt er einen anderen. */
 		Entity locken(LocalPlayer p) {
@@ -466,13 +477,23 @@ final class NetherSchritte {
 			}
 			if (gelockt == null || !gelockt.isAlive() || gelockt.distanceTo(p) > 32 || !p.hasLineOfSight(gelockt)) {
 				gelockt = p.level().getEntities(p, p.getBoundingBox().inflate(30, 16, 30), e -> e instanceof EnderMan && e.isAlive()
-						&& !lassen.contains(e.getId()) && p.hasLineOfSight(e)).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+						&& !stur.contains(e.getId()) && p.hasLineOfSight(e)).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 				lockZeit = 0;
 			} else if (++lockZeit > 20 * 10) {
-				lassen.add(gelockt.getId());
+				stur.add(gelockt.getId());
 				gelockt = null;
 			}
 			return gelockt;
+		}
+
+		/** Der nächste ruhige Enderman, auch wenn er ihn gerade nicht sieht. */
+		EnderMan ruhiger(LocalPlayer p, double weite) {
+			return p.level().getEntitiesOfClass(EnderMan.class, p.getBoundingBox().inflate(weite, 8, weite), e -> e.isAlive() && !e.isCreepy()
+					&& !stur.contains(e.getId())).stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+		}
+
+		void aufgeben(Entity e) {
+			stur.add(e.getId());
 		}
 
 		/** Lohnt es sich, oben auf Endermen zu warten? */
@@ -518,7 +539,13 @@ final class NetherSchritte {
 				was = "sammelt Enderperlen (" + hab + "/" + Durchspielen.augenZiel() + ")";
 				boolean ruhig = !((EnderMan) ziel).isCreepy();
 				// Erst auf einen kleinen Turm an einer flachen Stelle: da oben kommen Endermen nicht an ihn heran
-				if (turm == null && ruhig && ziel.distanceTo(p) < 26 && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
+				BlockPos altes = turm == null && ruhig && ziel.distanceTo(p) < 26 ? EnderDach.nahes(p, 14, 20 * 60) : null;
+				if (altes != null) {
+					turm = altes;
+					Reise.zu(turm, 0.4);
+					Reise.hoechstens(40);
+					zielSeit = ticks;
+				} else if (turm == null && ruhig && ziel.distanceTo(p) < 26 && Griff.zaehlen(p, Werkbank::bauBlock) >= 6
 						&& tuerme.stream().noneMatch(x -> x.closerThan(p.blockPosition(), 14))) {
 					turm = HolBot.turmStelle(level, p.blockPosition(), 9);
 					if (turm != null) {
@@ -536,7 +563,13 @@ final class NetherSchritte {
 					boolean da = st == Reise.Stand.DA && p.blockPosition().closerThan(turm, 1.2);
 					turm = null;
 					if (da) {
-						HolBot.turmBauen(mc, p, 4);
+						if (EnderDach.nahes(p, 2, 0) != null) {
+							EnderDach.nutzen(EnderDach.nahes(p, 2, 0));
+						} else if (Griff.zaehlen(p, Werkbank::bauBlock) >= EnderDach.BLOECKE) {
+							EnderDach.bauen(p);
+						} else {
+							HolBot.turmBauen(mc, p, 4);
+						}
 					}
 					return null;
 				}
@@ -545,7 +578,8 @@ final class NetherSchritte {
 					if (!Reise.unterwegs() || zielOrt == null || !zielOrt.closerThan(ziel.blockPosition(), 9)) {
 						zielOrt = ziel.blockPosition();
 						Reise.zu(zielOrt, p.hasLineOfSight(ziel) || ziel.distanceTo(p) > 14 ? 8 : 2.5);
-						Reise.hoechstens(140);
+						Reise.hoechstens(75); // keine langen Brücken über Lava, nur um einen Enderman zu holen
+						Reise.nurLaufen();
 					}
 					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
 						lassen.add(ziel.getId());
@@ -585,6 +619,8 @@ final class NetherSchritte {
 				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
 					besucht.add(wald);
 					wald = null;
+					lassen.clear(); // von hier aus kommt er vielleicht doch zu ihnen
+					stur.clear();
 				}
 				return null;
 			}
