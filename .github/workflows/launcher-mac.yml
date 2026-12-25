@@ -66,10 +66,18 @@ jobs:
           cat mac.json
           ls -la
 
+      - name: Dieselbe App als alte Version (für den Update-Test)
+        working-directory: minecraft-launcher
+        run: |
+          npx electron-builder --mac --x64 --publish never -c.extraMetadata.version=0.0.1 -c.directories.output=release-alt
+          cd release-alt/mac && zip -qry ../../release/alte-version.zip ./*.app
+
       - uses: actions/upload-artifact@v4
         with:
           name: mac-app
-          path: minecraft-launcher/release/SO4-Launcher-Mac.zip
+          path: |
+            minecraft-launcher/release/SO4-Launcher-Mac.zip
+            minecraft-launcher/release/alte-version.zip
           retention-days: 7
 
       - name: Veröffentlichen
@@ -116,11 +124,17 @@ jobs:
           node -p 'process.platform+" "+process.arch'
           npm ci
           ditto -x -k "$RUNNER_TEMP/app/SO4-Launcher-Mac.zip" "$RUNNER_TEMP/app"
+          mkdir "$RUNNER_TEMP/alt" && ditto -x -k "$RUNNER_TEMP/app/alte-version.zip" "$RUNNER_TEMP/alt"
           mkdir -p bilder resources/mods && cp "$RUNNER_TEMP"/app/SO4-Launcher.app/Contents/Resources/mods/*.jar resources/mods/
 
       - name: Startet die App, und tauscht sie sich bei einem Update selbst aus?
         working-directory: minecraft-launcher
         run: npx tsx test/mac-update-test.ts "$RUNNER_TEMP/app/SO4-Launcher.app" "$RUNNER_TEMP/Programme Test"
+
+      - name: Holt sich eine alte Version die veröffentlichte von selbst?
+        if: always()
+        working-directory: minecraft-launcher
+        run: npx tsx test/mac-echt-test.ts "$RUNNER_TEMP/alt/SO4-Launcher.app" "0.5.${{ github.run_number }}"
 
       - name: Minecraft mit dem Launcher-Kern laden (Mac)
         if: always()
@@ -137,11 +151,19 @@ jobs:
         continue-on-error: true
         working-directory: minecraft-launcher
         run: |
-          open "$RUNNER_TEMP/app/SO4-Launcher.app" && sleep 12 && screencapture -x bilder/launcher.png
+          # Aus „Programme“ gestartet, sonst sieht man nur die Frage „In Programme legen?“
+          mkdir -p ~/Applications && rm -rf ~/Applications/SO4-Launcher.app
+          ditto "$RUNNER_TEMP/app/SO4-Launcher.app" ~/Applications/SO4-Launcher.app
+          open ~/Applications/SO4-Launcher.app && sleep 15 && screencapture -x bilder/launcher.png
           pkill -f 'Contents/MacOS/SO4-Launcher' || true
-          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 100 > bilder/spiel.log 2>&1 &
-          sleep 90; screencapture -x bilder/spiel.png; wait || true
-          tail -40 bilder/spiel.log
+          node test/start-test.mjs "$RUNNER_TEMP/Application Support/lt" 230 > bilder/spiel.log 2>&1 &
+          sleep 215; screencapture -x bilder/spiel.png; wait || true
+          grep -o 'Message><!\[CDATA\[.*' bilder/spiel.log | tail -40 | cut -c1-200
+          # Klein in das Protokoll, zum Nachsehen ohne Download
+          for b in launcher spiel; do
+            sips -s format jpeg -s formatOptions 45 -Z 1000 "bilder/$b.png" --out "$RUNNER_TEMP/$b.jpg" > /dev/null
+            echo "BILD-$b-ANFANG"; base64 -b 4000 -i "$RUNNER_TEMP/$b.jpg"; echo "BILD-$b-ENDE"
+          done
 
       - uses: actions/upload-artifact@v4
         if: always()

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { homedir } from 'node:os'
 import { basename, join } from 'node:path'
 import { appVersion, austauschbar, macLaden, macSuchen, macTauschen } from '../src/main/kern/macupdate'
 
@@ -22,7 +23,11 @@ const pids = (app: string): string[] => {
 
 rmSync(ordner, { recursive: true, force: true })
 mkdirSync(join(ordner, 'neu'), { recursive: true })
-const alt = join(ordner, basename(quelle))
+// Aus dem Ordner „Programme“, sonst fragt der Launcher zuerst, ob er dorthin soll, und bleibt bei dieser Frage stehen
+const programme = join(homedir(), 'Applications')
+mkdirSync(programme, { recursive: true })
+const alt = join(programme, basename(quelle))
+rmSync(alt, { recursive: true, force: true })
 const neu = join(ordner, 'neu', basename(quelle))
 lauf('/usr/bin/ditto', quelle, alt)
 lauf('/usr/bin/ditto', quelle, neu)
@@ -55,12 +60,18 @@ macTauschen(geladen, alt, true, kind.pid)
 await warte(1500)
 if ((await appVersion(alt)) !== vorher) throw new Error('Ausgetauscht, obwohl der Launcher noch läuft')
 kind.kill()
-for (let i = 0; i < 40 && ((await appVersion(alt).catch(() => '')) !== NEU || pids(alt).length === 0); i++) await warte(500)
+for (let i = 0; i < 40 && kind.exitCode === null && kind.signalCode === null; i++) await warte(500)
+console.log(`beendet: Code ${kind.exitCode}, Signal ${kind.signalCode}`)
+if (kind.exitCode === null && kind.signalCode === null) {
+  kind.kill('SIGKILL')
+  throw new Error('Der Launcher ließ sich nicht beenden')
+}
+for (let i = 0; i < 120 && ((await appVersion(alt).catch(() => '')) !== NEU || pids(alt).length === 0); i++) await warte(500)
 await warte(4000)
 const jetzt = await appVersion(alt)
 const laeuft = pids(alt)
-lauf('/usr/bin/codesign', '--verify', '--deep', '--strict', alt)
 console.log(`vorher ${vorher}, jetzt ${jetzt}, läuft neu: ${laeuft.length > 0}`)
+if (jetzt === NEU) lauf('/usr/bin/codesign', '--verify', '--deep', '--strict', alt)
 for (const p of laeuft) try { process.kill(Number(p)) } catch { /* schon zu */ }
 server.close()
 process.exit(jetzt === NEU && laeuft.length > 0 ? 0 : 1)
