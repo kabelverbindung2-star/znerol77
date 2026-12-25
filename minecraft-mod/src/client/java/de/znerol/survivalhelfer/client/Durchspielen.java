@@ -326,7 +326,7 @@ final class Durchspielen {
 		// Etwas zu schmelzen, aber keine Kohle und kein Holz mehr: erst Brennstoff (sonst sucht er dasselbe Erz nochmal)
 		boolean goldRoh = hat(p, Items.RAW_GOLD) > 0 && hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && hat(p, Items.GOLDEN_BOOTS) == 0
 				&& !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS);
-		if ((roh > 3 || goldRoh) && !Werkbank.hat(p, Ofen::brennstoff)) {
+		if ((roh > 3 || goldRoh || hat(p, Items.RAW_IRON) > 0) && !Werkbank.hat(p, Ofen::brennstoff)) {
 			plan.add(new Object[] {"Brennstoff", "holz 8"});
 		}
 		// Gebraten macht es dreimal so satt: erst braten, dann weiterjagen (sonst isst er alles roh wieder auf)
@@ -376,6 +376,9 @@ final class Durchspielen {
 			if (hat(p, Items.FLINT_AND_STEEL) == 0) {
 				if (hat(p, Items.FLINT) == 0) {
 					schritt(plan, "Feuerstein", Feuerstein::new);
+				} else if (hat(p, Items.IRON_INGOT) == 0 && hat(p, Items.RAW_IRON) > 0) { // Eisen hat er schon, nur noch nicht geschmolzen
+					plan.add(Werkbank.hat(p, Ofen::brennstoff) ? new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)}
+							: new Object[] {"Brennstoff", "holz 6"});
 				} else if (hat(p, Items.IRON_INGOT) == 0) {
 					plan.add(new Object[] {"Eisen", "eisen 2"});
 				} else {

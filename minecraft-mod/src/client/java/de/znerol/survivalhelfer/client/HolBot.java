@@ -2682,6 +2682,9 @@ final class HolBot {
 			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
 		}
 		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
+		if (eisen && Durchspielen.an && fehltMetall > 0) {
+			fehltMetall += 3; // gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra
+		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
 		if (eisen && holen != null && stufe(p, "_pickaxe") >= 3 && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12) {
