@@ -126,6 +126,33 @@ final class Gesehen {
 		return false;
 	}
 
+	/** Ein Spawner fällt sofort auf (dunkler Käfig mit Flammen): der nächste, der gerade im Bild und nicht verdeckt ist. */
+	static BlockPos spawnerImBild(LocalPlayer p, ClientLevel level) {
+		Vec3 auge = p.getEyePosition(), blick = p.getViewVector(1F);
+		BlockPos beste = null;
+		double nah = 64;
+		int cx = p.getBlockX() >> 4, cz = p.getBlockZ() >> 4;
+		for (int x = cx - 4; x <= cx + 4; x++) {
+			for (int z = cz - 4; z <= cz + 4; z++) {
+				if (!level.getChunkSource().hasChunk(x, z)) {
+					continue;
+				}
+				for (var e : level.getChunk(x, z).getBlockEntities().values()) {
+					if (!(e instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity)) {
+						continue;
+					}
+					Vec3 weg = Vec3.atCenterOf(e.getBlockPos()).subtract(auge);
+					double d = weg.length();
+					if (d < nah && weg.normalize().dot(blick) > 0.55 && sichtbar(level, auge, e.getBlockPos(), 64)) {
+						nah = d;
+						beste = e.getBlockPos().immutable();
+					}
+				}
+			}
+		}
+		return beste;
+	}
+
 	/** Kann man den Block von hier aus sehen (eine freie Seite, nichts davor)? */
 	static boolean sichtbar(ClientLevel level, Vec3 auge, BlockPos b, double weit) {
 		Vec3 c = Vec3.atCenterOf(b);

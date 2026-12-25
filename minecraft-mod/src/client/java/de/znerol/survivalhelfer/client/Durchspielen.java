@@ -56,6 +56,9 @@ final class Durchspielen {
 		int[] spawner;
 		int[] endportal;
 		int[] stronghold;
+		/** Wo er zuletzt in der Netherfestung war, und welche Teile er schon abgesucht hat. */
+		int[] festung;
+		List<int[]> festungTeile = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
 		List<int[]> lava = new ArrayList<>();
 		/** Augen-Würfe: {x, z, Richtung x, Richtung z}. */

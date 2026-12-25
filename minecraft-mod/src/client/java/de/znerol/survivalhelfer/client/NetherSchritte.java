@@ -224,8 +224,22 @@ final class NetherSchritte {
 		private final int[][] gebiet = new int[1][];
 		private BlockPos spawner;
 		private BlockPos ziegel;
-		private final List<BlockPos> besucht = new ArrayList<>();
+		private boolean zurLohe;
+		private int rueckkehr, umsehen;
 		private int leer;
+
+		private static boolean warDa(Durchspielen.Merk m, BlockPos b) {
+			return m.festungTeile.stream().anyMatch(x -> Durchspielen.ort(x).closerThan(b, 13));
+		}
+
+		private static void abhaken(Durchspielen.Merk m, BlockPos b) {
+			m.festungTeile.add(Durchspielen.ort(b));
+			if (m.festungTeile.size() > 200) {
+				m.festungTeile.remove(0);
+			}
+			m.festung = Durchspielen.ort(b);
+			Durchspielen.speichern();
+		}
 
 		private static int fehlen(LocalPlayer p) {
 			int hab = Durchspielen.hat(p, Items.BLAZE_ROD) * 2 + Durchspielen.hat(p, Items.BLAZE_POWDER) + Durchspielen.hat(p, Items.ENDER_EYE);
@@ -324,8 +338,17 @@ final class NetherSchritte {
 				return null;
 			}
 			// Noch kein Spawner: Festung suchen
+			BlockPos bild = ticks % 5 == 0 ? Gesehen.spawnerImBild(p, level) : null;
+			if (bild != null && ziegelNah(level, bild)) {
+				spawner = bild;
+				m.spawner = Durchspielen.ort(bild);
+				Durchspielen.speichern();
+				Reise.stopp();
+				HolBot.melden("Ich habe einen Lohen-Spawner gefunden!", false);
+				return null;
+			}
 			List<BlockPos> l = nebenbei(p, 60, 400, s -> s.is(Blocks.NETHER_BRICKS) || s.is(Blocks.SPAWNER),
-					(w, b) -> w.getBlockState(b).is(Blocks.SPAWNER) ? ziegelNah(w, b) : (b.getX() & 7) == 0 && (b.getZ() & 7) == 0);
+					(w, b) -> w.getBlockState(b).is(Blocks.SPAWNER) ? ziegelNah(w, b) : (b.getX() & 3) == 0 && (b.getZ() & 3) == 0 && begehbar(w, b));
 			if (l != null && !l.isEmpty()) {
 				for (BlockPos b : l) {
 					if (level.getBlockState(b).is(Blocks.SPAWNER)) {
@@ -337,25 +360,67 @@ final class NetherSchritte {
 						return null;
 					}
 				}
-				if (ziegel == null && l.size() >= 12) {
-					// Die Festung ablaufen, damit alle Teile geladen werden
-					ziegel = l.stream().filter(b -> besucht.stream().noneMatch(x -> x.closerThan(b, 28))).findFirst().orElse(null);
-					if (ziegel != null) {
-						Reise.stopp();
-						if (besucht.isEmpty()) {
-							HolBot.melden("Da ist eine Netherfestung. Ich suche den Lohen-Spawner.", false);
-						}
-						Reise.zu(ziegel, 6);
-					}
+				if (ziegel == null && l.size() >= 4) {
+					teilWaehlen(p, level, m, l);
 				}
 			}
+			// Lohen kommen aus dem Spawner: Wo eine fliegt, ist er nicht weit
+			Entity spur = zurLohe || ticks % 20 != 0 ? null : level.getEntities(p, p.getBoundingBox().inflate(48, 24, 48), e -> e instanceof Blaze && e.isAlive() && Gesehen.wesen(p, e)).stream()
+					.filter(e -> !warDa(m, e.blockPosition())).min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+			if (spur != null) {
+				zurLohe = true;
+				rueckkehr = 0;
+				BlockPos b = spur.blockPosition();
+				for (int i = 0; i < 8 && level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty(); i++) {
+					b = b.below();
+				}
+				HolBot.melden("Da fliegt eine Lohe, der Spawner ist bestimmt in der Nähe.", false);
+				ziegel = b;
+				Reise.zu(ziegel, 5);
+			}
 			if (ziegel != null) {
-				was = "sucht in der Festung den Spawner";
+				was = zurLohe ? "geht dahin, wo die Lohe herkommt" : "sucht in der Festung den Spawner";
 				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
-					besucht.add(ziegel);
+					abhaken(m, ziegel);
 					ziegel = null;
+					zurLohe = false;
+					umsehen = 36;
 				}
 				return null;
+			}
+			if (umsehen > 0) { // einmal rundherum schauen: Wo geht es weiter, wo ist die Plattform mit dem Spawner?
+				umsehen--;
+				was = "schaut sich in der Festung um";
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				Mensch.drehen(p, p.getYRot() + 14, umsehen > 18 ? -12F : 12F, 14F);
+				if (umsehen == 0) {
+					suche = null; // die große Suche läuft noch mit dem Blick von vorhin
+					teilWaehlen(p, level, m, Griff.sofort(p, 4, 900, s -> s.is(Blocks.NETHER_BRICKS),
+							(w, b) -> (b.getX() & 3) == 0 && (b.getZ() & 3) == 0 && begehbar(w, b)));
+				}
+				return null;
+			}
+			// Er war schon einmal in einer Festung: wieder dorthin, statt eine neue zu suchen
+			if (m.festung != null && rueckkehr < 3) {
+				BlockPos f = Durchspielen.ort(m.festung);
+				double weit = Math.sqrt(f.distSqr(p.blockPosition()));
+				if (weit < 900) {
+					was = "geht zurück zur Festung (" + (int) weit + " m)";
+					if (!Reise.unterwegs()) {
+						Reise.zu(f, 4);
+					}
+					if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+						umsehen = 36;
+						if (++rueckkehr >= 3) { // hier gibt es nichts Neues mehr zu sehen: eine andere Festung suchen
+							m.festung = null;
+							Durchspielen.speichern();
+						} else if (rueckkehr == 2 && m.festungTeile.size() > 2) {
+							m.festung = m.festungTeile.get((int) (Math.random() * m.festungTeile.size())); // von einer anderen Stelle aus schauen
+						}
+					}
+					return null;
+				}
 			}
 			was = "sucht eine Netherfestung";
 			return gebieteAblaufen(mc, p, m, gebiet) ? null : "!Ich habe überall gesucht und keine Festung gefunden.";
@@ -472,6 +537,27 @@ final class NetherSchritte {
 				hinZeit = Math.max(0, hinZeit - (hinZeit > 300 ? 9000 : 1));
 			}
 			return false;
+		}
+
+		/** Welchen Teil der Festung als Nächstes? Gänge und Brücken ablaufen, nicht an Mauern und Pfeilern graben. Der Spawner steht oben auf einer Plattform. */
+		private void teilWaehlen(LocalPlayer p, ClientLevel level, Durchspielen.Merk m, List<BlockPos> l) {
+			ziegel = l.stream().filter(b -> begehbar(level, b) && !warDa(m, b)).min(Comparator.comparingDouble(b -> Math.sqrt(b.distToCenterSqr(p.position()))
+					+ (b.getY() + 1 > p.getY() ? 1 : 3) * Math.abs(b.getY() + 1 - p.getY()))).orElse(null);
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("FEST {} Stellen, {} neu, nächste {}", l.size(), l.stream().filter(b -> !warDa(m, b)).count(), ziegel);
+			}
+			if (ziegel != null) {
+				rueckkehr = 0;
+				Reise.stopp();
+				if (m.festungTeile.isEmpty()) {
+					HolBot.melden("Da ist eine Netherfestung. Ich suche den Lohen-Spawner.", false);
+				}
+				Reise.zu(ziegel.above(), 4);
+			}
+		}
+
+		private static boolean begehbar(ClientLevel w, BlockPos b) {
+			return w.getBlockState(b.above()).getCollisionShape(w, b.above()).isEmpty() && w.getBlockState(b.above(2)).getCollisionShape(w, b.above(2)).isEmpty();
 		}
 
 		private static boolean ziegelNah(ClientLevel w, BlockPos b) {
