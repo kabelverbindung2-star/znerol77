@@ -73,7 +73,6 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		Einstellungen.laden();
 		Skripte.start();
-		TestHaken.an(); // TEST
 
 		for (Hacks.Hack hack : Hacks.ALLE) {
 			HACK_TASTEN.add(taste(hack.id(), hack.standardTaste()));

@@ -3,7 +3,6 @@
 	"package": "de.znerol.survivalhelfer.client.mixin",
 	"compatibilityLevel": "JAVA_25",
 	"client": [
-		"TestTempoMixin",
 		"BlockMixin",
 		"CameraMixin",
 		"CameraFreelookMixin",
