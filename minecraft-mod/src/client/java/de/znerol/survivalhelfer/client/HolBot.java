@@ -3655,10 +3655,11 @@ final class HolBot {
 		if (erz != null && !UNERREICHBAR.contains(erz)) {
 			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
 			Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
-			Reise.zu(erz, 3);
+			Reise.zu(erz, 2.5);
 			Reise.hoechstens(220);
+			block = erz; // oben an der Wand: dort gleich abbauen, nicht erst wieder suchen
 			grabenLaeuft = false;
-			erkunden = true;
+			erkunden = false;
 			phase = Phase.REISEN;
 			ticks = 0;
 			return true;

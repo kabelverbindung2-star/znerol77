@@ -720,6 +720,9 @@ final class Reise {
 		return i < weg.size() ? weg.subList(Math.max(0, i), weg.size()) : List.of();
 	}
 
+	private static BlockPos grabZelle;
+	private static int grabTicks;
+
 	private static BlockPos standort(LocalPlayer p) {
 		ClientLevel level = (ClientLevel) p.level();
 		BlockPos b = p.blockPosition();
@@ -1033,6 +1036,17 @@ final class Reise {
 			BlockPos zf = zelle;
 			int r = Sicht.durch(mc, p, zelle, 19F, b -> b.distManhattan(zf) <= 2 && !b.equals(p.blockPosition().below())
 					&& art(level, b).graben >= 0 && art(level, b).typ == FEST && !lavaAn(level, b));
+			// Kommt er an diesen Block nicht heran (etwas ist im Weg, das er nicht abbauen darf), nicht ewig davorstehen
+			grabTicks = zelle.equals(grabZelle) ? grabTicks + 1 : 0;
+			grabZelle = zelle;
+			if (grabTicks > 70 + 12 * a.graben && !p.isInWater()) {
+				grabTicks = 0;
+				return misslungen(mc, p, "Block geht nicht weg");
+			}
+			if (schrittTicks % 60 == 59 && Boolean.getBoolean("holbot.debug")) {
+				var fk = Sicht.fadenkreuz(p);
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE gräbt lange: {} {} von {} nach {} r={} imWeg={} kreuz={} bei={} boden={} gemerkt={}", zelle, level.getBlockState(zelle).getBlock(), von.toShortString(), nach.toShortString(), r, Sicht.imWeg, fk == null ? null : fk.getBlockPos().toShortString(), p.position(), p.onGround(), mc.gameMode.isDestroying());
+			}
 			if (r == Sicht.NICHT_ZU_SEHEN || r == Sicht.IM_WEG && Sicht.imWeg != null && art(level, Sicht.imWeg).graben < 0) {
 				return misslungen(mc, p, "Block nicht zu sehen");
 			}
