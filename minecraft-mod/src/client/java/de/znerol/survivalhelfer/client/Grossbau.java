@@ -805,6 +805,7 @@ final class Grossbau {
 		private List<BlockPos> weg = new ArrayList<>();
 		private final Map<BlockPos, Set<BlockPos>> nichtVon = new HashMap<>();
 		private final Set<BlockPos> nirgends = new HashSet<>();
+		private int standAlt = -1, standSeit, standMal;
 		private final Map<BlockPos, Integer> dichtNicht = new HashMap<>();
 		private boolean tunnel;
 		private final int[] zeit = new int[6];
@@ -823,8 +824,36 @@ final class Grossbau {
 				return ende(mc, "!Das dauert zu lange.");
 			}
 			if (ticks % 600 == 0) {
-				log("{} Band {} Runde {}: {} s, offen {}, nirgends {}, bei {}", graben ? "gräbt" : "baut", m.band, runde, ticks / 20, offen.size(), nirgends.size(), p.blockPosition().subtract(mitte(m)).toShortString() + " Zeit " + java.util.Arrays.toString(zeit));
+				log("{} Band {} Runde {}: {} s, offen {}, nirgends {}, bei {}", graben ? "gräbt" : "baut", m.band, runde, ticks / 20, offen.size(), nirgends.size(), p.blockPosition().subtract(mitte(m)).toShortString() + " Zeit " + java.util.Arrays.toString(zeit) + " " + lage(m));
 				java.util.Arrays.fill(zeit, 0);
+			}
+			// Wächter: tut sich eine Minute lang gar nichts, fängt er an dieser Stelle neu an
+			int stand = offen.size() * 31 + loch.size() * 7 + getan;
+			if (stand != standAlt) {
+				standAlt = stand;
+				standSeit = ticks;
+			} else if (ticks - standSeit > 1200) {
+				standSeit = ticks;
+				log("nichts tut sich, {}", lage(m));
+				if (zuerst != null) {
+					dichtNicht.put(zuerst, ticks + 2400);
+				}
+				if (fuer != null) {
+					nirgends.add(fuer);
+				}
+				zuerst = null;
+				fuer = null;
+				ziel = null;
+				grab = null;
+				tunnel = false;
+				weg.clear();
+				Sicht.loslassen(mc);
+				HolBot.tastenLos(mc);
+				if (++standMal >= 3) {
+					runde++;
+					grabFehler += graben ? 1 : 0;
+					return ende(mc, "Hier komme ich gerade nicht weiter, ich mache woanders weiter.");
+				}
 			}
 			if (pause > 0) {
 				pause--;
@@ -843,6 +872,10 @@ final class Grossbau {
 					});
 				}
 				offen.keySet().removeAll(nirgends);
+			}
+			if (hoch != Integer.MIN_VALUE) {
+				hoch(mc, p, level);
+				return null;
 			}
 			if (dicht(mc, p, level, m)) {
 				return null;
@@ -889,6 +922,52 @@ final class Grossbau {
 			}
 			Sicht.loslassen(mc);
 			return bauen(mc, p, level, m);
+		}
+
+		private int hoch = Integer.MIN_VALUE, hochTicks;
+
+		/** Hat er sich selbst eingebaut? Dann hebt er sich mit einem Stein unter den Füßen heraus. */
+		private boolean eingebaut(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<BlockPos, BlockPos> u) {
+			BlockPos b = p.blockPosition();
+			if (u.size() > 8 || !p.onGround() || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
+				return false;
+			}
+			// Nur wenn er von dort oben wirklich weiter kommt (ein Block höher, dann noch einen hüpfen)
+			return Direction.Plane.HORIZONTAL.stream().map(b::relative).anyMatch(n -> begehbar(level, n.above(2)) && HolBot.frei(level, b.above(3)) || begehbar(level, n.above()));
+		}
+
+		/** Hüpfen und einen Stein unter sich setzen. */
+		private void hoch(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			BlockPos unter = new BlockPos(p.getBlockX(), hoch, p.getBlockZ());
+			if (++hochTicks > 100 || p.onGround() && p.getBlockY() > hoch) {
+				log("hebt sich heraus: {}", p.getBlockY() > hoch);
+				hoch = Integer.MIN_VALUE;
+				hochTicks = 0;
+				mc.options.keyJump.setDown(false);
+				return;
+			}
+			HolBot.tastenLos(mc);
+			if (!HolBot.nimm(p, Werkbank::bauBlock)) {
+				return;
+			}
+			Mensch.schauen(p, p.getEyePosition().add(0.02, -3, 0), 40F);
+			boolean schaut = p.getXRot() > 80F;
+			if (p.onGround()) {
+				mc.options.keyJump.setDown(schaut);
+				return;
+			}
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (schaut && p.getY() > hoch + 1.02 && level.getBlockState(unter).canBeReplaced() && h != null && h.getBlockPos().equals(unter.below()) && h.getDirection() == Direction.UP) {
+				HolBot.gesetztUm = System.currentTimeMillis();
+				mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+				p.swing(InteractionHand.MAIN_HAND);
+			}
+		}
+
+		private String lage(Stash.Merk m) {
+			BlockPos o = mitte(m);
+			return "dicht " + (zuerst == null ? "-" : zuerst.subtract(o).toShortString()) + ", Ziel " + (ziel == null ? "-" : ziel.b().subtract(o).toShortString()) + ", gräbt " + (grab == null ? "-" : grab.subtract(o).toShortString())
+					+ ", Weg " + weg.size() + (weg.isEmpty() ? "" : " über " + weg.get(0).subtract(o).toShortString()) + ", nass " + nass.size() + ", Loch " + loch.size();
 		}
 
 		private String ende(Minecraft mc, String text) {
@@ -996,7 +1075,14 @@ final class Grossbau {
 				}
 				return ende(mc, "Dieses Stück ist ausgegraben.");
 			}
+			if (!p.onGround() && !p.isInWater()) {
+				return null; // im Sprung rechnet er sonst von zu weit oben
+			}
 			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
+			if (eingebaut(level, p, m, u)) {
+				hoch = p.getBlockY();
+				return null;
+			}
 			for (BlockPos s : u.keySet()) {
 				Vec3 a = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
 				for (BlockPos b : l.keySet()) {
@@ -1071,7 +1157,14 @@ final class Grossbau {
 				}
 			}
 			// Woanders hin: für die nächste offene Stelle einen Platz suchen, von dem aus es geht
+			if (!p.onGround() && !p.isInWater()) {
+				return null; // im Sprung rechnet er sonst von zu weit oben
+			}
 			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
+			if (eingebaut(level, p, m, u)) {
+				hoch = p.getBlockY();
+				return null;
+			}
 			Map<BlockPos, List<BlockPos>> spalten = new HashMap<>();
 			u.keySet().forEach(s -> spalten.computeIfAbsent(new BlockPos(s.getX(), 0, s.getZ()), x -> new ArrayList<>()).add(s));
 			Map<BlockPos, Integer> nr = new HashMap<>();
