@@ -172,13 +172,7 @@ final class Hoehlen {
 
 		/** Eine echte Höhle, nicht nur sein eigener Gang. */
 		private boolean geraeumig(BlockPos b) {
-			int luft = 0, hoch = 0; // seine Gänge sind nur zwei hoch: wo es oft drei hoch frei ist, ist es eine Höhle
-			for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 0, 3))) {
-				boolean a = level.getBlockState(l).isAir(), m = level.getBlockState(l.above()).isAir(), o = level.getBlockState(l.above(2)).isAir();
-				luft += (a ? 1 : 0) + (m ? 1 : 0) + (o ? 1 : 0);
-				hoch += a && m && o ? 1 : 0;
-			}
-			return luft >= 46 && hoch >= 12;
+			return Hoehlen.geraeumig(level, b);
 		}
 
 		/** Sieht er diese freie Stelle von hier aus? */
@@ -194,6 +188,17 @@ final class Hoehlen {
 
 	static void vergessen() {
 		OFFEN.clear();
+	}
+
+	/** Eine echte Höhle, nicht nur ein gegrabener Gang (b = Fußboden-Luft). */
+	static boolean geraeumig(ClientLevel level, BlockPos b) {
+		int luft = 0, hoch = 0; // seine Gänge sind nur zwei hoch: wo es oft drei hoch frei ist, ist es eine Höhle
+		for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 0, 3))) {
+			boolean a = level.getBlockState(l).isAir(), m = level.getBlockState(l.above()).isAir(), o = level.getBlockState(l.above(2)).isAir();
+			luft += (a ? 1 : 0) + (m ? 1 : 0) + (o ? 1 : 0);
+			hoch += a && m && o ? 1 : 0;
+		}
+		return luft >= 46 && hoch >= 12;
 	}
 
 	private Hoehlen() {

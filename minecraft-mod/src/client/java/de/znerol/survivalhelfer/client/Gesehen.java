@@ -40,6 +40,11 @@ final class Gesehen {
 				|| s.is(Blocks.SUGAR_CANE) || s.is(Blocks.BELL) || s.is(Blocks.DIRT_PATH) || s.is(Blocks.HAY_BLOCK) || s.is(BlockTags.BEDS);
 	}
 
+	/** Erz, das man sich beim Vorbeigehen merkt. */
+	static boolean wertvoll(BlockState s) {
+		return s.is(BlockTags.IRON_ORES) || s.is(BlockTags.GOLD_ORES) || s.is(Blocks.DIAMOND_ORE) || s.is(Blocks.DEEPSLATE_DIAMOND_ORE);
+	}
+
 	/** Sieht man durch diesen Block hindurch? */
 	private static boolean durch(BlockState s) {
 		return s.isAir() || !s.canOcclude();
@@ -66,6 +71,7 @@ final class Gesehen {
 		Vec3 auge = p.getEyePosition();
 		for (int i = 0; i < 30; i++) {
 			float yaw = p.getYRot() + (float) ((Math.random() - 0.5) * 95), pitch = Mth.clamp(p.getXRot() + (float) ((Math.random() - 0.5) * 65), -90, 90);
+			hoehlenBlick = i < 3 && mc.level.dimension() == Level.OVERWORLD;
 			strahl(mc.level, auge, auge.add(Vec3.directionFromRotation(pitch, yaw).scale(weit)), null, da);
 		}
 		if (p.tickCount % 20 == 0 && mc.level.dimension() == net.minecraft.world.level.Level.NETHER) {
@@ -80,6 +86,27 @@ final class Gesehen {
 		}
 	}
 
+	private static boolean hoehlenBlick;
+
+	/** Der Blick endet im Dunkeln unter der Erde an einer Wand: Ist dort eine Höhle, merkt er sie sich für die Suche nach Erz. */
+	private static void hoehleMerken(ClientLevel level, BlockPos wand, BlockPos davor) {
+		if (!level.getBlockState(davor).isAir() || level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, davor.getX(), davor.getZ()) < davor.getY() + 6
+				|| level.getBrightness(net.minecraft.world.level.LightLayer.SKY, davor) > 5) {
+			return;
+		}
+		for (int i = 0; i < 6; i++, davor = davor.below()) {
+			if (!level.getBlockState(davor).isAir()) {
+				return;
+			}
+			if (level.getBlockState(davor.below()).isFaceSturdy(level, davor.below(), Direction.UP)) {
+				if (Hoehlen.geraeumig(level, davor)) {
+					Durchspielen.hoehleGesehen(davor);
+				}
+				return;
+			}
+		}
+	}
+
 	/** Geht durch die Blöcke von a nach b. Mit {@code ziel}: true, wenn er es sieht. Mit {@code merken}: Wichtiges am Weg merken. */
 	private static boolean strahl(ClientLevel level, Vec3 a, Vec3 b, BlockPos ziel, Map<Long, Boolean> merken) {
 		int x = Mth.floor(a.x), y = Mth.floor(a.y), z = Mth.floor(a.z);
@@ -89,7 +116,7 @@ final class Gesehen {
 		double tx = dx == 0 ? 9e9 : (dx > 0 ? x + 1 - a.x : a.x - x) * ax, ty = dy == 0 ? 9e9 : (dy > 0 ? y + 1 - a.y : a.y - y) * ay,
 				tz = dz == 0 ? 9e9 : (dz > 0 ? z + 1 - a.z : a.z - z) * az;
 		BlockPos.MutableBlockPos m = new BlockPos.MutableBlockPos();
-		int wasser = 0;
+		int wasser = 0, vx = x, vy = y, vz = z;
 		for (int n = 0; n < 700; n++) {
 			m.set(x, y, z);
 			if (ziel != null && m.equals(ziel)) {
@@ -110,9 +137,19 @@ final class Gesehen {
 					}
 				}
 				if (!durch(s) || s.getFluidState().is(FluidTags.LAVA) || s.getFluidState().is(FluidTags.WATER) && ++wasser > 14) {
+					if (merken != null && level.dimension() == Level.OVERWORLD && s.getFluidState().isEmpty()) {
+						if (wertvoll(s)) {
+							Durchspielen.erzGesehen(m.immutable());
+						} else if (hoehlenBlick) {
+							hoehleMerken(level, m, new BlockPos(vx, vy, vz));
+						}
+					}
 					return false;
 				}
 			}
+			vx = x;
+			vy = y;
+			vz = z;
 			if (tx <= ty && tx <= tz) {
 				if (tx > 1) {
 					return false;

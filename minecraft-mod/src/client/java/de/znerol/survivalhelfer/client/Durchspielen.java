@@ -63,6 +63,8 @@ final class Durchspielen {
 		List<int[]> lohen = new ArrayList<>();
 		/** Höhlen, in die er ohne Rüstung nicht hineinwollte. Mit Brustpanzer holt er sich dort das Eisen. */
 		List<int[]> hoehlen = new ArrayList<>();
+		/** Eisen, Gold und Diamanten, die er im Vorbeigehen gesehen hat. */
+		List<int[]> erze = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
 		List<int[]> lava = new ArrayList<>();
 		/** Wasser, das er unterwegs gesehen hat (für den Eimer). */
@@ -124,14 +126,68 @@ final class Durchspielen {
 		if (m.hoehlen == null) {
 			m.hoehlen = new ArrayList<>();
 		}
-		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14))) {
-			return;
+		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.stufe(mc.player, "_chestplate") >= 3 && b.closerThan(mc.player.blockPosition(), 14)) {
+			return; // kennt er schon, oder er ist gerade selbst dort und schaut sich um
 		}
 		m.hoehlen.add(ort(b));
 		if (m.hoehlen.size() > 30) {
 			m.hoehlen.remove(0);
 		}
 		speichern();
+	}
+
+	static void erzGesehen(BlockPos b) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!an) {
+			return;
+		}
+		Merk m = merk(mc);
+		if (m.erze == null) {
+			m.erze = new ArrayList<>();
+		}
+		if (m.erze.stream().anyMatch(x -> ort(x).closerThan(b, 4))) {
+			return;
+		}
+		m.erze.add(ort(b));
+		if (m.erze.size() > 60) {
+			m.erze.remove(0);
+		}
+		speichern();
+	}
+
+	/** Ein passendes Erz in der Nähe, das er früher gesehen hat. Ohne Brustpanzer nur, wenn es draußen liegt. Jedes nur einmal. null = keins. */
+	static BlockPos gemerktesErz(ClientLevel level, LocalPlayer p, java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> passt) {
+		Merk m = merk(Minecraft.getInstance());
+		if (!an || m.erze == null || level.dimension() != Level.OVERWORLD) {
+			return null;
+		}
+		m.erze.removeIf(x -> level.hasChunkAt(ort(x)) && !Gesehen.wertvoll(level.getBlockState(ort(x))));
+		boolean sicher = HolBot.stufe(p, "_chestplate") >= 3;
+		int[] beste = null;
+		double best = 90;
+		for (int[] x : m.erze) {
+			BlockPos b = ort(x);
+			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + 1.5 * Math.abs(x[1] - p.getY());
+			if (k < best && level.hasChunkAt(b) && passt.test(level.getBlockState(b)) && (sicher || draussen(level, b))) {
+				best = k;
+				beste = x;
+			}
+		}
+		if (beste == null) {
+			return null;
+		}
+		m.erze.remove(beste);
+		speichern();
+		return ort(beste);
+	}
+
+	private static boolean draussen(ClientLevel level, BlockPos b) {
+		for (net.minecraft.core.Direction d : net.minecraft.core.Direction.values()) {
+			if (level.getBrightness(net.minecraft.world.level.LightLayer.SKY, b.relative(d)) >= 11) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
@@ -143,7 +199,7 @@ final class Durchspielen {
 		int[] beste = null;
 		double best = 110;
 		for (int[] x : m.hoehlen) {
-			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + Math.abs(x[1] - p.getY()) + Math.max(0, Math.abs(x[1] - hoehe) - 15);
+			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + (x[1] > p.getY() + 4 ? 2 : 1) * Math.abs(x[1] - p.getY()) + Math.max(0, Math.abs(x[1] - hoehe) - 15);
 			if (k < best) {
 				best = k;
 				beste = x;

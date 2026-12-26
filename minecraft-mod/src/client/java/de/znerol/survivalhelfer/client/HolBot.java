@@ -3379,6 +3379,17 @@ final class HolBot {
 	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
+		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
+		if (erz != null && !UNERREICHBAR.contains(erz)) {
+			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
+			Reise.zu(erz, 3);
+			Reise.hoechstens(220);
+			grabenLaeuft = false;
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
+		}
 		if (hoehlenLeer >= 14 || !hoehlenErlaubt(p, level)) {
 			return false;
 		}
