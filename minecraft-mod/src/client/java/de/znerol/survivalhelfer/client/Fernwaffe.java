@@ -96,6 +96,11 @@ final class Fernwaffe {
 				&& HolBot.stufe(p, "_chestplate") >= 3 && HolBot.stufe(p, "_leggings") >= 3 && HolBot.stufe(p, "_sword") >= 3 && HolBot.stufe(p, "_pickaxe") >= 4;
 	}
 
+	/** Bleibt er jetzt dafür wach? Nur gesund und satt, sonst ist Schlafen oder Eingraben klüger. */
+	static boolean nutztNacht(LocalPlayer p) {
+		return brauchtNacht(p) && p.getHealth() >= 14 && Griff.zaehlen(p, HolBot::istEssen) >= 8;
+	}
+
 	/** Wie viele Säulen mit Schnee obenauf sind in der Nähe? */
 	private static int schnee(LocalPlayer p) {
 		ClientLevel level = (ClientLevel) p.level();

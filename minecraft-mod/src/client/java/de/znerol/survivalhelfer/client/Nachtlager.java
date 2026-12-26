@@ -39,12 +39,25 @@ final class Nachtlager extends Durchspielen.Basis {
 	/** Ist es Nacht, ist er allein in der Welt (sonst müssten alle schlafen), und hat er ein Bett oder Wolle dafür? */
 	static boolean lohnt(Minecraft mc, LocalPlayer p) {
 		if (p.level().dimension() != Level.OVERWORLD || HolBot.gesperrt(mc, "Schlafen") || mc.getConnection() == null
-				|| mc.getConnection().getOnlinePlayers().size() > 1 || HolBot.unterErde(p) || p.isInWater() || Fernwaffe.brauchtNacht(p)) {
+				|| mc.getConnection().getOnlinePlayers().size() > 1 || HolBot.unterErde(p) || p.isInWater() || Fernwaffe.nutztNacht(p)) {
 			return false;
 		}
 		long zeit = p.level().getOverworldClockTime() % 24000;
 		return zeit > 12600 && zeit < 21500 && (Werkbank.hat(p, Nachtlager::istBett) || wolle(p) != null && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4
 				+ Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 3);
+	}
+
+	/** Hat er weder ein Bett noch genug Wolle dafür? (Nur wenn Schlafen etwas bringt: allein in der Welt.) */
+	static boolean willWolle(LocalPlayer p) {
+		var netz = Minecraft.getInstance().getConnection();
+		return netz != null && netz.getOnlinePlayers().size() <= 1 && !Werkbank.hat(p, Nachtlager::istBett) && wolle(p) == null;
+	}
+
+	/** Sieht er tagsüber Schafe und hat noch kein Bett? Dann holt er sich die Wolle gleich, bevor es dunkel wird. */
+	static boolean schafe(LocalPlayer p) {
+		return p.level().dimension() == Level.OVERWORLD && p.level().isBrightOutside() && !HolBot.unterErde(p) && willWolle(p)
+				&& p.level().getEntities(p, p.getBoundingBox().inflate(40, 16, 40), e -> e.getType() == net.minecraft.world.entity.EntityTypes.SHEEP
+						&& HolBot.schlachtbar(e) && Gesehen.wesen(p, e, 60)).size() >= 2;
 	}
 
 	/** Hängt Bett und Schlafen an den Plan; true = das ist jetzt dran. */

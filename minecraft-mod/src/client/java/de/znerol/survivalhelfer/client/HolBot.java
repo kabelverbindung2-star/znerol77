@@ -148,6 +148,7 @@ final class HolBot {
 	private static boolean monsterJagd;
 	private static boolean naechsteMonsterJagd;
 	private static boolean nurHuehner, naechsteHuehner;
+	private static boolean nurSchafe, naechsteSchafe;
 	/** Jagt der Bot Spieler ("!hol pvp" / "!hol spieler Name")? Nur auf erlaubten Servern, nie Verbündete. */
 	private static boolean spielerJagd;
 	private static boolean naechsteSpielerJagd;
@@ -940,6 +941,11 @@ final class HolBot {
 		jagenStarten(anzahl);
 	}
 
+	static void schafeStarten(int anzahl) {
+		naechsteSchafe = true;
+		jagenStarten(anzahl);
+	}
+
 	static void monsterStarten(int anzahl) {
 		naechsteMonsterJagd = true;
 		jagenStarten(anzahl);
@@ -992,6 +998,8 @@ final class HolBot {
 	private static void beginnen() {
 		monsterJagd = naechsteMonsterJagd;
 		naechsteMonsterJagd = false;
+		nurSchafe = naechsteSchafe;
+		naechsteSchafe = false;
 		nurHuehner = naechsteHuehner;
 		naechsteHuehner = false;
 		spielerJagd = naechsteSpielerJagd;
@@ -1341,6 +1349,9 @@ final class HolBot {
 
 	/** Merkt sich, wofür die Zeit draufgeht, und bricht Unwichtiges ab, das viel länger dauert als sonst. */
 	private static void zeitgefuehl(Minecraft mc, LocalPlayer p) {
+		if (Schutz.laeuft()) {
+			return; // im Loch auf den Morgen warten ist keine verlorene Zeit
+		}
 		String name = fortschritt ? fortSchritt : "";
 		Tempo.tick(name);
 		if (art == Art.ERZ && Stufen.durchWaende() == 0) {
@@ -2543,6 +2554,10 @@ final class HolBot {
 		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
 		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 6 && !sichtbareKohle(p).isEmpty()) {
 			plan.add(new Object[] {KOHLE_NEBENBEI, "kohle 6"});
+		}
+		// Schafe zu sehen und noch kein Bett: Wolle gleich mitnehmen. Mit Bett sind die Nächte ungefährlich, und es kommen keine Phantome
+		if (Durchspielen.an && stufe(p, "_sword") >= 1 && Nachtlager.schafe(p)) {
+			plan.add(new Object[] {"Wolle fürs Bett", (Runnable) () -> schafeStarten(3)});
 		}
 		// Bevor es lange unter die Erde geht: genug Essen und Holz (für Stöcke, Werkbank) mitnehmen
 		if (picke >= 2 && (picke < 4 || stufe(p, "_chestplate") < 3)
@@ -4085,6 +4100,16 @@ final class HolBot {
 			weiterIn = 12;
 			return;
 		}
+		// Kein Bett: Nachts oben herumzulaufen kostet zu oft das Leben. Loch, Deckel drauf, essen und auf den Morgen warten
+		if (fortschritt && Durchspielen.an && ticks % 40 == 27 && !monsterJagd && !Fernwaffe.nutztNacht(p)
+				&& (art == Art.JAGEN || art == Art.SAMMELN || art == Art.SCHRITT && !(schritt instanceof Nachtlager)) && Schutz.nachtAbwarten(p)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			Reise.stopp();
+			melden("Es ist Nacht, und ich habe kein Bett. Ich grabe mich ein und warte.", false);
+			Schutz.starten(p);
+			return;
+		}
 		// Die Steinspitzhacke ist zerbrochen: nicht mit der aus Holz weitergraben, damit bekommt er kein Eisen
 		if (fortschritt && art == Art.ERZ && ticks % 40 == 7 && p.onGround() && besteSpitzhacke(p) == 1 && !gesperrt(mc, "Steinwerkzeug")
 				&& zaehlen(p, s -> s.is(ItemTags.STONE_TOOL_MATERIALS)) >= 6
@@ -5495,7 +5520,8 @@ final class HolBot {
 				|| (e instanceof net.minecraft.world.entity.AgeableMob a && a.isBaby())) {
 			return false;
 		}
-		if (Regeln.gilt(Regeln.KEINE_TIERE) || nurHuehner && !nebenJagd && t != net.minecraft.world.entity.EntityTypes.CHICKEN) {
+		if (Regeln.gilt(Regeln.KEINE_TIERE) || nurHuehner && !nebenJagd && t != net.minecraft.world.entity.EntityTypes.CHICKEN
+				|| nurSchafe && !nebenJagd && t != net.minecraft.world.entity.EntityTypes.SHEEP) {
 			return false;
 		}
 		// Früher blieben die letzten 2 jeder Art übrig. Das lohnt sich nur mit einer Tierfarm (die baut er noch nicht).
@@ -5548,7 +5574,9 @@ final class HolBot {
 			return;
 		}
 		erkundet = 0;
-		tiere.sort(Comparator.comparingDouble(e -> e.distanceToSqr(p)));
+		// Ohne Bett sind Schafe mehr wert: Wolle zum Schlafen und Fleisch in einem
+		boolean wolle = Durchspielen.an && Nachtlager.willWolle(p);
+		tiere.sort(Comparator.comparingDouble(e -> e.distanceToSqr(p) * (wolle && e.getType() == net.minecraft.world.entity.EntityTypes.SHEEP ? 0.2 : 1)));
 		for (Entity t : tiere.subList(0, Math.min(4, tiere.size()))) {
 			beute = t;
 			if (!nebenJagd) {

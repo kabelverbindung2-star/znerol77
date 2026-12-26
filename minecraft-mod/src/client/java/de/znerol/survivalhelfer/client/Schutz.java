@@ -218,6 +218,25 @@ final class Schutz {
 		return monster >= (nacht ? 4 : 6) && lochMoeglich(p);
 	}
 
+	/** Nacht, er ist draußen, gerade ist nichts Gefährliches in der Nähe, und er hat Essen: dann lieber im Loch auf den Morgen warten. */
+	static boolean nachtAbwarten(LocalPlayer p) {
+		Level level = p.level();
+		if (level.dimension() != Level.OVERWORLD || laeuft()) {
+			return false;
+		}
+		long zeit = level.getOverworldClockTime() % 24000;
+		if (zeit < 13000 || zeit > 22000 || !p.onGround() || p.isInWater() || HolBot.unterErde(p) || !Werkbank.hat(p, Werkbank::bauBlock)
+				|| p.getFoodData().getFoodLevel() < 14 && !Werkbank.hat(p, HolBot::istEssen)) {
+			return false;
+		}
+		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(12), x -> x instanceof Enemy && !(x instanceof Player) && x.isAlive())) {
+			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m))) {
+				return false;
+			}
+		}
+		return lochMoeglich(p);
+	}
+
 	/** 3 Blöcke unter den Füßen: fest, nichts Fallendes, keine Lava, darunter Boden (keine Höhle). */
 	static boolean lochMoeglich(LocalPlayer p) {
 		Level level = p.level();
