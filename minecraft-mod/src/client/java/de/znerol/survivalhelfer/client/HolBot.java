@@ -3371,7 +3371,16 @@ final class HolBot {
 	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
 
 	private static boolean hoehlenErlaubt(LocalPlayer p, ClientLevel level) {
-		return !Regeln.gilt(Regeln.KEINE_HOEHLEN) && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !(Durchspielen.an && stufe(p, "_chestplate") < 3);
+		return !Regeln.gilt(Regeln.KEINE_HOEHLEN) && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !(Durchspielen.an && !hoehlenBereit(p));
+	}
+
+	/** So lange gräbt er schon ohne Brustpanzer nach Erz (Ticks). */
+	private static int pech;
+
+	/** Mit Brustpanzer immer. Ohne erst, wenn er lange vergeblich gegraben hat und mit Schild, Schwert, Leben und Essen gut dasteht. */
+	static boolean hoehlenBereit(LocalPlayer p) {
+		return stufe(p, "_chestplate") >= 3 || pech > 20 * 60 * 3 && p.getOffhandItem().is(Items.SHIELD) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
+				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
 	/**
@@ -3975,7 +3984,19 @@ final class HolBot {
 				return;
 			}
 		}
-		Graben.vorsichtig = fortschritt && stufe(p, "_chestplate") < 3;
+		boolean ohne = fortschritt && stufe(p, "_chestplate") < 3;
+		if (!ohne) {
+			pech = 0;
+		} else if (++pech == 20 * 60 * 3 + 1 && art == Art.ERZ && hoehlenBereit(p)) {
+			melden("Hier ist kaum Eisen. Mit Schild und Schwert traue ich mich jetzt in eine Höhle.", false);
+			hoehlenLeer = 0;
+			hoehlenPlan = null;
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			phase = Phase.SUCHEN;
+			return;
+		}
+		Graben.vorsichtig = ohne && !hoehlenBereit(p);
 		String r = Graben.tick(mc, p, art == Art.ERZ && !ausgraben);
 		if (ausgraben && "OBEN".equals(r)) {
 			ausgraben = false;

@@ -126,7 +126,7 @@ final class Durchspielen {
 		if (m.hoehlen == null) {
 			m.hoehlen = new ArrayList<>();
 		}
-		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.stufe(mc.player, "_chestplate") >= 3 && b.closerThan(mc.player.blockPosition(), 14)) {
+		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.hoehlenBereit(mc.player) && b.closerThan(mc.player.blockPosition(), 14)) {
 			return; // kennt er schon, oder er ist gerade selbst dort und schaut sich um
 		}
 		m.hoehlen.add(ort(b));
@@ -162,7 +162,7 @@ final class Durchspielen {
 			return null;
 		}
 		m.erze.removeIf(x -> level.hasChunkAt(ort(x)) && !Gesehen.wertvoll(level.getBlockState(ort(x))));
-		boolean sicher = HolBot.stufe(p, "_chestplate") >= 3;
+		boolean sicher = HolBot.hoehlenBereit(p);
 		int[] beste = null;
 		double best = 90;
 		for (int[] x : m.erze) {
