@@ -113,7 +113,7 @@ final class Nachtlager extends Durchspielen.Basis {
 		was = "macht sich ein Nachtlager";
 		if (platz == null) {
 			int oben = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ());
-			Direction d = p.getDirection();
+			Direction d = trocken(level, p);
 			// Schräg nach unten, dann hat er gleich eine Treppe zurück
 			platz = new BlockPos(p.getBlockX(), Math.min(oben, p.getBlockY()) - TIEFE, p.getBlockZ()).relative(d, 3 + versuche * 6);
 			Reise.zu(platz, 0.4);
@@ -190,6 +190,28 @@ final class Nachtlager extends Durchspielen.Basis {
 			}
 		}
 		return null;
+	}
+
+	/** Dahin, wo am wenigsten Wasser zu sehen ist: durch einen See zu graben dauert ewig. Bei Gleichstand geradeaus. */
+	private static Direction trocken(ClientLevel level, LocalPlayer p) {
+		Direction beste = p.getDirection();
+		int wenig = Integer.MAX_VALUE;
+		for (Direction d : new Direction[] {p.getDirection(), p.getDirection().getClockWise(), p.getDirection().getCounterClockWise(), p.getDirection().getOpposite()}) {
+			int n = 0;
+			for (int weit = 0; weit <= 9; weit++) {
+				for (int seite = -2; seite <= 2; seite++) {
+					for (int hoch = -2; hoch <= 1; hoch++) {
+						BlockPos b = p.blockPosition().relative(d, weit).relative(d.getClockWise(), seite).above(hoch);
+						n += level.getFluidState(b).isEmpty() ? 0 : 1;
+					}
+				}
+			}
+			if (n < wenig) {
+				wenig = n;
+				beste = d;
+			}
+		}
+		return beste;
 	}
 
 	/** true = damit ist er noch beschäftigt. */

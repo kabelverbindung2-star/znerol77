@@ -1339,7 +1339,10 @@ final class Durchspielen {
 				}
 				return null;
 			}
-			if (vergeblich < 20 * 80 && p.getY() > 20) {
+			if (vergeblich == 1 && HolBot.unterErde(p) && p.getY() < 58) {
+				vergeblich = 20 * 100; // schon unter der Erde: von hier weiter hinunter, nicht erst wieder hinauf
+			}
+			if (vergeblich < 20 * (nurNoetig() ? 40 : 80) && p.getY() > 20) {
 				return weiterziehen(mc, p, 80) ? null : "!Ich komme hier nicht weiter.";
 			}
 			if (Float.isNaN(gang) && p.isInWater() && zumLand < 20 * 90) { // nicht mitten im Meer hinuntergraben: erst zurück ans Land
@@ -1384,7 +1387,7 @@ final class Durchspielen {
 			}
 			was = "gräbt nach unten zur Lava";
 			if (Float.isNaN(gang)) {
-				if (umzuege == 0) HolBot.melden("Oben sehe ich keine Lava. Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
+				if (umzuege == 0) HolBot.melden((HolBot.unterErde(p) ? "Ich bin schon unter der Erde." : "Oben sehe ich keine Lava.") + " Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
 				gang = Math.round(p.getYRot() / 90) * 90F;
 				Reise.stopp();
 			}

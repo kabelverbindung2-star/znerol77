@@ -1143,7 +1143,13 @@ final class Reise {
 			// Mit Schwung auf eine tiefe Kante oder Lava zu (z. B. nach einem neuen Plan): bremsen, geduckt fällt man nicht
 			Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
 			boolean aufDerKante = HolBot.haengtUeber(p); // an der Kante entlang: ein Schritt weiter, und ihn trägt nichts mehr
-			if (aufDerKante || v.lengthSqr() > 0.004 && HolBot.abgrund(p, v.normalize(), Math.max(4, -dy + 1))) {
+			// Will er genau hier hinunter (tief ins Wasser): nicht bremsen, sonst steht er ewig geduckt an der Kante. Nur gerade darauf zu und ohne Sprint
+			Vec3 hin = new Vec3(nach.getX() + 0.5 - p.getX(), 0, nach.getZ() + 0.5 - p.getZ());
+			boolean hinunter = dy <= -3 && weite == 1 && zielIndex == i && hin.length() < 1.5 && (v.lengthSqr() < 0.0004 || v.normalize().dot(hin.normalize()) > 0.85);
+			if (hinunter) {
+				mc.options.keySprint.setDown(false);
+				p.setSprinting(false);
+			} else if (aufDerKante || v.lengthSqr() > 0.004 && HolBot.abgrund(p, v.normalize(), Math.max(4, -dy + 1))) {
 				mc.options.keySprint.setDown(false);
 				p.setSprinting(false);
 				mc.options.keyShift.setDown(true);
