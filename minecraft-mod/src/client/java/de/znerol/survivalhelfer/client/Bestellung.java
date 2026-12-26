@@ -278,6 +278,7 @@ final class Bestellung implements HolBot.Schritt {
 	// ------------------------------------------------------------------ Abholen
 
 	private boolean inMeinen, drin;
+	private int nachlauf;
 
 	private String abholen(Minecraft mc, LocalPlayer p) {
 		int neu = Griff.zaehlen(p, s -> s.is(item)) - vorher;
@@ -314,6 +315,9 @@ final class Bestellung implements HolBot.Schritt {
 					return null;
 				}
 			}
+		}
+		if (drin && neu <= 0 && ++nachlauf < 25) {
+			return null; // die Ware kommt einen Moment später im Inventar an
 		}
 		return ende(mc, p, neu > 0 ? "Abgeholt: " + neu + "x " + name() + "." : "Noch nichts zum Abholen.");
 	}

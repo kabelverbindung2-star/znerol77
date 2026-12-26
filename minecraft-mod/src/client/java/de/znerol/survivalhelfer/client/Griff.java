@@ -57,13 +57,15 @@ final class Griff {
 
 	/** Könnte er von hier aus (Auge) einen Block an diese leere Stelle setzen? */
 	static boolean setzbar(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b) {
+		boolean vorher = eilig;
+		eilig = true; // mit derselben Reichweite rechnen, mit der er dann baut
+		boolean geht = false;
 		for (Direction d : Direction.values()) {
 			BlockPos n = b.relative(d);
-			if (!Graben.offen(level, n) && !Sicht.geht(level, n) && seite(level, p, auge, n, d.getOpposite()) != null) {
-				return true;
-			}
+			geht |= !geht && !Graben.offen(level, n) && !Sicht.geht(level, n) && seite(level, p, auge, n, d.getOpposite()) != null;
 		}
-		return false;
+		eilig = vorher;
+		return geht;
 	}
 
 	private static Vec3 seite(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, Direction d) {
@@ -74,7 +76,7 @@ final class Griff {
 			for (double v : new double[] {0, 0.3, -0.3}) {
 				Vec3 m = Vec3.atCenterOf(b).add(d.getStepX() * 0.5 + (d.getStepX() == 0 ? u : 0), oben + d.getStepY() * 0.5 + (d.getStepY() == 0 ? v : 0),
 						d.getStepZ() * 0.5 + (d.getStepZ() == 0 ? d.getStepX() == 0 ? v : u : 0));
-				if (auge.distanceTo(m) > p.blockInteractionRange() - 0.1) {
+				if (auge.distanceTo(m) > p.blockInteractionRange() - (eilig ? 0.3 : 0.1)) {
 					continue;
 				}
 				Vec3 hinein = m.subtract(d.getStepX() * 0.02, d.getStepY() * 0.02, d.getStepZ() * 0.02);
@@ -114,7 +116,7 @@ final class Griff {
 			return LAEUFT;
 		}
 		ClientLevel level = (ClientLevel) p.level();
-		if (ticks > 100) {
+		if (ticks > (eilig ? 45 : 100)) {
 			ort = null;
 			if (Boolean.getBoolean("holbot.debug")) {
 				BlockHitResult fk = Sicht.fadenkreuz(p);

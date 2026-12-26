@@ -48,6 +48,7 @@ final class Stash {
 	private static boolean fragt;
 	private static int einkaeufe, abstiege, bestellungen, runden;
 	private static long nachgesehen;
+	private static boolean vorabFertig;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -191,6 +192,7 @@ final class Stash {
 		abstiege = 0;
 		bestellungen = 0;
 		runden = 0;
+		vorabFertig = false;
 		nachgesehen = 0;
 		fragt = false;
 		Einkauf.NICHT_DA.clear();
@@ -382,9 +384,12 @@ final class Stash {
 	/** Was noch nicht so ist wie im Plan. */
 	private static List<Zelle> offen(Merk m, LocalPlayer p) {
 		List<Zelle> l = new ArrayList<>();
-		Set<Long> moebel = new HashSet<>();
+		Set<Long> moebel = new HashSet<>(), pfeiler = new HashSet<>();
 		boolean licht = false;
 		for (Zelle z : plan(m)) {
+			if (z.teil == Teil.PFEILER) {
+				pfeiler.add(BlockPos.asLong(z.x, z.h, z.z));
+			}
 			if (z.phase >= 4) {
 				moebel.add(BlockPos.asLong(z.x, z.h, z.z));
 				if (z.teil == Teil.BETT) {
@@ -398,7 +403,8 @@ final class Stash {
 			if (passt(b, m, z.teil)) {
 				continue;
 			}
-			if (z.teil == Teil.LUFT && moebel.contains(BlockPos.asLong(z.x, z.h, z.z)) && (b.hasBlockEntity() || moebelBlock(b, m))) {
+			if (z.teil == Teil.LUFT && moebel.contains(BlockPos.asLong(z.x, z.h, z.z)) && (b.hasBlockEntity() || moebelBlock(b, m)
+					|| pfeiler.contains(BlockPos.asLong(z.x, z.h, z.z)) && passt(b, m, Teil.PFEILER))) {
 				continue; // da steht schon ein Möbel
 			}
 			if (z.phase >= 1 && z.phase <= 3 && !Graben.offen(p.level(), welt(m, z)) && verdeckt(m, p, z, moebel)) {
@@ -448,6 +454,12 @@ final class Stash {
 		}
 		List<Item> l = stoffe(m, t);
 		for (Item i : l) {
+			if (i == Items.COBBLED_DEEPSLATE && !HolBot.gesperrt(Minecraft.getInstance(), "Blöcke für die Base") && l.stream().anyMatch(SELBST::contains)) {
+				break; // der hässliche nur, wenn er nichts Schöneres daraus machen kann
+			}
+			if (bestellt(m, i)) {
+				return i; // kommt noch, solange nicht festlegen
+			}
 			if (hat(p, i) >= noetig) {
 				m.wahl.put(t.name(), BuiltInRegistries.ITEM.getKey(i).toString());
 				speichern();
@@ -636,13 +648,22 @@ final class Stash {
 		}
 		if (System.currentTimeMillis() - nachgesehen > 40000) {
 			nachgesehen = System.currentTimeMillis();
+			vorabFertig = false;
 			Bestellung.Offen o = m.bestellt.remove(0);
 			m.bestellt.add(o); // nächstes Mal ist die andere dran
 			plan.add(new Object[] {"Bestellung abholen", (Runnable) () -> HolBot.schrittStarten("Bestellung abholen", Bestellung.abholen(item(o.item), o.anzahl))});
+		} else if (!vorabFertig && offen(m, p).stream().anyMatch(z -> gehtSchon(m, z)) && !HolBot.gesperrt(mc, "Base ausbauen")) {
+			// Solange die Bestellung läuft, baut er schon alles, wofür er sie nicht braucht
+			plan.add(new Object[] {"Base ausbauen", (Runnable) () -> HolBot.schrittStarten("Base ausbauen", new Bauen(false))});
 		} else {
 			plan.add(new Object[] {"Auf die Bestellung warten", (Runnable) () -> HolBot.schrittStarten("Auf die Bestellung warten", new Warten())});
 		}
 		return true;
+	}
+
+	/** Braucht dieser Teil nichts von dem, was noch bestellt ist? */
+	private static boolean gehtSchon(Merk m, Zelle z) {
+		return m.bestellt.isEmpty() || z.phase < 4 && (z.teil == Teil.LUFT || !bestellt(m, stoffe(m, z.teil).get(0)));
 	}
 
 	private static final class Warten implements HolBot.Schritt {
@@ -693,7 +714,7 @@ final class Stash {
 			}
 		}
 		for (Item i : folge) {
-			wunsch(l, p, m, i, zusammen.get(i) + (zusammen.get(i) > 20 ? 4 : 0), 0.3);
+			wunsch(l, p, m, i, zusammen.get(i) + (zusammen.get(i) > 20 ? 4 : i.getDefaultInstance().is(ItemTags.LOGS) ? 2 : 0), 0.3);
 		}
 		if (n.containsKey(Teil.BETT) && !Werkbank.hat(p, s -> s.is(ItemTags.BEDS))) {
 			wunsch(l, p, m, item("minecraft:white_bed"), 1, 0.05);
@@ -878,6 +899,14 @@ final class Stash {
 				return;
 			}
 			if (!gesendet) {
+				// Ein altes Menü (z. B. von der Bestellung) kann noch nachkommen: erst zu und kurz abwarten
+				if (Markt.offen(mc, p)) {
+					Markt.zu(mc, p);
+					wartet = 0;
+				}
+				if (++wartet < 15) {
+					return;
+				}
 				gesendet = true;
 				geklickt = false;
 				vorher = p.position();
@@ -885,15 +914,15 @@ final class Stash {
 				mc.getConnection().sendCommand(rtp);
 				return;
 			}
-			if (Markt.offen(mc, p) && !geklickt && ++wartet > 12) {
+			if (Markt.offen(mc, p) && !geklickt && ++wartet > 12 && wartet < 20 * 12) {
 				var l = Markt.plaetze(p);
 				var s = l.stream().filter(x -> Markt.name(x.getItem()).matches(".*(overworld|oberwelt|world|random).*") || x.getItem().is(Items.GRASS_BLOCK)).findFirst()
 						.orElse(null);
 				if (s != null) {
 					Markt.klick(mc, p, s.index);
+					geklickt = true;
+					wartet = 0;
 				}
-				geklickt = true;
-				wartet = 0;
 				return;
 			}
 			if (++wartet > 20 * 25) {
@@ -1070,7 +1099,11 @@ final class Stash {
 				return ende(mc, "!Das Bauen dauert zu lange.");
 			}
 			List<Zelle> l = offen(m, p);
-			l.removeIf(z -> fehler.getOrDefault(z, 0) > 3 || nurGraben && z.phase > 0);
+			l.removeIf(z -> fehler.getOrDefault(z, 0) > 3 || (nurGraben ? z.phase > 0 : !gehtSchon(m, z)));
+			if (!nurGraben && stapel.isEmpty() && hocker == null && !m.bestellt.isEmpty() && (l.isEmpty() || System.currentTimeMillis() - nachgesehen > 60000)) {
+				vorabFertig = l.isEmpty();
+				return ende(mc, "Ich sehe nach der Bestellung.");
+			}
 			if (wasser(mc, p, level, m, l.stream().noneMatch(z -> z.phase >= 1 && z.phase <= 3))) {
 				return null;
 			}
@@ -1230,7 +1263,7 @@ final class Stash {
 			if (nichtVon.getOrDefault(z, Set.of()).contains(p.blockPosition())) {
 				return false;
 			}
-			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.35 || unterMir(p, b)) {
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.25 || unterMir(p, b)) {
 				return false;
 			}
 			return level.getBlockState(b).canBeReplaced() ? Griff.setzbar(level, p, p.getEyePosition(), b) : Sicht.sichtPunkt(level, p, b) != null;
