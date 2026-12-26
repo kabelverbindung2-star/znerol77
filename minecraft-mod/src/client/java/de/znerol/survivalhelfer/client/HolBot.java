@@ -1291,6 +1291,11 @@ final class HolBot {
 				return;
 			}
 		}
+		if (aktiv && p != null && p.onGround() && uebernahme <= 0 && !mc.options.keyJump.isDown() && !Reise.unterwegs() && p.level().getBlockState(p.getBlockPosBelowThatAffectsMyMovement()).is(net.minecraft.world.level.block.Blocks.MAGMA_BLOCK)) {
+			mc.options.keyShift.setDown(true); // auf Magma nur geduckt stehen, sonst verbrennt er sich die Füße
+			kante = true;
+			return;
+		}
 		if (!aktiv || p == null || uebernahme > 0 || Math.abs(p.tickCount - springtHinein) < 5 || !p.onGround() || p.isInWater() || p.getAbilities().flying || Stellung.rennt(p) && !Reise.unterwegs()) {
 			return;
 		}

@@ -955,9 +955,26 @@ final class Durchspielen {
 				return "!Obsidian holen dauert zu lange.";
 			}
 			boolean genug = hat(p, Items.OBSIDIAN) >= braucht;
+			if (p.onGround() && !p.isInWater() && !p.isInLava() && (rand == null || Math.sqrt(rand.distSqr(p.blockPosition())) > 10)) {
+				trocken = p.blockPosition();
+			}
 			if (genug && stufe != Stufe.EIMER) {
 				if (quelle == null) {
-					return "Genug Obsidian.";
+					// Raus aus dem Loch, bevor das Wasser weg ist und die Lava nachläuft
+					was = "geht weg von der Lava";
+					Sicht.loslassen(mc);
+					if (trocken == null || trocken.closerThan(p.blockPosition(), 3) || ticks - wegSeit > 20 * 40 && wegSeit > 0) {
+						Reise.stopp();
+						return "Genug Obsidian.";
+					}
+					if (wegSeit == 0) {
+						wegSeit = ticks;
+						Reise.zu(trocken, 1.5);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+						trocken = null;
+					}
+					return null;
 				}
 				Sicht.loslassen(mc);
 				Reise.stopp();
@@ -1137,6 +1154,9 @@ final class Durchspielen {
 		}
 
 		private int ankunft, sackgasse, zumLand;
+		/** Zuletzt weit genug weg von der Lava, und seit wann er dorthin zurückgeht. */
+		private BlockPos trocken;
+		private int wegSeit;
 		/** Zuletzt trockener Boden unter den Füßen. */
 		private BlockPos land;
 		private boolean landWeg;
@@ -1398,13 +1418,23 @@ final class Durchspielen {
 		/** Unter der Erde gibt es selten Platz: dann gräbt er sich selbst einen Raum, statt den ganzen Gang zurückzulaufen. */
 		private BlockPos raum;
 		private Direction raumVorn;
-		private int graben, grabenSeit;
+		private int graben, grabenSeit, nass;
 
 		/** true = gräbt gerade am Raum. */
 		private boolean kammer(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			if (raum == null) {
 				if (!p.onGround() || p.isInWater()) {
+					if (++nass > 40) {
+						return false; // erst woandershin, hier ist Wasser
+					}
+					HolBot.tastenLos(mc);
 					return true;
+				}
+				nass = 0;
+				for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-4, -2, -4), p.blockPosition().offset(4, 4, 4))) {
+					if (!level.getFluidState(b).isEmpty() && Sicht.sichtbar(level, p, b)) {
+						return false; // so nah an Lava oder Wasser nicht
+					}
 				}
 				raumVorn = Direction.fromYRot(p.getYRot()).getOpposite();
 				// Er steht dabei schon mitten im Raum: zwei Blöcke vor dem Rahmen
