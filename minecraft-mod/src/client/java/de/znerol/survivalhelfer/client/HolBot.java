@@ -1017,6 +1017,7 @@ final class HolBot {
 		HOEHLEN_WAR.clear();
 		hoehlenLauf = 0;
 		laufRichtung = null;
+		Gehoer.vergessen();
 		Flug.landen(); // fliegt er noch zum alten Ziel: hier runter
 		nebenJagd = false;
 		UNERREICHBAR.clear();
@@ -4219,6 +4220,24 @@ final class HolBot {
 			tastenLos(mc);
 			phase = Phase.SUCHEN;
 			return;
+		}
+		// Hinter der Wand ist etwas zu hören: Da ist eine Höhle, also dorthin statt weiter geradeaus
+		if (art == Art.ERZ && !ausgraben && p.onGround() && ticks % 10 == 6 && hoehlenErlaubt(p, level) && !new java.io.File("hoehle.alt").exists()) {
+			BlockPos laut = Gehoer.hoehle(p);
+			if (laut != null) {
+				melden("Ich höre etwas hinter dem Stein. Da ist eine Höhle, ich grabe mich hin.", false);
+				Sicht.loslassen(mc);
+				tastenLos(mc);
+				Reise.zu(laut, 2.5);
+				Reise.hoechstens(160);
+				hoehlenLeer = 0;
+				hoehlenPlan = null;
+				grabenLaeuft = false;
+				erkunden = true;
+				phase = Phase.REISEN;
+				ticks = 0;
+				return;
+			}
 		}
 		if (ticks % 10 == 0) {
 			if (art == Art.ERZ) {

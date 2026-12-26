@@ -107,6 +107,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Bilder", Bild::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Musik", Musik::tick));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Augen des Bots", () -> Gesehen.tick(mc)));
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Ohren des Bots", () -> Gehoer.tick(mc)));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Portal-Merker", () -> PortalMerker.tick(mc)));
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> Fangnetz.sicher("Hol-Bot", () -> HolBot.tick(mc), () -> HolBot.nachFehler(mc)));
 		ClientTickEvents.END_CLIENT_TICK.register(Fangnetz.ende("Aufträge", Auftraege::tick));
