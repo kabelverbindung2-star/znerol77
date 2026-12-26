@@ -456,7 +456,9 @@ final class Durchspielen {
 			if (tief && jagen != null) {
 				plan.add(jagen);
 			}
-			schritt(plan, "Netherportal bauen", PortalBauen::new);
+			if (hat(p, Items.OBSIDIAN) >= 10) { // ging das Obsidian nicht, nicht trotzdem losbauen
+				schritt(plan, "Netherportal bauen", PortalBauen::new);
+			}
 		} else if (tief && jagen != null) {
 			plan.add(jagen);
 		} else if (!drueben && !ruten && frei(plan) && Fernwaffe.warten(p)) {
@@ -949,7 +951,7 @@ final class Durchspielen {
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			ticks++;
-			if (ticks > 20 * 60 * 25) {
+			if (ticks > 20 * 60 * 40) {
 				return "!Obsidian holen dauert zu lange.";
 			}
 			boolean genug = hat(p, Items.OBSIDIAN) >= braucht;
@@ -1122,7 +1124,7 @@ final class Durchspielen {
 			}
 			if (!Reise.unterwegs()) {
 				Vec3 r = Vec3.directionFromRotation(0, gang);
-				int runter = Math.min(24, Math.max(0, p.getBlockY() + 52)), vor = runter > 4 ? runter : 32;
+				int runter = Math.min(24, Math.max(0, p.getBlockY() + 54)), vor = runter > 4 ? runter : 32;
 				Reise.zu(new BlockPos((int) Math.floor(p.getX() + r.x * vor), p.getBlockY() - runter, (int) Math.floor(p.getZ() + r.z * vor)), 1.5);
 			}
 			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
@@ -1298,8 +1300,14 @@ final class Durchspielen {
 					}
 				}
 				if (ecke == null) {
+					if (!level.canSeeSky(f.above(2)) && hat(p, Items.DIAMOND_PICKAXE) + hat(p, Items.NETHERITE_PICKAXE) + hat(p, Items.IRON_PICKAXE) > 0
+							&& graben < 3 && kammer(mc, p, level)) {
+						return null;
+					}
 					return weiterziehen(mc, p, 30) ? null : "!Hier ist kein Platz für ein Portal.";
 				}
+				raum = null;
+				Sicht.loslassen(mc);
 				Reise.stopp();
 				index = 0;
 			}
@@ -1387,5 +1395,70 @@ final class Durchspielen {
 		}
 
 		private int fehlversuche, maehen;
+		/** Unter der Erde gibt es selten Platz: dann gräbt er sich selbst einen Raum, statt den ganzen Gang zurückzulaufen. */
+		private BlockPos raum;
+		private Direction raumVorn;
+		private int graben, grabenSeit;
+
+		/** true = gräbt gerade am Raum. */
+		private boolean kammer(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			if (raum == null) {
+				if (!p.onGround() || p.isInWater()) {
+					return true;
+				}
+				raumVorn = Direction.fromYRot(p.getYRot()).getOpposite();
+				// Er steht dabei schon mitten im Raum: zwei Blöcke vor dem Rahmen
+				raum = p.blockPosition().relative(raumVorn.getOpposite(), 2).relative(raumVorn.getClockWise(), -1);
+				grabenSeit = ticks;
+				HolBot.melden("Hier ist kein Platz für das Portal, ich grabe mir einen Raum.", false);
+			}
+			was = "gräbt einen Raum für das Portal";
+			BlockPos ziel = null, fern = null;
+			double nah = 1e9;
+			boolean schlimm = ticks - grabenSeit > 20 * 150;
+			for (int d = 2; d >= 0 && !schlimm; d--) {
+				for (int s = 0; s < 4 && !schlimm; s++) {
+					BlockPos b = raum.relative(raumVorn.getClockWise(), s).relative(raumVorn, d);
+					for (int h = -1; h < (d == 2 ? 6 : d == 0 ? 5 : 4); h++) {
+						BlockPos x = b.above(h);
+						BlockState st = level.getBlockState(x);
+						if (!Sicht.sichtbar(level, p, x)) {
+							fern = h >= 0 && !st.canBeReplaced() && fern == null ? x : fern;
+							continue; // was er nicht sieht, weiß er nicht
+						}
+						if (!st.getFluidState().isEmpty() || h >= 0 && (st.hasBlockEntity() || st.getDestroySpeed(level, x) < 0)
+								|| h < 0 && !st.isFaceSturdy(level, x, Direction.UP)) {
+							schlimm = true; // Wasser, Lava, ein Loch im Boden oder eine Kiste: hier nicht
+							break;
+						}
+						double k = p.getEyePosition().distanceToSqr(Vec3.atCenterOf(x));
+						if (h >= 0 && !st.canBeReplaced() && k < nah) {
+							nah = k;
+							ziel = x;
+						}
+					}
+				}
+			}
+			if (schlimm || ziel == null && fern == null) {
+				graben++;
+				raum = null;
+				Sicht.loslassen(mc);
+				Reise.stopp();
+				return false;
+			}
+			if (ziel == null || nah > Math.pow(p.blockInteractionRange() - 0.4, 2)) {
+				if (!Reise.unterwegs()) {
+					Reise.zu(ziel != null ? ziel : fern, 2.5);
+				}
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					grabenSeit -= 20 * 40;
+				}
+				return true;
+			}
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			Sicht.abbauen(mc, p, ziel, 22F);
+			return true;
+		}
 	}
 }

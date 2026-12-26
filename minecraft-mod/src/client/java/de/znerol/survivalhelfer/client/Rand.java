@@ -52,7 +52,8 @@ final class Rand {
 
 	/** Drückt statt der normalen Kampf-Schritte die Tasten weg von der Kante. false = hier ist genug Platz. */
 	static boolean weg(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
-		if (d > 7 || !p.onGround() || p.isInWater() || ziel instanceof Creeper) {
+		// Ein Pfeil stößt auch von weitem: vor Schützen schon aus der Ferne weg von der Kante
+		if (d > (HolBot.schiesst(ziel) ? 20 : 7) || !p.onGround() || p.isInWater() || ziel instanceof Creeper) {
 			return false;
 		}
 		if (p.tickCount > bis || p.tickCount < bis - 20) {

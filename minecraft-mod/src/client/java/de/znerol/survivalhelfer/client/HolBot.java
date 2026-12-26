@@ -4542,7 +4542,7 @@ final class HolBot {
 		return p.getEyePosition().distanceTo(e.position().add(0, e.getBbHeight(), 0));
 	}
 
-	private static boolean schiesst(Entity e) {
+	static boolean schiesst(Entity e) {
 		return e instanceof net.minecraft.world.entity.monster.Blaze || e instanceof net.minecraft.world.entity.monster.Ghast
 				|| e instanceof net.minecraft.world.entity.monster.Witch
 				|| e instanceof net.minecraft.world.entity.LivingEntity l && (l.isHolding(Items.BOW) || l.isHolding(Items.CROSSBOW) || l.isHolding(Items.TRIDENT));
