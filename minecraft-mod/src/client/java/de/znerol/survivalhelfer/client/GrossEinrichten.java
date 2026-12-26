@@ -292,6 +292,15 @@ final class GrossEinrichten implements HolBot.Schritt {
 		mc.options.keyShift.setDown(false);
 		Sicht.loslassen(mc);
 		Stash.merk(mc).eingerichtet = true;
+		// Ehrlich sagen, was fehlt (einzelne Stellen nur als Zahl)
+		List<String> namen = new ArrayList<>(probleme.stream().filter(s -> !Character.isDigit(s.charAt(0)) && s.charAt(0) != '-').toList());
+		int stellen = probleme.size() - namen.size();
+		if (stellen > 0) {
+			namen.add(stellen + (stellen == 1 ? " einzelne Stelle" : " einzelne Stellen"));
+		}
+		if (!namen.isEmpty()) {
+			HolBot.melden("Beim Einrichten ging nicht alles: " + String.join(", ", namen) + ".", true);
+		}
 		Stash.speichern();
 		log("Einrichten fertig nach {} s, ging nicht: {}", ticks / 20, probleme);
 		return "Alles eingerichtet.";

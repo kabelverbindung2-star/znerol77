@@ -939,6 +939,9 @@ final class Grossbau {
 				for (BlockPos b : l.keySet()) {
 					if (Vec3.atCenterOf(b).distanceTo(a) < WEIT - 0.5 && !nichtVon.getOrDefault(b, Set.of()).contains(s) && !s.equals(p.blockPosition()) && frei(level, p, a, b)) {
 						weg = weg(u, s);
+						tunnel = false;
+						fuer = b;
+						hin = s;
 						steht = 0;
 						return null;
 					}
@@ -1188,8 +1191,8 @@ final class Grossbau {
 			if (tunnel) {
 				int y = p.getBlockY();
 				List<BlockPos> muss = new ArrayList<>(List.of(n.above(), n));
-				if (n.equals(p.blockPosition().below())) {
-					muss.remove(0);
+				if (n.getX() == p.getBlockX() && n.getZ() == p.getBlockZ() && n.getY() < y) {
+					muss = new ArrayList<>(List.of(p.blockPosition().below())); // gerade hinunter
 				} else if (n.getY() > y) {
 					muss.add(0, p.blockPosition().above(2));
 				} else if (n.getY() < y) {
@@ -1228,9 +1231,17 @@ final class Grossbau {
 			steht = letzte.distanceToSqr(p.position()) < 0.0009 ? steht + 1 : Math.max(0, steht - 1);
 			letzte = p.position();
 			if (steht > 30 || !tunnel && !begehbar(level, n) && Math.abs(n.getY() - p.getY()) < 1.5 && HolBot.frei(level, n.below())) {
+				BlockPos o = mitte(Stash.merk(mc));
+				log("hängt bei {} auf dem Weg nach {} ({} Schritte, Gang {}), frei {} {} {}, Boden {}", p.position().subtract(Vec3.atLowerCornerOf(o)), n.subtract(o).toShortString(), weg.size(), tunnel, HolBot.frei(level, n),
+						HolBot.frei(level, n.above()), HolBot.frei(level, p.blockPosition().above(2)), level.getBlockState(n.below()).getBlock());
 				weg.clear();
 				steht = 0;
 				HolBot.tastenLos(mc);
+				if (tunnel) {
+					tunnel = false;
+					tunnelFehler++;
+					return;
+				}
 				if (fuer != null && ++wegFehler > 2) {
 					nichtVon.computeIfAbsent(fuer, x -> new HashSet<>()).add(hin); // da kommt er nicht hin
 					wegFehler = 0;
