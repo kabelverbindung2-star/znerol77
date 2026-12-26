@@ -452,12 +452,12 @@ final class Grossbau {
 			int st = (w.anzahl() - Griff.zaehlen(p, s -> s.is(w.item())) + 63) / 64;
 			if (st > frei) {
 				it.remove();
-				teil = teil == null && frei > 0 ? new Einkauf.Wunsch(w.item(), (Griff.zaehlen(p, s -> s.is(w.item())) / 64 + frei) * 64, w.hoechstens()) : teil;
+				teil = teil == null && frei > 0 ? new Einkauf.Wunsch(w.item(), (Griff.zaehlen(p, s -> s.is(w.item())) / 64 + Math.max(1, frei / 2)) * 64, w.hoechstens()) : teil;
 			} else {
 				frei -= st;
 			}
 		}
-		if (l.isEmpty() && teil != null) {
+		if (teil != null && (l.isEmpty() || frei > 0)) {
 			l.add(teil); // wenigstens so viel, wie noch hineinpasst
 		}
 		if (!l.isEmpty()) {
@@ -529,16 +529,50 @@ final class Grossbau {
 		return n;
 	}
 
+	/** Wie viel Baumaterial die ganze Halle noch braucht (auch die Zutaten); was nicht darin steht, ist kein Baumaterial. */
+	private static Map<String, Integer> rest(LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		Stash.Merk m = Stash.merk(Minecraft.getInstance());
+		Map<String, Integer> l = new HashMap<>();
+		plan(level).bloecke.forEach((b, s) -> {
+			if (s.isAir() || s.getBlock() instanceof LiquidBlock || s.getBlock() instanceof SeagrassBlock) {
+				return;
+			}
+			BlockState w = soll(m, s);
+			String n = s.is(Blocks.REDSTONE_WIRE) ? "redstone" : name((w.isAir() ? s : w).getBlock().asItem());
+			l.merge(n, versteckt(level).contains(b) || steht(level, m, mitte(m).offset(b), s) ? 0 : 1, Integer::sum);
+		});
+		MACHEN.forEach((n, r) -> {
+			int fehlt = l.getOrDefault(n, 0) - zahl(p, n);
+			l.merge(r.aus, fehlt > 0 ? (fehlt + r.gibt - 1) / r.gibt * r.nimmt : 0, Integer::sum);
+			l.merge(n, 0, Integer::sum);
+		});
+		l.remove("cobbled_deepslate"); // das zählt er selbst
+		return l;
+	}
+
+	/** Baumaterial, von dem er auch ohne diesen Stapel genug hat ({@code da} = was er bis hier gezählt hat). */
+	private static boolean uebrig(Map<String, Integer> rest, Map<String, Integer> da, ItemStack s) {
+		String n = name(s.getItem());
+		if (s.isEmpty() || !rest.containsKey(n)) {
+			return false;
+		}
+		int vorher = da.getOrDefault(n, 0);
+		da.put(n, vorher + s.getCount());
+		return vorher >= rest.get(n);
+	}
+
 	/** Wie viele Stapel Schutt er wegwerfen kann, wenn er so viele Tiefenschiefer-Steine behält. */
 	private static int ueberfluessig(LocalPlayer p, int behalten) {
 		int n = 0, da = 0;
+		Map<String, Integer> rest = rest(p), hat = new HashMap<>();
 		for (int i = 0; i < 36; i++) {
 			ItemStack s = p.getInventory().getItem(i);
 			if (s.is(Items.COBBLED_DEEPSLATE)) {
 				n += da >= behalten ? 1 : 0;
 				da += s.getCount();
 			} else {
-				n += schutt(s) ? 1 : 0;
+				n += schutt(s) || uebrig(rest, hat, s) ? 1 : 0;
 			}
 		}
 		return n;
@@ -561,6 +595,7 @@ final class Grossbau {
 	private static final class Wegwerfen implements HolBot.Schritt {
 		private final int behalten;
 		private int pause = 6, ticks;
+		private Map<String, Integer> rest;
 		private Float yaw;
 
 		Wegwerfen(int behalten) {
@@ -592,9 +627,11 @@ final class Grossbau {
 				return null;
 			}
 			int da = 0;
+			rest = rest == null ? rest(p) : rest;
+			Map<String, Integer> hat = new HashMap<>();
 			for (int i = 0; i < 36; i++) {
 				ItemStack s = p.getInventory().getItem(i);
-				boolean weg = schutt(s);
+				boolean weg = schutt(s) || uebrig(rest, hat, s);
 				if (s.is(Items.COBBLED_DEEPSLATE)) {
 					weg = da >= behalten;
 					da += s.getCount();
