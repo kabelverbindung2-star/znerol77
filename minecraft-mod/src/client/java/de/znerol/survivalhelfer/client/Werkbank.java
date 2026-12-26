@@ -50,6 +50,7 @@ final class Werkbank {
 	private static int pause;
 	private static int ticks;
 	private static int platzGemacht;
+	private static boolean aufgeraeumt;
 	private static int fehltSeit;
 	private static int klemmt;
 	private static int quelle = -1;
@@ -106,6 +107,7 @@ final class Werkbank {
 		pause = takt(3, 8);
 		ticks = 0;
 		fehler = "";
+		aufgeraeumt = false;
 		quelle = -1;
 	}
 
@@ -148,6 +150,16 @@ final class Werkbank {
 		AbstractContainerMenu menu = p.containerMenu;
 		switch (stufe) {
 			case START -> {
+				if (index == 0 && !aufgeraeumt && !schritte.isEmpty()) {
+					aufgeraeumt = true;
+					if (Ballast.vorherAufraeumen(p)) {
+						if (HolBot.behaelterOffen(mc)) {
+							p.closeContainer();
+						}
+						Ballast.starten(mc, p);
+						return null;
+					}
+				}
 				return start(mc, p);
 			}
 			case LEEREN -> leeren(mc, p, menu);
@@ -310,8 +322,7 @@ final class Werkbank {
 	private static void leeren(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		if (!menu.getCarried().isEmpty()) {
 			Integer frei = freierSlot(menu, p);
-			// Alles voll: fallen lassen, sonst steht er mit dem Stapel an der Maus herum
-			mc.gameMode.handleContainerInput(menu.containerId, frei != null ? frei : -999, 0, ContainerInput.PICKUP, p);
+			mc.gameMode.handleContainerInput(menu.containerId, frei != null ? frei : ablage(menu, p, menu.getCarried()), 0, ContainerInput.PICKUP, p);
 			pause = takt(3, 7);
 			return;
 		}
@@ -414,15 +425,8 @@ final class Werkbank {
 		// Rest zurücklegen
 		Integer zurueck = quelle >= 0 && (menu.getSlot(quelle).getItem().isEmpty()
 				|| ItemStack.isSameItemSameComponents(menu.getSlot(quelle).getItem(), maus)) ? Integer.valueOf(quelle) : freierSlot(menu, p);
-		if (zurueck == null) { // alles voll: auf einen gleichen Stapel legen, sonst fallen lassen
-			zurueck = -999;
-			for (Slot slot : menu.slots) {
-				if (slot.container == p.getInventory() && slot.getContainerSlot() < 36 && ItemStack.isSameItemSameComponents(slot.getItem(), maus)
-						&& slot.getItem().getCount() < maus.getMaxStackSize()) {
-					zurueck = slot.index;
-					break;
-				}
-			}
+		if (zurueck == null) {
+			zurueck = ablage(menu, p, maus);
 		}
 		mc.gameMode.handleContainerInput(menu.containerId, zurueck, 0, ContainerInput.PICKUP, p);
 		pause = takt(3, 8);
@@ -873,6 +877,35 @@ final class Werkbank {
 			}
 		}
 		return beste;
+	}
+
+	/**
+	 * Alles voll und noch etwas an der Maus: auf einen gleichen Stapel, sonst mit unnützem Kram tauschen (den wirft er dann weg).
+	 * Nur Kram selbst fällt auf den Boden (-999), nie die Barren.
+	 */
+	private static int ablage(AbstractContainerMenu menu, LocalPlayer p, ItemStack maus) {
+		Integer kram = null;
+		int unnuetz = Ballast.naechster(p), bau = -1, menge = 0;
+		for (Slot slot : menu.slots) {
+			if (!istInventar(slot, p)) {
+				continue;
+			}
+			ItemStack st = slot.getItem();
+			if (ItemStack.isSameItemSameComponents(st, maus) && st.getCount() < maus.getMaxStackSize()) {
+				return slot.index;
+			}
+			if (slot.getContainerSlot() == unnuetz) {
+				kram = slot.index;
+			}
+			if (bauBlock(st)) {
+				bau = slot.index;
+				menge++;
+			}
+		}
+		if (kram == null && menge > 1) {
+			kram = bau;
+		}
+		return kram == null || Ballast.kram(p, maus) || bauBlock(maus) ? -999 : kram;
 	}
 
 	private static Integer freierSlot(AbstractContainerMenu menu, LocalPlayer p) {

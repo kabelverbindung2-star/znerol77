@@ -103,6 +103,11 @@ final class Ballast {
 
 	private static boolean steil;
 
+	/** Fast voll und etwas Unnützes dabei: vor dem Craften aufräumen, sonst findet er keinen Platz zum Ablegen. */
+	static boolean vorherAufraeumen(LocalPlayer p) {
+		return frei(p) < 2 && naechster(p) >= 0 && kannWerfen(p);
+	}
+
 	/** Ist irgendwo Platz zum Wegwerfen, ohne dass es zurückprallt? */
 	static boolean kannWerfen(LocalPlayer p) {
 		return !Float.isNaN(wurfRichtung(p));
