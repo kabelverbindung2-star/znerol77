@@ -1783,7 +1783,7 @@ final class HolBot {
 		}
 		// Auf dem Turm steht er schon sicher: nicht durch ihn hindurch zu den Monstern hinuntergraben
 		if (phase != Phase.TURM && turmPlatz == null && !monsterJagd && !spielerJagd && ticks % 20 == 0 && art != Art.SCHRITT
-				&& Schutz.sollEingraben(p)) {
+				&& fluchtZiel == null && Schutz.sollEingraben(p)) {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			melden("Hier sind zu viele Monster. Ich grabe mich ein.", false);
@@ -3614,7 +3614,7 @@ final class HolBot {
 
 	/** Unter freiem Himmel und so viele Nahkämpfer in Sicht, dass Kämpfen dumm wäre: die sind langsamer als er, also weglaufen. */
 	private static boolean horde(LocalPlayer p) {
-		if (Boolean.getBoolean("holbot.alt") || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || !p.level().canSeeSky(p.blockPosition())
+		if (p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || !p.level().canSeeSky(p.blockPosition())
 				|| p.getFoodData().getFoodLevel() <= 6 || Lage.gefangen(p)) {
 			return false;
 		}

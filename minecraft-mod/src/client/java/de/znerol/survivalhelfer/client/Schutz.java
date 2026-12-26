@@ -209,7 +209,7 @@ final class Schutz {
 		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(20), x -> x instanceof Enemy && !(x instanceof Player)
 				&& x.isAlive())) {
 			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m))) {
-				if (e.distanceTo(p) < 6) {
+				if (e.distanceTo(p) < 12) {
 					return false; // zu spät: bis das Loch tief genug ist, schlägt der schon zu
 				}
 				monster++;
