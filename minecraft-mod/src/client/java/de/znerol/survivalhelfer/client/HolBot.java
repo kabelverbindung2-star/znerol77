@@ -1681,7 +1681,7 @@ final class HolBot {
 		if (BasenSuche.ruestungTick(mc, p)) {
 			return;
 		}
-		if (fortschritt && ticks % 40 == 0 && aufraeumen(mc, p) && (monster == null || nah > 10)) {
+		if (fortschritt && p.tickCount % 40 == 0 && aufraeumen(mc, p) && (monster == null || nah > 10)) {
 			return;
 		}
 		if (aktiv && ticks % 15 == 0) {
@@ -2492,8 +2492,9 @@ final class HolBot {
 			if (essen < 6 && (tierZuSehen(p) || essen < 2 && p.level().isBrightOutside())) {
 				plan.add(new Object[] {"Essen für unterwegs", essen < 2 ? "jagen 4" : "jagen 2"});
 			}
-			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < 24) {
-				plan.add(new Object[] {"Holz für unterwegs", "holz 8"});
+			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < (zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? 24 : 40)) {
+				// Ohne Kohle auch gleich genug zum Schmelzen: von ganz unten wieder nach Holz hochlaufen kostet zehn Minuten
+				plan.add(new Object[] {"Holz für unterwegs", zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? "holz 8" : "holz 12"});
 			}
 			if (picke == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(

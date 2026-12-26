@@ -40,6 +40,8 @@ final class Werkbank {
 	private Werkbank() {
 	}
 
+	private static int aufheben;
+
 	private enum Stufe { AUS, START, LEEREN, LEGEN, NEHMEN, SORTIEREN, TISCH_STELLEN, TISCH_OEFFNEN, TISCH_ABBAUEN, TISCH_AUFHEBEN }
 
 	private static Stufe stufe = Stufe.AUS;
@@ -195,7 +197,12 @@ final class Werkbank {
 				ItemEntity item = p.level().getEntitiesOfClass(ItemEntity.class, new AABB(p.blockPosition()).inflate(5),
 						e -> e.isAlive() && e.getItem().is(Items.CRAFTING_TABLE)).stream()
 						.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
-				if (item == null || ticks > 20 * 85) {
+				if (item != null && !Ballast.platzFuer(p, item.getItem()) && Ballast.naechster(p) >= 0) {
+					Ballast.starten(mc, p); // alles voll: erst Platz machen, sonst kann er sie nie aufheben
+					return null;
+				}
+				if (item == null || ticks > 20 * 85 || ++aufheben > 20 * 8) {
+					aufheben = 0;
 					HolBot.tastenLos(mc);
 					tisch = null;
 					stufe = Stufe.START;
