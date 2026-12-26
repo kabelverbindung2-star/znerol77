@@ -198,7 +198,13 @@ final class Einkauf implements HolBot.Schritt {
 		}
 		int n = fehlt(p, jetzt);
 		if (n <= 0 || versuche > 6 + jetzt.anzahl / 24) {
-			abhaken(n > 0);
+			abhaken(n > 0 && Griff.zaehlen(p, s -> s.is(jetzt.item)) == 0); // ein Teil ist da: dann gibt es das ja
+			return;
+		}
+		if (p.getInventory().getFreeSlot() < 0 && p.getInventory().getSlotWithRemainingSpace(jetzt.item.getDefaultInstance()) < 0) {
+			log("kein Platz mehr für {}", jetzt.item); // sonst bezahlt er und bekommt nichts
+			liste.remove(jetzt);
+			jetzt = null;
 			return;
 		}
 		// Shop und Auktionshaus vergleichen: der Shop ist gemerkt, im Auktionshaus schaut er nach

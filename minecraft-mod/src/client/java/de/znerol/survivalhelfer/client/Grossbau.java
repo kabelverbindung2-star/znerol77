@@ -67,6 +67,7 @@ final class Grossbau {
 		runde = 0;
 		band = -1;
 		aufgegeben.clear();
+		nass.clear();
 		versucht.clear();
 	}
 
@@ -249,7 +250,7 @@ final class Grossbau {
 				continue;
 			}
 			BlockState s = soll(m, e.getValue());
-			if (fertig(level, b, s)) {
+			if (steht(level, m, b, e.getValue()) || graben && nass.contains(b)) {
 				continue;
 			}
 			boolean leer = level.getBlockState(b).canBeReplaced();
@@ -258,6 +259,38 @@ final class Grossbau {
 			}
 		}
 		return l;
+	}
+
+	/** Richtig verbaut? Wo er inzwischen Ersatz nimmt, zählt das Original auch (sonst risse er es wieder heraus). */
+	private static boolean steht(ClientLevel level, Stash.Merk m, BlockPos b, BlockState plan) {
+		BlockState s = soll(m, plan);
+		return fertig(level, b, s) || !plan.isAir() && !(plan.getBlock() instanceof LiquidBlock) && !(plan.getBlock() instanceof SeagrassBlock) && s.getBlock() != plan.getBlock() && fertig(level, b, plan);
+	}
+
+	/** Hier kam Wasser oder Lava aus dem Fels: Da steckt ein Stein drin, den tauscht er erst, wenn er den richtigen Block hat. */
+	private static final Set<BlockPos> nass = new HashSet<>();
+
+	/** Notsteine in der Wand, die noch gegen den richtigen Block getauscht werden müssen. Vor Lava bleiben sie drin. */
+	private static Map<BlockPos, BlockState> tauschen(ClientLevel level, Stash.Merk m, int von) {
+		Map<BlockPos, BlockState> l = new HashMap<>();
+		for (BlockPos b : nass) {
+			BlockState s = plan(level).bloecke.get(b.subtract(mitte(m)));
+			if (s != null && b.getY() - mitte(m).getY() >= von && !level.getBlockState(b).canBeReplaced() && !steht(level, m, b, s) && !soll(m, s).isAir()
+					&& java.util.Arrays.stream(Direction.values()).noneMatch(d -> level.getFluidState(b.relative(d)).is(net.minecraft.tags.FluidTags.LAVA))) {
+				l.put(b, soll(m, s));
+			}
+		}
+		return l;
+	}
+
+	/** Läuft hier Wasser oder Lava von draußen herein, wo eine Wand hin soll? */
+	private static boolean leck(ClientLevel level, Stash.Merk m, BlockPos b) {
+		BlockState s = plan(level).bloecke.get(b.subtract(mitte(m)));
+		if (s == null || !Bauplan.voll(s) || level.getFluidState(b).isEmpty()) {
+			return false;
+		}
+		return java.util.Arrays.stream(Direction.values()).anyMatch(d -> d != Direction.DOWN && !level.getFluidState(b.relative(d)).isEmpty()
+				&& (!plan(level).bloecke.containsKey(b.relative(d).subtract(mitte(m))) || versteckt(level).contains(b.relative(d).subtract(mitte(m)))));
 	}
 
 	private static int von(Stash.Merk m) {
@@ -310,7 +343,7 @@ final class Grossbau {
 			return;
 		}
 		if (m.band >= BAND.length) {
-			int n = offen(level, m, -9, true).size() + offen(level, m, -9, false).size();
+			int n = offen(level, m, -9, true).size() + offen(level, m, -9, false).size() + tauschen(level, m, -9).size();
 			log("fertig, falsch oder offen: {}, aufgegeben {}", n, aufgegeben.size());
 			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", Stash.fertig(n + aufgegeben.size()))});
 			return;
@@ -360,6 +393,7 @@ final class Grossbau {
 		if (boden) {
 			hin.putAll(weg);
 		}
+		hin.putAll(tauschen(level, m, von));
 		Map<String, Integer> braucht = new HashMap<>();
 		hin.values().forEach(s -> {
 			if (!s.isAir()) {
@@ -405,6 +439,17 @@ final class Grossbau {
 		if (platz(p) < Math.min(26, stapel + 2) && ueberfluessig(p, steine + 64) > 0) {
 			plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(steine + 64))});
 			return;
+		}
+		// Nur, was auch hineinpasst; den Rest holt er, wenn das verbaut ist
+		int frei = platz(p) - (machen.isEmpty() ? 1 : 4);
+		for (java.util.Iterator<Einkauf.Wunsch> it = l.iterator(); it.hasNext();) {
+			Einkauf.Wunsch w = it.next();
+			int st = (w.anzahl() - Griff.zaehlen(p, s -> s.is(w.item())) + 63) / 64;
+			if (st > frei) {
+				it.remove();
+			} else {
+				frei -= st;
+			}
 		}
 		if (!l.isEmpty()) {
 			log("Band {}: kauft {}", m.band, l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList());
@@ -562,15 +607,20 @@ final class Grossbau {
 
 	// ------------------------------------------------------------------ Laufen
 
+	/** Flaches fließendes Wasser macht nichts, da läuft er durch. */
+	private static boolean fuss(ClientLevel level, BlockPos b) {
+		return HolBot.frei(level, b) || level.getBlockState(b).is(Blocks.WATER) && !level.getFluidState(b).isSource();
+	}
+
 	private static boolean begehbar(ClientLevel level, BlockPos b) {
-		return HolBot.frei(level, b) && HolBot.frei(level, b.above()) && !Graben.offen(level, b.below());
+		return fuss(level, b) && HolBot.frei(level, b.above()) && !Graben.offen(level, b.below());
 	}
 
 	/** Alle Stellen, zu denen er laufen, hüpfen (1) oder herunterspringen (3) kann, die nächste zuerst; Wert = woher. */
 	private static LinkedHashMap<BlockPos, BlockPos> umgebung(ClientLevel level, Stash.Merk m, BlockPos start0) {
 		BlockPos start = start0;
 		LinkedHashMap<BlockPos, BlockPos> da = new LinkedHashMap<>();
-		if (!HolBot.frei(level, start)) {
+		if (!fuss(level, start)) {
 			BlockPos s = start; // er steht am Rand einer Kette, Stufe …
 			start = Direction.Plane.HORIZONTAL.stream().map(s::relative).filter(n -> begehbar(level, n)).findFirst().orElse(start.above());
 		}
@@ -612,7 +662,7 @@ final class Grossbau {
 			return false;
 		}
 		BlockState s = plan(level).bloecke.get(b.subtract(mitte(m)));
-		return s == null ? !name(da.getBlock().asItem()).endsWith("_tiles") : !Bauplan.passt(da, soll(m, s));
+		return s == null ? !name(da.getBlock().asItem()).endsWith("_tiles") : !steht(level, m, b, s);
 	}
 
 	private record Knoten(BlockPos b, double preis) {
@@ -755,6 +805,7 @@ final class Grossbau {
 		private List<BlockPos> weg = new ArrayList<>();
 		private final Map<BlockPos, Set<BlockPos>> nichtVon = new HashMap<>();
 		private final Set<BlockPos> nirgends = new HashSet<>();
+		private final Map<BlockPos, Integer> dichtNicht = new HashMap<>();
 		private boolean tunnel;
 		private final int[] zeit = new int[6];
 		private final Set<BlockPos> gewesen = new HashSet<>();
@@ -783,8 +834,13 @@ final class Grossbau {
 			if (ticks == 1 || --seit <= 0) {
 				seit = 12;
 				offen = offen(level, m, von(m), graben);
-				if (!graben && von(m) < 0) {
-					loch = offen(level, m, von(m), true);
+				if (!graben) {
+					loch = von(m) < 0 ? offen(level, m, von(m), true) : new HashMap<>();
+					tauschen(level, m, von(m)).forEach((b, s) -> {
+						if (stapel(p, s) != null) {
+							loch.put(b, s);
+						}
+					});
 				}
 				offen.keySet().removeAll(nirgends);
 			}
@@ -823,7 +879,7 @@ final class Grossbau {
 					if (Sicht.durch(mc, p, grab, 40F, loch::containsKey) == Sicht.NICHT_ZU_SEHEN || ++zielTicks > 80) {
 						grab = null;
 						zielTicks = 0;
-					} else if (level.getBlockState(grab).isAir()) {
+					} else if (level.getBlockState(grab).canBeReplaced()) {
 						offen.put(grab, loch.remove(grab));
 						grab = null;
 						zielTicks = 0;
@@ -859,13 +915,14 @@ final class Grossbau {
 				return false;
 			}
 			Vec3 a = p.getEyePosition();
+			dichtNicht.values().removeIf(t -> t < ticks);
 			if (zuerst == null || !loch(level, m, zuerst) && level.getFluidState(zuerst).isEmpty()) {
 				zuerst = null;
 				BlockPos o = mitte(m);
 				for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-4, -3, -4), p.blockPosition().offset(4, 5, 4))) {
 					BlockState s = plan(level).bloecke.get(b.subtract(o));
 					var f = level.getFluidState(b);
-					if (s == null || !loch(level, m, b) && (f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA)) || p.getBoundingBox().intersects(new AABB(b)) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || nirgends.contains(b)) {
+					if (s == null || !loch(level, m, b) && (f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA) && !leck(level, m, b)) || p.getBoundingBox().intersects(new AABB(b)) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || dichtNicht.containsKey(b)) {
 						continue;
 					}
 					zuerst = b.immutable();
@@ -878,10 +935,16 @@ final class Grossbau {
 			ziel = null;
 			Sicht.loslassen(mc);
 			Griff.eilig = true;
-			int r = Griff.setzen(mc, p, zuerst, Werkbank::bauBlock);
+			BlockState s = plan(level).bloecke.get(zuerst.subtract(mitte(m)));
+			boolean wand = s != null && Bauplan.voll(s) && !level.getFluidState(zuerst).isEmpty();
+			ItemStack gut = wand && !soll(m, s).isAir() ? stapel(p, soll(m, s)) : null;
+			if (wand) {
+				nass.add(zuerst);
+			}
+			int r = Griff.setzen(mc, p, zuerst, gut != null ? x -> x.is(gut.getItem()) : Werkbank::bauBlock);
 			Griff.eilig = false;
 			if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
-				nirgends.add(zuerst);
+				dichtNicht.put(zuerst, ticks + 100);
 				zuerst = null;
 			}
 			return true;
@@ -1086,7 +1149,7 @@ final class Grossbau {
 			if (++leer < 15) {
 				return null;
 			}
-			if (!loch.isEmpty() && von(m) < 0 && leer < 20 * 20) {
+			if (!loch.isEmpty() && leer < 20 * 20) {
 				// Zum nächsten Stück Boden, das noch heraus muss
 				for (BlockPos s : u.keySet()) {
 					Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
