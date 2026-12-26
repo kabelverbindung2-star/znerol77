@@ -137,6 +137,9 @@ final class Ballast {
 		if (s.isEmpty() || s.isEnchanted() || s.has(DataComponents.CUSTOM_NAME)) {
 			return 0;
 		}
+		if (Stash.behalten(s)) {
+			return 0;
+		}
 		String id = BuiltInRegistries.ITEM.getKey(s.getItem()).getPath();
 		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") && Haus.wolleNoetig() || id.endsWith("_bed"))) {
 			return 0;

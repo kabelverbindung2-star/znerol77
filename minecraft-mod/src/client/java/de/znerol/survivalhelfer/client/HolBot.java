@@ -249,6 +249,15 @@ final class HolBot {
 	static boolean chat(String nachricht) {
 		String n = nachricht.strip();
 		String klein = n.toLowerCase(Locale.ROOT);
+		for (String kurz : new String[] {"!bau", "!baue", "!base", "!stash"}) {
+			if (klein.equals(kurz) || klein.startsWith(kurz + " ")) {
+				String a = Stash.befehl(Minecraft.getInstance(), n.substring(1) + (kurz.startsWith("!bau") && !klein.matches(".*\\b(base|basis|stash|versteck|bunker)\\b.*") ? " base" : klein.equals(kurz) ? " bauen" : ""));
+				if (a != null) {
+					antworten(a);
+					return false;
+				}
+			}
+		}
 		for (String kurz : new String[] {"!farm", "!jagen", "!verstauen", "!haus"}) {
 			if (klein.equals(kurz) || klein.startsWith(kurz + " ")) {
 				antworten(starten(Minecraft.getInstance(), n.substring(1)));
@@ -261,6 +270,11 @@ final class HolBot {
 		String rest = n.substring(4).strip();
 		if (rest.equalsIgnoreCase("nein")) {
 			antworten(BasenSuche.nein() ? "Okay, ich ziehe die Ersatz-Rüstung nicht an." : "Gerade gibt es nichts, wozu ich nein sagen könnte.");
+			return false;
+		}
+		String base = Stash.befehl(Minecraft.getInstance(), rest);
+		if (base != null) {
+			antworten(base);
 			return false;
 		}
 		String antwort = Reden.antwort(Minecraft.getInstance(), rest);
@@ -292,6 +306,7 @@ final class HolBot {
 			Durchspielen.an = false;
 			Durchspielen.netherit = 0;
 			Haus.an = false;
+			Stash.aus();
 			Essen.an = false;
 			Ziel.an = false;
 			weiterIn = 0;
@@ -814,6 +829,28 @@ final class HolBot {
 		beginnen();
 	}
 
+	/** Eine versteckte Base bauen ({@link Stash}). */
+	static void baseStarten() {
+		starten(Minecraft.getInstance(), "stop");
+		fortschritt = true;
+		Stash.an = true;
+		GESPERRT.clear();
+		runde = 0;
+		weiterIn = 1;
+	}
+
+	/** Beim Einkaufen und Teleportieren klickt er selbst in den Menüs vom Server. */
+	private static boolean serverMenue(Minecraft mc, LocalPlayer p) {
+		if (!aktiv || art != Art.SCHRITT || !Stash.an || !(schritt instanceof Einkauf) && !Markt.offen(mc, p) || mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+			return false;
+		}
+		if (!(schritt instanceof Einkauf) && !Stash.reist(schritt)) {
+			return false;
+		}
+		schrittTick(mc, p);
+		return true;
+	}
+
 	private static void schrittTick(Minecraft mc, LocalPlayer p) {
 		String r = schritt.tick(mc, p, (ClientLevel) p.level());
 		if (r == null || !aktiv || art != Art.SCHRITT) {
@@ -824,6 +861,7 @@ final class HolBot {
 		if (r.startsWith("GESCHAFFT!") || r.startsWith("SCHLUSS! ")) { // SCHLUSS: auch fertig, aber es hat nicht geklappt
 			Durchspielen.an = false; // Spiel durchgespielt (oder Haus fertig): nichts mehr planen
 			Haus.an = false;
+			Stash.aus();
 			Essen.an = false;
 			Ziel.an = false;
 			fortschritt = false;
@@ -1722,7 +1760,7 @@ final class HolBot {
 			}
 		}
 		if (mc.gui.screen() != null) {
-			if (Zaubern.fenster(mc, p) || Handel.fenster(mc, p)) {
+			if (Zaubern.fenster(mc, p) || Handel.fenster(mc, p) || serverMenue(mc, p)) {
 				return;
 			}
 			if (phase == Phase.KISTE && mc.gui.screen() instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?> fenster) {
@@ -2514,7 +2552,7 @@ final class HolBot {
 				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
 			}});
 		}
-		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan) || Ziel.an && Ziel.planen(mc, p, plan);
+		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Stash.an && Stash.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan) || Ziel.an && Ziel.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
@@ -2660,7 +2698,7 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
-			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Essen.an ? "Essen" : Ziel.an ? Ziel.name() : "Immer besser werden") + " – nächster Schritt: " + name, false);
+			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Stash.an ? "Base" : Essen.an ? "Essen" : Ziel.an ? Ziel.name() : "Immer besser werden") + " – nächster Schritt: " + name, false);
 			intern = true;
 			try {
 				if (schritt[1] instanceof Runnable r) {

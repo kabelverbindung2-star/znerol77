@@ -1,0 +1,1229 @@
+package de.znerol.survivalhelfer.client;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.reflect.TypeToken;
+import de.znerol.survivalhelfer.CraftPlan;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.Heightmap;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * "!baue eine sichere Stash mit 100 Millionen" (seit 1.83.0): eine versteckte Base tief unter der Erde. Er fragt auf dem Bildschirm, wie
+ * viel er ausgeben darf, kauft das Material (oder macht es aus dem Stein, den er beim Graben bekommt), geht weit weg, gräbt sich ein,
+ * macht den Eingang hinter sich zu und baut den Raum aus. Er vergleicht immer den Bauplan mit der Welt und kann jederzeit weitermachen.
+ */
+final class Stash {
+	private Stash() {
+	}
+
+	static boolean an;
+	/** Wartet er gerade auf die Antwort, wie viel er ausgeben darf? */
+	private static boolean fragt;
+	private static int einkaeufe, abstiege;
+
+	// ------------------------------------------------------------------ Merken (je Welt)
+
+	static final class Merk {
+		/** einfach, schoen, sicher. */
+		String art = "einfach";
+		/** Bodenblock in der Mitte. */
+		int[] mitte;
+		/** So viel darf er noch ausgeben, -1 = weiß er noch nicht. */
+		double budget = -1;
+		double ausgegeben;
+		/** Weit weg vom Start, unten angekommen, Eingang zu, alles gebaut. */
+		boolean weit, platz, unten, zu, fertig;
+		/** Welches Material für welchen Teil (bleibt, damit es nicht bunt wird). */
+		Map<String, String> wahl = new HashMap<>();
+	}
+
+	private static Map<String, Merk> alle;
+
+	private static Path datei() {
+		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-base.json");
+	}
+
+	static Merk merk(Minecraft mc) {
+		if (alle == null) {
+			alle = new HashMap<>();
+			try {
+				if (Files.exists(datei())) {
+					Map<String, Merk> da = new Gson().fromJson(Files.readString(datei()), new TypeToken<Map<String, Merk>>() {
+					}.getType());
+					if (da != null) {
+						alle.putAll(da);
+					}
+				}
+			} catch (IOException | JsonParseException e) {
+				alle.clear(); // kaputte Datei: neu anfangen
+			}
+		}
+		String w = Besucht.welt(mc);
+		return alle.computeIfAbsent(w == null ? "?" : w, k -> new Merk());
+	}
+
+	static void speichern() {
+		try {
+			Files.writeString(datei(), new Gson().toJson(alle));
+		} catch (IOException e) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Base: konnte nicht speichern", e);
+		}
+	}
+
+	private static volatile BlockPos fertigMitte;
+	private static volatile int fertigRadius;
+	private static Object fertigWelt;
+
+	/** Gehört der Block zur fertigen Base? Dann baut er ihn später nicht versehentlich ab. */
+	static boolean gehoert(BlockPos b) {
+		BlockPos m = fertigMitte;
+		return m != null && Math.max(Math.abs(b.getX() - m.getX()), Math.abs(b.getZ() - m.getZ())) <= fertigRadius && b.getY() >= m.getY() && b.getY() <= m.getY() + 6;
+	}
+
+	static void pruefen(Minecraft mc) {
+		if (fertigWelt == mc.level) {
+			return;
+		}
+		fertigWelt = mc.level;
+		fertigMitte = null;
+		if (mc.level != null && mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+			schuetzen(merk(mc));
+		}
+	}
+
+	private static void schuetzen(Merk m) {
+		fertigRadius = radius(m) + 1;
+		fertigMitte = m.fertig && !an ? Haus.ort(m.mitte) : null;
+	}
+
+	// ------------------------------------------------------------------ Verstehen, was du sagst
+
+	/** Antwort, oder null = damit ist nicht die Base gemeint. */
+	static String befehl(Minecraft mc, String satz) {
+		if (mc.player == null || mc.level == null) {
+			return null;
+		}
+		String s = Markt.klar(satz).replaceAll("[!?\"„“]", " ").replaceAll("\\s+", " ").strip();
+		if (s.matches("(zeig( mir)? |welche |was für |schau( dir)? )?(die |alle |deine )?(server ?)?(befehle|commands)( an| gibt es( hier)?)?|server|was kann (der|dieser) server( alles)?")) {
+			return Erlaubt.hier(mc) ? Markt.uebersicht(mc) : Erlaubt.warumNicht(mc);
+		}
+		if (fragt) {
+			if (s.matches("(gar )?(nichts|nix|kein(e)? geld|umsonst|nein)")) {
+				return budget(mc, 0);
+			}
+			if (s.matches("alles|egal|so viel du willst|unbegrenzt")) {
+				double g = Markt.geld(mc);
+				return g < 0 ? "Ich sehe nicht, wie viel Geld du hast. Sag mir eine Zahl, z. B. !hol 10 Mio" : budget(mc, g);
+			}
+			if (s.matches("((du )?(darfst|kannst|nimm|maximal|max|höchstens|bis zu|ungefähr|so|ja) )*\\$?[\\d.,']+ ?([a-zäöü]+ ?){0,3}") && Markt.zahl(s) >= 0) {
+				return budget(mc, Markt.zahl(s));
+			}
+		}
+		if (s.matches("wo (ist|liegt|war) (denn )?(meine?|die|deine?) (base|basis|stash|versteck|bunker)")) {
+			BlockPos o = Haus.ort(merk(mc).mitte);
+			return o == null ? "Ich habe hier noch keine Base gebaut." : "Die Base ist bei " + o.getX() + " / " + (o.getY() + 1) + " / " + o.getZ() + (merk(mc).fertig ? "." : " (noch nicht fertig).");
+		}
+		if (!s.matches(".*\\b(bau|baue|bauen|bau'|mach|mache|errichte|bastel|bastle)\\b.*") && !s.matches("(base|stash|versteck|bunker) .*") || !s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*")
+				|| s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*")) {
+			return null;
+		}
+		if (!Erlaubt.hier(mc)) {
+			return Erlaubt.warumNicht(mc);
+		}
+		if (mc.player.isCreative() || mc.player.isSpectator()) {
+			return "Der Hol-Bot geht nur im Überleben-Modus.";
+		}
+		Merk m = merk(mc);
+		boolean neu = s.matches(".*\\b(neu|neue|noch eine|noch eins|noch ein)\\b.*");
+		String art = s.matches(".*\\b(schön\\w*|hübsch\\w*|cool\\w*|krass\\w*|groß\\w*)\\b.*") ? "schoen" : s.matches(".*\\b(sicher\\w*|bunker|obsidian)\\b.*") ? "sicher" : null;
+		if (m.fertig && !neu) {
+			return "Du hast hier schon eine Base bei " + m.mitte[0] + " / " + (m.mitte[1] + 1) + " / " + m.mitte[2] + ". Für eine zweite sag: !baue noch eine Base";
+		}
+		if (neu || !m.weit) {
+			double alt = m.budget;
+			m = new Merk();
+			m.budget = neu ? -1 : alt;
+			alle.put(schluessel(mc), m);
+		}
+		if (art != null && !m.unten) {
+			m.art = art;
+		}
+		if (Markt.zahl(s) >= 0) {
+			m.budget = Markt.zahl(s);
+		}
+		speichern();
+		einkaeufe = 0;
+		abstiege = 0;
+		fragt = false;
+		Einkauf.NICHT_DA.clear();
+		HolBot.baseStarten();
+		schuetzen(m);
+		boolean laden = Markt.da(mc);
+		return "Ich baue eine " + switch (m.art) {
+			case "schoen" -> "schöne";
+			case "sicher" -> "sichere";
+			default -> "einfache";
+		} + " versteckte Base tief unter der Erde" + (laden && m.budget > 0 ? " und gebe höchstens " + Markt.kurz(m.budget) + " aus" : "") + ". "
+				+ (laden ? "Erst einkaufen" : "Einen Shop gibt es hier nicht, also mache ich das Material selbst") + ", dann weit weg gehen, eingraben und bauen. Stoppen: !hol stop";
+	}
+
+	private static String schluessel(Minecraft mc) {
+		String w = Besucht.welt(mc);
+		return w == null ? "?" : w;
+	}
+
+	private static String budget(Minecraft mc, double d) {
+		Merk m = merk(mc);
+		m.budget = d;
+		fragt = false;
+		speichern();
+		mc.gui.hud.clearTitles();
+		return d <= 0 ? "Okay, ich gebe nichts aus und mache alles selbst." : "Okay, ich gebe höchstens " + Markt.kurz(d) + " aus.";
+	}
+
+	/** Ist das der Schritt, bei dem /rtp ein Menü öffnen kann? */
+	static boolean reist(HolBot.Schritt s) {
+		return s instanceof Versteck;
+	}
+
+	static void aus() {
+		an = false;
+		fragt = false;
+		Griff.eilig = false;
+	}
+
+	// ------------------------------------------------------------------ Bauplan
+
+	enum Teil {
+		LUFT, DECKE, WAND, SAEULE, BODEN, BODEN2, LICHT, REGAL, PFEILER, KISTE, ENDER, WERKBANK, OFEN, ZAUBER, BETT, LATERNE, FACKEL, TEPPICH
+	}
+
+	/** Ein Block im Plan. {@code vx/vz}: von wo er hingestellt wird (Kisten zeigen dann zum Raum). */
+	private record Zelle(int x, int h, int z, Teil teil, int phase, int vx, int vz) {
+	}
+
+	private static final Map<String, List<Zelle>> PLAENE = new HashMap<>();
+
+	private static int radius(Merk m) {
+		return m.art.equals("schoen") ? 3 : 2;
+	}
+
+	private static List<Zelle> plan(Merk m) {
+		return PLAENE.computeIfAbsent(m.art, Stash::zeichnen);
+	}
+
+	private static List<Zelle> zeichnen(String art) {
+		boolean schoen = art.equals("schoen");
+		int r = schoen ? 3 : 2, hoch = schoen ? 4 : 3;
+		List<Zelle> l = new ArrayList<>();
+		for (int h = hoch; h >= 1; h--) {
+			for (int x = -r; x <= r; x++) {
+				for (int z = -r; z <= r; z++) {
+					l.add(new Zelle(x, h, z, Teil.LUFT, 0, 0, 0));
+				}
+			}
+		}
+		for (int x = -r; x <= r; x++) {
+			for (int z = -r; z <= r; z++) {
+				boolean licht = schoen ? Math.abs(x) == 2 && Math.abs(z) == 2 : x == 0 && z == 0;
+				l.add(new Zelle(x, hoch + 1, z, licht ? Teil.LICHT : Teil.DECKE, 1, 0, 0));
+				l.add(new Zelle(x, 0, z, (x + z & 1) == 0 ? Teil.BODEN : Teil.BODEN2, 3, 0, 0));
+			}
+		}
+		for (int s = 0; s < 4; s++) {
+			for (int h = hoch; h >= 1; h--) {
+				for (int i = -r; i <= r; i++) {
+					int x = s == 0 ? i : s == 1 ? r + 1 : s == 2 ? -i : -r - 1, z = s == 0 ? -r - 1 : s == 1 ? i : s == 2 ? r + 1 : -i;
+					boolean regal = schoen && s == 0 && Math.abs(i) <= 1 && h <= 3;
+					l.add(new Zelle(x, h, z, regal ? Teil.REGAL : Math.abs(i) == r && !schoen ? Teil.SAEULE : Teil.WAND, 2, 0, 0));
+				}
+			}
+		}
+		if (schoen) {
+			for (int h = 1; h <= hoch; h++) {
+				for (int e = 0; e < 4; e++) {
+					l.add(new Zelle(e < 2 ? -3 : 3, h, (e & 1) == 0 ? -3 : 3, Teil.PFEILER, 4, e < 2 ? -1 : 1, (e & 1) == 0 ? -1 : 1));
+				}
+			}
+			for (int h = 1; h <= 2; h++) {
+				for (int z : new int[] {-2, -1, 1, 2}) {
+					l.add(new Zelle(-3, h, z, Teil.KISTE, 5, -1, z));
+				}
+			}
+			l.add(new Zelle(-3, 1, 0, Teil.ENDER, 5, -1, 0));
+			l.add(new Zelle(3, 1, -2, Teil.WERKBANK, 5, 1, -2));
+			l.add(new Zelle(3, 1, -1, Teil.OFEN, 5, 1, -1));
+			l.add(new Zelle(3, 1, 1, Teil.BETT, 5, 3, 0));
+			l.add(new Zelle(0, 1, -2, Teil.ZAUBER, 5, 0, 0));
+			l.add(new Zelle(0, 4, 0, Teil.LATERNE, 6, 1, 1));
+			for (int x = -1; x <= 1; x++) {
+				for (int z = 0; z <= 2; z++) {
+					l.add(new Zelle(x, 1, z, Teil.TEPPICH, 7, 1, 0));
+				}
+			}
+			for (int x : new int[] {-1, 1}) {
+				l.add(new Zelle(x, 3, 3, Teil.FACKEL, 6, x, 1));
+			}
+		} else {
+			for (int h = 1; h <= 2; h++) {
+				for (int x : new int[] {-2, -1, 1, 2}) {
+					l.add(new Zelle(x, h, -2, Teil.KISTE, 5, x, 0));
+				}
+				if (art.equals("sicher")) {
+					for (int z : new int[] {1, 2}) {
+						l.add(new Zelle(2, h, z, Teil.KISTE, 5, 0, z));
+					}
+				}
+			}
+			l.add(new Zelle(0, 1, -2, Teil.ENDER, 5, 0, 0));
+			l.add(new Zelle(-2, 1, 1, Teil.WERKBANK, 5, 0, 1));
+			l.add(new Zelle(-2, 1, 2, Teil.OFEN, 5, 0, 2));
+			l.add(new Zelle(0, 3, 2, Teil.FACKEL, 6, 0, 0));
+			l.add(new Zelle(-2, 3, 0, Teil.FACKEL, 6, 0, 0));
+		}
+		return l;
+	}
+
+	/** Womit ein Teil gebaut wird, das Schönste zuerst. Das Letzte macht er immer selbst aus dem Stein unten. */
+	private static List<Item> stoffe(Merk m, Teil t) {
+		boolean sicher = m.art.equals("sicher"), schoen = m.art.equals("schoen");
+		return switch (t) {
+			case WAND, DECKE -> sicher ? List.of(Items.OBSIDIAN, Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE)
+					: schoen && t == Teil.DECKE ? List.of(Items.DARK_OAK_PLANKS, Items.SPRUCE_PLANKS, Items.OAK_PLANKS, Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE)
+					: schoen ? List.of(Items.STONE_BRICKS, Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE) : List.of(Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE);
+			case SAEULE -> sicher ? List.of(Items.CRYING_OBSIDIAN, Items.OBSIDIAN, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE) : List.of(Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
+			case PFEILER -> List.of(Items.DARK_OAK_LOG, Items.SPRUCE_LOG, Items.OAK_LOG, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
+			case BODEN -> sicher ? List.of(Items.OBSIDIAN, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE) : List.of(Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
+			case BODEN2 -> sicher ? List.of(Items.OBSIDIAN, Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE) : List.of(Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE);
+			case LICHT -> List.of(Items.SEA_LANTERN, Items.GLOWSTONE, Items.SHROOMLIGHT);
+			case REGAL -> List.of(Items.BOOKSHELF);
+			case KISTE -> List.of(Items.CHEST);
+			case ENDER -> List.of(Items.ENDER_CHEST);
+			case WERKBANK -> List.of(Items.CRAFTING_TABLE);
+			case OFEN -> List.of(Items.FURNACE);
+			case ZAUBER -> List.of(Items.ENCHANTING_TABLE);
+			case LATERNE -> List.of(Items.LANTERN, Items.SOUL_LANTERN);
+			case FACKEL -> List.of(Items.TORCH, Items.SOUL_TORCH);
+			default -> List.of();
+		};
+	}
+
+	private static boolean stoff(ItemStack s, Merk m, Teil t) {
+		return switch (t) {
+			case BETT -> s.is(ItemTags.BEDS);
+			case TEPPICH -> s.is(ItemTags.WOOL_CARPETS);
+			default -> stoffe(m, t).contains(s.getItem());
+		};
+	}
+
+	private static boolean passt(BlockState b, Merk m, Teil t) {
+		return switch (t) {
+			case LUFT -> b.isAir() || b.getFluidState().isEmpty() && b.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
+			case BETT -> b.is(BlockTags.BEDS);
+			case TEPPICH -> b.is(BlockTags.WOOL_CARPETS);
+			case FACKEL -> b.is(net.minecraft.world.level.block.Blocks.TORCH) || b.is(net.minecraft.world.level.block.Blocks.WALL_TORCH) || b.is(net.minecraft.world.level.block.Blocks.SOUL_WALL_TORCH);
+			case LICHT -> stoffe(m, t).contains(b.getBlock().asItem()) || stoffe(m, Teil.DECKE).contains(b.getBlock().asItem());
+			case REGAL -> stoffe(m, t).contains(b.getBlock().asItem()) || stoffe(m, Teil.WAND).contains(b.getBlock().asItem());
+			default -> stoffe(m, t).contains(b.getBlock().asItem());
+		};
+	}
+
+	/** Schmuck, der nur hinkommt, wenn er ihn hat. */
+	private static boolean kannFehlen(Teil t) {
+		return t.ordinal() >= Teil.KISTE.ordinal() && t != Teil.FACKEL;
+	}
+
+	private static BlockPos welt(Merk m, Zelle z) {
+		return new BlockPos(m.mitte[0] + z.x, m.mitte[1] + z.h, m.mitte[2] + z.z);
+	}
+
+	/** Was noch nicht so ist wie im Plan. */
+	private static List<Zelle> offen(Merk m, LocalPlayer p) {
+		List<Zelle> l = new ArrayList<>();
+		Set<Long> moebel = new HashSet<>();
+		boolean licht = false;
+		for (Zelle z : plan(m)) {
+			if (z.phase >= 4) {
+				moebel.add(BlockPos.asLong(z.x, z.h, z.z));
+				if (z.teil == Teil.BETT) {
+					moebel.add(BlockPos.asLong(z.x, z.h, z.z + 1));
+				}
+			}
+			licht |= z.teil == Teil.LICHT && stoffe(m, Teil.LICHT).contains(p.level().getBlockState(welt(m, z)).getBlock().asItem());
+		}
+		for (Zelle z : plan(m)) {
+			BlockState b = p.level().getBlockState(welt(m, z));
+			if (passt(b, m, z.teil)) {
+				continue;
+			}
+			if (z.teil == Teil.LUFT && moebel.contains(BlockPos.asLong(z.x, z.h, z.z)) && (b.hasBlockEntity() || moebelBlock(b, m))) {
+				continue; // da steht schon ein Möbel
+			}
+			if (kannFehlen(z.teil) && Griff.zaehlen(p, s -> stoff(s, m, z.teil)) == 0 || z.teil == Teil.FACKEL && licht) {
+				continue;
+			}
+			l.add(z);
+		}
+		return l;
+	}
+
+	private static boolean moebelBlock(BlockState b, Merk m) {
+		for (Teil t : new Teil[] {Teil.PFEILER, Teil.WERKBANK, Teil.LATERNE, Teil.BETT, Teil.TEPPICH, Teil.FACKEL}) {
+			if (t == Teil.PFEILER ? stoffe(m, t).contains(b.getBlock().asItem()) && m.art.equals("schoen") && !b.is(net.minecraft.world.level.block.Blocks.COBBLED_DEEPSLATE) : passt(b, m, t)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Item item(String id) {
+		return BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
+	}
+
+	private static int hat(LocalPlayer p, Item i) {
+		return Griff.zaehlen(p, s -> s.is(i));
+	}
+
+	/** Das Material für diesen Teil: einmal ausgesucht, dabei bleibt es, solange es reicht. */
+	private static Item wahl(Merk m, LocalPlayer p, Teil t, int noetig) {
+		String w = m.wahl.get(t.name());
+		if (w != null) {
+			return item(w);
+		}
+		List<Item> l = stoffe(m, t);
+		for (Item i : l) {
+			if (hat(p, i) >= noetig) {
+				m.wahl.put(t.name(), BuiltInRegistries.ITEM.getKey(i).toString());
+				speichern();
+				return i;
+			}
+		}
+		// Sonst das Schönste, das er selbst machen kann
+		return l.stream().filter(SELBST::contains).findFirst().orElse(null);
+	}
+
+	private static final Set<Item> SELBST = Set.of(Items.DEEPSLATE_BRICKS, Items.DEEPSLATE_TILES, Items.POLISHED_DEEPSLATE);
+
+	/** Wie viel von jedem Teil noch fehlt. */
+	private static Map<Teil, Integer> bedarf(Merk m, LocalPlayer p) {
+		Map<Teil, Integer> n = new EnumMap<>(Teil.class);
+		boolean da = m.mitte != null && m.unten && p.level().isLoaded(Haus.ort(m.mitte));
+		for (Zelle z : plan(m)) {
+			if (z.teil != Teil.LUFT && (!da || !passt(p.level().getBlockState(welt(m, z)), m, z.teil))) {
+				n.merge(z.teil, 1, Integer::sum);
+			}
+		}
+		return n;
+	}
+
+	/** Behält er das für die Base (wirft es nicht weg)? */
+	static boolean behalten(ItemStack s) {
+		if (!an || Minecraft.getInstance().level == null) {
+			return false;
+		}
+		Merk m = merk(Minecraft.getInstance());
+		if (s.is(Items.COBBLED_DEEPSLATE)) {
+			return true;
+		}
+		for (Teil t : Teil.values()) {
+			if (t != Teil.LUFT && stoff(s, m, t)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	// ------------------------------------------------------------------ Planen
+
+	static boolean planen(Minecraft mc, LocalPlayer p, List<Object[]> plan) {
+		if (p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+			return false;
+		}
+		Merk m = merk(mc);
+		schuetzen(m);
+		int essen = Griff.zaehlen(p, HolBot::istEssen), hunger = p.getFoodData().getFoodLevel();
+		if (Markt.da(mc) && !m.unten) {
+			if (m.budget < 0) {
+				plan.add(new Object[] {"Fragen, was es kosten darf", (Runnable) () -> HolBot.schrittStarten("Fragen, was es kosten darf", new Fragen())});
+				return true;
+			}
+			if (m.budget > 0 && einkaeufe < 2) {
+				List<Einkauf.Wunsch> l = einkaufsliste(m, p);
+				if (!l.isEmpty()) {
+					plan.add(new Object[] {"Einkaufen", (Runnable) () -> {
+						einkaeufe++;
+						HolBot.schrittStarten("Einkaufen", new Einkauf(l, m.budget, d -> {
+							m.budget -= d;
+							m.ausgegeben += d;
+							speichern();
+						}));
+					}});
+					return true;
+				}
+			}
+		}
+		if (essen == 0 && (hunger <= 14 || p.getHealth() <= 12 && hunger < 18) || essen < 3 && !m.unten) {
+			plan.add(new Object[] {"Essen", "jagen 4"});
+		}
+		if (HolBot.stufe(p, "_pickaxe") < 2 && !m.fertig) {
+			return m.unten && !plan.isEmpty(); // erst eine richtige Spitzhacke
+		}
+		if (!m.unten) {
+			vorher(mc, p, m, plan);
+			if (!plan.isEmpty()) {
+				return true;
+			}
+			if (!m.platz) {
+				plan.add(new Object[] {"Versteck suchen", (Runnable) () -> HolBot.schrittStarten("Versteck suchen", new Versteck())});
+			} else {
+				plan.add(new Object[] {"Eingraben", (Runnable) () -> {
+					abstiege++;
+					HolBot.schrittStarten("Eingraben", new Abstieg());
+				}});
+			}
+			return true;
+		}
+		BlockPos o = Haus.ort(m.mitte);
+		if (!p.blockPosition().closerThan(o, 24) || !p.level().isLoaded(o)) {
+			plan.add(new Object[] {"Zurück zur Base", (Runnable) () -> HolBot.geheZu(o.above(), 1.5, "zur Base")});
+			return true;
+		}
+		bauen(mc, p, m, plan);
+		return true;
+	}
+
+	/** Was er von oben mitnehmen muss, weil es das unten nicht gibt. */
+	private static void vorher(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		int bretter = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
+		int kisten = Math.max(0, bedarf(m, p).getOrDefault(Teil.KISTE, 0) - hat(p, Items.CHEST));
+		int holz = kisten * 8 + (Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)) ? 0 : 4) + 8;
+		boolean licht = hat(p, Items.TORCH) >= 6;
+		for (Item i : stoffe(m, Teil.LICHT)) {
+			licht |= hat(p, i) >= 4;
+		}
+		if (bretter < holz && kisten > 0 && !HolBot.gesperrt(mc, "Holz für die Base")) {
+			plan.add(new Object[] {"Holz für die Base", "holz " + ((holz + 3) / 4)});
+		}
+		if (!licht) {
+			if (hat(p, Items.COAL) + hat(p, Items.CHARCOAL) >= 2) {
+				plan.add(new Object[] {"Fackeln für die Base", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, 8)), "Fackeln")});
+			} else if (!HolBot.gesperrt(mc, "Kohle für Licht")) {
+				plan.add(new Object[] {"Kohle für Licht", "kohle 3"});
+			}
+		}
+	}
+
+	private static List<Einkauf.Wunsch> einkaufsliste(Merk m, LocalPlayer p) {
+		List<Einkauf.Wunsch> l = new ArrayList<>();
+		if (HolBot.stufe(p, "_pickaxe") < 4) {
+			wunsch(l, p, m, Items.DIAMOND_PICKAXE, 1, 0.15);
+		}
+		if (Griff.zaehlen(p, HolBot::istEssen) < 8) {
+			Item e = Einkauf.NICHT_DA.contains(Items.COOKED_BEEF) ? Items.GOLDEN_CARROT : Items.COOKED_BEEF;
+			wunsch(l, p, m, e, 16, 0.05);
+		}
+		Map<Teil, Integer> n = bedarf(m, p);
+		Map<Item, Integer> zusammen = new HashMap<>();
+		List<Item> folge = new ArrayList<>();
+		for (Teil t : new Teil[] {Teil.LICHT, Teil.WAND, Teil.DECKE, Teil.BODEN, Teil.BODEN2, Teil.SAEULE, Teil.PFEILER, Teil.KISTE, Teil.ENDER, Teil.REGAL, Teil.LATERNE, Teil.ZAUBER, Teil.OFEN}) {
+			int k = n.getOrDefault(t, 0);
+			if (k == 0) {
+				continue;
+			}
+			// Das Beste, das es hier noch geben könnte; ist schon genug von irgendetwas da, reicht das
+			List<Item> s = stoffe(m, t);
+			if (s.stream().anyMatch(i -> hat(p, i) >= k + zusammen.getOrDefault(i, 0))) {
+				s.stream().filter(i -> hat(p, i) >= k + zusammen.getOrDefault(i, 0)).findFirst().ifPresent(i -> zusammen.merge(i, k, Integer::sum));
+				continue;
+			}
+			for (Item i : s) {
+				if (!Einkauf.NICHT_DA.contains(i) && i != Items.COBBLED_DEEPSLATE) {
+					if (zusammen.merge(i, k, Integer::sum) == k) {
+						folge.add(i);
+					}
+					break;
+				}
+			}
+		}
+		for (Item i : folge) {
+			wunsch(l, p, m, i, zusammen.get(i) + (zusammen.get(i) > 20 ? 4 : 0), 0.3);
+		}
+		if (n.containsKey(Teil.BETT) && !Werkbank.hat(p, s -> s.is(ItemTags.BEDS))) {
+			wunsch(l, p, m, item("minecraft:white_bed"), 1, 0.05);
+		}
+		if (n.containsKey(Teil.TEPPICH) && Griff.zaehlen(p, s -> s.is(ItemTags.WOOL_CARPETS)) < 9) {
+			wunsch(l, p, m, item("minecraft:red_carpet"), 9, 0.05);
+		}
+		return l;
+	}
+
+	private static void wunsch(List<Einkauf.Wunsch> l, LocalPlayer p, Merk m, Item i, int n, double anteil) {
+		if (hat(p, i) < n && !Einkauf.NICHT_DA.contains(i)) {
+			l.add(new Einkauf.Wunsch(i, n, m.budget * anteil));
+		}
+	}
+
+	/** Unten: graben, Blöcke machen, auskleiden, einrichten. */
+	private static void bauen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		List<Zelle> offen = offen(m, p);
+		boolean graben = offen.stream().anyMatch(z -> z.phase == 0);
+		if (graben && !HolBot.gesperrt(mc, "Raum graben")) {
+			plan.add(new Object[] {"Raum graben", (Runnable) () -> HolBot.schrittStarten("Raum graben", new Bauen(true))});
+			return;
+		}
+		List<CraftPlan.Wunsch> w = new ArrayList<>();
+		Map<Item, Integer> noetig = new HashMap<>();
+		for (Map.Entry<Teil, Integer> e : bedarf(m, p).entrySet()) {
+			Teil t = e.getKey();
+			if (t == Teil.WERKBANK || t == Teil.OFEN || t == Teil.KISTE || t == Teil.FACKEL) {
+				Item i = stoffe(m, t).get(0);
+				int holz = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
+				int geht = t == Teil.KISTE ? Math.min(e.getValue(), hat(p, i) + holz / 8) : t == Teil.FACKEL ? hat(p, Items.COAL) + hat(p, Items.CHARCOAL) > 0 && holz > 1 ? 4 : 0 : t == Teil.WERKBANK && holz < 4 ? 0 : 1;
+				if (geht > hat(p, i)) {
+					w.add(new CraftPlan.Wunsch(i, geht));
+				}
+			} else if (!kannFehlen(t) && t != Teil.LICHT && t != Teil.REGAL) {
+				Item i = wahl(m, p, t, e.getValue());
+				if (i != null) {
+					noetig.merge(i, e.getValue(), Integer::sum);
+				}
+			}
+		}
+		// Vier rohe Blöcke werden vier geschliffene, daraus Ziegel, daraus Fliesen
+		int roh = hat(p, Items.COBBLED_DEEPSLATE);
+		for (Item i : new Item[] {Items.POLISHED_DEEPSLATE, Items.DEEPSLATE_BRICKS, Items.DEEPSLATE_TILES}) {
+			int fehlt = noetig.getOrDefault(i, 0) - hat(p, i);
+			int machen = Math.min((fehlt + 3) / 4 * 4, roh / 4 * 4);
+			if (fehlt > 0 && machen > 0 && (hat(p, i) < 8 || fehlt <= machen)) {
+				w.add(new CraftPlan.Wunsch(i, hat(p, i) + machen));
+				roh -= machen;
+			}
+		}
+		if (!w.isEmpty() && !HolBot.gesperrt(mc, "Blöcke für die Base")) {
+			plan.add(new Object[] {"Blöcke für die Base", (Runnable) () -> HolBot.herstellen(w, "Blöcke für die Base")});
+			return;
+		}
+		if (!offen.isEmpty() && !HolBot.gesperrt(mc, "Base ausbauen")) {
+			plan.add(new Object[] {"Base ausbauen", (Runnable) () -> HolBot.schrittStarten("Base ausbauen", new Bauen(false))});
+			return;
+		}
+		if (!offen.isEmpty() && offen.stream().anyMatch(z -> z.phase < 4) && offen.size() > 6) {
+			return; // gleich noch einmal
+		}
+		plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(offen.size()))});
+	}
+
+	// ------------------------------------------------------------------ Fragen
+
+	/** Große Schrift auf dem Bildschirm, nichts im Chat. */
+	private static final class Fragen implements HolBot.Schritt {
+		private int ticks;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			HolBot.tastenLos(mc);
+			if (m.budget >= 0) {
+				return "Budget: " + Markt.kurz(m.budget) + ".";
+			}
+			if (ticks == 0 && Markt.geld(mc) < 0) {
+				Markt.geldFragen(mc);
+			}
+			fragt = true;
+			if (ticks++ % (20 * 20) == 25) {
+				double g = Markt.geld(mc);
+				mc.gui.hud.setTimes(8, 20 * 7, 15);
+				mc.gui.hud.setSubtitle(Component.literal("Sag zum Beispiel: !hol 100 Mio"));
+				mc.gui.hud.setTitle(Component.literal("Budget?"));
+				p.sendOverlayMessage(Component.literal("Wie viel darf ich ausgeben?" + (g >= 0 ? " Du hast " + Markt.kurz(g) + "." : "")));
+				p.playSound(net.minecraft.sounds.SoundEvents.EXPERIENCE_ORB_PICKUP, 0.6F, 1F);
+			}
+			if (ticks > 20 * 60 * 3) {
+				budget(mc, 0);
+				return "Ohne Antwort gebe ich nichts aus und mache alles selbst.";
+			}
+			return null;
+		}
+
+		@Override
+		public String was() {
+			return "fragt, wie viel er ausgeben darf (!hol 100 Mio)";
+		}
+	}
+
+	// ------------------------------------------------------------------ Weit weg
+
+	private static final class Versteck implements HolBot.Schritt {
+		private int ticks, wartet, legs, probiert;
+		private Vec3 vorher;
+		private float richtung = Float.NaN;
+		private boolean gesendet, geklickt;
+		private Vec3 start;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60 * 8) {
+				return "!Ich finde keinen guten Platz für das Versteck.";
+			}
+			if (start == null) {
+				start = p.position();
+			}
+			if (!m.weit) {
+				String rtp = Markt.befehl(mc, "rtp", "wild", "randomtp");
+				if (rtp != null && probiert < 2) {
+					teleport(mc, p, m, rtp);
+					return null;
+				}
+				if (p.position().subtract(start).horizontalDistance() > 300 || legs > 10) {
+					m.weit = true;
+					speichern();
+				} else if (!Reise.unterwegs()) {
+					if (Float.isNaN(richtung) || legs > 0 && legs % 3 == 0) {
+						// Weg von der Mitte der Welt, dort ist am meisten los
+						Vec3 weg = p.position().horizontalDistance() < 50 ? Vec3.directionFromRotation(0, (float) Mensch.zufall(0, 360)) : new Vec3(p.getX(), 0, p.getZ());
+						richtung = (float) Math.toDegrees(Math.atan2(-weg.x, weg.z)) + (float) Mensch.zufall(-50, 50);
+					}
+					Vec3 z = p.position().add(Vec3.directionFromRotation(0, richtung).scale(70));
+					legs++;
+					Reise.zuXZ((int) z.x, (int) z.z, 10);
+				} else if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					Reise.stopp();
+				}
+				return null;
+			}
+			// Ein trockener Platz: von hier geht es hinunter
+			if (Reise.unterwegs()) {
+				if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					Reise.stopp();
+				}
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			BlockPos hier = p.blockPosition();
+			boolean nass = false;
+			for (BlockPos b : BlockPos.betweenClosed(hier.offset(-3, -3, -3), hier.offset(3, 1, 3))) {
+				nass |= !level.getFluidState(b).isEmpty();
+			}
+			if (nass && ++probiert < 14) {
+				Vec3 z = p.position().add(Vec3.directionFromRotation(0, (float) Mensch.zufall(0, 360)).scale(35));
+				Reise.zuXZ((int) z.x, (int) z.z, 4);
+				return null;
+			}
+			m.platz = true;
+			speichern();
+			return "Platz gefunden. Hier grabe ich mich ein.";
+		}
+
+		/** /rtp wie ein Spieler: Welt anklicken, wenn gefragt wird, und stillstehen, bis es losgeht. */
+		private void teleport(Minecraft mc, LocalPlayer p, Merk m, String rtp) {
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			if (vorher != null && p.position().distanceTo(vorher) > 60) {
+				Markt.zu(mc, p);
+				if (p.onGround() && ++wartet > 40) { // die Welt drumherum laden lassen
+					m.weit = true;
+					speichern();
+				}
+				return;
+			}
+			if (!gesendet) {
+				gesendet = true;
+				geklickt = false;
+				vorher = p.position();
+				wartet = 0;
+				mc.getConnection().sendCommand(rtp);
+				return;
+			}
+			if (Markt.offen(mc, p) && !geklickt && ++wartet > 12) {
+				var l = Markt.plaetze(p);
+				var s = l.stream().filter(x -> Markt.name(x.getItem()).matches(".*(overworld|oberwelt|world|random).*") || x.getItem().is(Items.GRASS_BLOCK)).findFirst()
+						.orElse(null);
+				if (s != null) {
+					Markt.klick(mc, p, s.index);
+				}
+				geklickt = true;
+				wartet = 0;
+				return;
+			}
+			if (++wartet > 20 * 25) {
+				Markt.zu(mc, p);
+				gesendet = false;
+				vorher = null;
+				probiert++;
+			}
+		}
+
+		@Override
+		public void unterbrochen() {
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return "sucht ein gutes Versteck";
+		}
+	}
+
+	// ------------------------------------------------------------------ Hinunter
+
+	/** Nach unten graben und den Eingang hinter sich zumachen. */
+	private static final class Abstieg implements HolBot.Schritt {
+		private int ticks, ohneWeg, siegel;
+		private int oben = Integer.MIN_VALUE;
+		private final Map<Long, Integer> hoehe = new HashMap<>();
+		private final List<BlockPos> loecher = new ArrayList<>();
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60 * 9) {
+				return "!Das Eingraben dauert zu lange.";
+			}
+			int px = p.getBlockX(), pz = p.getBlockZ();
+			if (oben == Integer.MIN_VALUE) {
+				Graben.vorsichtig = false;
+				Graben.starten(p, Math.max(m.art.equals("sicher") ? -36 : -18, level.getMinY() + 9));
+				oben = HolBot.unterErde(p) ? -1000 : p.getBlockY(); // schon unter der Erde: einfach weiter
+				for (int x = -10; x <= 10; x++) {
+					for (int z = -10; z <= 10; z++) {
+						hoehe.put(BlockPos.asLong(px + x, 0, pz + z), level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, px + x, pz + z) - 1);
+					}
+				}
+			}
+			if (!m.zu && (siegel > 0 || p.getY() < oben - 3.5) && oben != -1000 && p.onGround()) {
+				if (siegel++ == 0) {
+					HolBot.tastenLos(mc);
+					Sicht.loslassen(mc);
+					for (Map.Entry<Long, Integer> e : hoehe.entrySet()) {
+						BlockPos b = new BlockPos(BlockPos.getX(e.getKey()), e.getValue(), BlockPos.getZ(e.getKey()));
+						if (level.getBlockState(b).isAir() && b.getY() > p.getY()) {
+							loecher.add(b);
+						}
+					}
+				}
+				loecher.removeIf(b -> !level.getBlockState(b).isAir());
+				if (!loecher.isEmpty() && siegel < 20 * 40) {
+					zumachen(mc, p, level);
+					return null;
+				}
+				if (Boolean.getBoolean("holbot.debug")) {
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BASE Eingang zu: noch offen {} nach {} Ticks", loecher, siegel);
+				}
+				m.zu = loecher.isEmpty();
+				oben = -1000;
+				speichern();
+				Griff.eilig = false;
+				Reise.stopp();
+				Graben.neuPlanen();
+				return null;
+			}
+			String r = Graben.tick(mc, p, false);
+			if (r == null) {
+				return null;
+			}
+			Sicht.loslassen(mc);
+			HolBot.tastenLos(mc);
+			if (r.equals("TIEFE")) {
+				// Der Raum liegt vor ihm, die Treppe hinter ihm bleibt draußen
+				BlockPos mitte = p.blockPosition().below().relative(p.getDirection(), radius(m));
+				m.mitte = new int[] {mitte.getX(), mitte.getY(), mitte.getZ()};
+				m.unten = true;
+				speichern();
+				return "Unten angekommen.";
+			}
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BASE Graben: {}", r);
+			}
+			if (++ohneWeg > 5) {
+				if (abstiege > 2) {
+					m.platz = false; // hier kommt er nicht hinunter: anderer Platz
+					m.zu = false;
+					abstiege = 0;
+					speichern();
+				}
+				return "!Hier komme ich nicht tief genug hinunter.";
+			}
+			Graben.starten(p, Math.max(m.art.equals("sicher") ? -36 : -18, level.getMinY() + 9));
+			return null;
+		}
+
+		private void zumachen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			// Das am weitesten entfernte Loch zuerst, das nächste zuletzt
+			BlockPos b = loecher.stream().max(Comparator.comparingDouble(x -> x.distSqr(p.blockPosition()))).orElseThrow();
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.2) {
+				if (!Reise.unterwegs()) {
+					Reise.zu(b.below(3), 1.6);
+				}
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					Reise.stopp();
+					loecher.remove(b);
+				}
+				return;
+			}
+			Reise.stopp();
+			Griff.eilig = true;
+			boolean erde = Werkbank.hat(p, s -> s.is(Items.DIRT) || s.is(Items.GRASS_BLOCK));
+			int r = Griff.setzen(mc, p, b, s -> erde ? s.is(Items.DIRT) || s.is(Items.GRASS_BLOCK) : Werkbank.bauBlock(s));
+			if (r == Griff.FEHLT || r == Griff.GEHT_NICHT) {
+				loecher.remove(b);
+			}
+		}
+
+		@Override
+		public void unterbrochen() {
+			Griff.eilig = false;
+			Reise.stopp();
+		}
+
+		@Override
+		public String was() {
+			return siegel > 0 && oben != -1000 ? "macht den Eingang zu" : "gräbt sich zum Versteck hinunter (Höhe " + Minecraft.getInstance().player.getBlockY() + ")";
+		}
+	}
+
+	// ------------------------------------------------------------------ Bauen
+
+	private static final class Bauen implements HolBot.Schritt {
+		private final boolean nurGraben;
+		private int ticks, stapelTicks, ohne;
+		private String was = "gräbt den Raum";
+		private final Map<Zelle, Integer> fehler = new HashMap<>();
+		private final List<Zelle> stapel = new ArrayList<>();
+		private final Set<BlockPos> staende = new HashSet<>();
+		private BlockPos stand;
+		private long beginn = System.currentTimeMillis();
+		private Zelle jetzt;
+
+		Bauen(boolean nurGraben) {
+			this.nurGraben = nurGraben;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (++ticks > 20 * 60 * 12) {
+				return ende(mc, "!Das Bauen dauert zu lange.");
+			}
+			List<Zelle> l = offen(m, p);
+			l.removeIf(z -> fehler.getOrDefault(z, 0) > 3 || nurGraben && z.phase > 0);
+			if (wasser(mc, p, level, m)) {
+				return null;
+			}
+			if (l.isEmpty()) {
+				if (nurGraben && !Griff.aufheben(mc, p, s -> true, 5) && ohne++ < 20 * 12) {
+					return null; // die Steine braucht er gleich
+				}
+				boolean gut = offen(m, p).stream().noneMatch(z -> z.phase == 0 || !nurGraben);
+				if (Boolean.getBoolean("holbot.debug")) {
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BASE {} fertig nach {} s, offen {}", nurGraben ? "Graben" : "Ausbau", (System.currentTimeMillis() - beginn) / 1000, offen(m, p).size());
+				}
+				return ende(mc, gut ? nurGraben ? "Der Raum ist gegraben." : "Der Raum ist ausgebaut." : "!Ein paar Stellen gingen nicht.");
+			}
+			int phase = l.stream().mapToInt(z -> z.phase).min().orElse(0);
+			l.removeIf(z -> z.phase != phase);
+			if (phase == 0) {
+				was = "gräbt den Raum";
+				graben(mc, p, level, m, l);
+				return null;
+			}
+			if (phase >= 4) {
+				was = "richtet die Base ein";
+				return moebel(mc, p, level, m, l);
+			}
+			was = phase == 1 ? "baut die Decke" : phase == 2 ? "baut die Wände" : "legt den Boden";
+			return auskleiden(mc, p, level, m, l);
+		}
+
+		private String ende(Minecraft mc, String text) {
+			Griff.eilig = false;
+			Sicht.loslassen(mc);
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			return text;
+		}
+
+		/** Läuft irgendwo Wasser oder Lava herein, zuerst zumachen. */
+		private boolean wasser(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+			for (Zelle z : plan(m)) {
+				BlockPos b = welt(m, z);
+				if (!level.getFluidState(b).isEmpty() && level.getFluidState(b).isSource() && p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) < 4.3) {
+					was = "macht dicht";
+					Griff.eilig = true;
+					int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
+					Griff.eilig = false;
+					return r == Griff.LAEUFT || r == Griff.GEKLICKT;
+				}
+			}
+			return false;
+		}
+
+		private void graben(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, List<Zelle> l) {
+			Vec3 auge = p.getEyePosition();
+			if (jetzt == null || !l.contains(jetzt) || stapelTicks > 20 * 12) {
+				if (stapelTicks > 20 * 12 && jetzt != null) {
+					fehler.merge(jetzt, 1, Integer::sum);
+				}
+				stapelTicks = 0;
+				// Was er sieht, von nah nach fern, oben zuerst; so läuft er kaum
+				jetzt = l.stream().min(Comparator.comparingDouble(z -> auge.distanceTo(Vec3.atCenterOf(welt(m, z))) - z.h * 0.3
+						+ (Sicht.sichtPunkt(level, p, welt(m, z)) == null ? 6 : 0) + (unterMir(p, welt(m, z)) ? 5 : 0))).orElseThrow();
+			}
+			stapelTicks++;
+			BlockPos b = welt(m, jetzt);
+			if (auge.distanceTo(Vec3.atCenterOf(b)) > 4.3) {
+				if (!Reise.unterwegs()) {
+					Reise.zu(new BlockPos(b.getX(), m.mitte[1] + 1, b.getZ()), 2.2);
+				}
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					Reise.stopp();
+					stapelTicks += 40;
+				}
+				return;
+			}
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			if (Sicht.durch(mc, p, b, 30F, x -> innen(m, x)) == Sicht.NICHT_ZU_SEHEN) {
+				if (!Reise.unterwegs()) {
+					Reise.zu(new BlockPos(b.getX(), m.mitte[1] + 1, b.getZ()), 1.4);
+				}
+				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
+					stapelTicks += 40;
+				}
+			}
+		}
+
+		private boolean innen(Merk m, BlockPos b) {
+			int r = radius(m), h = b.getY() - m.mitte[1];
+			return Math.abs(b.getX() - m.mitte[0]) <= r && Math.abs(b.getZ() - m.mitte[2]) <= r && h >= 1 && h <= (r == 3 ? 4 : 3);
+		}
+
+		private boolean unterMir(LocalPlayer p, BlockPos b) {
+			return b.getY() < p.getY() && p.getBoundingBox().move(0, -0.6, 0).intersects(new net.minecraft.world.phys.AABB(b));
+		}
+
+		private Item mit(Merk m, LocalPlayer p, Zelle z) {
+			boolean ersatz = (z.teil == Teil.LICHT || z.teil == Teil.REGAL) && Griff.zaehlen(p, s -> stoff(s, m, z.teil)) == 0;
+			Teil t = !ersatz ? z.teil : z.teil == Teil.LICHT ? Teil.DECKE : Teil.WAND;
+			Item w = wahl(m, p, t, 1);
+			if (w != null && hat(p, w) > 0) {
+				return w;
+			}
+			// Geht das Ausgesuchte aus, das Nächste, das er hat
+			return stoffe(m, t).stream().filter(i -> hat(p, i) > 0).findFirst().orElse(null);
+		}
+
+		private boolean erreichbar(ClientLevel level, LocalPlayer p, Merk m, Zelle z) {
+			BlockPos b = welt(m, z);
+			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.35 || unterMir(p, b)) {
+				return false;
+			}
+			return level.getBlockState(b).isAir() || Sicht.sichtPunkt(level, p, b) != null;
+		}
+
+		/** Erst ein ganzes Stück Wand heraus, dann in einem Zug die neuen Blöcke hinein: spart das ständige Wechseln der Hand. */
+		private String auskleiden(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, List<Zelle> l) {
+			stapel.removeIf(z -> !l.contains(z));
+			if (stapel.isEmpty()) {
+				Griff.eilig = false;
+				List<Zelle> nah = new ArrayList<>(l.stream().filter(z -> erreichbar(level, p, m, z)).toList());
+				if (nah.isEmpty() || stand != null && !Haus.hin(mc, p, stand, 0.35)) {
+					hinstellen(mc, p, level, m, l, nah.isEmpty());
+					return null;
+				}
+				staende.clear();
+				Zelle erste = nah.stream().min(Comparator.comparingDouble(z -> winkel(p, m, z))).orElseThrow();
+				Vec3 a = Vec3.atCenterOf(welt(m, erste));
+				nah.sort(Comparator.comparingDouble(z -> a.distanceTo(Vec3.atCenterOf(welt(m, z)))));
+				stapel.addAll(nah.subList(0, Math.min(8, nah.size())));
+				stapelTicks = 0;
+			}
+			if (++stapelTicks > 20 * 25) {
+				stapel.forEach(z -> fehler.merge(z, 1, Integer::sum));
+				stapel.clear();
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			for (Zelle z : stapel) {
+				BlockPos b = welt(m, z);
+				BlockState s = level.getBlockState(b);
+				if (!s.isAir() && !s.canBeReplaced() && s.getFluidState().isEmpty()) {
+					if (Sicht.durch(mc, p, b, 34F, x -> stapel.stream().anyMatch(y -> welt(m, y).equals(x))) == Sicht.NICHT_ZU_SEHEN) {
+						fehler.merge(z, 1, Integer::sum);
+						stapel.remove(z);
+					}
+					return null;
+				}
+			}
+			Sicht.loslassen(mc);
+			Zelle z = stapel.get(0);
+			Item i = mit(m, p, z);
+			if (i == null) {
+				return ende(mc, "Mir sind die Blöcke ausgegangen, ich mache neue.");
+			}
+			Griff.eilig = true;
+			int r = Griff.setzen(mc, p, welt(m, z), s -> s.is(i));
+			Griff.eilig = false;
+			if (r == Griff.GEHT_NICHT) {
+				fehler.merge(z, 1, Integer::sum);
+				stapel.remove(z);
+			} else if (r == Griff.GEKLICKT && stapel.size() > 1) {
+				stapel.remove(z); // gleich den nächsten; kam er nicht an, steht er danach wieder auf der Liste
+			}
+			return null;
+		}
+
+		private double winkel(LocalPlayer p, Merk m, Zelle z) {
+			Vec3 d = Vec3.atCenterOf(welt(m, z)).subtract(p.getEyePosition()).normalize();
+			return -d.dot(p.getViewVector(1F));
+		}
+
+		/** Dahin, von wo er am meisten auf einmal erreicht. */
+		private void hinstellen(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, List<Zelle> l, boolean neu) {
+			if (stand != null && !neu) {
+				return;
+			}
+			if (stand != null && !staende.contains(stand)) {
+				if (!Haus.hin(mc, p, stand, 0.35) && ++ohne < 20 * 10) {
+					return;
+				}
+				staende.add(stand);
+				stand = null;
+				ohne = 0;
+				return;
+			}
+			int r = radius(m) - 1, beste = -1;
+			BlockPos bester = null;
+			for (int x = -r; x <= r; x++) {
+				for (int z = -r; z <= r; z++) {
+					BlockPos b = new BlockPos(m.mitte[0] + x, m.mitte[1] + 1, m.mitte[2] + z);
+					if (staende.contains(b) || !HolBot.frei(level, b) || !HolBot.frei(level, b.above())) {
+						continue;
+					}
+					Vec3 auge = Vec3.atBottomCenterOf(b).add(0, 1.62, 0);
+					int n = 0;
+					for (Zelle c : l) {
+						if (auge.distanceTo(Vec3.atCenterOf(welt(m, c))) < 4.2 && !welt(m, c).equals(b.below())) {
+							n += 4;
+						}
+					}
+					n -= (int) p.position().distanceTo(Vec3.atBottomCenterOf(b));
+					if (n > beste) {
+						beste = n;
+						bester = b;
+					}
+				}
+			}
+			if (bester == null) {
+				l.forEach(z -> fehler.merge(z, 1, Integer::sum)); // von nirgends aus zu machen
+				staende.clear();
+				stand = null;
+				return;
+			}
+			stand = bester;
+			ohne = 0;
+		}
+
+		private String moebel(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, List<Zelle> l) {
+			if (jetzt == null || !l.contains(jetzt)) {
+				jetzt = l.stream().min(Comparator.comparingDouble(z -> z.h * 3 + p.position().distanceTo(new Vec3(m.mitte[0] + z.vx, m.mitte[1] + 1, m.mitte[2] + z.vz)))).orElseThrow();
+				stapelTicks = 0;
+				Sicht.loslassen(mc);
+			}
+			BlockPos b = welt(m, jetzt);
+			if (++stapelTicks > 20 * 14) {
+				fehler.merge(jetzt, 1, Integer::sum);
+				jetzt = null;
+				return null;
+			}
+			if (!Haus.hin(mc, p, new BlockPos(m.mitte[0] + jetzt.vx, m.mitte[1] + 1, m.mitte[2] + jetzt.vz), 0.4)) {
+				return null;
+			}
+			BlockState s = level.getBlockState(b);
+			if (!s.isAir() && !s.canBeReplaced() && s.getFluidState().isEmpty()) {
+				if (Sicht.durch(mc, p, b, 30F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
+					stapelTicks += 20;
+				}
+				return null;
+			}
+			Sicht.loslassen(mc);
+			Teil t = jetzt.teil;
+			Item i = kannFehlen(t) || t == Teil.FACKEL ? null : mit(m, p, jetzt);
+			Griff.eilig = true;
+			int r = Griff.setzen(mc, p, b, i != null ? x -> x.is(i) : x -> stoff(x, m, t));
+			Griff.eilig = false;
+			if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
+				fehler.merge(jetzt, r == Griff.FEHLT ? 4 : 1, Integer::sum);
+				jetzt = null;
+			}
+			return null;
+		}
+
+		@Override
+		public void unterbrochen() {
+			Griff.eilig = false;
+			Reise.stopp();
+			stapel.clear();
+			jetzt = null;
+			stand = null;
+		}
+
+		@Override
+		public String was() {
+			return was;
+		}
+	}
+
+	private static final class Fertig implements HolBot.Schritt {
+		private final int offen;
+
+		Fertig(int offen) {
+			this.offen = offen;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			m.fertig = true;
+			an = false;
+			schuetzen(m);
+			speichern();
+			return "GESCHAFFT! Deine Base ist fertig: " + m.mitte[0] + " / " + (m.mitte[1] + 1) + " / " + m.mitte[2] + "."
+					+ (m.zu ? " Der Eingang oben ist zu." : " Oben ist noch ein Loch vom Graben, mach es am besten zu.")
+					+ (m.ausgegeben > 0 ? " Ausgegeben: " + Markt.kurz(m.ausgegeben) + "." : "") + (offen > 0 ? " " + offen + " Blöcke gingen nicht." : "")
+					+ (Markt.befehl(mc, "sethome") != null ? " Tipp: Setz hier dein Zuhause mit /sethome." : " Merk dir die Stelle: !hol wo ist meine Base");
+		}
+
+		@Override
+		public String was() {
+			return "ist fertig";
+		}
+	}
+}

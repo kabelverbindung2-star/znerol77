@@ -167,7 +167,7 @@ final class Haus {
 	/** Gehört der Block zum eigenen Haus oder Feld? Dann lässt der Bot ihn bei allem anderen in Ruhe. */
 	static boolean gehoert(BlockPos b) {
 		Kasten k = kasten, f = feldKasten, z = zaunKasten, r = beetKasten;
-		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b) || Dorf.gehoert(b);
+		return k != null && k.drin(b) || f != null && f.drin(b) || z != null && z.drin(b) || r != null && r.drin(b) || alt(b) || Dorf.gehoert(b) || Stash.gehoert(b);
 	}
 
 	/** Steht er im oder dicht am eigenen Haus? Dann wohin, bevor er zu graben anfängt (null = weit genug weg). */
@@ -192,6 +192,7 @@ final class Haus {
 	}
 
 	static void kastenPruefen(Minecraft mc) {
+		Stash.pruefen(mc);
 		if (mc.level == null) {
 			kasten = null;
 			feldKasten = null;

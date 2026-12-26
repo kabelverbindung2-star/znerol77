@@ -62,6 +62,7 @@ final class BasenSuche {
 	}
 
 	private static void meldung(Component text) {
+		Markt.meldung(text);
 		if (!HolBot.basenModus()) {
 			return;
 		}
