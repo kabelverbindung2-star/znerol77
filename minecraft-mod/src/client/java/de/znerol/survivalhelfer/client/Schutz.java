@@ -114,6 +114,23 @@ final class Schutz {
 	}
 
 	private static int schildHalten;
+
+	/** Der Schütze, der gleich losschießt (Bogen fast ganz gespannt). Nicht, wenn gerade jemand direkt vor ihm steht. */
+	private static Entity schuetzeZielt(LocalPlayer p) {
+		Entity bester = null;
+		for (net.minecraft.world.entity.LivingEntity e : p.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(17), x -> x instanceof Enemy && x.isAlive())) {
+			double d = e.distanceTo(p);
+			if (d < 3.6) {
+				return null;
+			}
+			if (e.isUsingItem() && e.getUseItem().is(net.minecraft.world.item.Items.BOW) && e.getTicksUsingItem() >= 14 && e.getTicksUsingItem() < 34
+					&& (bester == null || d < bester.distanceTo(p)) && p.hasLineOfSight(e)) {
+				bester = e;
+			}
+		}
+		return bester;
+	}
+
 	private static Vec3 schildBlick;
 	private static int gegenschlag;
 
@@ -166,7 +183,32 @@ final class Schutz {
 		if (Boolean.getBoolean("holbot.debug") && p.tickCount % 10 == 0 && (naechstes != null || schildHalten > 0)) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHILD {} v={} weit={} halten={} blockt={}", naechstes, naechstes == null ? null : naechstes.getDeltaMovement(), beste, schildHalten, p.isBlocking());
 		}
-		if (naechstes != null && da) {
+		// Ein Creeper zischt direkt neben ihm: Hinter dem Schild macht die Explosion gar keinen Schaden, wenn er ihn ansieht. Das geht vor Pfeilen
+		net.minecraft.world.entity.monster.Creeper zischt = null;
+		for (net.minecraft.world.entity.monster.Creeper c : p.level().getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class, p.getBoundingBox().inflate(6), x -> x.isAlive())) {
+			double d = c.distanceTo(p);
+			if (c.getSwelling(1F) > (d < 3 ? 0.3F : 0.55F) && d < 5.5 && p.hasLineOfSight(c) && (zischt == null || d < zischt.distanceTo(p))) {
+				// Der Schild hält den Schaden ab, aber nicht den Stoß: am Abgrund lieber weglaufen, solange noch Zeit ist
+				Vec3 weg = p.position().subtract(c.position()).multiply(1, 0, 1);
+				if (c.getSwelling(1F) > 0.75F || weg.lengthSqr() < 0.01 || !HolBot.abgrund(p, weg.normalize(), 4)) {
+					zischt = c;
+				}
+			}
+		}
+		if (zischt != null && da) {
+			schildHalten = 5;
+			schildBlick = zischt.position().add(0, 0.8, 0);
+			if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHILD Creeper d={} zischt={} blockt={}", String.format("%.1f", zischt.distanceTo(p)), zischt.getSwelling(1F), p.isBlocking());
+			}
+		} else if (naechstes == null && da && schuetzeZielt(p) instanceof Entity s) {
+			// Der Pfeil ist schneller da, als der Schild oben ist: schon heben, wenn das Skelett den Bogen fast gespannt hat
+			schildHalten = 5;
+			schildBlick = s.position().add(0, 1, 0);
+			if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHILD vorher {} d={} blockt={}", s.getType().toShortString(), String.format("%.1f", s.distanceTo(p)), p.isBlocking());
+			}
+		} else if (naechstes != null && da) {
 			schildHalten = 5;
 			schildBlick = naechstes.position();
 		}

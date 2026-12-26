@@ -3590,6 +3590,23 @@ final class HolBot {
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
 		laufAn = false;
 		// Mit Cheats: zuerst die beste Höhle im Umkreis, dort liegt viel Erz auf einmal offen
+		boolean besteDran = besteHoehle != null && besteGenommen && besteHoehle.ziel != null && besteFuer == sammelBlock && besteHoehle.in(level) && besteMal < 8;
+		if (besteDran && besteHoehle.ziel.closerThan(p.blockPosition(), 12)) {
+			besteMal = 99; // angekommen
+			besteDran = false;
+		}
+		if (besteDran && Stufen.durchWaende() > 0 && hoehlenErlaubt(p, level)) {
+			// Unterwegs nur kurz etwas mitgenommen oder gekämpft: weiter zu derselben Höhle, nicht ständig umentscheiden
+			besteMal++;
+			Reise.zu(besteHoehle.ziel, 2);
+			Reise.hoechstens(420);
+			grabenLaeuft = false;
+			erkunden = true;
+			hoehlenLeer = 0;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
+		}
 		if (Stufen.durchWaende() > 0 && hoehlenErlaubt(p, level) && (besteHoehle == null || !besteHoehle.in(level) || !besteHoehle.von().closerThan(p.blockPosition(), 48) || besteFuer != sammelBlock)) {
 			besteHoehle = new BesteHoehle(p, Stufen.durchWaende() + 32, grabHoehe, sammelBlock, BESTE_WAR);
 			besteFuer = sammelBlock;
@@ -3600,6 +3617,7 @@ final class HolBot {
 				return true;
 			}
 			besteGenommen = true;
+			besteMal = 0;
 			BlockPos b = besteHoehle.ziel;
 			if (BESTE_WAR.size() > 60) {
 				BESTE_WAR.clear();
@@ -3734,6 +3752,7 @@ final class HolBot {
 	private static BesteHoehle besteHoehle;
 	private static Object besteFuer;
 	private static boolean besteGenommen;
+	private static int besteMal;
 	private static final List<BlockPos> BESTE_WAR = new ArrayList<>();
 
 	private static BlockPos azalee;
