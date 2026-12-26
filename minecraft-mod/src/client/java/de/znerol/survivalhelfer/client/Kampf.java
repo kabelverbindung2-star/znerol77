@@ -159,7 +159,7 @@ public final class Kampf {
 			mc.particleEngine.createTrackingEmitter(ziel, ParticleTypes.CRIT, 12);
 			mc.particleEngine.createTrackingEmitter(ziel, ParticleTypes.ENCHANTED_HIT, 8);
 		}
-		if (HelferState.kritisch && mc.getConnection() != null && p.onGround() && !p.isInWater() && !p.isInLava()
+		if ((HelferState.kritisch || HelferState.botVoll) && mc.getConnection() != null && p.onGround() && !p.isInWater() && !p.isInLava()
 				&& !p.onClimbable() && !p.isPassenger() && !p.isFallFlying()) {
 			// Kurz "in der Luft" melden: Der Server zählt den Schlag dann als kritischen Treffer
 			double x = p.getX(), y = p.getY(), z = p.getZ();

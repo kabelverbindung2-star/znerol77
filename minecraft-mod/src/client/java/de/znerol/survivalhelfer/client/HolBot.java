@@ -1067,6 +1067,7 @@ final class HolBot {
 		melden(text, !fortschritt);
 		if (fortschritt) {
 			Gemerkt.geschafft(fortSchritt);
+			Tempo.geschafft(fortSchritt);
 			weiterIn = eilig() ? Mensch.ticks(3, 8) : Mensch.ticks(30, 70); // kurz durchatmen, dann der nächste Schritt
 		}
 	}
@@ -1335,6 +1336,26 @@ final class HolBot {
 		}
 	}
 
+	private static String erzWo = "Gang";
+	private static int erzHatte;
+
+	/** Merkt sich, wofür die Zeit draufgeht, und bricht Unwichtiges ab, das viel länger dauert als sonst. */
+	private static void zeitgefuehl(Minecraft mc, LocalPlayer p) {
+		String name = fortschritt ? fortSchritt : "";
+		Tempo.tick(name);
+		if (art == Art.ERZ && Stufen.durchWaende() == 0) {
+			if (phase == Phase.GRABEN) {
+				erzWo = "Gang";
+			}
+			Tempo.erz(sammelName, erzWo, 1, Math.max(0, abgebaut - erzHatte));
+		}
+		erzHatte = abgebaut;
+		if (!name.isEmpty() && p.tickCount % 20 == 0 && BotKampf.ziel() == null && phase != Phase.FLIEHEN && beute == null
+				&& (!name.equals("Essen für die Reise") || zaehlen(p, HolBot::istEssen) >= 8) && Tempo.aufgeben(name)) {
+			stoppen(mc, "Das dauert mir zu lange (" + name + "). Ich mache ohne weiter und merke es mir.");
+		}
+	}
+
 	static void tick(Minecraft mc) {
 		// Vor dem Tick loslassen, nicht danach: sonst ginge auch das Schleichen verloren, das der nächste Weg gerade selbst will
 		if (kante) {
@@ -1347,6 +1368,9 @@ final class HolBot {
 			Notizen.tick(mc, p);
 			if (uebernahme <= 0) {
 				Lernen.tick(mc, p);
+			}
+			if (aktiv && uebernahme <= 0) {
+				zeitgefuehl(mc, p);
 			}
 		}
 		float yaw = p == null ? 0 : p.getYRot(), pitch = p == null ? 0 : p.getXRot();
@@ -3408,16 +3432,17 @@ final class HolBot {
 
 	/** So lange gräbt er schon ohne Brustpanzer nach Erz (Ticks). */
 	private static int pech;
+	private static boolean hoehleDran;
 
 	private static boolean schildZuerst(LocalPlayer p) {
-		return Durchspielen.an && pech > 20 * 60 * 2 && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
+		return Durchspielen.an && pech > Tempo.geduld(sammelName, 20 * 60 * 2) && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
 				&& zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT)) > 0 && Werkbank.hat(p, Ofen::brennstoff)
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 8;
 	}
 
 	/** Mit Brustpanzer immer. Ohne erst, wenn er lange vergeblich gegraben hat und mit Schild, Schwert, Leben und Essen gut dasteht. */
 	static boolean hoehlenBereit(LocalPlayer p) {
-		return stufe(p, "_chestplate") >= 3 || pech > 20 * 60 * 3 && p.getOffhandItem().is(Items.SHIELD) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
+		return stufe(p, "_chestplate") >= 3 || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
@@ -3426,6 +3451,20 @@ final class HolBot {
 	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
+		if (Stufen.durchWaende() > 0) {
+			// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
+			for (BlockPos b : Griff.sofort(p, Stufen.durchWaende() / 16 + 1, 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (l, x) -> !UNERREICHBAR.contains(x))) {
+				Reise.zu(b, 2.5);
+				Reise.hoechstens(400);
+				block = b;
+				grabenLaeuft = false;
+				erkunden = false;
+				phase = Phase.REISEN;
+				ticks = 0;
+				return true;
+			}
+		}
+		erzWo = "Höhle";
 		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
 		if (erz != null && !UNERREICHBAR.contains(erz)) {
 			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
@@ -4080,7 +4119,9 @@ final class HolBot {
 		boolean ohne = fortschritt && stufe(p, "_chestplate") < 3;
 		if (!ohne) {
 			pech = 0;
-		} else if (++pech == 20 * 60 * 3 + 1 && art == Art.ERZ && hoehlenBereit(p)) {
+			hoehleDran = false;
+		} else if (++pech > Tempo.geduld(sammelName, 20 * 60 * 3) && !hoehleDran && art == Art.ERZ && hoehlenBereit(p)) {
+			hoehleDran = true;
 			melden("Hier ist kaum Eisen. Mit Schild und Schwert traue ich mich jetzt in eine Höhle.", false);
 			hoehlenLeer = 0;
 			hoehlenPlan = null;

@@ -55,7 +55,7 @@ public class SurvivalHelfer implements ModInitializer {
 		});
 
 		ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
-			if (HelferState.noFall
+			if ((HelferState.noFall || HelferState.botVoll)
 					&& source.is(DamageTypeTags.IS_FALL)
 					&& entity instanceof ServerPlayer player
 					&& player.getUUID().equals(HelferState.host)) {

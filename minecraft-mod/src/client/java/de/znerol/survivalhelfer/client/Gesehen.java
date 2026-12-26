@@ -225,6 +225,10 @@ final class Gesehen {
 
 	/** Sieht er den Block gerade, oder hat er ihn früher gesehen? */
 	static boolean kennt(ClientLevel level, Vec3 auge, BlockPos b, double weit) {
+		int wand = Stufen.durchWaende();
+		if (wand > 0 && b.distToCenterSqr(auge) < (double) wand * wand) {
+			return true;
+		}
 		Map<Long, Boolean> da = BLOECKE.computeIfAbsent(level.dimension(), k -> new ConcurrentHashMap<>());
 		if (da.containsKey(b.asLong())) {
 			return true;
@@ -245,7 +249,7 @@ final class Gesehen {
 
 	/** {@code sekunden}: so lange weiß er noch, wo es war (Dorfbewohner bleiben in der Gegend). */
 	static boolean wesen(LocalPlayer p, Entity e, int sekunden) {
-		if (e.distanceTo(p) < 5 || p.hasLineOfSight(e)) {
+		if (e.distanceTo(p) < Math.max(5, Stufen.durchWaende()) || p.hasLineOfSight(e)) {
 			WESEN.put(e.getId(), p.tickCount);
 			return true;
 		}

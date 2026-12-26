@@ -26,6 +26,8 @@ public final class HelferState {
 	// Bewegen
 	public static volatile boolean fly;
 	public static volatile boolean noFall;
+	/** Der Hol-Bot arbeitet gerade auf Stufe "Voll Cheats". */
+	public static volatile boolean botVoll;
 	public static volatile boolean autoSprint;
 	public static volatile boolean sprungOhnePause;
 
@@ -107,6 +109,7 @@ public final class HelferState {
 		infoAnzeige = false;
 		fly = false;
 		noFall = false;
+		botVoll = false;
 		autoSprint = false;
 		sprungOhnePause = false;
 		autoTool = false;

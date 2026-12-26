@@ -513,7 +513,7 @@ final class Durchspielen {
 		if (essen < 8) {
 			jagdReicht = false;
 		}
-		if (essen < (tief && portalFertig ? 10 : jagdReicht ? 12 : 16)) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+		if (essen < (tief && portalFertig ? 10 : jagdReicht ? 12 : 16) && !(essen >= 8 && Tempo.lassen("Essen für die Reise"))) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
 			jagen = new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)};
 			if (!tief) {
 				plan.add(jagen);
@@ -528,7 +528,7 @@ final class Durchspielen {
 				plan.add(new Object[] {"Ersatz-Schild", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.SHIELD, p.getOffhandItem().is(Items.SHIELD) ? schildZiel - 1 : schildZiel)), "Ersatz-Schild")});
 			} else if (hat(p, Items.IRON_INGOT) + hat(p, Items.RAW_IRON) >= schildZiel - schilde && Werkbank.hat(p, Ofen::brennstoff)) {
 				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
-			} else {
+			} else if (schilde == 0 || !Tempo.lassen("Eisen für Ersatz-Schilde")) {
 				plan.add(new Object[] {"Eisen für Ersatz-Schilde", "eisen " + (schildZiel - schilde)});
 			}
 		}
@@ -546,7 +546,7 @@ final class Durchspielen {
 				plan.add(new Object[] {"Goldstiefel", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.GOLDEN_BOOTS, 1)), "Goldstiefel")});
 			} else if (hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && Werkbank.hat(p, Ofen::brennstoff)) {
 				plan.add(new Object[] {"Gold schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
-			} else if (goldVersuche < 2) {
+			} else if (goldVersuche < 2 && !Tempo.lassen("Gold für Goldstiefel (gegen Piglins)")) {
 				plan.add(new Object[] {"Gold für Goldstiefel (gegen Piglins)", (Runnable) () -> {
 					goldVersuche++;
 					HolBot.goldStarten(4 - hat(p, Items.RAW_GOLD) - hat(p, Items.GOLD_INGOT));

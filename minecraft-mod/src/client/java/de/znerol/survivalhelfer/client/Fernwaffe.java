@@ -75,6 +75,9 @@ final class Fernwaffe {
 	}
 
 	private static void dazu(List<Object[]> plan, String name, Runnable los) {
+		if (Tempo.lassen(name)) {
+			return; // hat vorhin schon zu lange gedauert
+		}
 		plan.add(new Object[] {name, (Runnable) () -> {
 			versuche++;
 			los.run();

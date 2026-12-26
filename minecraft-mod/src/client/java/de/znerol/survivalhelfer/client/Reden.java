@@ -19,9 +19,10 @@ final class Reden {
 			return Notizen.liste(mc, mc.player);
 		}
 		if (s.matches("(zeig )?gelernt(es)?|was hast du( alles| schon)* gelernt.*")) {
-			return Lernen.liste(mc);
+			return Lernen.liste(mc) + Tempo.liste();
 		}
 		if (s.matches("vergiss (alles )?(was du )?(alles )?gelernt.*|vergiss (das )?gelernte.*")) {
+			Tempo.vergessen();
 			return Lernen.vergessen(mc);
 		}
 		if (s.matches("(was|wo) (machst|tust|bist|suchst) du.*|status")) {
@@ -31,6 +32,10 @@ final class Reden {
 			boolean an = !s.matches(".*\\b(aus|weg|ausblenden)\\b.*");
 			Einstellungen.BOT_ANZEIGE.setzen(an ? 1 : 0);
 			return an ? "Okay, ich zeige wieder an, was ich mache." : "Okay, ich zeige nichts mehr an.";
+		}
+		String stufe = Stufen.befehl(mc, s);
+		if (stufe != null) {
+			return stufe;
 		}
 		String regel = Regeln.ausSatz(satz);
 		if (regel == null) {

@@ -193,6 +193,8 @@ public final class Einstellungen {
 	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: aus Fehlern lernen ({@link Lernen}). */
 	public static final Zahl BOT_LERNT = new Zahl("bot_lernt", 0, 1, 1);
+	/** Hol-Bot: wie viel er schummeln darf ({@link Stufen}). */
+	public static final Zahl BOT_STUFE = new Zahl("bot_stufe", 0, 2, 0);
 	/** Hol-Bot: Plan anzeigen (Weg, Ziel, was er gleich macht). */
 	public static final Zahl BOT_ZEIGEN = new Zahl("bot_weg_zeigen", 0, 1, 0);
 	/** Hol-Bot: Text oben und Zwischenmeldungen, was er gerade macht (aus = es sieht aus, als spielst du selbst). */

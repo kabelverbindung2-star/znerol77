@@ -249,6 +249,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 
 	private static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
+		Stufen.tick(mc);
 		boolean eigeneWelt = Erlaubt.hier(mc);
 
 		Skripte.tick(mc, eigeneWelt);

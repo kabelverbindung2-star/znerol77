@@ -53,7 +53,7 @@ public final class MehrspielerHilfen {
 			return true;
 		}
 		// Ab 2 Blöcken Fall: der Server setzt die Fallhöhe zurück, bevor Schaden entsteht
-		return HelferState.noFall && p.fallDistance > 2 && !p.isFallFlying();
+		return (HelferState.noFall || HelferState.botVoll) && p.fallDistance > 2 && !p.isFallFlying();
 	}
 
 	/** Am Anfang jedes Ticks (vor Maus und Tastatur). */
