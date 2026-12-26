@@ -805,6 +805,7 @@ final class Grossbau {
 		private List<BlockPos> weg = new ArrayList<>();
 		private final Map<BlockPos, Set<BlockPos>> nichtVon = new HashMap<>();
 		private final Set<BlockPos> nirgends = new HashSet<>();
+		private final Map<BlockPos, Integer> dichtMal = new HashMap<>();
 		private int standAlt = -1, standSeit, standMal;
 		private final Map<BlockPos, Integer> dichtNicht = new HashMap<>();
 		private boolean tunnel;
@@ -1001,7 +1002,7 @@ final class Grossbau {
 				for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-4, -3, -4), p.blockPosition().offset(4, 5, 4))) {
 					BlockState s = plan(level).bloecke.get(b.subtract(o));
 					var f = level.getFluidState(b);
-					if (s == null || !loch(level, m, b) && (f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA) && !leck(level, m, b)) || p.getBoundingBox().intersects(new AABB(b)) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || dichtNicht.containsKey(b)) {
+					if (s == null || !loch(level, m, b) && (f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA) && !leck(level, m, b)) || p.getBoundingBox().intersects(new AABB(b)) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || dichtNicht.containsKey(b) || !Griff.setzbar(level, p, a, b)) {
 						continue;
 					}
 					zuerst = b.immutable();
@@ -1023,7 +1024,8 @@ final class Grossbau {
 			int r = Griff.setzen(mc, p, zuerst, gut != null ? x -> x.is(gut.getItem()) : Werkbank::bauBlock);
 			Griff.eilig = false;
 			if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
-				dichtNicht.put(zuerst, ticks + 100);
+				int mal = dichtMal.merge(zuerst, 1, Integer::sum);
+				dichtNicht.put(zuerst, ticks + (mal < 2 ? 200 : mal < 4 ? 1200 : 12000)); // immer seltener, sonst kommt er zu nichts anderem
 				zuerst = null;
 			}
 			return true;
