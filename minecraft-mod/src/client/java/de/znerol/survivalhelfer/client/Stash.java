@@ -46,7 +46,7 @@ final class Stash {
 	static boolean an;
 	/** Wartet er gerade auf die Antwort, wie viel er ausgeben darf? */
 	private static boolean fragt;
-	private static int einkaeufe, abstiege, bestellungen;
+	private static int einkaeufe, abstiege, bestellungen, runden;
 	private static long nachgesehen;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
@@ -63,6 +63,9 @@ final class Stash {
 		boolean weit, platz, unten, zu, fertig;
 		/** Welches Material für welchen Teil (bleibt, damit es nicht bunt wird). */
 		Map<String, String> wahl = new HashMap<>();
+		/** Hier war eine Höhle oder Wasser im Weg: so oft ist er schon ein Stück weitergezogen, und von wo. */
+		int umzuege;
+		int[] wegVon;
 		/** Bei anderen Spielern bestellt und noch nicht abgeholt. */
 		List<Bestellung.Offen> bestellt = new ArrayList<>();
 	}
@@ -153,8 +156,10 @@ final class Stash {
 			BlockPos o = Haus.ort(merk(mc).mitte);
 			return o == null ? "Ich habe hier noch keine Base gebaut." : "Die Base ist bei " + o.getX() + " / " + (o.getY() + 1) + " / " + o.getZ() + (merk(mc).fertig ? "." : " (noch nicht fertig).");
 		}
-		if (!s.matches(".*\\b(bau|baue|bauen|bau'|mach|mache|errichte|bastel|bastle)\\b.*") && !s.matches("(base|stash|versteck|bunker) .*") || !s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*")
-				|| s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*")) {
+		boolean weiter = s.matches("(bau|baue|bitte|die|base|mach|mache|am|an|der|jetzt|weiter ?)*\\b(weiterbauen|weiterbaun)|(jetzt |bitte )?(bau|baue|mach|mache)( bitte| jetzt)? weiter( bauen| damit)?")
+				&& merk(mc).weit && !merk(mc).fertig;
+		if (!weiter && (!s.matches(".*\\b(bau|baue|bauen|bau'|mach|mache|errichte|bastel|bastle)\\b.*") && !s.matches("(base|stash|versteck|bunker) .*") || !s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*")
+				|| s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*"))) {
 			return null;
 		}
 		if (!Erlaubt.hier(mc)) {
@@ -165,7 +170,7 @@ final class Stash {
 		}
 		Merk m = merk(mc);
 		boolean neu = s.matches(".*\\b(neu|neue|noch eine|noch eins|noch ein)\\b.*");
-		String art = s.matches(".*\\b(schön\\w*|hübsch\\w*|cool\\w*|krass\\w*|groß\\w*)\\b.*") ? "schoen" : s.matches(".*\\b(sicher\\w*|bunker|obsidian)\\b.*") ? "sicher" : null;
+		String art = (s.matches(".*\\b(schön\\w*|hübsch\\w*|cool\\w*|krass\\w*|groß\\w*)\\b.*") ? "schoen" : "") + (s.matches(".*\\b(sicher\\w*|bunker|obsidian)\\b.*") ? "sicher" : "");
 		if (m.fertig && !neu) {
 			return "Du hast hier schon eine Base bei " + m.mitte[0] + " / " + (m.mitte[1] + 1) + " / " + m.mitte[2] + ". Für eine zweite sag: !baue noch eine Base";
 		}
@@ -175,7 +180,7 @@ final class Stash {
 			m.budget = neu ? -1 : alt;
 			alle.put(schluessel(mc), m);
 		}
-		if (art != null && !m.unten) {
+		if (!art.isEmpty() && !m.unten) {
 			m.art = art;
 		}
 		if (Markt.zahl(s) >= 0) {
@@ -185,15 +190,20 @@ final class Stash {
 		einkaeufe = 0;
 		abstiege = 0;
 		bestellungen = 0;
+		runden = 0;
 		nachgesehen = 0;
 		fragt = false;
 		Einkauf.NICHT_DA.clear();
 		HolBot.baseStarten();
 		schuetzen(m);
 		boolean laden = Markt.da(mc);
+		if (m.unten) {
+			return "Ich baue die Base weiter. Stoppen: !hol stop";
+		}
 		return "Ich baue eine " + switch (m.art) {
 			case "schoen" -> "schöne";
 			case "sicher" -> "sichere";
+			case "schoensicher" -> "schöne, sichere";
 			default -> "einfache";
 		} + " versteckte Base tief unter der Erde" + (laden && m.budget > 0 ? " und gebe höchstens " + Markt.kurz(m.budget) + " aus" : "") + ". "
 				+ (laden ? "Erst einkaufen" : "Einen Shop gibt es hier nicht, also mache ich das Material selbst") + ", dann weit weg gehen, eingraben und bauen. Stoppen: !hol stop";
@@ -237,7 +247,7 @@ final class Stash {
 	private static final Map<String, List<Zelle>> PLAENE = new HashMap<>();
 
 	private static int radius(Merk m) {
-		return m.art.equals("schoen") ? 3 : 2;
+		return m.art.contains("schoen") ? 3 : 2;
 	}
 
 	private static List<Zelle> plan(Merk m) {
@@ -245,7 +255,7 @@ final class Stash {
 	}
 
 	private static List<Zelle> zeichnen(String art) {
-		boolean schoen = art.equals("schoen");
+		boolean schoen = art.contains("schoen");
 		int r = schoen ? 3 : 2, hoch = schoen ? 4 : 3;
 		List<Zelle> l = new ArrayList<>();
 		for (int h = hoch; h >= 1; h--) {
@@ -290,7 +300,7 @@ final class Stash {
 			l.add(new Zelle(0, 4, 0, Teil.LATERNE, 6, 1, 1));
 			for (int x = -1; x <= 1; x++) {
 				for (int z = 0; z <= 2; z++) {
-					l.add(new Zelle(x, 1, z, Teil.TEPPICH, 7, 1, 0));
+					l.add(new Zelle(x, 1, z, Teil.TEPPICH, 7, x == 1 && z == 0 ? 0 : 1, x == 1 && z == 0 ? 2 : 0));
 				}
 			}
 			for (int x : new int[] {-1, 1}) {
@@ -301,7 +311,7 @@ final class Stash {
 				for (int x : new int[] {-2, -1, 1, 2}) {
 					l.add(new Zelle(x, h, -2, Teil.KISTE, 5, x, 0));
 				}
-				if (art.equals("sicher")) {
+				if (art.contains("sicher")) {
 					for (int z : new int[] {1, 2}) {
 						l.add(new Zelle(2, h, z, Teil.KISTE, 5, 0, z));
 					}
@@ -318,7 +328,7 @@ final class Stash {
 
 	/** Womit ein Teil gebaut wird, das Schönste zuerst. Das Letzte macht er immer selbst aus dem Stein unten. */
 	private static List<Item> stoffe(Merk m, Teil t) {
-		boolean sicher = m.art.equals("sicher"), schoen = m.art.equals("schoen");
+		boolean sicher = m.art.contains("sicher"), schoen = m.art.contains("schoen");
 		return switch (t) {
 			case WAND, DECKE -> sicher ? List.of(Items.OBSIDIAN, Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE)
 					: schoen && t == Teil.DECKE ? List.of(Items.DARK_OAK_PLANKS, Items.SPRUCE_PLANKS, Items.OAK_PLANKS, Items.DEEPSLATE_BRICKS, Items.COBBLED_DEEPSLATE)
@@ -326,7 +336,7 @@ final class Stash {
 			case SAEULE -> sicher ? List.of(Items.CRYING_OBSIDIAN, Items.OBSIDIAN, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE) : List.of(Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
 			case PFEILER -> List.of(Items.DARK_OAK_LOG, Items.SPRUCE_LOG, Items.OAK_LOG, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
 			case BODEN -> sicher ? List.of(Items.OBSIDIAN, Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE) : List.of(Items.POLISHED_DEEPSLATE, Items.COBBLED_DEEPSLATE);
-			case BODEN2 -> sicher ? List.of(Items.OBSIDIAN, Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE) : List.of(Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE);
+			case BODEN2 -> sicher ? List.of(Items.CRYING_OBSIDIAN, Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE) : List.of(Items.DEEPSLATE_TILES, Items.COBBLED_DEEPSLATE);
 			case LICHT -> List.of(Items.SEA_LANTERN, Items.GLOWSTONE, Items.SHROOMLIGHT);
 			case REGAL -> List.of(Items.BOOKSHELF);
 			case KISTE -> List.of(Items.CHEST);
@@ -350,7 +360,7 @@ final class Stash {
 
 	private static boolean passt(BlockState b, Merk m, Teil t) {
 		return switch (t) {
-			case LUFT -> b.isAir() || b.getFluidState().isEmpty() && b.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
+			case LUFT -> b.isAir() || b.getCollisionShape(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO).isEmpty();
 			case BETT -> b.is(BlockTags.BEDS);
 			case TEPPICH -> b.is(BlockTags.WOOL_CARPETS);
 			case FACKEL -> b.is(net.minecraft.world.level.block.Blocks.TORCH) || b.is(net.minecraft.world.level.block.Blocks.WALL_TORCH) || b.is(net.minecraft.world.level.block.Blocks.SOUL_WALL_TORCH);
@@ -391,6 +401,9 @@ final class Stash {
 			if (z.teil == Teil.LUFT && moebel.contains(BlockPos.asLong(z.x, z.h, z.z)) && (b.hasBlockEntity() || moebelBlock(b, m))) {
 				continue; // da steht schon ein Möbel
 			}
+			if (z.phase >= 1 && z.phase <= 3 && !Graben.offen(p.level(), welt(m, z)) && verdeckt(m, p, z, moebel)) {
+				continue; // dahinter kommt er nicht mehr, und zu sehen ist es auch nicht
+			}
 			if (kannFehlen(z.teil) && Griff.zaehlen(p, s -> stoff(s, m, z.teil)) == 0 || z.teil == Teil.FACKEL && licht) {
 				continue;
 			}
@@ -399,9 +412,20 @@ final class Stash {
 		return l;
 	}
 
+	/** Steht vor diesem Stück Wand, Decke oder Boden schon ein Möbel? */
+	private static boolean verdeckt(Merk m, LocalPlayer p, Zelle z, Set<Long> moebel) {
+		int r = radius(m), hoch = r == 3 ? 4 : 3;
+		int x = Math.clamp(z.x, -r, r), y = Math.clamp(z.h, 1, hoch), k = Math.clamp(z.z, -r, r);
+		if (!moebel.contains(BlockPos.asLong(x, y, k))) {
+			return false;
+		}
+		BlockState b = p.level().getBlockState(new BlockPos(m.mitte[0] + x, m.mitte[1] + y, m.mitte[2] + k));
+		return !b.is(BlockTags.WOOL_CARPETS) && (b.hasBlockEntity() || moebelBlock(b, m));
+	}
+
 	private static boolean moebelBlock(BlockState b, Merk m) {
 		for (Teil t : new Teil[] {Teil.PFEILER, Teil.WERKBANK, Teil.LATERNE, Teil.BETT, Teil.TEPPICH, Teil.FACKEL}) {
-			if (t == Teil.PFEILER ? stoffe(m, t).contains(b.getBlock().asItem()) && m.art.equals("schoen") && !b.is(net.minecraft.world.level.block.Blocks.COBBLED_DEEPSLATE) : passt(b, m, t)) {
+			if (t == Teil.PFEILER ? stoffe(m, t).contains(b.getBlock().asItem()) && m.art.contains("schoen") && !b.is(net.minecraft.world.level.block.Blocks.COBBLED_DEEPSLATE) : passt(b, m, t)) {
 				return true;
 			}
 		}
@@ -645,7 +669,7 @@ final class Stash {
 		}
 		Map<Teil, Integer> n = bedarf(m, p);
 		Map<Item, Integer> zusammen = new HashMap<>();
-		List<Item> folge = new ArrayList<>();
+		Set<Item> folge = new java.util.LinkedHashSet<>();
 		for (Teil t : new Teil[] {Teil.LICHT, Teil.WAND, Teil.DECKE, Teil.BODEN, Teil.BODEN2, Teil.SAEULE, Teil.PFEILER, Teil.KISTE, Teil.ENDER, Teil.REGAL, Teil.LATERNE, Teil.ZAUBER, Teil.OFEN}) {
 			int k = n.getOrDefault(t, 0);
 			if (k == 0) {
@@ -662,9 +686,8 @@ final class Stash {
 			}
 			for (Item i : s) {
 				if (!Einkauf.NICHT_DA.contains(i) && i != Items.COBBLED_DEEPSLATE) {
-					if (zusammen.merge(i, k, Integer::sum) == k) {
-						folge.add(i);
-					}
+					zusammen.merge(i, k, Integer::sum);
+					folge.add(i);
 					break;
 				}
 			}
@@ -730,12 +753,9 @@ final class Stash {
 			plan.add(new Object[] {"Blöcke für die Base", (Runnable) () -> HolBot.herstellen(w, "Blöcke für die Base")});
 			return;
 		}
-		if (!offen.isEmpty() && !HolBot.gesperrt(mc, "Base ausbauen")) {
+		if (!offen.isEmpty() && runden < 4 && !HolBot.gesperrt(mc, "Base ausbauen")) {
 			plan.add(new Object[] {"Base ausbauen", (Runnable) () -> HolBot.schrittStarten("Base ausbauen", new Bauen(false))});
 			return;
-		}
-		if (!offen.isEmpty() && offen.stream().anyMatch(z -> z.phase < 4) && offen.size() > 6) {
-			return; // gleich noch einmal
 		}
 		plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(offen.size()))});
 	}
@@ -899,7 +919,7 @@ final class Stash {
 
 	/** Nach unten graben und den Eingang hinter sich zumachen. */
 	private static final class Abstieg implements HolBot.Schritt {
-		private int ticks, ohneWeg, siegel;
+		private int ticks, ohneWeg, siegel, tunnel;
 		private int oben = Integer.MIN_VALUE;
 		private final Map<Long, Integer> hoehe = new HashMap<>();
 		private final List<BlockPos> loecher = new ArrayList<>();
@@ -913,7 +933,7 @@ final class Stash {
 			int px = p.getBlockX(), pz = p.getBlockZ();
 			if (oben == Integer.MIN_VALUE) {
 				Graben.vorsichtig = false;
-				Graben.starten(p, Math.max(m.art.equals("sicher") ? -36 : -18, level.getMinY() + 9));
+				Graben.starten(p, Math.max(m.art.contains("sicher") ? -36 : -18, level.getMinY() + 9));
 				oben = HolBot.unterErde(p) ? -1000 : p.getBlockY(); // schon unter der Erde: einfach weiter
 				for (int x = -10; x <= 10; x++) {
 					for (int z = -10; z <= 10; z++) {
@@ -956,6 +976,17 @@ final class Stash {
 			HolBot.tastenLos(mc);
 			if (r.equals("TIEFE")) {
 				// Der Raum liegt vor ihm, die Treppe hinter ihm bleibt draußen
+				BlockPos von = Haus.ort(m.wegVon);
+				if (von != null && Math.max(Math.abs(von.getX() - p.getBlockX()), Math.abs(von.getZ() - p.getBlockZ())) < 16 && tunnel < 20 * 90) {
+					r = Graben.tick(mc, p, true); // geheimer Gang weg von der Höhle
+					tunnel++;
+					if (r != null) {
+						tunnel += 200;
+						Graben.starten(p, p.getBlockY());
+					}
+					return null;
+				}
+				m.wegVon = null;
 				BlockPos mitte = p.blockPosition().below().relative(p.getDirection(), radius(m));
 				m.mitte = new int[] {mitte.getX(), mitte.getY(), mitte.getZ()};
 				m.unten = true;
@@ -974,7 +1005,7 @@ final class Stash {
 				}
 				return "!Hier komme ich nicht tief genug hinunter.";
 			}
-			Graben.starten(p, Math.max(m.art.equals("sicher") ? -36 : -18, level.getMinY() + 9));
+			Graben.starten(p, Math.max(m.art.contains("sicher") ? -36 : -18, level.getMinY() + 9));
 			return null;
 		}
 
@@ -1021,7 +1052,10 @@ final class Stash {
 		private final Map<Zelle, Integer> fehler = new HashMap<>();
 		private final List<Zelle> stapel = new ArrayList<>();
 		private final Set<BlockPos> staende = new HashSet<>();
-		private BlockPos stand;
+		/** Von diesen Stellen aus ging der Block nicht: dann stellt er sich woanders hin. */
+		private final Map<Zelle, Set<BlockPos>> nichtVon = new HashMap<>();
+		private BlockPos stand, hocker;
+		private boolean nassGesehen;
 		private long beginn = System.currentTimeMillis();
 		private Zelle jetzt;
 
@@ -1037,7 +1071,7 @@ final class Stash {
 			}
 			List<Zelle> l = offen(m, p);
 			l.removeIf(z -> fehler.getOrDefault(z, 0) > 3 || nurGraben && z.phase > 0);
-			if (wasser(mc, p, level, m)) {
+			if (wasser(mc, p, level, m, l.stream().noneMatch(z -> z.phase >= 1 && z.phase <= 3))) {
 				return null;
 			}
 			if (l.isEmpty()) {
@@ -1046,14 +1080,29 @@ final class Stash {
 				}
 				boolean gut = offen(m, p).stream().noneMatch(z -> z.phase == 0 || !nurGraben);
 				if (Boolean.getBoolean("holbot.debug")) {
-					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BASE {} fertig nach {} s, offen {}", nurGraben ? "Graben" : "Ausbau", (System.currentTimeMillis() - beginn) / 1000, offen(m, p).size());
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BASE {} fertig nach {} s, offen {}: {}", nurGraben ? "Graben" : "Ausbau", (System.currentTimeMillis() - beginn) / 1000, offen(m, p).size(),
+							nurGraben ? "" : offen(m, p).stream().map(z -> z.teil + " " + z.x + "/" + z.h + "/" + z.z).toList());
+				}
+				if (!gut && !nurGraben && ++runden < 4) {
+					return ende(mc, "Ein paar Stellen sind noch offen, die mache ich gleich noch einmal.");
 				}
 				return ende(mc, gut ? nurGraben ? "Der Raum ist gegraben." : "Der Raum ist ausgebaut." : "!Ein paar Stellen gingen nicht.");
+			}
+			if (hocker != null && l.stream().anyMatch(z -> z.phase > 0)) {
+				l.removeIf(z -> z.phase == 0); // er steht auf seinem Turm, den braucht er noch
 			}
 			int phase = l.stream().mapToInt(z -> z.phase).min().orElse(0);
 			l.removeIf(z -> z.phase != phase);
 			if (phase == 0) {
 				was = "gräbt den Raum";
+				if (nurGraben && ticks % 20 == 0 && m.umzuege < 2 && offeneHuelle(level, m) > (m.art.contains("schoen") ? 22 : 14)) {
+					m.umzuege++;
+					m.unten = false;
+					m.wegVon = m.mitte;
+					m.mitte = null;
+					speichern();
+					return ende(mc, "Hier ist zu viel offen (Höhle oder Wasser), da findet man die Base leicht. Ich grabe mich ein Stück weiter.");
+				}
 				graben(mc, p, level, m, l);
 				return null;
 			}
@@ -1065,6 +1114,20 @@ final class Stash {
 			return auskleiden(mc, p, level, m, l);
 		}
 
+		/** Wie viel von Wand, Decke und Boden schon offen ist: viel = hier ist eine Höhle. */
+		private int offeneHuelle(ClientLevel level, Merk m) {
+			int n = 0;
+			for (Zelle z : plan(m)) {
+				BlockPos b = welt(m, z);
+				// Nur was schon freigelegt ist, sonst wüsste er es ja gar nicht
+				if (z.phase >= 1 && z.phase <= 3 && Graben.offen(level, b)
+						&& java.util.Arrays.stream(net.minecraft.core.Direction.values()).anyMatch(d -> innen(m, b.relative(d)) && HolBot.frei(level, b.relative(d)))) {
+					n++;
+				}
+			}
+			return n;
+		}
+
 		private String ende(Minecraft mc, String text) {
 			Griff.eilig = false;
 			Sicht.loslassen(mc);
@@ -1074,16 +1137,26 @@ final class Stash {
 		}
 
 		/** Läuft irgendwo Wasser oder Lava herein, zuerst zumachen. */
-		private boolean wasser(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+		private boolean wasser(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, boolean zu) {
 			for (Zelle z : plan(m)) {
 				BlockPos b = welt(m, z);
-				if (!level.getFluidState(b).isEmpty() && level.getFluidState(b).isSource() && p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) < 4.3) {
-					was = "macht dicht";
-					Griff.eilig = true;
-					int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
-					Griff.eilig = false;
-					return r == Griff.LAEUFT || r == Griff.GEKLICKT;
+				boolean huelle = z.phase >= 1 && z.phase <= 3;
+				// Fließendes Wasser im Raum läuft von selbst ab, sobald die Hülle zu ist
+				if (level.getFluidState(b).isEmpty() || !huelle && !(zu && level.getFluidState(b).isSource()) || z.phase > 3 || nichtVon.getOrDefault(z, Set.of()).contains(p.blockPosition())
+						|| p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.3) {
+					continue;
 				}
+				was = "macht dicht";
+				nassGesehen = true;
+				Item i = huelle && !nurGraben ? mit(m, p, z) : null;
+				Sicht.loslassen(mc);
+				Griff.eilig = true;
+				int r = Griff.setzen(mc, p, b, i != null ? s -> s.is(i) : Werkbank::bauBlock);
+				Griff.eilig = false;
+				if (r == Griff.LAEUFT || r == Griff.GEKLICKT) {
+					return true;
+				}
+				vonWoanders(p, z);
 			}
 			return false;
 		}
@@ -1139,16 +1212,28 @@ final class Stash {
 			if (w != null && hat(p, w) > 0) {
 				return w;
 			}
+			// Aufgebraucht: neu aussuchen, am liebsten etwas Schönes, das für den Rest reicht oder das er selbst machen kann
+			m.wahl.remove(t.name());
+			w = wahl(m, p, t, bedarf(m, p).getOrDefault(t, 1));
+			if (w != null && hat(p, w) > 0) {
+				return w;
+			}
+			if (w != null && hat(p, Items.COBBLED_DEEPSLATE) >= 4 && !HolBot.gesperrt(Minecraft.getInstance(), "Blöcke für die Base")) {
+				return null;
+			}
 			// Geht das Ausgesuchte aus, das Nächste, das er hat
 			return stoffe(m, t).stream().filter(i -> hat(p, i) > 0).findFirst().orElse(null);
 		}
 
 		private boolean erreichbar(ClientLevel level, LocalPlayer p, Merk m, Zelle z) {
 			BlockPos b = welt(m, z);
+			if (nichtVon.getOrDefault(z, Set.of()).contains(p.blockPosition())) {
+				return false;
+			}
 			if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) > 4.35 || unterMir(p, b)) {
 				return false;
 			}
-			return level.getBlockState(b).isAir() || Sicht.sichtPunkt(level, p, b) != null;
+			return level.getBlockState(b).canBeReplaced() ? Griff.setzbar(level, p, p.getEyePosition(), b) : Sicht.sichtPunkt(level, p, b) != null;
 		}
 
 		/** Erst ein ganzes Stück Wand heraus, dann in einem Zug die neuen Blöcke hinein: spart das ständige Wechseln der Hand. */
@@ -1162,10 +1247,11 @@ final class Stash {
 					return null;
 				}
 				staende.clear();
-				Zelle erste = nah.stream().min(Comparator.comparingDouble(z -> winkel(p, m, z))).orElseThrow();
+				// Das Licht zuerst, damit man etwas sieht
+				Zelle erste = nah.stream().min(Comparator.comparingDouble(z -> winkel(p, m, z) - (z.teil == Teil.LICHT ? 5 : 0))).orElseThrow();
 				Vec3 a = Vec3.atCenterOf(welt(m, erste));
 				nah.sort(Comparator.comparingDouble(z -> a.distanceTo(Vec3.atCenterOf(welt(m, z)))));
-				stapel.addAll(nah.subList(0, Math.min(8, nah.size())));
+				stapel.addAll(nah.subList(0, Math.min(nassGesehen ? 1 : 8, nah.size())));
 				stapelTicks = 0;
 			}
 			if (++stapelTicks > 20 * 25) {
@@ -1179,7 +1265,7 @@ final class Stash {
 				BlockState s = level.getBlockState(b);
 				if (!s.isAir() && !s.canBeReplaced() && s.getFluidState().isEmpty()) {
 					if (Sicht.durch(mc, p, b, 34F, x -> stapel.stream().anyMatch(y -> welt(m, y).equals(x))) == Sicht.NICHT_ZU_SEHEN) {
-						fehler.merge(z, 1, Integer::sum);
+						vonWoanders(p, z);
 						stapel.remove(z);
 					}
 					return null;
@@ -1195,12 +1281,20 @@ final class Stash {
 			int r = Griff.setzen(mc, p, welt(m, z), s -> s.is(i));
 			Griff.eilig = false;
 			if (r == Griff.GEHT_NICHT) {
-				fehler.merge(z, 1, Integer::sum);
+				vonWoanders(p, z);
 				stapel.remove(z);
 			} else if (r == Griff.GEKLICKT && stapel.size() > 1) {
 				stapel.remove(z); // gleich den nächsten; kam er nicht an, steht er danach wieder auf der Liste
 			}
 			return null;
+		}
+
+		private void vonWoanders(LocalPlayer p, Zelle z) {
+			Set<BlockPos> s = nichtVon.computeIfAbsent(z, x -> new HashSet<>());
+			s.add(p.blockPosition());
+			if (s.size() > 8) {
+				fehler.merge(z, 4, Integer::sum);
+			}
 		}
 
 		private double winkel(LocalPlayer p, Merk m, Zelle z) {
@@ -1214,7 +1308,7 @@ final class Stash {
 				return;
 			}
 			if (stand != null && !staende.contains(stand)) {
-				if (!Haus.hin(mc, p, stand, 0.35) && ++ohne < 20 * 10) {
+				if (!Haus.hin(mc, p, stand, 0.35) && ++ohne < 20 * (hocker == null ? 5 : 14)) {
 					return;
 				}
 				staende.add(stand);
@@ -1222,20 +1316,44 @@ final class Stash {
 				ohne = 0;
 				return;
 			}
-			int r = radius(m) - 1, beste = -1;
+			hocker = null;
+			BlockPos bester = stelle(level, p, m, l, 1);
+			if (bester == null && Griff.zaehlen(p, Werkbank::bauBlock) > 3) {
+				// Vom Boden aus geht es nicht: auf einen kleinen Turm steigen, dann sieht er auf die Blöcke hinunter
+				bester = stelle(level, p, m, l, radius(m) == 3 ? 3 : 2);
+				hocker = bester;
+			}
+			if (bester == null || staende.size() > 7) {
+				hocker = null;
+				l.forEach(z -> fehler.merge(z, 1, Integer::sum)); // von nirgends aus zu machen
+				staende.clear();
+				stand = null;
+				return;
+			}
+			stand = bester;
+			ohne = 0;
+		}
+
+		private BlockPos stelle(ClientLevel level, LocalPlayer p, Merk m, List<Zelle> l, int hoch) {
+			int r = radius(m) - 1, beste = -20;
 			BlockPos bester = null;
 			for (int x = -r; x <= r; x++) {
 				for (int z = -r; z <= r; z++) {
-					BlockPos b = new BlockPos(m.mitte[0] + x, m.mitte[1] + 1, m.mitte[2] + z);
-					if (staende.contains(b) || !HolBot.frei(level, b) || !HolBot.frei(level, b.above())) {
+					BlockPos b = new BlockPos(m.mitte[0] + x, m.mitte[1] + hoch, m.mitte[2] + z);
+					if (staende.contains(b) || !HolBot.frei(level, b) || !HolBot.frei(level, b.above()) || hoch > 1 && !HolBot.frei(level, b.atY(m.mitte[1] + 1))) {
 						continue;
 					}
 					Vec3 auge = Vec3.atBottomCenterOf(b).add(0, 1.62, 0);
 					int n = 0;
 					for (Zelle c : l) {
-						if (auge.distanceTo(Vec3.atCenterOf(welt(m, c))) < 4.2 && !welt(m, c).equals(b.below())) {
+						BlockPos w = welt(m, c);
+						if (!nichtVon.getOrDefault(c, Set.of()).contains(b) && auge.distanceTo(Vec3.atCenterOf(w)) < 4.2 && !w.equals(b.below())
+								&& (level.getBlockState(w).canBeReplaced() ? Griff.setzbar(level, p, auge, w) : frei(level, p, auge, w))) {
 							n += 4;
 						}
+					}
+					if (n == 0) {
+						continue;
 					}
 					n -= (int) p.position().distanceTo(Vec3.atBottomCenterOf(b));
 					if (n > beste) {
@@ -1244,14 +1362,13 @@ final class Stash {
 					}
 				}
 			}
-			if (bester == null) {
-				l.forEach(z -> fehler.merge(z, 1, Integer::sum)); // von nirgends aus zu machen
-				staende.clear();
-				stand = null;
-				return;
-			}
-			stand = bester;
-			ohne = 0;
+			return bester;
+		}
+
+		/** Steht nichts zwischen dem Auge und dieser Stelle? */
+		private boolean frei(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b) {
+			var h = level.clip(new net.minecraft.world.level.ClipContext(auge, Vec3.atCenterOf(b), net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
+			return h.getType() == net.minecraft.world.phys.HitResult.Type.MISS || h.getBlockPos().equals(b);
 		}
 
 		private String moebel(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, List<Zelle> l) {
@@ -1266,7 +1383,7 @@ final class Stash {
 				jetzt = null;
 				return null;
 			}
-			if (!Haus.hin(mc, p, new BlockPos(m.mitte[0] + jetzt.vx, m.mitte[1] + 1, m.mitte[2] + jetzt.vz), 0.4)) {
+			if (!Haus.hin(mc, p, new BlockPos(m.mitte[0] + jetzt.vx, m.mitte[1] + 1, m.mitte[2] + jetzt.vz), 0.17)) {
 				return null;
 			}
 			BlockState s = level.getBlockState(b);

@@ -345,7 +345,12 @@ final class Einkauf implements HolBot.Schritt {
 			GESEHEN.merge(jetzt.item, a.einzeln(), Math::min);
 			// Zählen soll, was er davon braucht: Ein ganzer Stapel für zwei fehlende Blöcke lohnt sich nur, wenn er billig ist
 			double w = preis / Math.min(n, i.getCount());
-			if (preis <= rest && preis <= jetzt.hoechstens && w <= grenze(n) && (beste == null || w < wert)) {
+			boolean bezahlbar = w <= grenze(n);
+			// Eine Spitzhacke mit Effizienz gräbt bis zu viermal so schnell: dafür darf sie mehr kosten
+			int eff = Markt.effizienz(i);
+			double tempo = eff > 0 ? (8 + eff * eff + 1) / 8D : 1;
+			w /= tempo * tempo;
+			if (preis <= rest && preis <= jetzt.hoechstens && bezahlbar && (beste == null || w < wert)) {
 				beste = a;
 				wert = w;
 			}

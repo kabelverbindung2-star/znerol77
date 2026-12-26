@@ -268,6 +268,16 @@ final class Markt {
 	private static final Pattern PREISWORT = Pattern.compile("price|preis|cost|kosten|kaufen|buy|total|gesamt|worth|\\$|€");
 
 	/** Der Preis aus der Beschreibung (für den ganzen Stapel), -1 = keiner. Shards und andere Währungen zählen nicht. */
+	/** Stufe von Effizienz auf dem Werkzeug (0 = keine). */
+	static int effizienz(ItemStack i) {
+		for (var e : i.getEnchantments().entrySet()) {
+			if (e.getKey().is(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY)) {
+				return e.getIntValue();
+			}
+		}
+		return 0;
+	}
+
 	static double preis(ItemStack s) {
 		double stueck = -1, ganz = -1;
 		boolean fremd = false;

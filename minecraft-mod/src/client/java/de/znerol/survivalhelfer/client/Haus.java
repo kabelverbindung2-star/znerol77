@@ -2072,6 +2072,17 @@ final class Haus {
 			}
 			return false;
 		}
+		if (p.onGround() && !Reise.unterwegs() && !HolBot.frei(p.level(), p.blockPosition())) {
+			// Er steht auf einem Möbel (Zaubertisch, Bett, Kiste): von da findet die Wegsuche nichts, also erst herunter
+			for (net.minecraft.core.Direction d : java.util.Arrays.stream(net.minecraft.core.Direction.Plane.HORIZONTAL.stream().toArray(net.minecraft.core.Direction[]::new))
+					.sorted(java.util.Comparator.comparingDouble(d -> p.blockPosition().relative(d).distSqr(zelle))).toList()) {
+				BlockPos n = p.blockPosition().relative(d);
+				if (HolBot.frei(p.level(), n) && HolBot.frei(p.level(), n.above())) {
+					HolBot.gehe(mc, p, Vec3.atBottomCenterOf(n), false);
+					return false;
+				}
+			}
+		}
 		if (!Reise.unterwegs()) {
 			Reise.zu(zelle, 0.5);
 		}

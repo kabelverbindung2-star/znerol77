@@ -285,6 +285,18 @@ final class Graben {
 		}
 		// Hingehen
 		Vec3 ziel = Vec3.atBottomCenterOf(naechster);
+		if (hier == null || hier.distanceToSqr(p.position()) > 0.01) {
+			hier = p.position();
+			stehtTicks = 0;
+		} else if (++stehtTicks > 30) {
+			// Er drückt nach vorne und kommt nicht vom Fleck: irgendetwas ist im Weg
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN steht {} -> {} zellen {} boden {} vorne {}/{}", p.position(), naechster, zellen, b,
+						level.getBlockState(naechster), level.getBlockState(naechster.above()));
+			}
+			hier = null;
+			return drehen("Hier komme ich nicht durch.");
+		}
 		double rest = ziel.subtract(p.position()).horizontalDistance();
 		if (fuss.equals(naechster) && rest < 0.3) {
 			HolBot.tastenLos(mc);
@@ -326,6 +338,8 @@ final class Graben {
 
 	private static final java.util.Set<BlockPos> EGAL = new java.util.HashSet<>();
 	private static boolean nurHoehle;
+	private static Vec3 hier;
+	private static int stehtTicks;
 
 	/** Höhlen lieber zumachen als hineingehen (setzt der Hol-Bot, solange er keine Rüstung hat). */
 	static boolean vorsichtig;

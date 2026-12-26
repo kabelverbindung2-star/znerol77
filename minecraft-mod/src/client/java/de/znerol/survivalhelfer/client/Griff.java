@@ -52,7 +52,21 @@ final class Griff {
 
 	/** Punkt auf dieser Seite des Blocks, den man wirklich sieht (oder null). */
 	static Vec3 seite(ClientLevel level, LocalPlayer p, BlockPos b, Direction d) {
-		Vec3 auge = p.getEyePosition();
+		return seite(level, p, p.getEyePosition(), b, d);
+	}
+
+	/** Könnte er von hier aus (Auge) einen Block an diese leere Stelle setzen? */
+	static boolean setzbar(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			BlockPos n = b.relative(d);
+			if (!Graben.offen(level, n) && !Sicht.geht(level, n) && seite(level, p, auge, n, d.getOpposite()) != null) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static Vec3 seite(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, Direction d) {
 		// Ackerboden, Truhen und Stufen sind oben niedriger als ein ganzer Block
 		var form = level.getBlockState(b).getShape(level, b);
 		double oben = d == Direction.UP && !form.isEmpty() ? form.max(Direction.Axis.Y) - 1 : 0;
