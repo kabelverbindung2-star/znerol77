@@ -1853,6 +1853,15 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		// In einer Höhle gegen eine Gruppe: hinter die Ecke und einzeln kommen lassen, nicht hinterherlaufen
+		if (!basenLauf && fortschritt && !monsterJagd && !spielerJagd && !Lage.gefangen(p) && Deckung.tick(mc, p)) {
+			if (phase == Phase.ESSEN || phase == Phase.FLIEHEN) {
+				phase = Phase.SUCHEN;
+			}
+			oben(p, "steht hinter der Ecke und lässt sie kommen", ChatFormatting.RED);
+			unterbrochen = true;
+			return;
+		}
 		// Ertrunkene im tiefen Wasser: nicht kämpfen, sofort zum nächsten Land schwimmen
 		if (!monsterJagd && !spielerJagd && Meer.tick(mc, p, level)) {
 			oben(p, "schwimmt vor Ertrunkenen weg", ChatFormatting.RED);
@@ -3833,6 +3842,9 @@ final class HolBot {
 		}
 		if (p.isInWater() || e.isInWater()) {
 			return 3.5;
+		}
+		if (Deckung.wartet(p)) {
+			return 4.5;
 		}
 		return e instanceof net.minecraft.world.entity.monster.RangedAttackMob || kampfTicks > 0 ? 12 : art == Art.SCHRITT ? 9 : 6.5;
 	}
