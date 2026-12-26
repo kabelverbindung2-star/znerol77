@@ -617,7 +617,7 @@ final class HolBot {
 				return erstEisen(p, "Diamanten", wunsch);
 			}
 			erzStarten(true, anzahl);
-			return "Hol-Bot gräbt eine Treppe bis Höhe -58 und macht dort Strip-Mining. " + (Stufen.durchWaende() > 0 ? "Liegt welches in der Nähe, gehe ich direkt hin." : "Nur Diamanten, die ich wirklich sehe.")
+			return "Hol-Bot gräbt eine Treppe bis Höhe -58 und sucht dort Diamanten. " + ehrlich("Diamanten", "die")
 					+ danach + " Stoppen: !hol stop";
 		}
 		if (w.matches("gold(erz)?")) {
@@ -625,7 +625,7 @@ final class HolBot {
 				return erstEisen(p, "Gold", wunsch);
 			}
 			goldStarten(anzahl);
-			return "Hol-Bot gräbt bis Höhe -16 und sucht dort Golderz. Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
+			return "Hol-Bot gräbt bis Höhe -16 und sucht dort Golderz. " + ehrlich("Erz", "das") + "" + danach + " Stoppen: !hol stop";
 		}
 		if (w.matches("(lapis(lazuli)?|redstone)(erz)?")) {
 			boolean lapis = w.startsWith("lapis");
@@ -637,7 +637,7 @@ final class HolBot {
 				return "Für Lapislazuli brauche ich erst eine Steinspitzhacke. " + starten(mc, "steinpickaxe");
 			}
 			lapisStarten(lapis, anzahl);
-			return "Hol-Bot gräbt bis Höhe " + grabHoehe + " und sucht dort " + sammelName + ". Nur Erz, das ich wirklich sehe." + danach + " Stoppen: !hol stop";
+			return "Hol-Bot gräbt bis Höhe " + grabHoehe + " und sucht dort " + sammelName + ". " + ehrlich("Erz", "das") + "" + danach + " Stoppen: !hol stop";
 		}
 		if (w.matches(".*(eisen|iron).*")) {
 			int menge = anzahl;
@@ -653,7 +653,7 @@ final class HolBot {
 						+ danach + " Stoppen: !hol stop";
 			}
 			erzStarten(false, anzahl);
-			return "Hol-Bot gräbt eine Treppe bis Höhe 16 und macht dort Strip-Mining. Nur Eisen, das ich wirklich sehe."
+			return "Hol-Bot gräbt eine Treppe bis Höhe 16 und sucht Eisen, am liebsten in Höhlen. " + ehrlich("Eisen", "das")
 					+ danach + " Stoppen: !hol stop";
 		}
 		if (w.matches(".*\\b(essen|nahrung|food|futter|brot|weizen)\\b.*") && !w.contains("jag")) {
@@ -3767,6 +3767,10 @@ final class HolBot {
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
+	}
+
+	private static String ehrlich(String was, String das) {
+		return Stufen.durchWaende() > 0 ? "Mit Cheats weiß ich, was hinter den Wänden liegt." : "Nur " + was + ", " + das + " ich wirklich sehe.";
 	}
 
 	private static int trockenVersuche;

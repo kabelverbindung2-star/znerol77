@@ -874,6 +874,8 @@ final class Durchspielen {
 		private int versuche;
 		private final int genug;
 
+		private int legeZeit, nische;
+
 		Feuerstein() {
 			this(1);
 		}
@@ -905,6 +907,10 @@ final class Durchspielen {
 				// Kies dabei: hinstellen und wieder abbauen, bis Feuerstein herausfällt (kein Suchen nötig)
 				if (hat(p, Items.GRAVEL) > 0 && legeFehler < 60) {
 					was = "stellt Kies hin und baut ihn wieder ab (Feuerstein)";
+					if (nische > 0) {
+						nische = Werkbank.nischeGraben(mc, p) ? nische - 1 : 0;
+						return null;
+					}
 					if (platz == null) {
 						platz = Werkbank.platzFuerTisch(p);
 						if (platz == null) {
@@ -922,9 +928,11 @@ final class Durchspielen {
 						return null;
 					}
 					int r = Griff.setzen(mc, p, platz, s -> s.is(Items.GRAVEL));
-					if (r == Griff.GEHT_NICHT || r == Griff.FEHLT || ++legeFehler > 50) {
+					if (r == Griff.GEHT_NICHT || r == Griff.FEHLT || ++legeZeit > 90) {
 						platz = null;
-						legeFehler += 5;
+						legeZeit = 0;
+						legeFehler += 15;
+						nische = 50; // auf einer Treppe geht es oft nicht: kurz eine Nische graben, dann nochmal
 					}
 					return null;
 				}
@@ -944,6 +952,7 @@ final class Durchspielen {
 				Sicht.loslassen(mc);
 				kies = null;
 				legeFehler = 0;
+				legeZeit = 0;
 				ticks = Math.max(ticks, 41);
 				return null;
 			}
