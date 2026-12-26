@@ -46,6 +46,9 @@ final class Ofen {
 
 	/** So viele Öfen lohnen sich für so viele Sachen (jede braucht 10 Sekunden). */
 	static int wieViele(int sachen) {
+		if (Durchspielen.nurNoetig() && sachen < 14) {
+			return sachen >= 9 ? 3 : sachen >= 4 ? 2 : 1; // jede halbe Minute zählt
+		}
 		return sachen >= 24 ? MEHR : sachen >= 14 ? 3 : sachen >= 6 ? 2 : 1;
 	}
 

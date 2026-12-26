@@ -2848,7 +2848,7 @@ final class HolBot {
 			}
 		}
 		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
-		int soll = Ofen.wieViele(zaehlen(p, Ofen::schmelzbar)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - 24) / 8;
+		int soll = Ofen.wieViele(zaehlen(p, Ofen::schmelzbar)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() ? 6 : 24)) / 8;
 		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
 		if (mehr <= 0) {
 			schmelzenStarten();
@@ -3563,7 +3563,7 @@ final class HolBot {
 	private static boolean hoehleDran;
 
 	private static boolean schildZuerst(LocalPlayer p) {
-		return Durchspielen.an && pech > Tempo.geduld(sammelName, 20 * 60 * 2) && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
+		return Durchspielen.an && !Durchspielen.nurNoetig() && pech > Tempo.geduld(sammelName, 20 * 60 * 2) && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
 				&& zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT)) > 0 && Werkbank.hat(p, Ofen::brennstoff)
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 8;
 	}
@@ -3696,7 +3696,7 @@ final class HolBot {
 	private static int trockenVersuche;
 
 	/** Der nächste Platz an der Oberfläche ohne Wasser in der Nähe (er selbst, wenn es hier schon trocken ist), null = keiner. */
-	private static BlockPos trockenerPlatz(ClientLevel level, BlockPos fuss) {
+	static BlockPos trockenerPlatz(ClientLevel level, BlockPos fuss) {
 		for (int r = 0; r <= 40; r += 5) {
 			for (int w = 0; w < (r == 0 ? 1 : 12); w++) {
 				int x = fuss.getX() + (int) (Math.cos(w * Math.PI / 6) * r), z = fuss.getZ() + (int) (Math.sin(w * Math.PI / 6) * r);

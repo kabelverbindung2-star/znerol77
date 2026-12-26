@@ -49,7 +49,7 @@ final class Gehoer {
 		// Nur was unter der Erde ist, nicht schon neben ihm, und wo er noch nicht nachgesehen hat
 		if (!b.closerThan(p.blockPosition(), WEIT) || b.closerThan(p.blockPosition(), 4) || b.getY() > p.getBlockY() + 8
 				|| level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()) < b.getY() + 6
-				|| WAR.stream().anyMatch(w -> w.closerThan(b, 14))) {
+				|| WAR.stream().anyMatch(w -> w.closerThan(b, 20))) {
 			return;
 		}
 		ort = b;

@@ -169,7 +169,7 @@ final class Durchspielen {
 		double best = 90;
 		for (int[] x : m.erze) {
 			BlockPos b = ort(x);
-			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + 1.5 * Math.abs(x[1] - p.getY());
+			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + (x[1] > p.getY() ? 2.5 : 1.5) * Math.abs(x[1] - p.getY());
 			if (k < best && level.hasChunkAt(b) && passt.test(level.getBlockState(b)) && (sicher || draussen(level, b))) {
 				best = k;
 				beste = x;
@@ -534,14 +534,21 @@ final class Durchspielen {
 		}
 		// Ist er gerade tief unten (nach den Diamanten), erledigt er dort erst alles andere: Eisen, Gold, Obsidian. Sonst läuft er den Weg zweimal
 		boolean tief = p.getY() < 5 && essen >= 4 && p.getFoodData().getFoodLevel() >= 10;
+		boolean knapp = nurNoetig();
+		// Flott: unter der Erde oder nachts nicht zum Jagen hoch, solange noch etwas zu essen da ist
+		boolean unten = knapp && HolBot.unterErde(p);
+		tief |= knapp && (unten || !p.level().isBrightOutside()) && essen >= 3 && p.getFoodData().getFoodLevel() >= 12;
+		boolean steinZuerst = unten && Griff.zaehlen(p, Werkbank::bauBlock) < 64;
+		if (steinZuerst) { // hier unten ist überall Stein, oben müsste er erst wieder graben
+			plan.add(new Object[] {"Bau-Blöcke", "stein 72"});
+		}
 		Object[] jagen = null;
 		// Ist fürs Portal schon alles da, reicht unten auch etwas weniger: hochlaufen und jagen kostet zehn Minuten
 		boolean portalFertig = m.portalOben == null ? hat(p, Items.OBSIDIAN) >= 10 && hat(p, Items.FLINT_AND_STEEL) > 0 : ort(m.portalOben).closerThan(p.blockPosition(), 100);
 		if (essen < 8) {
 			jagdReicht = false;
 		}
-		boolean knapp = nurNoetig();
-		if (essen < (knapp ? (jagdReicht ? 5 : 8) : tief && portalFertig ? 10 : jagdReicht ? 12 : 16) && !(essen >= 8 && Tempo.lassen("Essen für die Reise"))) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+		if (essen < (knapp ? (tief ? 4 : jagdReicht ? 5 : 7) : tief && portalFertig ? 10 : jagdReicht ? 12 : 16) && !(essen >= 8 && Tempo.lassen("Essen für die Reise"))) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
 			jagen = new Object[] {"Essen für die Reise", "jagen " + (knapp ? Math.max(2, (9 - essen) / 2) : Math.max(4, (24 - essen) / 2))};
 			if (!tief) {
 				plan.add(jagen);
@@ -560,7 +567,7 @@ final class Durchspielen {
 				plan.add(new Object[] {"Eisen für Ersatz-Schilde", "eisen " + (schildZiel - schilde)});
 			}
 		}
-		if (Griff.zaehlen(p, Werkbank::bauBlock) < (knapp ? 64 : 96)) {
+		if (!steinZuerst && Griff.zaehlen(p, Werkbank::bauBlock) < (knapp ? 64 : 96)) {
 			plan.add(new Object[] {"Bau-Blöcke", knapp ? "stein 72" : "stein 96"});
 		}
 		// Bogen und Goldstiefel liegen noch bei seinen Sachen im Nether: nicht alles doppelt besorgen
@@ -1315,9 +1322,31 @@ final class Durchspielen {
 				}
 				return null;
 			}
+			// Ins Grundwasser gegraben, der Schacht ist voll: nicht immer wieder in dasselbe Loch, sondern ein Stück weiter weg neu anfangen
+			nass = Math.max(0, nass + (p.isInWater() ? 2 : -1));
+			if (umzug == null && nass > 20 * 16 && umzuege < 4) {
+				umzuege++;
+				double w = Math.toRadians(gang + 90 + 60 * umzuege);
+				umzug = HolBot.trockenerPlatz(level, p.blockPosition().offset((int) (-Math.sin(w) * 34), 0, (int) (Math.cos(w) * 34)));
+				if (umzug != null) {
+					HolBot.melden("Der Schacht läuft voll Wasser. Ich grabe ein Stück weiter weg neu.", false);
+					Reise.stopp();
+					Reise.zu(umzug, 3);
+				}
+				nass = 0;
+			}
+			if (umzug != null) {
+				was = "sucht eine trockene Stelle zum Graben";
+				if (!Reise.unterwegs() || Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+					umzug = null;
+					gang = Float.NaN;
+					Reise.stopp();
+				}
+				return null;
+			}
 			was = "gräbt nach unten zur Lava";
 			if (Float.isNaN(gang)) {
-				HolBot.melden("Oben sehe ich keine Lava. Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
+				if (umzuege == 0) HolBot.melden("Oben sehe ich keine Lava. Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
 				gang = Math.round(p.getYRot() / 90) * 90F;
 				Reise.stopp();
 			}
@@ -1335,7 +1364,8 @@ final class Durchspielen {
 			return null;
 		}
 
-		private int ankunft, sackgasse, zumLand;
+		private int ankunft, sackgasse, zumLand, nass, umzuege;
+		private BlockPos umzug;
 		/** Zuletzt weit genug weg von der Lava, und seit wann er dorthin zurückgeht. */
 		private BlockPos trocken;
 		private int wegSeit;
