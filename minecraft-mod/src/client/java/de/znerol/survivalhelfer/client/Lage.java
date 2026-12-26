@@ -263,4 +263,17 @@ final class Lage {
 		}
 		return -1;
 	}
+
+	/**
+	 * Er hängt an einer Ranke oder Leiter, und der Weg geht nach unten. Wer dabei gegen etwas drückt (Laub vor dem Kopf), klettert hoch statt
+	 * runter und hängt für immer fest. Also erst loslassen, bis er unten ist, dann weitergehen.
+	 */
+	static void rankeRunter(net.minecraft.client.Minecraft mc, LocalPlayer p, double y) {
+		if (!p.onClimbable() || p.onGround() || p.isInWater() || p.getY() <= y + 0.9) {
+			return;
+		}
+		for (var t : new net.minecraft.client.KeyMapping[] {mc.options.keyUp, mc.options.keyDown, mc.options.keyLeft, mc.options.keyRight, mc.options.keyJump, mc.options.keyShift}) {
+			t.setDown(false);
+		}
+	}
 }

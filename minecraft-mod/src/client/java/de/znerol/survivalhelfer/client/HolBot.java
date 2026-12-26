@@ -4353,6 +4353,7 @@ final class HolBot {
 			return;
 		}
 		gehe(mc, p, ziel, zielIndex == wegIndex && naechster.getY() > p.getY() + 0.5 || p.horizontalCollision, geradeAus());
+		Lage.rankeRunter(mc, p, naechster.getY());
 		// Steckt er fest? Dann neuen Weg suchen
 		if (ticks % 30 == 0) {
 			if (p.position().distanceTo(letztePos) < 0.3 && ++stecken >= 3) {

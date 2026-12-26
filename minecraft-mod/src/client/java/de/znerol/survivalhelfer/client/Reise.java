@@ -1427,6 +1427,7 @@ final class Reise {
 			p.setSprinting(false);
 		}
 		mc.options.keyJump.setDown(springen && ab < 40F || sprint && !springen && HolBot.sprintSprung(p, punkt, ab));
+		Lage.rankeRunter(mc, p, punkt.y);
 	}
 
 	private static void tuer(Minecraft mc, LocalPlayer p, BlockPos b) {
