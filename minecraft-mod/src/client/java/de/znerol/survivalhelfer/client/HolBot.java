@@ -1014,10 +1014,17 @@ final class HolBot {
 		ausgraben = false;
 		hoehlenPlan = null;
 		hoehlenLeer = 0;
-		HOEHLEN_WAR.clear();
-		hoehlenLauf = 0;
-		laufRichtung = null;
-		Gehoer.vergessen();
+		if (!java.util.Objects.equals(hoehlenFuer, sammelName) || System.currentTimeMillis() - hoehlenSeit > 20 * 60_000L) {
+			// Neuer Auftrag. Zieht er beim selben nur um, weiß er noch, wo er überall schon geschaut hat
+			hoehlenFuer = sammelName;
+			hoehlenSeit = System.currentTimeMillis();
+			HOEHLEN_WAR.clear();
+			hoehlenLauf = 0;
+			laufRichtung = null;
+			flacheHoehlen = 0;
+			hoehlenTiefste = 999;
+			Gehoer.vergessen();
+		}
 		Flug.landen(); // fliegt er noch zum alten Ziel: hier runter
 		nebenJagd = false;
 		UNERREICHBAR.clear();
@@ -3280,7 +3287,7 @@ final class HolBot {
 			neuSuchen();
 			return;
 		}
-		if (laufAn && ticks % 10 == 0 && Durchspielen.naechsteHoehle(mc, p, grabHoehe, false) != null) {
+		if (laufAn && flacheHoehlen <= 5 && ticks % 10 == 0 && Durchspielen.naechsteHoehle(mc, p, grabHoehe, false) != null) {
 			laufAn = false; // unterwegs eine Höhle gesehen: gleich hin
 			Reise.stopp();
 			tastenLos(mc);
@@ -3457,6 +3464,16 @@ final class HolBot {
 	private static int hoehlenLauf;
 	private static Vec3 laufRichtung;
 	private static boolean laufAn;
+	private static String hoehlenFuer;
+	private static long hoehlenSeit;
+	/** So viele Plätze in Höhlen hat er schon angeschaut, die weit über der Erz-Höhe liegen und auch nicht nach unten führen. */
+	private static int flacheHoehlen;
+	private static int hoehlenTiefste = 999;
+
+	/** Gibt es dieses Erz auf dieser Höhe überhaupt oft genug? Eisen: unter 56 und ganz oben in den Bergen. */
+	private static boolean hoeheLohnt(int y) {
+		return grabHoehe >= 40 || y <= grabHoehe + 40 || "Eisenerz".equals(sammelName) && y >= 95;
+	}
 	private static final List<BlockPos> LAUF_WAR = new ArrayList<>();
 	private static int laufZuletzt;
 
@@ -3471,8 +3488,8 @@ final class HolBot {
 		if (Math.abs(p.tickCount - laufZuletzt) > 20 * 60 * 8) {
 			LAUF_WAR.clear();
 		}
-		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 3 : 8;
-		if (hoehlenLauf >= strecken || LAUF_WAR.size() > 30 || p.isInWater()
+		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : 5;
+		if (hoehlenLauf >= strecken || flacheHoehlen > 5 || LAUF_WAR.size() > 30 || p.isInWater()
 				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 ? 32 : 14) || !hoehlenErlaubt(p, level)
 				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
 			return false;
@@ -3614,6 +3631,11 @@ final class HolBot {
 		}
 		BlockPos ziel = hoehlenPlan.tief;
 		hoehlenPlan = null;
+		if (ziel != null && !hoeheLohnt(ziel.getY()) && ziel.getY() > hoehlenTiefste - 3 && ++flacheHoehlen > 5) {
+			ziel = null; // hier oben liegt kaum etwas, und tiefer kommt er auch nicht: nicht ewig herumlaufen
+		} else if (ziel != null) {
+			hoehlenTiefste = Math.min(hoehlenTiefste, ziel.getY());
+		}
 		hoehlenLeer++;
 		if (ziel == null) {
 			if (unterErde(p)) {
@@ -3623,7 +3645,12 @@ final class HolBot {
 				Durchspielen.hoehleLeer(Minecraft.getInstance(), w);
 			}
 		}
-		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true) : null;
+		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, false) : null;
+		if (gemerkt != null && (hoeheLohnt(gemerkt.getY()) || flacheHoehlen <= 5)) {
+			Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true);
+		} else {
+			gemerkt = null;
+		}
 		if (gemerkt != null) {
 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);
 			Reise.zu(gemerkt, 1.3);
@@ -4298,7 +4325,7 @@ final class HolBot {
 			neuSuchen();
 			return;
 		}
-		if (r != null && fortschritt && !r.equals("TIEFE") && ++grabFehler <= 5) {
+		if (r != null && (fortschritt || art == Art.ERZ && unterErde(p)) && !r.equals("TIEFE") && ++grabFehler <= 5) {
 			if (Boolean.getBoolean("holbot.debug")) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE neu: graben ging nicht: {}", r);
 			}
@@ -4641,7 +4668,7 @@ final class HolBot {
 	/** Zombies und Creeper, die tief unter ihm stehen, kommen nicht (gleich) hoch: nicht zu ihnen hinunterspringen. */
 	private static boolean tiefUnten(LocalPlayer p, Entity e) {
 		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
-		return p.getY() - e.getY() > 3.6 && dx * dx + dz * dz < 64 && p.onGround()
+		return p.getY() - e.getY() > 3.2 && dx * dx + dz * dz < 64 && p.onGround()
 				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
 	}
 

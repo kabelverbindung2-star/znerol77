@@ -131,7 +131,7 @@ final class Graben {
 		if (zaehOrt == null || !zaehOrt.closerThan(p.blockPosition(), 6)) {
 			zaehOrt = p.blockPosition();
 			zaehTicks = 0;
-		} else if (++zaehTicks > 20 * 45) {
+		} else if (++zaehTicks > 20 * 30) {
 			zaehOrt = null;
 			return "Hier komme ich kaum voran.";
 		}
