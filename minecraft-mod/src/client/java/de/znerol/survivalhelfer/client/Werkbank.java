@@ -124,7 +124,10 @@ final class Werkbank {
 		}
 	}
 
+	private static int tischWeg;
+
 	private static Boolean fertig(Minecraft mc, boolean ok, String text) {
+		tischWeg = 0;
 		stufe = Stufe.AUS;
 		EXTRA.clear();
 		fehler = text;
@@ -200,11 +203,25 @@ final class Werkbank {
 				if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE)) {
 					Sicht.loslassen(mc);
 					stufe = Stufe.TISCH_AUFHEBEN;
+					tischWeg = 0;
 					platzGemacht = 0;
 					ticks = Math.min(ticks, 20 * 80);
 					pause = takt(2, 6);
 					return null;
 				}
+				if (++tischWeg > 20 * 10) {
+					tischWeg = 0;
+					Sicht.loslassen(mc);
+					HolBot.tastenLos(mc);
+					return fertig(mc, true, ""); // kostet nur vier Bretter
+				}
+				if (p.getEyePosition().distanceTo(Vec3.atCenterOf(tisch)) > p.blockInteractionRange() - 0.2) {
+					// Strömung oder ein Stoß hat ihn weggetragen: wieder hin
+					Sicht.loslassen(mc);
+					HolBot.gehe(mc, p, Vec3.atBottomCenterOf(tisch), p.horizontalCollision || p.isInWater());
+					return null;
+				}
+				HolBot.tastenLos(mc);
 				if (Sicht.abbauen(mc, p, tisch, 20F) == Sicht.NICHT_ZU_SEHEN) {
 					return fertig(mc, true, ""); // dann bleibt sie eben stehen
 				}
