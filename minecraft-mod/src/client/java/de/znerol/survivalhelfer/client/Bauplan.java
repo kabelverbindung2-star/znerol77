@@ -87,6 +87,9 @@ final class Bauplan {
 		if (da.getBlock() != soll.getBlock()) {
 			return false;
 		}
+		if (soll.is(net.minecraft.world.level.block.Blocks.END_ROD)) { // an einem anderen Stab dreht sich ein Endstab um, das sieht gleich aus
+			return da.getValue(BlockStateProperties.FACING).getAxis() == soll.getValue(BlockStateProperties.FACING).getAxis();
+		}
 		for (Property<?> e : WICHTIG) {
 			if (soll.hasProperty(e) && !soll.getValue(e).equals(da.getValue(e))) {
 				return false;
