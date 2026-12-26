@@ -740,10 +740,27 @@ final class Stash {
 		}
 	}
 
+	/** So viele Blöcke halten seine Spitzhacken zusammen noch aus. */
+	private static int hackt(LocalPlayer p) {
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			n += s.is(ItemTags.PICKAXES) ? s.getMaxDamage() - s.getDamageValue() : 0;
+		}
+		return n;
+	}
+
 	/** Unten: graben, Blöcke machen, auskleiden, einrichten. */
 	private static void bauen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
 		List<Zelle> offen = offen(m, p);
 		boolean graben = offen.stream().anyMatch(z -> z.phase == 0);
+		long hacken = offen.stream().filter(z -> z.phase < 4).count();
+		if (hacken > 8 && hackt(p) < hacken + 10 && !HolBot.gesperrt(mc, "Ersatz-Spitzhacken")
+				&& Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4
+				&& Griff.zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6) {
+			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, hat(p, Items.STONE_PICKAXE) + 2)), "Ersatz-Spitzhacken")});
+			return;
+		}
 		if (graben && !HolBot.gesperrt(mc, "Raum graben")) {
 			plan.add(new Object[] {"Raum graben", (Runnable) () -> HolBot.schrittStarten("Raum graben", new Bauen(true))});
 			return;
@@ -981,6 +998,10 @@ final class Stash {
 			if (++ticks > 20 * 60 * 9) {
 				return "!Das Eingraben dauert zu lange.";
 			}
+			if (HolBot.stufe(p, "_pickaxe") < 1 && (m.zu || siegel == 0) && ticks > 40 && p.onGround()) {
+				abstiege = 0;
+				return "Meine Spitzhacke ist kaputt, ich mache mir erst eine neue.";
+			}
 			int px = p.getBlockX(), pz = p.getBlockZ();
 			if (oben == Integer.MIN_VALUE) {
 				Graben.vorsichtig = false;
@@ -1148,6 +1169,9 @@ final class Stash {
 			}
 			int phase = l.stream().mapToInt(z -> z.phase).min().orElse(0);
 			l.removeIf(z -> z.phase != phase);
+			if (phase < 4 && stapel.isEmpty() && HolBot.stufe(p, "_pickaxe") < 1 && !HolBot.gesperrt(mc, "Steinwerkzeug")) {
+				return ende(mc, "Meine Spitzhacke ist kaputt, ich mache mir erst eine neue.");
+			}
 			if (phase == 0) {
 				was = "gräbt den Raum";
 				if (nurGraben && ticks % 20 == 0 && m.umzuege < 2 && offeneHuelle(level, m) > (m.art.contains("schoen") ? 22 : 14)) {
