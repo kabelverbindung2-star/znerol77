@@ -1742,6 +1742,13 @@ final class HolBot {
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
 			Entity nahe = naechstesMonster(p, 3);
+			if (nahe != null && p.hasLineOfSight(nahe) && Schutz.nochOffen(p)) {
+				// Sie sind schneller da, als er gräbt: aufhören und richtig kämpfen (Turm, Schild), statt halb im Loch zu stehen
+				Schutz.abbrechen(mc);
+				turmPause = 0;
+				neuSuchen();
+				return;
+			}
 			if (nahe != null && p.hurtTime > 0 && p.hasLineOfSight(nahe)) {
 				kaempfen(mc, p, nahe); // eins ist mit reingekommen (nicht eins, das oben auf dem Deckel steht: Gift tut auch so weh)
 				return;
@@ -1765,7 +1772,8 @@ final class HolBot {
 			}
 			return;
 		}
-		if (phase != Phase.TURM && !monsterJagd && !spielerJagd && ticks % 20 == 0 && art != Art.SCHRITT
+		// Auf dem Turm steht er schon sicher: nicht durch ihn hindurch zu den Monstern hinuntergraben
+		if (phase != Phase.TURM && turmPlatz == null && !monsterJagd && !spielerJagd && ticks % 20 == 0 && art != Art.SCHRITT
 				&& Schutz.sollEingraben(p)) {
 			Sicht.loslassen(mc);
 			tastenLos(mc);

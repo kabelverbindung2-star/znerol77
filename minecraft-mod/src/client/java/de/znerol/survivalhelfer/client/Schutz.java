@@ -209,6 +209,9 @@ final class Schutz {
 		for (Entity e : level.getEntities(p, p.getBoundingBox().inflate(20), x -> x instanceof Enemy && !(x instanceof Player)
 				&& x.isAlive())) {
 			if (p.hasLineOfSight(e) && !(e instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m))) {
+				if (e.distanceTo(p) < 6) {
+					return false; // zu spät: bis das Loch tief genug ist, schlägt der schon zu
+				}
 				monster++;
 			}
 		}
@@ -297,6 +300,11 @@ final class Schutz {
 			case WARTEN -> warten(mc, p);
 			case AUF -> auf(mc, p);
 		};
+	}
+
+	/** Er gräbt noch und ist höchstens einen Block tief: da kommen die Monster noch an ihn heran. */
+	static boolean nochOffen(LocalPlayer p) {
+		return laeuft && stufe == Stufe.RUNTER && !kurz && p.getBlockY() >= startY - 1;
 	}
 
 	private static boolean feindNah(LocalPlayer p, double weit) {
