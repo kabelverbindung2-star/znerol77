@@ -304,7 +304,7 @@ final class Schutz {
 
 	/** Er gräbt noch und ist höchstens einen Block tief: da kommen die Monster noch an ihn heran. */
 	static boolean nochOffen(LocalPlayer p) {
-		return laeuft && stufe == Stufe.RUNTER && !kurz && p.getBlockY() >= startY - 1;
+		return laeuft && stufe == Stufe.RUNTER && p.getBlockY() >= startY - 1 && (!kurz || !Lage.gefangen(p));
 	}
 
 	private static boolean feindNah(LocalPlayer p, double weit) {

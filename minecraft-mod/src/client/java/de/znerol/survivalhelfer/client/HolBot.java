@@ -1742,7 +1742,7 @@ final class HolBot {
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
 			Entity nahe = naechstesMonster(p, 3);
-			if (nahe != null && p.hasLineOfSight(nahe) && Schutz.nochOffen(p)) {
+			if (!Boolean.getBoolean("holbot.alt") && Schutz.nochOffen(p) && naechsterSchlaeger(p) < 3) {
 				// Sie sind schneller da, als er gräbt: aufhören und richtig kämpfen (Turm, Schild), statt halb im Loch zu stehen
 				Schutz.abbrechen(mc);
 				turmPause = 0;
@@ -1977,7 +1977,7 @@ final class HolBot {
 				return;
 			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
-			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
+			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && (Boolean.getBoolean("holbot.alt") || naechsterSchlaeger(p) > 4.5) && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -4364,6 +4364,15 @@ final class HolBot {
 		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
 		return p.getY() - e.getY() > 3.6 && dx * dx + dz * dz < 64 && p.onGround()
 				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
+	}
+
+	/** Wie weit ist das nächste Monster weg, das von nahem zuschlägt? Graben dauert, so lange darf keins da sein. */
+	private static double naechsterSchlaeger(LocalPlayer p) {
+		double d = 99;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(8), x -> x instanceof Enemy && x.isAlive() && (kaempfbar(x) || x instanceof Creeper) && !schiesst(x) && p.hasLineOfSight(x))) {
+			d = Math.min(d, e.distanceTo(p));
+		}
+		return d;
 	}
 
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
