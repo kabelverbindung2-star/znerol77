@@ -42,6 +42,16 @@ final class Einkauf implements HolBot.Schritt {
 	/** Was es hier gerade nirgends gibt (bis zum nächsten Auftrag). */
 	static final Set<Item> NICHT_DA = new HashSet<>();
 
+	/** Zu diesem Preis hat er es zuletzt gesehen (je Stück). */
+	private static final Map<Item, Double> GESEHEN = new HashMap<>();
+
+	/** Ein fairer Preis je Stück zum Bestellen: etwas mehr, als es sonst kostet, damit jemand liefert. */
+	static double richtwert(Item i) {
+		Double g = GESEHEN.get(i);
+		Angebot a = SHOP.get(i);
+		return a != null ? a.einzeln() : g != null ? g * 1.1 : 250;
+	}
+
 	private final List<Wunsch> liste;
 	private final List<String> gekauft = new ArrayList<>();
 	private double rest, ausgegeben;
@@ -92,12 +102,19 @@ final class Einkauf implements HolBot.Schritt {
 			pause--;
 			return null;
 		}
+		if (befehl != null) {
+			losschicken(mc);
+			return null;
+		}
 		// Erst weiter, wenn die Seite da ist und sich nichts mehr bewegt
 		int a = Markt.abdruck(mc, p);
 		ruhig = a == zuletzt ? ruhig + 1 : 0;
 		zuletzt = a;
 		if (warten > 0) {
 			warten--;
+			if (warten == 0) {
+				log("Seite ändert sich nicht: \"{}\", {} (vorher {}, nach dem Klick {})", Markt.titel(mc), a, alt, alt2);
+			}
 			if (a == alt || a == alt2 || ruhig < 2) {
 				return null;
 			}
@@ -132,9 +149,21 @@ final class Einkauf implements HolBot.Schritt {
 		pause = Mensch.ticks(2, 5);
 	}
 
+	/** Erst das alte Menü zu, einen Moment später der Befehl: Kommt beides auf einmal an, macht der Server das neue gleich wieder zu. */
 	private void senden(Minecraft mc, LocalPlayer p, String b, Was dann) {
-		Markt.zu(mc, p);
 		befehl = b;
+		was = dann;
+		if (p.containerMenu != p.inventoryMenu) {
+			Markt.zu(mc, p);
+			pause = Mensch.ticks(6, 11);
+			return;
+		}
+		losschicken(mc);
+	}
+
+	private void losschicken(Minecraft mc) {
+		String b = befehl;
+		befehl = null;
 		alt = 0;
 		alt2 = 0;
 		zuletzt = 0;
@@ -143,7 +172,6 @@ final class Einkauf implements HolBot.Schritt {
 		log("/{}", b);
 		warten = 80;
 		pause = Mensch.ticks(3, 7);
-		was = dann;
 	}
 
 	// ------------------------------------------------------------------ Was als Nächstes?
@@ -314,6 +342,7 @@ final class Einkauf implements HolBot.Schritt {
 				continue;
 			}
 			Angebot a = new Angebot(i.getCount(), preis, List.of(), s.index);
+			GESEHEN.merge(jetzt.item, a.einzeln(), Math::min);
 			// Zählen soll, was er davon braucht: Ein ganzer Stapel für zwei fehlende Blöcke lohnt sich nur, wenn er billig ist
 			double w = preis / Math.min(n, i.getCount());
 			if (preis <= rest && preis <= jetzt.hoechstens && w <= grenze(n) && (beste == null || w < wert)) {
@@ -370,7 +399,7 @@ final class Einkauf implements HolBot.Schritt {
 		was = Was.MENGE;
 	}
 
-	private static final Pattern PLUS = Pattern.compile("^\\W*(?:add |set to |auf )?\\+?\\s*(\\d+)$"), MINUS = Pattern.compile("^\\W*[-−]\\s*(\\d+)$"),
+	private static final Pattern PLUS = Pattern.compile("^[^\\w−-]*(?:add |set to |auf )?\\+?\\s*(\\d+)$"), MINUS = Pattern.compile("^\\W*[-−]\\s*(\\d+)$"),
 			MENGE = Pattern.compile(".*\\b(?:amount|menge|anzahl|quantity)\\b\\D*(\\d+).*");
 	private int knoepfe;
 
@@ -451,6 +480,7 @@ final class Einkauf implements HolBot.Schritt {
 			return;
 		}
 		erwartet = gesamt;
+		ziel = menge;
 		log("bestätigt: {} {} für {}", menge, jetzt.item, gesamt);
 		klick(mc, p, ja.index);
 		warten = 0;
@@ -511,6 +541,7 @@ final class Einkauf implements HolBot.Schritt {
 			Markt.zu(mc, mc.player);
 		}
 		warten = 0;
+		befehl = null;
 		if (was != Was.FERTIG) {
 			was = Was.OEFFNEN;
 		}

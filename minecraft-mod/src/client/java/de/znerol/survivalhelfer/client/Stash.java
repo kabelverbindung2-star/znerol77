@@ -46,7 +46,8 @@ final class Stash {
 	static boolean an;
 	/** Wartet er gerade auf die Antwort, wie viel er ausgeben darf? */
 	private static boolean fragt;
-	private static int einkaeufe, abstiege;
+	private static int einkaeufe, abstiege, bestellungen;
+	private static long nachgesehen;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -62,6 +63,8 @@ final class Stash {
 		boolean weit, platz, unten, zu, fertig;
 		/** Welches Material für welchen Teil (bleibt, damit es nicht bunt wird). */
 		Map<String, String> wahl = new HashMap<>();
+		/** Bei anderen Spielern bestellt und noch nicht abgeholt. */
+		List<Bestellung.Offen> bestellt = new ArrayList<>();
 	}
 
 	private static Map<String, Merk> alle;
@@ -181,6 +184,8 @@ final class Stash {
 		speichern();
 		einkaeufe = 0;
 		abstiege = 0;
+		bestellungen = 0;
+		nachgesehen = 0;
 		fragt = false;
 		Einkauf.NICHT_DA.clear();
 		HolBot.baseStarten();
@@ -210,7 +215,7 @@ final class Stash {
 
 	/** Ist das der Schritt, bei dem /rtp ein Menü öffnen kann? */
 	static boolean reist(HolBot.Schritt s) {
-		return s instanceof Versteck;
+		return s instanceof Versteck || s instanceof Bestellung;
 	}
 
 	static void aus() {
@@ -474,6 +479,28 @@ final class Stash {
 				plan.add(new Object[] {"Fragen, was es kosten darf", (Runnable) () -> HolBot.schrittStarten("Fragen, was es kosten darf", new Fragen())});
 				return true;
 			}
+			if (m.budget > 0 && einkaeufe > 0 && bestellungen < 4 && Markt.bestellen(mc) != null && !HolBot.gesperrt(mc, "Bestellen")) {
+				Object[] b = zuBestellen(m, p);
+				if (b != null) {
+					Item i = (Item) b[0];
+					int n = (Integer) b[1];
+					double stueck = Math.floor(Math.min(Einkauf.richtwert(i), m.budget * 0.2 / n) * 100) / 100;
+					plan.add(new Object[] {"Bestellen", (Runnable) () -> {
+						bestellungen++;
+						HolBot.schrittStarten("Bestellen", Bestellung.anlegen(i, n, stueck, d -> {
+							m.budget -= d;
+							m.ausgegeben += d;
+							Bestellung.Offen o = new Bestellung.Offen();
+							o.item = BuiltInRegistries.ITEM.getKey(i).toString();
+							o.anzahl = n;
+							o.um = System.currentTimeMillis();
+							m.bestellt.add(o);
+							speichern();
+						}));
+					}});
+					return true;
+				}
+			}
 			if (m.budget > 0 && einkaeufe < 2) {
 				List<Einkauf.Wunsch> l = einkaufsliste(m, p);
 				if (!l.isEmpty()) {
@@ -500,7 +527,9 @@ final class Stash {
 			if (!plan.isEmpty()) {
 				return true;
 			}
-			if (!m.platz) {
+			if (m.weit && p.isInWater() && !HolBot.unterErde(p) && !HolBot.gesperrt(mc, "An Land gehen")) {
+				plan.add(new Object[] {"An Land gehen", (Runnable) () -> HolBot.schrittStarten("An Land gehen", new EndSchritte.AnLand())});
+			} else if (!m.platz) {
 				plan.add(new Object[] {"Versteck suchen", (Runnable) () -> HolBot.schrittStarten("Versteck suchen", new Versteck())});
 			} else {
 				plan.add(new Object[] {"Eingraben", (Runnable) () -> {
@@ -540,6 +569,71 @@ final class Stash {
 		}
 	}
 
+	private static final Teil[] BLOECKE = {Teil.WAND, Teil.DECKE, Teil.BODEN, Teil.BODEN2, Teil.SAEULE, Teil.PFEILER, Teil.LICHT};
+
+	private static boolean bestellt(Merk m, Item i) {
+		String id = BuiltInRegistries.ITEM.getKey(i).toString();
+		return m.bestellt.stream().anyMatch(o -> o.item.equals(id));
+	}
+
+	/** Das Schönste gab es nirgends zu kaufen: das bestellt er bei den anderen Spielern. {Item, Anzahl} oder null. */
+	private static Object[] zuBestellen(Merk m, LocalPlayer p) {
+		Map<Teil, Integer> n = bedarf(m, p);
+		Map<Item, Integer> summe = new HashMap<>();
+		for (Teil t : BLOECKE) {
+			int k = n.getOrDefault(t, 0);
+			if (k > 0) {
+				summe.merge(stoffe(m, t).get(0), k, Integer::sum);
+			}
+		}
+		for (Map.Entry<Item, Integer> e : summe.entrySet()) {
+			Item i = e.getKey();
+			int fehlt = e.getValue() - hat(p, i);
+			if (Einkauf.NICHT_DA.contains(i) && !bestellt(m, i) && fehlt > 0) {
+				return new Object[] {i, fehlt};
+			}
+		}
+		return null;
+	}
+
+	/** Unten angekommen: Ist bestelltes Material da? Er wartet höchstens zehn Minuten, dann nimmt er selbst gemachtes. true = kümmert sich darum. */
+	private static boolean abholen(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		Map<Teil, Integer> n = bedarf(m, p);
+		m.bestellt.removeIf(o -> {
+			Item i = item(o.item);
+			int k = 0;
+			for (Teil t : BLOECKE) {
+				k += stoffe(m, t).get(0) == i ? n.getOrDefault(t, 0) : 0;
+			}
+			return hat(p, i) >= k || System.currentTimeMillis() - o.um > 1000L * 60 * 10;
+		});
+		if (m.bestellt.isEmpty() || Markt.bestellen(mc) == null) {
+			return false;
+		}
+		if (System.currentTimeMillis() - nachgesehen > 40000) {
+			nachgesehen = System.currentTimeMillis();
+			Bestellung.Offen o = m.bestellt.remove(0);
+			m.bestellt.add(o); // nächstes Mal ist die andere dran
+			plan.add(new Object[] {"Bestellung abholen", (Runnable) () -> HolBot.schrittStarten("Bestellung abholen", Bestellung.abholen(item(o.item), o.anzahl))});
+		} else {
+			plan.add(new Object[] {"Auf die Bestellung warten", (Runnable) () -> HolBot.schrittStarten("Auf die Bestellung warten", new Warten())});
+		}
+		return true;
+	}
+
+	private static final class Warten implements HolBot.Schritt {
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			HolBot.tastenLos(mc);
+			return System.currentTimeMillis() - nachgesehen > 40000 ? "Ich sehe nach, ob etwas da ist." : null;
+		}
+
+		@Override
+		public String was() {
+			return "wartet auf seine Bestellung";
+		}
+	}
+
 	private static List<Einkauf.Wunsch> einkaufsliste(Merk m, LocalPlayer p) {
 		List<Einkauf.Wunsch> l = new ArrayList<>();
 		if (HolBot.stufe(p, "_pickaxe") < 4) {
@@ -559,6 +653,9 @@ final class Stash {
 			}
 			// Das Beste, das es hier noch geben könnte; ist schon genug von irgendetwas da, reicht das
 			List<Item> s = stoffe(m, t);
+			if (bestellt(m, s.get(0))) {
+				continue; // kommt noch
+			}
 			if (s.stream().anyMatch(i -> hat(p, i) >= k + zusammen.getOrDefault(i, 0))) {
 				s.stream().filter(i -> hat(p, i) >= k + zusammen.getOrDefault(i, 0)).findFirst().ifPresent(i -> zusammen.merge(i, k, Integer::sum));
 				continue;
@@ -596,6 +693,9 @@ final class Stash {
 		boolean graben = offen.stream().anyMatch(z -> z.phase == 0);
 		if (graben && !HolBot.gesperrt(mc, "Raum graben")) {
 			plan.add(new Object[] {"Raum graben", (Runnable) () -> HolBot.schrittStarten("Raum graben", new Bauen(true))});
+			return;
+		}
+		if (abholen(mc, p, m, plan)) {
 			return;
 		}
 		List<CraftPlan.Wunsch> w = new ArrayList<>();
@@ -728,6 +828,9 @@ final class Stash {
 			}
 			HolBot.tastenLos(mc);
 			BlockPos hier = p.blockPosition();
+			if (p.isInWater()) {
+				return "Hier ist Wasser, erst an Land.";
+			}
 			boolean nass = false;
 			for (BlockPos b : BlockPos.betweenClosed(hier.offset(-3, -3, -3), hier.offset(3, 1, 3))) {
 				nass |= !level.getFluidState(b).isEmpty();
@@ -748,7 +851,7 @@ final class Stash {
 			HolBot.tastenLos(mc);
 			if (vorher != null && p.position().distanceTo(vorher) > 60) {
 				Markt.zu(mc, p);
-				if (p.onGround() && ++wartet > 40) { // die Welt drumherum laden lassen
+				if ((p.onGround() || p.isInWater()) && ++wartet > 40) { // die Welt drumherum laden lassen
 					m.weit = true;
 					speichern();
 				}

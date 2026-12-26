@@ -24,6 +24,7 @@
 		"LighterCacheMixin",
 		"LivingEntityAccessor",
 		"MinecraftAccessor",
+		"SchildAccessor",
 		"LocalPlayerMixin",
 		"MinecraftMixin",
 		"MouseHandlerMixin",

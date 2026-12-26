@@ -841,7 +841,7 @@ final class HolBot {
 
 	/** Beim Einkaufen und Teleportieren klickt er selbst in den Menüs vom Server. */
 	private static boolean serverMenue(Minecraft mc, LocalPlayer p) {
-		if (!aktiv || art != Art.SCHRITT || !Stash.an || !(schritt instanceof Einkauf) && !Markt.offen(mc, p) || mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+		if (!aktiv || art != Art.SCHRITT || !Stash.an || schritt == null || mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
 			return false;
 		}
 		if (!(schritt instanceof Einkauf) && !Stash.reist(schritt)) {
