@@ -1852,7 +1852,7 @@ final class HolBot {
 			if (turmKampf(mc, p)) {
 				return;
 			}
-		} else if ((art == Art.SCHRITT || Durchspielen.an) && monster != null && turmPause == 0 && (!(schritt instanceof EndSchritte.Drache dr) || dr.turmErlaubt(p)) && turmSinnvoll(p, monster, nah)) {
+		} else if ((art == Art.SCHRITT || Durchspielen.an) && monster != null && turmPause == 0 && !(fluchtZiel != null && vorHorde(p)) && (!(schritt instanceof EndSchritte.Drache dr) || dr.turmErlaubt(p)) && turmSinnvoll(p, monster, nah)) {
 			turmStarten(mc, p, p.level().getEntities(p, p.getBoundingBox().inflate(16), e -> e instanceof Enemy && e.isAlive()
 					&& e.getBbHeight() > 2 && kaempfbar(e)).isEmpty() ? 2 : 3, null);
 			return;
@@ -3625,6 +3625,19 @@ final class HolBot {
 		return n >= 5;
 	}
 
+	/** Bis dahin zählt er die Verfolger auch dann noch als Pulk, wenn er gerade nicht alle sieht. */
+	private static int hordeBis = -1;
+
+	private static int hordeGesagt = -9999;
+
+	private static boolean vorHorde(LocalPlayer p) {
+		return p.tickCount < hordeBis && hordeBis - p.tickCount <= 200;
+	}
+
+	private static int verfolger(LocalPlayer p) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(24, 12, 24), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e) && !schiesst(e)).size();
+	}
+
 	private static BlockPos fluchtZiel;
 	private static int fluchtSeit;
 	private static int fluchtFehler;
@@ -3641,7 +3654,10 @@ final class HolBot {
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		if (fluchtZiel == null) {
 			double ab = monster instanceof Creeper ? 6.5 : monster instanceof net.minecraft.world.entity.monster.RangedAttackMob ? 12 : 4.5;
-			boolean horde = monster != null && nah < 13 && horde(p);
+			boolean horde = monster != null && (nah < 13 && horde(p) || vorHorde(p) && nah < 22 && verfolger(p) >= 3 && !Lage.gefangen(p));
+			if (horde) {
+				hordeBis = p.tickCount + 200;
+			}
 			boolean noetig = monster != null && (horde || (!bewaffnet || p.getHealth() <= 7) && nah < ab)
 					&& (kaempfbar(monster) || monster instanceof Creeper) && level.canSeeSky(p.blockPosition());
 			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2 || Lage.gefangen(p)) {
@@ -3661,7 +3677,10 @@ final class HolBot {
 					Vec3 v = p.position().subtract(e.position());
 					weg = weg.add(v.scale(1 / Math.max(1, v.lengthSqr())));
 				}
-				melden("Das sind zu viele Monster. Ich laufe weg.", false);
+				if (p.tickCount - hordeGesagt > 400 || p.tickCount < hordeGesagt) {
+					hordeGesagt = p.tickCount;
+					melden("Das sind zu viele Monster. Ich laufe weg.", false);
+				}
 			}
 			weg = new Vec3(weg.x, 0, weg.z);
 			float w = Gemerkt.richtung(level, p, true, weg.lengthSqr() < 0.01 ? null : weg.normalize());
@@ -3671,7 +3690,7 @@ final class HolBot {
 			Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(40));
 			fluchtZiel = BlockPos.containing(z);
 			fluchtSeit = p.tickCount;
-			Gemerkt.meide(p, monster.blockPosition(), 18, 20 * 45);
+			Gemerkt.meide(p, monster.blockPosition(), horde ? 26 : 18, 20 * (horde ? 90 : 45));
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			block = null;
@@ -3686,7 +3705,7 @@ final class HolBot {
 			tastenLos(mc);
 			return false;
 		}
-		if (p.tickCount % 10 == 0 && monster != null && nah > 3 && !horde(p) && verschanzen(mc, p)) {
+		if (p.tickCount % 10 == 0 && monster != null && nah > 3 && !vorHorde(p) && verschanzen(mc, p)) {
 			fluchtZiel = null;
 			Reise.stopp();
 			return true;
@@ -3713,7 +3732,7 @@ final class HolBot {
 		Reise.stopp();
 		tastenLos(mc);
 		if (monster != null) {
-			Gemerkt.meide(p, monster.blockPosition(), 16, 20 * 45);
+			Gemerkt.meide(p, monster.blockPosition(), vorHorde(p) ? 26 : 16, 20 * (vorHorde(p) ? 90 : 45));
 		}
 		return false;
 	}

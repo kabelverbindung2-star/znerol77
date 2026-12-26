@@ -253,6 +253,13 @@ final class Gemerkt {
 			if (schutz((int) ziel.x, (int) ziel.z)) {
 				wert -= 4;
 			}
+			// Nicht zurück in die Richtung, in der die Monster stehen, vor denen er gerade weggelaufen ist
+			for (Bereich b : MEIDEN) {
+				double vx = b.x - p.getX(), vz = b.z - p.getZ(), vor = vx * r.x + vz * r.z, seit = Math.abs(vx * r.z - vz * r.x);
+				if (b.welt == level.dimension() && vor > 0 && vor < 90 && seit < b.radius) {
+					wert -= 5;
+				}
+			}
 			land |= nass * 2 < da;
 			if (wert > bestWert) {
 				bestWert = wert;
