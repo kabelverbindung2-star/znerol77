@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.83.0: **Versteckte Base bauen:** Sag `!hol baue eine sichere Base mit 100 Mio` (oder „einfache“, „schöne“, „schöne sichere“). Der Bot liest die Befehle deines Servers, kauft im Shop und Auktionshaus, bestellt über `/orders`, was es nicht gibt, geht weit weg, gräbt sich ein, macht den Eingang zu und baut den Raum aus.
+    Nennst du kein Geld, fragt er groß auf dem Bildschirm; antworte mit `!hol 100 Mio`. Mehr gibt er nie aus. Ohne Shop macht er alles selbst. Weiterbauen nach einer Pause: `!hol baue weiter`.
+    Getestet nur mit einem nachgebauten Shop-Server: Auf deinem echten Server können die Menüs anders aussehen. Fang dort mit wenig Geld an.
   - **Neu in 1.82.0: **Höhlen statt Strip-Mine:** Der Hol-Bot sucht jetzt zuerst Höhlen und holt auch Erz oben an den Wänden. Frag ihn mit `!hol wie hast du das gefunden`.
 
 **Schnelles Durchspielen:** `!hol durchspielen` macht nur noch das Nötigste (Holzspitzhacke, Steinspitzhacke, Axt, ein Schild, etwas Eisen). Mit `!hol durchspielen sicher` geht es wie früher mit voller Rüstung.

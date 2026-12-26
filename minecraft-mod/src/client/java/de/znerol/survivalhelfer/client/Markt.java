@@ -158,7 +158,7 @@ final class Markt {
 		}
 		double g = geld(mc);
 		return "Der Server zeigt mir " + alle.size() + " Befehle. Davon kenne ich: " + (da.isEmpty() ? "keinen zum Einkaufen" : String.join(", ", da)) + "."
-				+ (g >= 0 ? " Du hast " + kurz(g) + " Geld." : "") + " Selbst benutze ich nur Shop, Auktionshaus, Geld ansehen und das weite Teleportieren. "
+				+ (g >= 0 ? " Du hast " + kurz(g) + " Geld." : "") + " Selbst benutze ich nur Shop, Auktionshaus, Bestellungen, Geld ansehen und das weite Teleportieren. "
 				+ "Befehle, die ich nicht kenne, probiere ich nicht aus: Sie könnten etwas verkaufen oder löschen.";
 	}
 
