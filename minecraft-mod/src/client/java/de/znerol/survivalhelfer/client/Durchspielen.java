@@ -560,8 +560,8 @@ final class Durchspielen {
 				plan.add(new Object[] {"Eisen für Ersatz-Schilde", "eisen " + (schildZiel - schilde)});
 			}
 		}
-		if (Griff.zaehlen(p, Werkbank::bauBlock) < (knapp ? 48 : 96)) {
-			plan.add(new Object[] {"Bau-Blöcke", knapp ? "stein 64" : "stein 96"});
+		if (Griff.zaehlen(p, Werkbank::bauBlock) < (knapp ? 64 : 96)) {
+			plan.add(new Object[] {"Bau-Blöcke", knapp ? "stein 72" : "stein 96"});
 		}
 		// Bogen und Goldstiefel liegen noch bei seinen Sachen im Nether: nicht alles doppelt besorgen
 		boolean drueben = m.tod != null && m.tod[3] == 1;
@@ -1686,8 +1686,8 @@ final class Durchspielen {
 		/** {seite, höhe} in der Reihenfolge, in der überall schon Wasser daneben läuft. */
 		private static final int[][] RAHMEN = {{1, 0}, {2, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 4}, {3, 1}, {3, 2}, {3, 3}, {2, 4}};
 		/** Die Rückwand (davor: -1), an die er klickt, die zwei unteren Ecken (davor: 0) und zwei Stufen, auf denen er beim Gießen steht. */
-		private static final int[][] WAND = {{1, 0, -1}, {2, 0, -1}, {0, 0, -1}, {3, 0, -1}, {0, 0, 0}, {3, 0, 0}, {0, 1, -1}, {3, 1, -1}, {3, 0, 2}, {2, 0, 2},
-				{2, 1, 2}, {0, 2, -1}, {3, 2, -1}, {0, 3, -1}, {3, 3, -1}, {0, 4, -1}, {3, 4, -1}, {1, 4, -1}, {2, 4, -1}, {1, 5, -1}};
+		private static final int[][] WAND = {{1, 0, -1}, {2, 0, -1}, {0, 0, -1}, {3, 0, -1}, {0, 0, 0}, {3, 0, 0}, {0, 1, -1}, {1, 1, -1}, {2, 1, -1}, {3, 1, -1},
+				{3, 0, 2}, {2, 0, 2}, {2, 1, 2}, {0, 2, -1}, {1, 2, -1}, {2, 2, -1}, {3, 2, -1}, {0, 3, -1}, {1, 3, -1}, {2, 3, -1}, {3, 3, -1}, {1, 4, -1}, {2, 4, -1}, {1, 5, -1}};
 
 		private Obsidian suchen = neueSuche();
 		private final PortalBauen raum = new PortalBauen();
@@ -1786,6 +1786,9 @@ final class Durchspielen {
 				return true;
 			}
 			zielTicks += da ? 1 : 0;
+			if (zielTicks == 30 && Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE giessen {} wo={} kreuz={} {} auge={}", b, wo, h == null ? null : h.getBlockPos(), h == null ? null : h.getDirection(), p.getEyePosition());
+			}
 			return false;
 		}
 
