@@ -57,6 +57,7 @@ final class Reise {
 	}
 
 	private static final int GRENZE = 90_000;
+	private static final boolean DEBUG_SCHRITT = new java.io.File("schritt.an").exists();
 	private static final double WAAGRECHT = 1.2;
 
 	// ------------------------------------------------------------------ Was ein Block für den Weg bedeutet
@@ -957,6 +958,10 @@ final class Reise {
 		int dy = nach.getY() - von.getY();
 		int weite = Math.abs(nach.getX() - von.getX()) + Math.abs(nach.getZ() - von.getZ());
 		boolean schwimmt = p.isInWater() || art(level, nach).typ == WASSER;
+		if (DEBUG_SCHRITT) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHRITT {} von {} nach {} | {} {} {} v={} boden={} shift={} up={} jump={} was={}", i, von.toShortString(), nach.toShortString(),
+					String.format("%.2f", p.getX()), String.format("%.2f", p.getY()), String.format("%.2f", p.getZ()), p.getDeltaMovement(), p.onGround(), p.isShiftKeyDown(), mc.options.keyUp.isDown(), mc.options.keyJump.isDown(), was);
+		}
 
 		// Weit vom Weg ab (gestoßen, gefallen)? Neu planen
 		Vec3 zu = Vec3.atBottomCenterOf(nach).subtract(p.position());
@@ -1096,7 +1101,7 @@ final class Reise {
 				sprungZiel = punkt;
 				sprungAb = p.tickCount;
 			}
-			weit = true;
+			weit = weite > 2; // eine Lücke von einem Block schafft man ohne Anlauf, mit Sprint fliegt man leicht darüber hinaus
 		} else if (zielIndex > i && p.onGround()) {
 			// Auf der geraden Linie: kommt gleich eine Stufe hoch?
 			Vec3 r = new Vec3(punkt.x - p.getX(), 0, punkt.z - p.getZ()).normalize();
@@ -1114,6 +1119,10 @@ final class Reise {
 			return Stand.LAEUFT;
 		}
 		was = schwimmt ? "schwimmt" : "läuft";
+		if (!p.onGround() && !schwimmt && !p.onClimbable() && !p.isInLava() && dy <= 0 && p.getDeltaMovement().y < 0 && p.getY() > nach.getY() - 0.1 && abgrundNeben(level, von, nach)) {
+			steuern(mc, p, Vec3.atBottomCenterOf(nach)); // schmaler Absatz über einem Abgrund: genau darauf landen, nicht darüber hinaus
+			return Stand.LAEUFT;
+		}
 		laufe(mc, p, punkt, weit, springen);
 		if (!luecke && !schwimmt && p.onGround() && !springen) {
 			// Mit Schwung auf eine tiefe Kante oder Lava zu (z. B. nach einem neuen Plan): bremsen, geduckt fällt man nicht
@@ -1377,6 +1386,26 @@ final class Reise {
 		return null;
 	}
 
+	/** Geht es neben diesem Platz (außer da, wo er herkommt) tief hinunter oder in Lava? */
+	private static boolean abgrundNeben(ClientLevel level, BlockPos von, BlockPos nach) {
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos b = nach.relative(d);
+			if (b.getX() == von.getX() && b.getZ() == von.getZ()) {
+				continue;
+			}
+			for (int t = 0; ; t++) {
+				BlockState u = level.getBlockState(b.below(t));
+				if (u.getFluidState().is(FluidTags.LAVA) || t > 4) {
+					return true;
+				}
+				if (!u.getCollisionShape(level, b.below(t)).isEmpty() || !u.getFluidState().isEmpty()) {
+					break;
+				}
+			}
+		}
+		return false;
+	}
+
 	private static Vec3 sprungZiel;
 	private static int sprungAb;
 
@@ -1400,8 +1429,38 @@ final class Reise {
 		Sicht.loslassen(mc);
 		mc.options.keyUse.setDown(false);
 		mc.options.keyShift.setDown(false);
-		laufe(mc, p, sprungZiel, true, false);
+		steuern(mc, p, sprungZiel);
 		return true;
+	}
+
+	/**
+	 * In der Luft auf den Landeblock zielen: Er rechnet aus, wo er mit seinem Schwung landet, und gibt Gas, lässt los oder bremst. Ohne das flog er
+	 * über schmale Landeblöcke hinaus (in den Basaltklippen direkt in die Lava).
+	 */
+	static void steuern(Minecraft mc, LocalPlayer p, Vec3 ziel) {
+		Vec3 v = p.getDeltaMovement(), rest = new Vec3(ziel.x - p.getX(), 0, ziel.z - p.getZ());
+		double y = p.getY(), vy = v.y, weg = 0, schub = 1;
+		int t = 0;
+		do {
+			y += vy;
+			vy = (vy - 0.08) * 0.98;
+			weg += schub;
+			schub *= 0.91;
+		} while (++t < 40 && (y > ziel.y || vy > 0));
+		// Dorthin trägt ihn der Schwung von allein; der Fehler ist, was noch fehlt (oder zu viel ist)
+		Vec3 fehler = rest.subtract(v.x * weg, 0, v.z * weg);
+		float yaw = rest.horizontalDistance() < 0.4 ? p.getYRot() : (float) Math.toDegrees(Math.atan2(-rest.x, rest.z));
+		Mensch.drehenWeich(p, yaw, gehBlick, 16F);
+		double a = Math.toRadians(p.getYRot()), vor = fehler.x * -Math.sin(a) + fehler.z * Math.cos(a), rechts = -fehler.x * Math.cos(a) - fehler.z * Math.sin(a);
+		mc.options.keyUp.setDown(vor > 0.1);
+		mc.options.keyDown.setDown(vor < -0.1);
+		mc.options.keyRight.setDown(rechts > 0.12);
+		mc.options.keyLeft.setDown(rechts < -0.12);
+		mc.options.keySprint.setDown(vor > 0.8 && p.getFoodData().getFoodLevel() > 6);
+		if (vor < 0.3 && p.isSprinting()) {
+			p.setSprinting(false);
+		}
+		mc.options.keyJump.setDown(false);
 	}
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen) {
