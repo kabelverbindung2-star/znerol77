@@ -143,7 +143,7 @@ final class Gesehen {
 					Durchspielen.wasserGesehen(level, m.immutable());
 				}
 				if (merken != null && hoehlenBlick && (s.is(Blocks.AZALEA_LEAVES) || s.is(Blocks.FLOWERING_AZALEA_LEAVES)) && level.dimension() == Level.OVERWORLD
-						&& AZALEEN.stream().noneMatch(az -> az.closerThan(m, 12)) && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, m) > 9) {
+						&& AZALEEN.stream().noneMatch(baum -> baum.closerThan(m, 12)) && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, m) > 9) {
 					AZALEEN.add(m.immutable()); // ein Azaleenbaum an der Oberfläche wächst nur über einer Üppigen Höhle
 				}
 				if (merken != null && wichtig(s)) {
