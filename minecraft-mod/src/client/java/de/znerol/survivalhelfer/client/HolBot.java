@@ -5127,10 +5127,12 @@ final class HolBot {
 		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts
 		boolean wirkt = ziel instanceof net.minecraft.world.entity.LivingEntity w && w.hurtTime > 0;
 		turmNutzlos = wirkt || ziel == null || isstNoch || p.getHealth() < 14 ? 0 : turmNutzlos + 1;
-		boolean nutzlos = turmNutzlos > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan ? 30 : 12);
+		// Schnelles Durchspielen: gesund und nichts zu treffen – nicht eine halbe Minute über einem Zombie warten
+		boolean eilig = Durchspielen.nurNoetig() && p.getHealth() >= 14 && !(ziel instanceof net.minecraft.world.entity.monster.EnderMan) && !(schritt instanceof NetherSchritte.Perlen) && !(schritt instanceof NetherSchritte.Lohen);
+		boolean nutzlos = turmNutzlos > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan ? 30 : eilig ? 5 : 12);
 		boolean hunger = p.getFoodData().needsFood() && (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 15) && Werkbank.hat(p, HolBot::istEssen);
 		boolean wartetAufEndermen = art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen q && q.wartet(p);
-		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
+		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : eilig ? 2 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
 			turmPlatz = null;
 			turmNutzlos = 0;
 			turmPause = nutzlos || turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
@@ -5484,7 +5486,7 @@ final class HolBot {
 
 	/** Hat eine Eisenspitzhacke noch reichlich übrig? */
 	private static boolean frischeEisenpicke(LocalPlayer p) {
-		return Werkbank.hat(p, s -> s.is(Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > 110);
+		return Werkbank.hat(p, s -> s.is(Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > (Durchspielen.nurNoetig() ? 45 : 110));
 	}
 
 	static void besteWerkzeug(LocalPlayer p, BlockState zustand) {
