@@ -3480,6 +3480,8 @@ final class HolBot {
 	}
 	private static final List<BlockPos> LAUF_WAR = new ArrayList<>();
 	private static int laufZuletzt;
+	/** Er schaut nur kurz vom Graben auf (nicht: kommt aus einer Höhle zurück). */
+	private static boolean ausTreppe;
 
 	/**
 	 * In einer Höhle liegt das Erz offen an der Wand, beim Graben sieht er nur die paar Blöcke um seinen Gang. Also läuft er oben erst ein Stück
@@ -3491,6 +3493,10 @@ final class HolBot {
 		}
 		if (Math.abs(p.tickCount - laufZuletzt) > 20 * 60 * 8) {
 			LAUF_WAR.clear();
+		}
+		if (ausTreppe) {
+			ausTreppe = false; // er gräbt schon: für die Suche oben nicht die ganze Treppe wieder hinauf
+			return false;
 		}
 		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : 5;
 		if (hoehlenLauf >= strecken || flacheHoehlen > 5 || LAUF_WAR.size() > 30 || p.isInWater()
@@ -3635,6 +3641,7 @@ final class HolBot {
 		}
 		BlockPos ziel = hoehlenPlan.tief;
 		hoehlenPlan = null;
+		ausTreppe &= ziel == null;
 		if (ziel != null && !hoeheLohnt(ziel.getY()) && ziel.getY() > hoehlenTiefste - 3 && ++flacheHoehlen > 5) {
 			ziel = null; // hier oben liegt kaum etwas, und tiefer kommt er auch nicht: nicht ewig herumlaufen
 		} else if (ziel != null) {
@@ -4269,6 +4276,7 @@ final class HolBot {
 				&& (Math.abs(hoehlenOrt.getY() - p.getBlockY()) >= 12 || !hoehlenOrt.closerThan(p.blockPosition(), 40)
 				|| !hoehlenOrt.closerThan(p.blockPosition(), 8) && offeneHoehle(level, p.blockPosition()))) {
 			hoehlenLeer = 0; // ein Stück weiter (oder in eine Höhle durchgebrochen): nochmal schauen
+			ausTreppe = unterErde(p);
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			phase = Phase.SUCHEN;
