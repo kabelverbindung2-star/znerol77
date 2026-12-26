@@ -2542,7 +2542,7 @@ final class HolBot {
 			metallPlanen(mc, p, plan, DIAMANT, 4, Items.DIAMOND, "Diamant", false);
 		}
 		// Essen erst, wenn wirklich fast nichts mehr da ist und der Hunger sinkt (Werkzeug ist wichtiger)
-		boolean essenNoetig = essen == 0 && (p.getFoodData().getFoodLevel() <= 14 || p.getHealth() <= 12 && p.getFoodData().getFoodLevel() < 18) || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
+		boolean essenNoetig = essen == 0 && (p.getFoodData().getFoodLevel() <= (Durchspielen.nurNoetig() && unterErde(p) ? 10 : 14) || p.getHealth() <= 12 && p.getFoodData().getFoodLevel() < 18) || p.getFoodData().getFoodLevel() <= 6 && essen < 2;
 		List<CraftPlan.Wunsch> stein = new ArrayList<>();
 		if (picke < 2) {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));

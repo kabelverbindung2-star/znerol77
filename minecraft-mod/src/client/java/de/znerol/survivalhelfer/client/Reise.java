@@ -412,8 +412,9 @@ final class Reise {
 			// Hoch und runter auf der Stelle
 			if (schwimmt) {
 				int o = art(x, y + 1, z).typ;
-				if (o == WASSER) {
-					dazu(von, g, x, y + 1, z, 1.6);
+				double a = art(x, y + 2, z).typ == WASSER ? 0 : raeumen(x, y + 2, z); // oben muss auch der Kopf hinpassen
+				if (o == WASSER && a >= 0) {
+					dazu(von, g, x, y + 1, z, 1.6 + a * 5);
 				}
 				if (art(x, y - 1, z).typ == WASSER) {
 					dazu(von, g, x, y - 1, z, 6); // tauchen nur, wenn es wirklich sein muss (Luft!)

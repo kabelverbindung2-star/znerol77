@@ -26,10 +26,17 @@ final class Luft {
 	private static int stillstand;
 	private static int bester = 999;
 	private static int gerade;
+	/** Wo er zuletzt im Wasser stand und noch atmen konnte (enge, vollgelaufene Gänge, in denen die Suche keine Luft findet). */
+	private static BlockPos atem;
+	private static int atemZeit;
 
 	/** Muss er jetzt Luft holen? Dann steuert er selbst und gibt true zurück. */
 	static boolean tick(Minecraft mc, LocalPlayer p) {
 		int luft = p.getAirSupply();
+		if (!p.isUnderWater() && p.isInWater()) {
+			atem = p.blockPosition();
+			atemZeit = p.tickCount;
+		}
 		if (!p.isUnderWater() && (!holt || luft >= p.getMaxAirSupply() - 60 || p.onGround() && !p.isInWater())) {
 			holt = false;
 			weg = List.of();
@@ -48,6 +55,11 @@ final class Luft {
 			// Pro Block Weg etwa 8 Ticks, dazu etwas Reserve
 			boolean gerade = weg.size() > 3 && weg.get(weg.size() - 1).getX() == weg.get(1).getX() && weg.get(weg.size() - 1).getZ() == weg.get(1).getZ()
 					&& p.getFoodData().getFoodLevel() > 6; // freies Wasser darüber: da ist er schnell oben
+			// Direkt hier konnte er eben noch atmen: erst den Block fertig abbauen, statt immer wieder von vorne anzufangen
+			boolean gleich = weg.isEmpty() && atem != null && p.tickCount >= atemZeit && p.tickCount - atemZeit < 20 * 20 && atem.distManhattan(p.blockPosition()) <= 2;
+			if (gleich && luft > 130) {
+				return false;
+			}
 			if (luft > (gerade ? 60 : 100) + (gerade ? 5 : 8) * (weg.isEmpty() && luft < 260 ? 20 : Math.max(3, weg.size()))) {
 				return false;
 			}
