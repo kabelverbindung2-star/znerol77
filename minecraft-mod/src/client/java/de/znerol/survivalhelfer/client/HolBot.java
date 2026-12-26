@@ -1554,6 +1554,15 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		if (!p.isInLava() && Schneeloch.tick(mc, p)) {
+			if (behaelterOffen(mc)) {
+				p.closeContainer();
+			}
+			Werkbank.abbrechen(mc);
+			oben(p, "gräbt sich aus dem Pulverschnee", ChatFormatting.AQUA);
+			unterbrochen = true;
+			return;
+		}
 		if (LavaNot.loeschen(mc, p, level)) {
 			if (behaelterOffen(mc)) {
 				p.closeContainer();
