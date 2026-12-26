@@ -64,6 +64,9 @@ final class Stash {
 		double ausgegeben;
 		/** Weit weg vom Start, unten angekommen, Eingang zu, alles gebaut. */
 		boolean weit, platz, unten, zu, fertig;
+		/** Die große Halle aus dem Entwurf (seit 1.85.0) und das wievielte Stück davon gerade dran ist. */
+		boolean gross, eingerichtet;
+		int band;
 		/** Welches Material für welchen Teil (bleibt, damit es nicht bunt wird). */
 		Map<String, String> wahl = new HashMap<>();
 		/** Hier war eine Höhle oder Wasser im Weg: so oft ist er schon ein Stück weitergezogen, und von wo. */
@@ -113,7 +116,8 @@ final class Stash {
 	/** Gehört der Block zur fertigen Base? Dann baut er ihn später nicht versehentlich ab. */
 	static boolean gehoert(BlockPos b) {
 		BlockPos m = fertigMitte;
-		return m != null && Math.max(Math.abs(b.getX() - m.getX()), Math.abs(b.getZ() - m.getZ())) <= fertigRadius && b.getY() >= m.getY() && b.getY() <= m.getY() + 6;
+		return m != null && Math.max(Math.abs(b.getX() - m.getX()), Math.abs(b.getZ() - m.getZ())) <= fertigRadius
+				&& b.getY() >= m.getY() - (fertigRadius > 9 ? 8 : 0) && b.getY() <= m.getY() + (fertigRadius > 9 ? 20 : 6);
 	}
 
 	static void pruefen(Minecraft mc) {
@@ -128,7 +132,7 @@ final class Stash {
 	}
 
 	private static void schuetzen(Merk m) {
-		fertigRadius = radius(m) + 1;
+		fertigRadius = m.gross ? 22 : radius(m) + 1;
 		fertigMitte = m.fertig && !an ? Haus.ort(m.mitte) : null;
 	}
 
@@ -189,10 +193,18 @@ final class Stash {
 		if (!art.isEmpty() && !m.unten) {
 			m.art = art;
 		}
-		if (Markt.zahl(s) >= 0) {
-			m.budget = Markt.zahl(s);
+		double stunden = stunden(s);
+		String ohneZeit = s.replaceAll(ZEIT, " ");
+		if (Markt.zahl(ohneZeit) >= 0) {
+			m.budget = Markt.zahl(ohneZeit);
+		}
+		if (!m.unten) {
+			// Wo es Shop oder Auktionshaus gibt, die große; sonst eine einfache, die er selbst machen kann
+			boolean klein = s.matches(".*\\b(klein\\w*|einfach\\w*|schnell\\w*)\\b.*") || stunden > 0 && stunden < 2;
+			m.gross = !klein && (Markt.da(mc) && s.matches(".*\\bstash\\b.*") || s.matches(".*\\b(groß\\w*|riesig\\w*|riesen\\w*|mega\\w*|teuer\\w*|teure\\w*)\\b.*") || stunden >= 2);
 		}
 		speichern();
+		Grossbau.neu();
 		einkaeufe = 0;
 		abstiege = 0;
 		bestellungen = 0;
@@ -208,6 +220,10 @@ final class Stash {
 		if (m.unten) {
 			return "Ich baue die Base weiter. Stoppen: !hol stop";
 		}
+		if (m.gross) {
+			return "Ich baue die große Stash tief unter der Erde" + (laden && m.budget > 0 ? " und gebe höchstens " + Markt.kurz(m.budget) + " aus" : "")
+					+ ". Das dauert mehrere Stunden, du kannst mich jederzeit mit !hol stop anhalten und mit !baue weiter fortsetzen. Eine kleine: !baue eine kleine Stash";
+		}
 		return "Ich baue eine " + switch (m.art) {
 			case "schoen" -> "schöne";
 			case "sicher" -> "sichere";
@@ -215,6 +231,19 @@ final class Stash {
 			default -> "einfache";
 		} + " versteckte Base tief unter der Erde" + (laden && m.budget > 0 ? " und gebe höchstens " + Markt.kurz(m.budget) + " aus" : "") + ". "
 				+ (laden ? "Erst einkaufen" : "Einen Shop gibt es hier nicht, also mache ich das Material selbst") + ", dann weit weg gehen, eingraben und bauen. Stoppen: !hol stop";
+	}
+
+	private static final String ZEIT = "\\b(\\d+(?:[.,]\\d+)?|ein(?:e|er)?|zwei|drei|vier|fünf|sechs|acht|zehn) ?(?:std|stunden?|h)\\b";
+
+	/** "du hast 5 Stunden Zeit" → 5, sonst -1. */
+	private static double stunden(String s) {
+		var t = java.util.regex.Pattern.compile(ZEIT).matcher(s);
+		if (!t.find()) {
+			return -1;
+		}
+		String z = t.group(1);
+		int i = List.of("zwei", "drei", "vier", "fünf", "sechs", "", "acht", "", "zehn").indexOf(z);
+		return z.startsWith("ein") ? 1 : i >= 0 ? i + 2 : Double.parseDouble(z.replace(',', '.'));
 	}
 
 	private static String schluessel(Minecraft mc) {
@@ -524,7 +553,7 @@ final class Stash {
 				plan.add(new Object[] {"Fragen, was es kosten darf", (Runnable) () -> HolBot.schrittStarten("Fragen, was es kosten darf", new Fragen())});
 				return true;
 			}
-			if (m.budget > 0 && einkaeufe > 0 && bestellungen < 4 && Markt.bestellen(mc) != null && !HolBot.gesperrt(mc, "Bestellen")) {
+			if (m.budget > 0 && !m.gross && einkaeufe > 0 && bestellungen < 4 && Markt.bestellen(mc) != null && !HolBot.gesperrt(mc, "Bestellen")) {
 				Object[] b = zuBestellen(m, p);
 				if (b != null) {
 					Item i = (Item) b[0];
@@ -585,8 +614,13 @@ final class Stash {
 			return true;
 		}
 		BlockPos o = Haus.ort(m.mitte);
-		if (!p.blockPosition().closerThan(o, 24) || !p.level().isLoaded(o)) {
-			plan.add(new Object[] {"Zurück zur Base", (Runnable) () -> HolBot.geheZu(o.above(), 1.5, "zur Base")});
+		if (!p.blockPosition().closerThan(o, m.gross ? 34 : 24) || !p.level().isLoaded(o)) {
+			BlockPos hin = o.above(m.gross ? Grossbau.hoehe(m) : 1);
+			plan.add(new Object[] {"Zurück zur Base", (Runnable) () -> HolBot.geheZu(hin, 1.5, "zur Base")});
+			return true;
+		}
+		if (m.gross) {
+			Grossbau.planen(mc, p, m, plan);
 			return true;
 		}
 		bauen(mc, p, m, plan);
@@ -595,6 +629,9 @@ final class Stash {
 
 	/** Was er von oben mitnehmen muss, weil es das unten nicht gibt. */
 	private static void vorher(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		if (m.gross && (m.budget > 0 && Markt.da(mc) || Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) >= 3)) {
+			return; // das Material kauft er Stück für Stück, wenn er unten ist
+		}
 		int bretter = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
 		int kisten = Math.max(0, bedarf(m, p).getOrDefault(Teil.KISTE, 0) - hat(p, Items.CHEST));
 		int holz = kisten * 8 + (Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)) ? 0 : 4) + 8;
@@ -699,6 +736,10 @@ final class Stash {
 		if (Griff.zaehlen(p, HolBot::istEssen) < 8) {
 			Item e = Einkauf.NICHT_DA.contains(Items.COOKED_BEEF) ? Items.GOLDEN_CARROT : Items.COOKED_BEEF;
 			wunsch(l, p, m, e, 16, 0.05);
+		}
+		if (m.gross) {
+			wunsch(l, p, m, Items.CRAFTING_TABLE, 1, 0.02);
+			return l;
 		}
 		Map<Teil, Integer> n = bedarf(m, p);
 		Map<Item, Integer> zusammen = new HashMap<>();
@@ -989,6 +1030,15 @@ final class Stash {
 	// ------------------------------------------------------------------ Hinunter
 
 	/** Nach unten graben und den Eingang hinter sich zumachen. */
+	/** So tief gräbt er sich ein. Bei der großen Halle steht er dann ganz oben unter der Kuppel. */
+	private static int ziel(Merk m, ClientLevel level) {
+		return Math.max(m.gross ? -20 : m.art.contains("sicher") ? -36 : -18, level.getMinY() + (m.gross ? 34 : 9));
+	}
+
+	static HolBot.Schritt fertig(int offen) {
+		return new Fertig(offen);
+	}
+
 	private static final class Abstieg implements HolBot.Schritt {
 		private int ticks, ohneWeg, siegel, tunnel;
 		private int oben = Integer.MIN_VALUE;
@@ -1008,7 +1058,7 @@ final class Stash {
 			int px = p.getBlockX(), pz = p.getBlockZ();
 			if (oben == Integer.MIN_VALUE) {
 				Graben.vorsichtig = false;
-				Graben.starten(p, Math.max(m.art.contains("sicher") ? -36 : -18, level.getMinY() + 9));
+				Graben.starten(p, ziel(m, level));
 				oben = HolBot.unterErde(p) ? -1000 : p.getBlockY(); // schon unter der Erde: einfach weiter
 				for (int x = -10; x <= 10; x++) {
 					for (int z = -10; z <= 10; z++) {
@@ -1049,6 +1099,15 @@ final class Stash {
 			}
 			Sicht.loslassen(mc);
 			HolBot.tastenLos(mc);
+			if (r.equals("TIEFE") && m.gross) {
+				// Hier oben fängt er an, die Halle liegt unter ihm
+				BlockPos o = p.blockPosition().below(Grossbau.OBEN);
+				m.mitte = new int[] {o.getX(), o.getY(), o.getZ()};
+				m.unten = true;
+				m.band = 0;
+				speichern();
+				return "Tief genug, ab hier baue ich nach unten.";
+			}
 			if (r.equals("TIEFE")) {
 				// Der Raum liegt vor ihm, die Treppe hinter ihm bleibt draußen
 				BlockPos von = Haus.ort(m.wegVon);
@@ -1080,7 +1139,7 @@ final class Stash {
 				}
 				return "!Hier komme ich nicht tief genug hinunter.";
 			}
-			Graben.starten(p, Math.max(m.art.contains("sicher") ? -36 : -18, level.getMinY() + 9));
+			Graben.starten(p, ziel(m, level));
 			return null;
 		}
 

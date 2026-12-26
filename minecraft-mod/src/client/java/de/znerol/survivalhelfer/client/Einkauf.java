@@ -94,7 +94,7 @@ final class Einkauf implements HolBot.Schritt {
 			shopGelesen = false;
 			SHOP.clear();
 		}
-		if (++ticks > 20 * 60 * 6) {
+		if (++ticks > 20 * 60 * 15) {
 			Markt.zu(mc, p);
 			return ergebnis();
 		}
@@ -197,7 +197,7 @@ final class Einkauf implements HolBot.Schritt {
 			shopVersucht = false;
 		}
 		int n = fehlt(p, jetzt);
-		if (n <= 0 || versuche > 6) {
+		if (n <= 0 || versuche > 6 + jetzt.anzahl / 24) {
 			abhaken(n > 0);
 			return;
 		}
