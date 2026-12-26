@@ -427,7 +427,7 @@ final class Reise {
 				}
 				double u = raeumen(x, y - 1, z);
 				if (u > 0 && art(x, y - 2, z).boden && y - 2 > level.getMinY()) {
-					dazu(von, g, x, y - 1, z, 4.5 + u); // senkrecht runter (nur, wenn darunter wieder fester Boden ist)
+					dazu(von, g, x, y - 1, z, 6.5 + u); // senkrecht runter: lieber im Zickzack, da sieht er, was unter der nächsten Stufe ist (nur, wenn darunter wieder fester Boden ist)
 				}
 			}
 		}

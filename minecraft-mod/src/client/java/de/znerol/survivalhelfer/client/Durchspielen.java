@@ -1352,7 +1352,7 @@ final class Durchspielen {
 			}
 			if (!Reise.unterwegs()) {
 				Vec3 r = Vec3.directionFromRotation(0, gang);
-				int runter = Math.min(24, Math.max(0, p.getBlockY() + 54)), vor = runter > 4 ? runter : 32;
+				int runter = Math.min(24, Math.max(0, p.getBlockY() + 54)), vor = runter > 4 ? 2 : 32; // eng im Zickzack hinunter: zwei Blöcke je Stufe statt drei wie bei der langen Treppe
 				Reise.zu(new BlockPos((int) Math.floor(p.getX() + r.x * vor), p.getBlockY() - runter, (int) Math.floor(p.getZ() + r.z * vor)), 1.5);
 			}
 			if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {

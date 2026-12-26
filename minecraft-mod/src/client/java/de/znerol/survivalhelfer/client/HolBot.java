@@ -3750,6 +3750,9 @@ final class HolBot {
 		return false;
 	}
 
+	/** Wo er zuletzt im Zickzack hinunter angefangen hat: ging es dort nicht, nimmt er die Treppe. */
+	private static BlockPos abstiegOrt;
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
@@ -3770,6 +3773,20 @@ final class HolBot {
 		if (!grabenLaeuft && duennerBoden(p)) {
 			// Auf einer Brücke oder Plattform in der Luft: wer hier nach unten gräbt, fällt
 			stoppen(mc, "Gestoppt: Unter mir ist nur Luft, hier grabe ich nicht nach unten.");
+			return;
+		}
+		// Schnelles Durchspielen: im engen Zickzack hinunter bis zur Erz-Höhe, das ist fast doppelt so schnell wie die lange Treppe
+		if (!grabenLaeuft && art == Art.ERZ && Durchspielen.nurNoetig() && p.getBlockY() > grabHoehe + 8 && (abstiegOrt == null || !abstiegOrt.closerThan(p.blockPosition(), 6))) {
+			abstiegOrt = p.blockPosition();
+			melden("Ich grabe mich im Zickzack hinunter bis Höhe " + grabHoehe + ".", false);
+			Reise.zu(new BlockPos(p.getBlockX() + (Mensch.chance(0.5) ? 2 : -2), Math.max(grabHoehe, p.getBlockY() - 24), p.getBlockZ()), 1.6);
+			Reise.hoechstens(500);
+			hoehlenLeer = 99;
+			hoehlenOrt = p.blockPosition();
+			ausTreppe = true;
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
 			return;
 		}
 		if (!grabenLaeuft) {
