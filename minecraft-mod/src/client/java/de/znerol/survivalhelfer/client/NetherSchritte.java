@@ -278,15 +278,60 @@ final class NetherSchritte {
 				return false;
 			}
 		}
-		int x = jetzt[0][0] * 432 + 184, z = jetzt[0][1] * 432 + 184;
-		if (Math.hypot(x - p.getX(), z - p.getZ()) < 48 || blick.haengt()) {
+		gebietSpur(p);
+		int mx = jetzt[0][0] * 432 + 184, mz = jetzt[0][1] * 432 + 184;
+		// Von der Mitte aus sieht er nicht alles: Die Festung kann bis zu 180 Blöcke daneben anfangen. Darum erst noch die Ecken, in denen er nicht war.
+		if (ecke == null || ecke[0] != jetzt[0][0] || ecke[1] != jetzt[0][1]) {
+			ecke = new int[] {jetzt[0][0], jetzt[0][1], mx, mz, 0};
+		}
+		boolean bastion = ticksBastion++ % 100 == 0 && !Griff.sofort(p, 5, 6, s -> s.is(net.minecraft.world.level.block.Blocks.POLISHED_BLACKSTONE_BRICKS)
+				|| s.is(net.minecraft.world.level.block.Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS), (w, b) -> Math.floorDiv(b.getX(), 432) == ecke[0]
+						&& Math.floorDiv(b.getZ(), 432) == ecke[1]).isEmpty();
+		if (bastion) {
+			HolBot.melden("Hier steht eine Bastion, dann ist die Festung in einem anderen Gebiet.", false);
+		}
+		boolean haengt = blick.haengt();
+		if (bastion || haengt || Math.hypot(ecke[2] - p.getX(), ecke[3] - p.getZ()) < 48) {
+			int[] naechste = null;
+			double best = 1e9;
+			for (int e = 0; e < 4 && !bastion && ecke[4] < 4; e++) {
+				int ex = mx + ((e & 1) == 0 ? -110 : 110), ez = mz + ((e & 2) == 0 ? -110 : 110);
+				double d = Math.hypot(ex - p.getX(), ez - p.getZ());
+				if (d < best && SPUR.stream().noneMatch(a -> Math.hypot(a[0] - ex, a[1] - ez) < 105)) {
+					best = d;
+					naechste = new int[] {ex, ez};
+				}
+			}
+			if (naechste != null) {
+				if (haengt) {
+					SPUR.add(new int[] {ecke[2], ecke[3]}); // da kommt er nicht hin
+				}
+				ecke = new int[] {ecke[0], ecke[1], naechste[0], naechste[1], ecke[4] + 1};
+				return true;
+			}
 			m.gebiete.add(jetzt[0]);
 			Durchspielen.speichern();
 			jetzt[0] = null;
+			ecke = null;
 			return true;
 		}
-		blick.tick(mc, p, x, z);
+		blick.tick(mc, p, ecke[2], ecke[3]);
 		return true;
+	}
+
+	/** Wo er bei der Suche schon war (alle 30 Blöcke), und wohin im Gebiet er gerade läuft: {Gebiet x, z, Ziel x, z, Ecken bisher}. */
+	private static final List<int[]> SPUR = new java.util.ArrayList<>();
+	private static int[] ecke;
+	private static int ticksBastion;
+
+	private static void gebietSpur(LocalPlayer p) {
+		int[] l = SPUR.isEmpty() ? null : SPUR.get(SPUR.size() - 1);
+		if (l == null || Math.hypot(l[0] - p.getX(), l[1] - p.getZ()) > 30) {
+			SPUR.add(new int[] {p.getBlockX(), p.getBlockZ()});
+			if (SPUR.size() > 300) {
+				SPUR.remove(0);
+			}
+		}
 	}
 
 	/** Festung suchen, zum Lohen-Spawner gehen und Lohen töten, bis genug Ruten da sind. */
