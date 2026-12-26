@@ -85,7 +85,7 @@ final class Luft {
 		if (weg.size() < bester && !weg.isEmpty()) {
 			bester = weg.size();
 			stillstand = 0;
-		} else if (++stillstand > 25) {
+		} else if (gerade <= 0 && ++stillstand > 25) { // während „gerade hoch“ nicht zählen, sonst hört es nie auf
 			stillstand = 0;
 			bester = 999;
 			gerade = 30;
@@ -93,8 +93,25 @@ final class Luft {
 		if (weg.size() < 2 || --gerade > 0) {
 			// Nirgends Luft: nach oben graben
 			BlockPos oben = BlockPos.containing(p.getEyePosition()).above();
+			BlockPos kante = null;
+			// Er stößt mit dem Kopf an, auch wenn es nur die Kante vom Block daneben ist
+			for (BlockPos b : BlockPos.betweenClosed(BlockPos.containing(p.getBoundingBox().minX, p.getBoundingBox().maxY + 0.2, p.getBoundingBox().minZ),
+					BlockPos.containing(p.getBoundingBox().maxX, p.getBoundingBox().maxY + 0.2, p.getBoundingBox().maxZ))) {
+				if (!passt(p.level(), b) && (kante == null || b.distToCenterSqr(p.getEyePosition()) < kante.distToCenterSqr(p.getEyePosition()))) {
+					kante = b.immutable();
+				}
+			}
 			if (!passt(p.level(), oben)) {
 				Sicht.abbauen(mc, p, oben, 25F);
+			} else if (kante != null) { // über ihm ist frei: in die Mitte unter das Loch
+				Sicht.loslassen(mc);
+				Vec3 m = Vec3.atBottomCenterOf(oben).subtract(p.position());
+				if (m.horizontalDistance() > 0.12) {
+					Mensch.drehen(p, (float) Math.toDegrees(Math.atan2(-m.x, m.z)), 0F, 35F);
+					mc.options.keyUp.setDown(Math.abs(net.minecraft.util.Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-m.x, m.z)) - p.getYRot())) < 50F);
+				} else {
+					Sicht.abbauen(mc, p, kante, 25F);
+				}
 			}
 			return;
 		}
