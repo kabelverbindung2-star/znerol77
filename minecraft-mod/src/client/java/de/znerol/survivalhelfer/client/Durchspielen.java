@@ -148,6 +148,7 @@ final class Durchspielen {
 	}
 
 	private static final Map<Long, Integer> ERZ_VERSUCH = new HashMap<>();
+	private static final Map<Long, Double> ERZ_WEIT = new HashMap<>();
 
 	static void erzGesehen(BlockPos b) {
 		Minecraft mc = Minecraft.getInstance();
@@ -173,11 +174,12 @@ final class Durchspielen {
 		}
 		m.erze.removeIf(x -> level.hasChunkAt(ort(x)) && !Gesehen.wertvoll(level.getBlockState(ort(x))));
 		boolean sicher = HolBot.hoehlenBereit(p);
+		boolean graebt = HolBot.unterErde(p) && !Hoehlen.geraeumig(level, p.blockPosition()); // aus dem engen Gang müsste er sich hinbuddeln
 		int[] beste = null;
 		double best = 90;
 		for (int[] x : m.erze) {
 			BlockPos b = ort(x);
-			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + (x[1] > p.getY() ? 2.5 : 1.5) * Math.abs(x[1] - p.getY());
+			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) * (graebt ? 1.8 : 1) + (x[1] > p.getY() ? 2.5 : 1.5) * Math.abs(x[1] - p.getY());
 			if (k < best && level.hasChunkAt(b) && passt.test(level.getBlockState(b)) && (sicher || draussen(level, b))) {
 				best = k;
 				beste = x;
@@ -187,6 +189,11 @@ final class Durchspielen {
 			return null;
 		}
 		// Kommt ein Kampf dazwischen, geht er danach wieder hin. Erst nach vier Versuchen vergisst er es
+		double weit = Math.sqrt(ort(beste).distSqr(p.blockPosition()));
+		Double vorher = ERZ_WEIT.put(ort(beste).asLong(), weit);
+		if (vorher != null && weit < vorher - 3) {
+			ERZ_VERSUCH.remove(ort(beste).asLong()); // er kommt voran
+		}
 		if (ERZ_VERSUCH.merge(ort(beste).asLong(), 1, Integer::sum) >= 4) {
 			ERZ_VERSUCH.remove(ort(beste).asLong());
 			m.erze.remove(beste);

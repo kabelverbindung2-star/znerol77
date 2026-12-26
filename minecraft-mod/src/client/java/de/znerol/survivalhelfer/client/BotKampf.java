@@ -369,7 +369,8 @@ final class BotKampf {
 		if (daneben && !kopfFrei) {
 			return;
 		}
-		boolean krit = daneben || kopfFrei && !monster && !ender && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
+		boolean tiefer = ziel.getY() < p.getY() - 0.8; // steht es weiter unten, kommt er beim Hochspringen nicht mehr hin: gleich zuschlagen
+		boolean krit = daneben || kopfFrei && !tiefer && !monster && !ender && !(aura && p.onGround() && Lage.gefangen(p)) && !(ziel instanceof net.minecraft.world.entity.monster.Blaze) && !p.isInWater() && !p.onClimbable() && (!spieler || Mensch.chance(0.6));
 		if (krit && p.onGround() && kritWarten++ < 10) {
 			mc.options.keyJump.setDown(true);
 			return;
