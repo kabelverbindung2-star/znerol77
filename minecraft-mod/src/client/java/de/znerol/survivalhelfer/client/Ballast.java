@@ -27,7 +27,7 @@ final class Ballast {
 			"soul_sand", "soul_soil", "magma_block", "basalt", "smooth_basalt", "clay_ball", "snowball", "egg", "blue_egg", "brown_egg",
 			"end_stone", "stone_bricks", "cracked_stone_bricks", "mossy_stone_bricks", "mossy_cobblestone", "sandstone", "terracotta",
 			"moss_block", "moss_carpet", "leaf_litter", "short_grass", "fern", "dead_bush", "kelp", "seagrass", "lily_pad", "vine",
-			"glow_lichen", "sugar_cane", "cactus", "bamboo", "ominous_bottle", "nautilus_shell", "amethyst_shard", "glass_bottle",
+			"glow_lichen", "sugar_cane", "cactus", "bamboo", "ominous_bottle", "nautilus_shell", "amethyst_shard", "amethyst_block", "glass_bottle",
 			"nether_bricks", "nether_brick_fence", "wither_skeleton_skull", "ghast_tear", "gold_nugget", "copper_nugget", "resin_clump",
 			"cinnabar", "sulfur", "potent_sulfur", "firefly_bush", "bush", "wildflowers", "pink_petals", "dandelion", "poppy", "cornflower", "azure_bluet", "oxeye_daisy");
 	/** Braucht er für "!haus" (Fenster, Feld, Zaubertisch). */
