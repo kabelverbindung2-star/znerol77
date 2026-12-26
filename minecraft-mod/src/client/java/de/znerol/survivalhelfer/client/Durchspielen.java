@@ -119,6 +119,9 @@ final class Durchspielen {
 		speichern();
 	}
 
+	/** Wie oft sein Blick in eine gemerkte Höhle ging: ein Maß dafür, wie groß sie ist. */
+	private static final Map<Long, Integer> GROSS = new HashMap<>();
+
 	static void hoehleGesehen(BlockPos b) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
@@ -128,7 +131,13 @@ final class Durchspielen {
 		if (m.hoehlen == null) {
 			m.hoehlen = new ArrayList<>();
 		}
-		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || m.hoehlenLeer != null && m.hoehlenLeer.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.hoehlenBereit(mc.player) && b.closerThan(mc.player.blockPosition(), 14)) {
+		for (int[] x : m.hoehlen) {
+			if (ort(x).closerThan(b, 14)) {
+				GROSS.merge(ort(x).asLong(), 1, Integer::sum); // je öfter sein Blick dort hineingeht, desto größer ist sie
+				return;
+			}
+		}
+		if ( m.hoehlenLeer != null && m.hoehlenLeer.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.hoehlenBereit(mc.player) && b.closerThan(mc.player.blockPosition(), 14)) {
 			return; // kennt er schon, oder er ist gerade selbst dort und schaut sich um
 		}
 		m.hoehlen.add(ort(b));
@@ -221,6 +230,11 @@ final class Durchspielen {
 		double best = 110;
 		for (int[] x : m.hoehlen) {
 			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + (x[1] > p.getY() + 4 ? 2 : 1) * Math.abs(x[1] - p.getY()) + Math.max(0, Math.abs(x[1] - hoehe) - 15);
+			// Die beste, nicht nur die nächste: große Höhlen und solche, in denen er schon Erz gesehen hat
+			k -= Math.min(25, GROSS.getOrDefault(ort(x).asLong(), 0) / 2.0);
+			if (m.erze != null) {
+				k -= 12 * Math.min(3, m.erze.stream().filter(e -> ort(e).closerThan(ort(x), 16)).count());
+			}
 			if (k < best) {
 				best = k;
 				beste = x;
@@ -1359,6 +1373,7 @@ final class Durchspielen {
 			if (laut != null && schlecht.stream().noneMatch(y -> y.closerThan(laut, 12)) && (gehoert == null || !gehoert.closerThan(laut, 12))) {
 				gehoert = laut;
 				HolBot.melden("Ich höre Lava blubbern, da grabe ich hin.", false);
+				Herkunft.merken("Lava", "Ich habe sie hinter dem Stein blubbern gehört.");
 				Reise.stopp();
 				Reise.zu(laut.above(), 4);
 			}

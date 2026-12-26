@@ -59,6 +59,7 @@ final class Gesehen {
 			WESEN.clear();
 			Erkunden.vergessen();
 			Hoehlen.vergessen();
+			AZALEEN.clear();
 		}
 		if (p == null || mc.level == null) {
 			return;
@@ -96,6 +97,8 @@ final class Gesehen {
 	}
 
 	private static boolean hoehlenBlick;
+	/** Azaleenbäume, die er draußen gesehen hat: darunter ist immer eine Höhle. */
+	static final java.util.Set<BlockPos> AZALEEN = new java.util.HashSet<>();
 
 	/** Der Blick endet im Dunkeln unter der Erde an einer Wand: Ist dort eine Höhle, merkt er sie sich für die Suche nach Erz. */
 	private static void hoehleMerken(ClientLevel level, BlockPos wand, BlockPos davor) {
@@ -138,6 +141,10 @@ final class Gesehen {
 			if (!s.isAir()) {
 				if (merken != null && wasser == 0 && s.is(Blocks.WATER) && level.dimension() == Level.OVERWORLD) {
 					Durchspielen.wasserGesehen(level, m.immutable());
+				}
+				if (merken != null && hoehlenBlick && (s.is(Blocks.AZALEA_LEAVES) || s.is(Blocks.FLOWERING_AZALEA_LEAVES)) && level.dimension() == Level.OVERWORLD
+						&& AZALEEN.stream().noneMatch(az -> az.closerThan(m, 12)) && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, m) > 9) {
+					AZALEEN.add(m.immutable()); // ein Azaleenbaum an der Oberfläche wächst nur über einer Üppigen Höhle
 				}
 				if (merken != null && wichtig(s)) {
 					merken.put(m.asLong(), Boolean.TRUE);

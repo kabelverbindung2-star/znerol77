@@ -52,6 +52,7 @@ final class Befehle {
 			{"!musik", "eigene Lieder spielen (!musik hilfe)"},
 			{"!craft <Item> [Anzahl]", "craften wie ein Mensch"},
 			{"!bibliothekar <Verzauberung> / !bib", "Auto-Bibliothekar"},
+			{"!ki wie hat der Bot das gefunden?", "der Hol-Bot erklärt, woher er etwas weiß (auch bei Cheats)"},
 			{"!ki <Frage>", "lokale KI fragen oder steuern"},
 			{"!an / !aus / eigene Befehle", "aus deinen Lua-Skripten"},
 	};

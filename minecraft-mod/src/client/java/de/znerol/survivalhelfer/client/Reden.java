@@ -33,6 +33,10 @@ final class Reden {
 			Einstellungen.BOT_ANZEIGE.setzen(an ? 1 : 0);
 			return an ? "Okay, ich zeige wieder an, was ich mache." : "Okay, ich zeige nichts mehr an.";
 		}
+		String woher = Herkunft.antwort(satz, false);
+		if (woher != null) {
+			return woher;
+		}
 		String stufe = Stufen.befehl(mc, s);
 		if (stufe != null) {
 			return stufe;

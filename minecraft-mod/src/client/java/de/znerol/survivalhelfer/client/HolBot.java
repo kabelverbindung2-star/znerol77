@@ -3589,8 +3589,39 @@ final class HolBot {
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
 		laufAn = false;
+		// Mit Cheats: zuerst die beste Höhle im Umkreis, dort liegt viel Erz auf einmal offen
+		if (Stufen.durchWaende() > 0 && hoehlenErlaubt(p, level) && (besteHoehle == null || !besteHoehle.in(level) || !besteHoehle.von().closerThan(p.blockPosition(), 48) || besteFuer != sammelBlock)) {
+			besteHoehle = new BesteHoehle(p, Stufen.durchWaende() + 32, grabHoehe, sammelBlock, BESTE_WAR);
+			besteFuer = sammelBlock;
+			besteGenommen = false;
+		}
+		if (besteHoehle != null && besteFuer == sammelBlock && Stufen.durchWaende() > 0 && !besteGenommen) {
+			if (!besteHoehle.fertig) {
+				return true;
+			}
+			besteGenommen = true;
+			BlockPos b = besteHoehle.ziel;
+			if (BESTE_WAR.size() > 60) {
+				BESTE_WAR.clear();
+			}
+			if (b != null) {
+				BESTE_WAR.add(b);
+				String wo = (int) Math.sqrt(b.distSqr(p.blockPosition())) + " Blöcke weg, Höhe " + b.getY() + ", " + besteHoehle.erze + "x " + sammelName + " offen an der Wand";
+				melden("Die beste Höhle im Umkreis: " + wo + ". Da gehe ich hin.", false);
+				Herkunft.merken("Höhle auf Höhe " + b.getY(), "Mit Cheats: Ich habe durch den Boden alle Höhlen im Umkreis von " + (Stufen.durchWaende() + 32) + " Blöcken verglichen. Das war die beste (" + wo + ").");
+				Reise.zu(b, 2);
+				Reise.hoechstens(420);
+				grabenLaeuft = false;
+				erkunden = true;
+				hoehlenLeer = 0;
+				phase = Phase.REISEN;
+				ticks = 0;
+				return true;
+			}
+		}
 		BlockPos durch = erzDurchWand(p);
 		if (durch != null) {
+			Herkunft.merken(sammelName, "Mit Cheats: Ich weiß, welches Erz in der Nähe hinter der Wand liegt.");
 			// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
 			Reise.zu(durch, 2.5);
 			Reise.hoechstens(400);
@@ -3605,6 +3636,7 @@ final class HolBot {
 		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
 		if (erz != null && !UNERREICHBAR.contains(erz)) {
 			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
+			Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
 			Reise.zu(erz, 3);
 			Reise.hoechstens(220);
 			grabenLaeuft = false;
@@ -3634,6 +3666,7 @@ final class HolBot {
 			Reise.zu(f.steh(), 0.9);
 			Reise.nurLaufen();
 			block = b;
+			Herkunft.merken(sammelName + " auf Höhe " + b.getY(), "Ich stand in einer Höhle und habe es offen an der Wand gesehen.");
 			erkunden = false;
 			phase = Phase.REISEN;
 			ticks = 0;
@@ -3664,12 +3697,16 @@ final class HolBot {
 		}
 		if (gemerkt != null) {
 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);
+			Herkunft.merken("Höhle auf Höhe " + gemerkt.getY(), "Ich habe vorher selbst in das dunkle Loch hineingeschaut und mir die Stelle gemerkt. Von allen gemerkten war das die beste: nah, tief und groß.");
 			Reise.zu(gemerkt, 1.3);
 			Reise.hoechstens(260);
 			grabenLaeuft = false;
 			erkunden = true;
 			phase = Phase.REISEN;
 			ticks = 0;
+			return true;
+		}
+		if (ziel == null && azalee(p, level)) {
 			return true;
 		}
 		if (ziel == null && hoehleSuchen(p, level)) {
@@ -3688,6 +3725,45 @@ final class HolBot {
 		Reise.nurLaufen();
 		grabenLaeuft = false;
 		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
+	/** Nur mit Cheats: die Suche nach der besten Höhle, und wo er deshalb schon war. */
+	private static BesteHoehle besteHoehle;
+	private static Object besteFuer;
+	private static boolean besteGenommen;
+	private static final List<BlockPos> BESTE_WAR = new ArrayList<>();
+
+	private static BlockPos azalee;
+	private static int azaleeStufe;
+
+	/** Ein Azaleenbaum steht immer über einer Üppigen Höhle: Er gräbt sich neben dem Stamm hinunter, bis er drin ist. true = er ist unterwegs. */
+	private static boolean azalee(LocalPlayer p, ClientLevel level) {
+		if (azalee == null) {
+			azalee = Gesehen.AZALEEN.stream().filter(b -> b.closerThan(p.blockPosition(), 90)).min(Comparator.comparingDouble(b -> b.distSqr(p.blockPosition()))).orElse(null);
+			if (azalee == null) {
+				return false;
+			}
+			azaleeStufe = 0;
+			melden("Da steht ein Azaleenbaum. Darunter ist immer eine Höhle, da grabe ich mich hinunter.", false);
+			Herkunft.merken("Höhle unter dem Azaleenbaum", "Azaleenbäume wachsen nur über Üppigen Höhlen. Ich habe den Baum gesehen und unter ihm gegraben.");
+		}
+		boolean drin = unterErde(p) && Hoehlen.geraeumig(level, p.blockPosition());
+		if (drin || ++azaleeStufe > 9 || azaleeStufe > 1 && p.getY() < -30) {
+			BlockPos b = azalee;
+			Gesehen.AZALEEN.removeIf(x -> x.closerThan(b, 24));
+			azalee = null;
+			return false;
+		}
+		int boden = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, azalee.getX() + 3, azalee.getZ());
+		Reise.zu(new BlockPos(azalee.getX() + (azaleeStufe & 1) * 3, azaleeStufe == 1 ? boden : Math.min(boden, p.getBlockY()) - 10, azalee.getZ()), azaleeStufe == 1 ? 4 : 2.5);
+		Reise.hoechstens(260);
+		ausTreppe = azaleeStufe > 1;
+		grabenLaeuft = false;
+		erkunden = true;
+		hoehlenLeer = 0;
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
@@ -4304,6 +4380,7 @@ final class HolBot {
 			BlockPos laut = Gehoer.hoehle(p);
 			if (laut != null) {
 				melden("Ich höre etwas hinter dem Stein. Da ist eine Höhle, ich grabe mich hin.", false);
+				Herkunft.merken("Höhle auf Höhe " + laut.getY(), "Ich habe Monster oder Fledermäuse hinter dem Stein gehört. Wo die sind, muss es hohl sein.");
 				Sicht.loslassen(mc);
 				tastenLos(mc);
 				Reise.zu(laut, 2.5);
@@ -4328,6 +4405,7 @@ final class HolBot {
 					ticks = 0;
 					hindernisse = 0;
 					melden((nebenbeiErz(level.getBlockState(block)) ? itemName(level.getBlockState(block).getBlock().asItem()) : sammelName) + " gesehen!", false);
+					Herkunft.merken((nebenbeiErz(level.getBlockState(block)) ? itemName(level.getBlockState(block).getBlock().asItem()) : sammelName) + " auf Höhe " + block.getY(), "Ich habe es beim Graben oder Laufen selbst gesehen.");
 					return;
 				}
 			} else if (art == Art.HERSTELLEN && !ausgraben && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {

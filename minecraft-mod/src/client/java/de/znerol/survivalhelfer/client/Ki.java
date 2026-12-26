@@ -233,6 +233,13 @@ public final class Ki {
 			Bild.zeigen(mc, vorlage.zeilen());
 			return false;
 		}
+		// „Wie hat der Bot das gerade gefunden?“ weiß der Bot selbst, die KI müsste raten
+		String woher = Herkunft.antwort(frage, true);
+		if (woher != null) {
+			zeigen(Component.literal(frage).withStyle(ChatFormatting.GRAY, ChatFormatting.ITALIC));
+			zeigen(Component.literal(woher).withStyle(ChatFormatting.WHITE));
+			return false;
+		}
 		// Ein klarer Auftrag für den Hol-Bot („der Hol-Bot soll Mending holen und danach Netherit“) braucht keine KI
 		String auftrag = Auftraege.ausSatz(mc, frage);
 		if (auftrag != null) {
