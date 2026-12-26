@@ -220,6 +220,7 @@ final class Graben {
 				}
 				// Noch ohne Rüstung: nicht in Höhlen hineingraben, dort warten im Dunkeln Monster
 				if (vorsichtig && !hoch && d != Direction.DOWN && d != richtung.getOpposite() && !EGAL.contains(n) && hoehle(level, n, d)) {
+					Durchspielen.hoehleGesehen(n);
 					if (d == richtung) {
 						return drehen("Hier sind überall Höhlen.");
 					}

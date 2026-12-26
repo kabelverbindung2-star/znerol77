@@ -61,6 +61,8 @@ final class Durchspielen {
 		List<int[]> festungTeile = new ArrayList<>();
 		/** Wo er zuletzt Lohen gesehen hat (solange er den Spawner nicht kennt). */
 		List<int[]> lohen = new ArrayList<>();
+		/** Höhlen, in die er ohne Rüstung nicht hineinwollte. Mit Brustpanzer holt er sich dort das Eisen. */
+		List<int[]> hoehlen = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
 		List<int[]> lava = new ArrayList<>();
 		/** Wasser, das er unterwegs gesehen hat (für den Eimer). */
@@ -111,6 +113,48 @@ final class Durchspielen {
 			m.lohen.remove(0);
 		}
 		speichern();
+	}
+
+	static void hoehleGesehen(BlockPos b) {
+		Minecraft mc = Minecraft.getInstance();
+		if (!an || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
+			return;
+		}
+		Merk m = merk(mc);
+		if (m.hoehlen == null) {
+			m.hoehlen = new ArrayList<>();
+		}
+		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14))) {
+			return;
+		}
+		m.hoehlen.add(ort(b));
+		if (m.hoehlen.size() > 30) {
+			m.hoehlen.remove(0);
+		}
+		speichern();
+	}
+
+	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
+	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe) {
+		Merk m = merk(mc);
+		if (!an || m.hoehlen == null) {
+			return null;
+		}
+		int[] beste = null;
+		double best = 110;
+		for (int[] x : m.hoehlen) {
+			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + Math.abs(x[1] - p.getY()) + Math.max(0, Math.abs(x[1] - hoehe) - 15);
+			if (k < best) {
+				best = k;
+				beste = x;
+			}
+		}
+		if (beste == null) {
+			return null;
+		}
+		m.hoehlen.remove(beste);
+		speichern();
+		return ort(beste);
 	}
 
 	static void wasserGesehen(ClientLevel level, BlockPos b) {
@@ -397,7 +441,9 @@ final class Durchspielen {
 		}
 		// Ein Schild hält nur etwa 12 Endermen aus: Ersatz mitnehmen
 		int schilde = hat(p, Items.SHIELD), schildZiel = genugPerlen ? 2 : 3;
-		if (schilde < schildZiel) {
+		// Tief unten ohne Holz: dafür läuft er nicht extra ganz nach oben und wieder zurück
+		boolean holzDa = Griff.zaehlen(p, x -> x.is(net.minecraft.tags.ItemTags.LOGS)) * 4 + Griff.zaehlen(p, x -> x.is(net.minecraft.tags.ItemTags.PLANKS)) >= 6 * (schildZiel - schilde);
+		if (schilde < schildZiel && (!tief || holzDa || schilde == 0)) {
 			if (hat(p, Items.IRON_INGOT) >= schildZiel - schilde) {
 				plan.add(new Object[] {"Ersatz-Schild", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.SHIELD, p.getOffhandItem().is(Items.SHIELD) ? schildZiel - 1 : schildZiel)), "Ersatz-Schild")});
 			} else if (hat(p, Items.IRON_INGOT) + hat(p, Items.RAW_IRON) >= schildZiel - schilde && Werkbank.hat(p, Ofen::brennstoff)) {
