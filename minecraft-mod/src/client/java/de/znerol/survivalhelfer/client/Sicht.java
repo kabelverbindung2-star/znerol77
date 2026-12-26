@@ -78,6 +78,19 @@ final class Sicht {
 				return h.getLocation();
 			}
 		}
+		// Niedriger als ein ganzer Block (Kiste, Bett, Stufe): genau auf die Oberseite zielen, sonst geht der Blick knapp darüber weg
+		var form2 = level.getBlockState(pos).getShape(level, pos, net.minecraft.world.phys.shapes.CollisionContext.of(p));
+		if (!form2.isEmpty() && form2.bounds().maxY < 0.95 && auge.y > pos.getY() + form2.bounds().maxY) {
+			var k = form2.bounds().move(pos);
+			for (double x : new double[] {0.5, 0.15, 0.85}) {
+				for (double z : new double[] {0.5, 0.15, 0.85}) {
+					h = strahl(level, p, auge, new Vec3(k.minX + (k.maxX - k.minX) * x, k.maxY - 0.03, k.minZ + (k.maxZ - k.minZ) * z), pos);
+					if (h != null && h.getBlockPos().equals(pos)) {
+						return h.getLocation();
+					}
+				}
+			}
+		}
 		return null;
 	}
 

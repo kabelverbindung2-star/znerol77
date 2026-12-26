@@ -340,6 +340,11 @@ final class Durchspielen {
 		return net.minecraft.core.registries.BuiltInRegistries.ITEM.getValue(net.minecraft.resources.Identifier.withDefaultNamespace(id));
 	}
 
+	/** Kann er ein Portal anzünden? (Feuerkugeln liegen oft in Portal-Ruinen.) */
+	static boolean zuenden(LocalPlayer p) {
+		return hat(p, Items.FLINT_AND_STEEL) + hat(p, Items.FIRE_CHARGE) > 0;
+	}
+
 	static int hat(LocalPlayer p, Item i) {
 		return Griff.zaehlen(p, s -> s.is(i));
 	}
@@ -457,12 +462,17 @@ final class Durchspielen {
 		return nurNoetig() && !HolBot.gesperrt(mc, "Netherportal gießen");
 	}
 
+	/** Zum schnellen Durchspielen reicht die Spitzhacke aus Stein: das Portal gießt er. Spart drei Eisen und die Suche danach. */
+	static boolean ohneEisenpicke() {
+		return giessen(Minecraft.getInstance());
+	}
+
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
 		if (nurNoetig()) {
 			// Zum Gießen reicht auch eine aus Stein, wenn die eiserne beim Graben zerbrochen ist: dafür holt er nicht noch einmal Eisen
-			boolean eimer = hat(p, Items.FLINT_AND_STEEL) > 0 && hat(p, Items.BUCKET) + hat(p, Items.WATER_BUCKET) + hat(p, Items.LAVA_BUCKET) > 0;
-			return HolBot.stufe(p, "_pickaxe") >= (eimer && giessen(Minecraft.getInstance()) ? 1 : giessen(Minecraft.getInstance()) || merk(Minecraft.getInstance()).portalOben != null || hat(p, Items.OBSIDIAN) >= 10 ? 3 : 4)
+			boolean eimer = zuenden(p) && hat(p, Items.BUCKET) + hat(p, Items.WATER_BUCKET) + hat(p, Items.LAVA_BUCKET) > 0;
+			return HolBot.stufe(p, "_pickaxe") >= (eimer && ohneEisenpicke() ? 1 : ohneEisenpicke() ? 2 : merk(Minecraft.getInstance()).portalOben != null || hat(p, Items.OBSIDIAN) >= 10 ? 3 : 4)
 					&& (HolBot.stufe(p, "_axe") >= 2 || HolBot.stufe(p, "_sword") >= 2) && (p.getOffhandItem().is(Items.SHIELD) || hat(p, Items.SHIELD) > 0);
 		}
 		// Die Diamantspitzhacke braucht er nur für den Obsidian. Steht das Portal schon (z. B. nach einem Tod), reicht Eisen
@@ -570,7 +580,7 @@ final class Durchspielen {
 		}
 		Object[] jagen = null;
 		// Ist fürs Portal schon alles da, reicht unten auch etwas weniger: hochlaufen und jagen kostet zehn Minuten
-		boolean portalFertig = m.portalOben == null ? hat(p, Items.OBSIDIAN) >= 10 && hat(p, Items.FLINT_AND_STEEL) > 0 : ort(m.portalOben).closerThan(p.blockPosition(), 100);
+		boolean portalFertig = m.portalOben == null ? hat(p, Items.OBSIDIAN) >= 10 && zuenden(p) : ort(m.portalOben).closerThan(p.blockPosition(), 100);
 		if (essen < 8) {
 			jagdReicht = false;
 		}
@@ -614,8 +624,11 @@ final class Durchspielen {
 				}});
 			}
 		}
+		if (hat(p, Items.IRON_NUGGET) >= 9 && hat(p, Items.IRON_INGOT) < 3) {
+			plan.add(klumpen(p));
+		}
 		if (m.portalOben == null) {
-			if (hat(p, Items.FLINT_AND_STEEL) == 0) {
+			if (!zuenden(p)) {
 				if (hat(p, Items.FLINT) == 0) {
 					schritt(plan, "Feuerstein", Feuerstein::new);
 				} else if (hat(p, Items.IRON_INGOT) == 0 && hat(p, Items.RAW_IRON) > 0) { // Eisen hat er schon, nur noch nicht geschmolzen
@@ -659,6 +672,12 @@ final class Durchspielen {
 			schritt(plan, "In den Nether", () -> new NetherSchritte.DurchPortal(true));
 		}
 		return true;
+	}
+
+	/** Eisenklumpen aus der Kiste einer Ruine zu Barren machen. */
+	static Object[] klumpen(LocalPlayer p) {
+		int n = hat(p, Items.IRON_INGOT) + hat(p, Items.IRON_NUGGET) / 9;
+		return new Object[] {"Eisen aus Klumpen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.IRON_INGOT, n)), "Eisen aus Klumpen")};
 	}
 
 	/** So viele Bau-Blöcke braucht er für den nächsten Weg im Nether (0 = egal). */
@@ -1587,7 +1606,7 @@ final class Durchspielen {
 					}
 				}
 				if (ecke == null) {
-					if (!level.canSeeSky(f.above(2)) && hat(p, Items.DIAMOND_PICKAXE) + hat(p, Items.NETHERITE_PICKAXE) + hat(p, Items.IRON_PICKAXE) > 0
+					if (!level.canSeeSky(f.above(2)) && hat(p, Items.DIAMOND_PICKAXE) + hat(p, Items.NETHERITE_PICKAXE) + hat(p, Items.IRON_PICKAXE) + hat(p, Items.STONE_PICKAXE) > 0
 							&& graben < 3 && kammer(mc, p, level)) {
 						return null;
 					}
@@ -1671,7 +1690,7 @@ final class Durchspielen {
 				Reise.tick(mc, p);
 				return null;
 			}
-			int r = Griff.klicken(mc, p, stelle(1, 0, 0), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL));
+			int r = Griff.klicken(mc, p, stelle(1, 0, 0), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL) || x.is(Items.FIRE_CHARGE));
 			if (r == Griff.FEHLT) {
 				return "!Mir fehlt ein Feuerzeug.";
 			}
@@ -1979,7 +1998,7 @@ final class Durchspielen {
 				if (!geh(mc, p, podest, 0.4) || !level.getFluidState(innen).isEmpty()) {
 					return null; // erst muss das Wasser abgelaufen sein
 				}
-				int r = Griff.klicken(mc, p, stelle(1, 0, 0), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL));
+				int r = Griff.klicken(mc, p, stelle(1, 0, 0), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL) || x.is(Items.FIRE_CHARGE));
 				if (r == Griff.FEHLT) {
 					return "!Mir fehlt ein Feuerzeug.";
 				}

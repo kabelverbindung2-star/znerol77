@@ -60,6 +60,7 @@ final class Gesehen {
 			Erkunden.vergessen();
 			Hoehlen.vergessen();
 			AZALEEN.clear();
+			Beute.vergessen();
 		}
 		if (p == null || mc.level == null) {
 			return;
@@ -145,6 +146,9 @@ final class Gesehen {
 				if (merken != null && hoehlenBlick && (s.is(Blocks.AZALEA_LEAVES) || s.is(Blocks.FLOWERING_AZALEA_LEAVES)) && level.dimension() == Level.OVERWORLD
 						&& AZALEEN.stream().noneMatch(baum -> baum.closerThan(m, 12)) && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, m) > 9) {
 					AZALEEN.add(m.immutable()); // ein Azaleenbaum an der Oberfläche wächst nur über einer Üppigen Höhle
+				}
+				if (merken != null && (s.is(Blocks.CRYING_OBSIDIAN) || s.is(Blocks.NETHERRACK) || s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CHEST))) {
+					Beute.gesehen(level, m.immutable());
 				}
 				if (merken != null && wichtig(s)) {
 					merken.put(m.asLong(), Boolean.TRUE);

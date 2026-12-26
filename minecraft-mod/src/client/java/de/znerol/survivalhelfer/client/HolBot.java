@@ -841,10 +841,10 @@ final class HolBot {
 
 	/** Beim Einkaufen und Teleportieren klickt er selbst in den Menüs vom Server. */
 	private static boolean serverMenue(Minecraft mc, LocalPlayer p) {
-		if (!aktiv || art != Art.SCHRITT || !Stash.an || schritt == null || mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
+		if (!aktiv || art != Art.SCHRITT || !Stash.an && !(schritt instanceof Beute) || schritt == null || mc.gui.screen() instanceof net.minecraft.client.gui.screens.DeathScreen) {
 			return false;
 		}
-		if (!(schritt instanceof Einkauf) && !Stash.reist(schritt)) {
+		if (!(schritt instanceof Einkauf) && !(schritt instanceof Beute) && !Stash.reist(schritt)) {
 			return false;
 		}
 		schrittTick(mc, p);
@@ -2552,6 +2552,10 @@ final class HolBot {
 				schrittStarten("Rückweg zu meinen Sachen", new Durchspielen.Zurueck(ort, todWelt));
 			}});
 		}
+		BlockPos ruine = Durchspielen.an ? Beute.naechste(p) : null;
+		if (ruine != null && plan.isEmpty() && Durchspielen.merk(mc).portalOben == null) {
+			plan.add(new Object[] {"Kiste der Portal-Ruine", (Runnable) () -> schrittStarten("Kiste der Portal-Ruine", new Beute(ruine))});
+		}
 		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Stash.an && Stash.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan) || Ziel.an && Ziel.planen(mc, p, plan);
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
@@ -2825,7 +2829,7 @@ final class HolBot {
 			String name, boolean eisen) {
 		List<Teil> fehlt = new ArrayList<>();
 		for (Teil t : teile) {
-			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item()) && !(Durchspielen.nurNoetig() && !endung(t.item()).equals("_pickaxe"))) {
+			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item()) && !(Durchspielen.nurNoetig() && (!endung(t.item()).equals("_pickaxe") || eisen && Durchspielen.ohneEisenpicke()))) {
 				fehlt.add(t);
 			}
 		}
@@ -2841,6 +2845,9 @@ final class HolBot {
 		}
 		if (fehlt.isEmpty()) {
 			return;
+		}
+		if (eisen && zaehlen(p, s -> s.is(Items.IRON_NUGGET)) >= 9) {
+			plan.add(Durchspielen.klumpen(p));
 		}
 		int hab = zaehlen(p, s -> s.is(metall));
 		int brauche = 0;
@@ -2867,11 +2874,11 @@ final class HolBot {
 		if (eisen && Durchspielen.an && fehltMetall > 0) {
 			// Gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra. Aber nur, was er nicht schon hat
 			int schilde = zaehlen(p, x -> x.is(Items.SHIELD)) + (p.getOffhandItem().is(Items.SHIELD) ? 1 : 0);
-			fehltMetall += (Werkbank.hat(p, x -> x.is(Items.FLINT_AND_STEEL)) ? 0 : 1) + (Durchspielen.nurNoetig() ? 0 : Math.max(0, 2 - Math.max(0, schilde - 1)));
+			fehltMetall += (Durchspielen.zuenden(p) ? 0 : 1) + (Durchspielen.nurNoetig() ? 0 : Math.max(0, 2 - Math.max(0, schilde - 1)));
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
-		if (eisen && holen != null && stufe(p, "_pickaxe") >= 3 && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
+		if (eisen && holen != null && (stufe(p, "_pickaxe") >= 3 || Durchspielen.nurNoetig() && Durchspielen.ohneEisenpicke()) && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
 			plan.add(holen);
 			holen = null;
 		}
@@ -4363,7 +4370,9 @@ final class HolBot {
 	}
 
 	static boolean steinpickenNoetig(LocalPlayer p) {
-		return (stufe(p, "_pickaxe") == 3 || stufe(p, "_pickaxe") < 2 && Durchspielen.an && Werkbank.hat(p, s -> s.is(Items.FLINT_AND_STEEL))) && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) == 0
+		int stufe = stufe(p, "_pickaxe");
+		return (stufe == 3 || stufe < 2 && Durchspielen.an && Durchspielen.zuenden(p) || stufe == 2 && Durchspielen.an && Durchspielen.ohneEisenpicke())
+				&& zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < (stufe == 2 ? 2 : 1)
 				&& zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4;
 	}

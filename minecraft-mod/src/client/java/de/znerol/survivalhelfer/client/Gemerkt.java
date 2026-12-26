@@ -14,6 +14,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -212,6 +213,7 @@ final class Gemerkt {
 		float beste = Float.NaN;
 		double bestWert = -1.0E9;
 		boolean land = false;
+		int weit = Math.clamp(net.minecraft.client.Minecraft.getInstance().options.getEffectiveRenderDistance() * 16, 64, 192);
 		float start = (float) Mensch.zufall(0, 360);
 		// Hier (Insel, Halbinsel) war er schon überall: dann lieber hinüberschwimmen, statt im Kreis zu laufen
 		double wasser = 6 - 5 * abgesucht(p);
@@ -221,10 +223,10 @@ final class Gemerkt {
 			if (weg != null && r.dot(weg) < 0.2) {
 				continue;
 			}
-			int nass = 0, da = 0, baum = 0;
+			int nass = 0, da = 0, baum = 0, gruen = 0;
 			double hoch = 0;
 			int vorher = p.getBlockY();
-			for (int w = 8; w <= 128; w += 8) {
+			for (int w = 8; w <= weit; w += 8) {
 				int x = (int) Math.floor(p.getX() + r.x * w), z = (int) Math.floor(p.getZ() + r.z * w);
 				if (!level.getChunkSource().hasChunk(x >> 4, z >> 4)) {
 					break;
@@ -236,6 +238,9 @@ final class Gemerkt {
 					nass++;
 				} else if (s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS)) {
 					baum += w < 72 ? 2 : 1;
+					gruen++;
+				} else if (s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.PODZOL) || s.is(Blocks.SHORT_GRASS) || s.is(Blocks.TALL_GRASS) || s.is(Blocks.FERN)) {
+					gruen++; // in Sand und Schnee stehen kaum Bäume
 				}
 				hoch += Math.min(12, Math.abs(y - vorher)) / 12.0;
 				vorher = y;
@@ -243,7 +248,8 @@ final class Gemerkt {
 			if (da == 0) {
 				continue;
 			}
-			double wert = Mensch.zufall(0, 0.5) - wasser * nass / da - 1.0 * hoch / da + (holz ? 4.0 * Math.min(6, baum) / 6 : 0);
+			double wert = Mensch.zufall(0, 0.5) - wasser * nass / da - 1.0 * hoch / da + (holz ? 4.0 * Math.min(6, baum) / 6 + 2.0 * gruen / da : 0)
+					+ (weg != null ? 1.2 * r.dot(weg) : 0); // auf Kurs bleiben, sonst läuft er im Bogen
 			Vec3 ziel = p.position().add(r.scale(64));
 			for (BlockPos war : SPUR) {
 				if (war.distToCenterSqr(ziel.x, war.getY(), ziel.z) < 40 * 40) {
