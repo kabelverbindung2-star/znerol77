@@ -106,8 +106,12 @@ final class Hoehlen {
 						// So weit, wie er sehen kann, am liebsten in Richtung der Erz-Höhe. Sonst zurück zu einer Abzweigung, die er schon gesehen hat
 						if (n > 5 && (b.getX() + b.getZ() & 1) == 0) {
 							boolean sieht = sicht(b), bekannt = !sieht && OFFEN.contains(b);
-							double w = Math.abs(b.getY() - hoehe) * 1.5 + (sieht ? -Math.min(n, 30) : 40 + n);
-							if ((sieht || bekannt) && w < beste + 60 && war.stream().noneMatch(x -> x.closerThan(b, 9)) && geraeumig(b)) {
+							double war0 = 40; // weg von da, wo er schon war: weiter hinein statt im Kreis
+							for (BlockPos x : war) {
+								war0 = Math.min(war0, Math.sqrt(x.distSqr(b)));
+							}
+							double w = Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 - war0 + (sieht ? -Math.min(n, 30) : 40 + n);
+							if ((sieht || bekannt) && w < beste + 60 && war.stream().noneMatch(x -> x.closerThan(b, 13)) && geraeumig(b)) {
 								if (sieht && (b.getX() & 3) == 0 && OFFEN.size() < 4000) {
 									OFFEN.add(b);
 								}

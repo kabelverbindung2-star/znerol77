@@ -147,11 +147,10 @@ final class Durchspielen {
 		speichern();
 	}
 
+	private static final Map<Long, Integer> ERZ_VERSUCH = new HashMap<>();
+
 	static void erzGesehen(BlockPos b) {
 		Minecraft mc = Minecraft.getInstance();
-		if (!an) {
-			return;
-		}
 		Merk m = merk(mc);
 		if (m.erze == null) {
 			m.erze = new ArrayList<>();
@@ -169,7 +168,7 @@ final class Durchspielen {
 	/** Ein passendes Erz in der Nähe, das er früher gesehen hat. Ohne Brustpanzer nur, wenn es draußen liegt. Jedes nur einmal. null = keins. */
 	static BlockPos gemerktesErz(ClientLevel level, LocalPlayer p, java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> passt) {
 		Merk m = merk(Minecraft.getInstance());
-		if (!an || m.erze == null || level.dimension() != Level.OVERWORLD) {
+		if (m.erze == null || level.dimension() != Level.OVERWORLD) {
 			return null;
 		}
 		m.erze.removeIf(x -> level.hasChunkAt(ort(x)) && !Gesehen.wertvoll(level.getBlockState(ort(x))));
@@ -187,8 +186,12 @@ final class Durchspielen {
 		if (beste == null) {
 			return null;
 		}
-		m.erze.remove(beste);
-		speichern();
+		// Kommt ein Kampf dazwischen, geht er danach wieder hin. Erst nach vier Versuchen vergisst er es
+		if (ERZ_VERSUCH.merge(ort(beste).asLong(), 1, Integer::sum) >= 4) {
+			ERZ_VERSUCH.remove(ort(beste).asLong());
+			m.erze.remove(beste);
+			speichern();
+		}
 		return ort(beste);
 	}
 
