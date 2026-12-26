@@ -1550,6 +1550,9 @@ final class Reise {
 		}
 		schnellTick = p.tickCount;
 		boolean fest = art(level, nach.below()).typ == FEST;
+		if (!fest && schrittTicks > 140) {
+			return false; // sitzt nach sieben Sekunden immer noch nicht: langsam, und dann neu planen
+		}
 		Vec3 v = p.getDeltaMovement();
 		double schritt = Math.max(0, v.x * dx + v.z * dz) + 0.1;
 		// Wie weit seine Mitte schon über die Kante des letzten festen Blocks hinaus ist
@@ -1597,6 +1600,38 @@ final class Reise {
 		return false;
 	}
 
+	/**
+	 * Von Seelensand, Matsch, Trampelpfad … aus: Der Boden ist niedriger als ein ganzer Block, der Brückenstein würde in seinen Füßen
+	 * stecken. Also an der Kante hochspringen und ihn in der Luft setzen.
+	 */
+	private static Stand vomNiedrigen(Minecraft mc, LocalPlayer p, BlockPos von, BlockPos nach) {
+		int dx = nach.getX() - von.getX(), dz = nach.getZ() - von.getZ();
+		if (Math.abs(dx) + Math.abs(dz) != 1 || schrittTicks > 200) {
+			return misslungen(mc, p, "Brücke klappt nicht");
+		}
+		double d = (p.getX() - von.getX() - 0.5) * dx + (p.getZ() - von.getZ() - 0.5) * dz - 0.5; // so weit ist seine Mitte über der Kante
+		float yaw = (float) Math.toDegrees(Math.atan2(dx, -dz));
+		float pitch = (float) Math.toDegrees(Math.atan2(p.getEyeY() - nach.getY() + 0.5, Mth.clamp(d, 0.03, 0.4)));
+		Mensch.drehen(p, yaw, pitch, 28F);
+		HolBot.tastenLos(mc);
+		mc.options.keyShift.setDown(true);
+		boolean gerade = Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) < 12F;
+		boolean da = d > 0.05;
+		if (p.onGround()) {
+			mc.options.keyDown.setDown(gerade && !da);
+			mc.options.keyJump.setDown(gerade && da && p.getDeltaMovement().horizontalDistance() < 0.02);
+			return Stand.LAEUFT;
+		}
+		mc.options.keyJump.setDown(false);
+		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (p.getY() > nach.getY() + 0.01 && h != null && h.getBlockPos().relative(h.getDirection()).equals(nach.below())) {
+			HolBot.gesetztUm = System.currentTimeMillis();
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+		}
+		return Stand.LAEUFT;
+	}
+
 	private static Stand bruecke(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von, BlockPos nach) {
 		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
 			fehltBau = true;
@@ -1608,6 +1643,9 @@ final class Reise {
 			return Stand.LAEUFT;
 		}
 		brueckeRueckwaerts = true;
+		if (von.getY() == nach.getY() && art(level, von.below()).typ == FEST && bodenHoehe(level, von) < nach.getY() - 0.01) {
+			return vomNiedrigen(mc, p, von, nach);
+		}
 		if (schnellBruecke(mc, p, level, von, nach)) {
 			return Stand.LAEUFT;
 		}
