@@ -293,6 +293,13 @@ final class Ofen {
 		ItemStack ein = menu.getSlot(0).getItem();
 		ItemStack brenn = menu.getSlot(1).getItem();
 		ItemStack aus = menu.getSlot(2).getItem();
+		if (!aus.isEmpty() && !Ballast.platzFuer(p, aus)) {
+			// Inventar voll: unnütze Steine aus dem Fenster werfen (Strg+Q), sonst wartet er ewig auf das fertige Eisen
+			if (platzMachen(mc, p, menu)) {
+				return null;
+			}
+			return ende(mc, false, "Mein Inventar ist voll.");
+		}
 		if (!aus.isEmpty()) {
 			geschmolzen += aus.getCount();
 			klick(mc, p, menu, 2, ContainerInput.QUICK_MOVE); // Ergebnis ins Inventar
@@ -327,7 +334,10 @@ final class Ofen {
 				return null;
 			}
 			// Alles geschmolzen: Brennstoff wieder mitnehmen und zumachen
-			if (!brenn.isEmpty()) {
+			if (!brenn.isEmpty() && (Ballast.platzFuer(p, brenn) || platzMachen(mc, p, menu))) {
+				if (!Ballast.platzFuer(p, brenn)) {
+					return null; // der Wurf braucht einen Moment
+				}
 				klick(mc, p, menu, 1, ContainerInput.QUICK_MOVE);
 				return null;
 			}
@@ -364,6 +374,22 @@ final class Ofen {
 		}
 		pause = Mensch.ticks(15, 30); // warten und ab und zu nachschauen
 		return null;
+	}
+
+	/** Wirft den unnützesten Stapel weg. false = es gibt nichts Unnützes. */
+	private static boolean platzMachen(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu) {
+		int weg = Ballast.naechster(p);
+		if (weg < 0) {
+			return false;
+		}
+		for (Slot s : menu.slots) {
+			if (s.container == p.getInventory() && s.getContainerSlot() == weg) {
+				mc.gameMode.handleContainerInput(menu.containerId, s.index, 1, ContainerInput.THROW, p);
+				break;
+			}
+		}
+		pause = Mensch.ticks(5, 10);
+		return true;
 	}
 
 	/** Von einem Stapel {@code n} Stück hineinlegen (Rechtsklicks), der Rest geht zurück. */
