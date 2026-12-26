@@ -3612,6 +3612,19 @@ final class HolBot {
 				&& p.level().getEntities(p, p.getBoundingBox().inflate(8), e -> e != monster && e instanceof Enemy && e.isAlive() && p.hasLineOfSight(e)).isEmpty();
 	}
 
+	/** Unter freiem Himmel und so viele Nahkämpfer in Sicht, dass Kämpfen dumm wäre: die sind langsamer als er, also weglaufen. */
+	private static boolean horde(LocalPlayer p) {
+		if (Boolean.getBoolean("holbot.alt") || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || !p.level().canSeeSky(p.blockPosition())
+				|| p.getFoodData().getFoodLevel() <= 6 || Lage.gefangen(p)) {
+			return false;
+		}
+		int n = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e) && !schiesst(e))) {
+			n += p.hasLineOfSight(e) ? 1 : 0;
+		}
+		return n >= 5;
+	}
+
 	private static BlockPos fluchtZiel;
 	private static int fluchtSeit;
 	private static int fluchtFehler;
@@ -3619,7 +3632,7 @@ final class HolBot {
 	/** Weit weg laufen, ohne stehen zu bleiben, und um das Monster danach einen Bogen machen. true = er ist gerade unterwegs. */
 	private static boolean fluchtTick(Minecraft mc, LocalPlayer p, ClientLevel level, Entity monster, double nah) {
 		// Hexen werfen hinterher: lieber eingraben als weglaufen
-		if (basenLauf || monsterJagd || spielerJagd || art == Art.SCHRITT && schritt != null && !(schritt instanceof Umziehen) && p.getHealth() > 8 && fluchtZiel == null
+		if (basenLauf || monsterJagd || spielerJagd || art == Art.SCHRITT && schritt != null && !(schritt instanceof Umziehen) && p.getHealth() > 8 && fluchtZiel == null && !horde(p)
 				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || turmPlatz != null
 				|| monster instanceof net.minecraft.world.entity.monster.Witch && fluchtZiel == null && (Schutz.lochMoeglich(p) || hexeAngreifen(p, monster, nah)) || phase == Phase.TURM || p.isInWater() && fluchtZiel == null) {
 			fluchtZiel = null;
@@ -3628,7 +3641,8 @@ final class HolBot {
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		if (fluchtZiel == null) {
 			double ab = monster instanceof Creeper ? 6.5 : monster instanceof net.minecraft.world.entity.monster.RangedAttackMob ? 12 : 4.5;
-			boolean noetig = monster != null && (!bewaffnet || p.getHealth() <= 7) && nah < ab
+			boolean horde = monster != null && nah < 13 && horde(p);
+			boolean noetig = monster != null && (horde || (!bewaffnet || p.getHealth() <= 7) && nah < ab)
 					&& (kaempfbar(monster) || monster instanceof Creeper) && level.canSeeSky(p.blockPosition());
 			if (!noetig || p.tickCount - fluchtSeit < 40 && fluchtFehler > 2 || Lage.gefangen(p)) {
 				if (noetig && Lage.gefangen(p) && !(monster instanceof Creeper) && (verschanzen(mc, p) || hinausbauen(mc, p))) {
@@ -3636,10 +3650,19 @@ final class HolBot {
 				}
 				return false; // im Loch kann er nicht weglaufen, da muss er sich wehren
 			}
-			if (verschanzen(mc, p)) {
+			if (!horde && verschanzen(mc, p)) {
 				return true;
 			}
 			Vec3 weg = p.position().subtract(monster.position());
+			if (horde) {
+				// Von allen weg, nicht nur vom nächsten; der nächste zählt am meisten
+				weg = Vec3.ZERO;
+				for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), x -> x instanceof Enemy && x.isAlive())) {
+					Vec3 v = p.position().subtract(e.position());
+					weg = weg.add(v.scale(1 / Math.max(1, v.lengthSqr())));
+				}
+				melden("Das sind zu viele Monster. Ich laufe weg.", false);
+			}
 			weg = new Vec3(weg.x, 0, weg.z);
 			float w = Gemerkt.richtung(level, p, true, weg.lengthSqr() < 0.01 ? null : weg.normalize());
 			if (Float.isNaN(w)) {
@@ -3663,7 +3686,7 @@ final class HolBot {
 			tastenLos(mc);
 			return false;
 		}
-		if (p.tickCount % 10 == 0 && monster != null && nah > 3 && verschanzen(mc, p)) {
+		if (p.tickCount % 10 == 0 && monster != null && nah > 3 && !horde(p) && verschanzen(mc, p)) {
 			fluchtZiel = null;
 			Reise.stopp();
 			return true;
@@ -4602,7 +4625,7 @@ final class HolBot {
 						|| e instanceof net.minecraft.world.entity.monster.piglin.PiglinBrute || e instanceof net.minecraft.world.entity.monster.Ravager);
 			}
 		}
-		if (!stark && nahkampf < 3 && p.getHealth() > 9) {
+		if (!stark && nahkampf < 3 && p.getHealth() > 9 || !stark && horde(p)) {
 			return false;
 		}
 		if (nahkampf < 2 && monster instanceof net.minecraft.world.entity.monster.EnderMan && p.getOffhandItem().is(Items.SHIELD) && p.getHealth() > 7
