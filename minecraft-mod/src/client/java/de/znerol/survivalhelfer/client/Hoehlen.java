@@ -172,11 +172,13 @@ final class Hoehlen {
 
 		/** Eine echte Höhle, nicht nur sein eigener Gang. */
 		private boolean geraeumig(BlockPos b) {
-			int luft = 0;
-			for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 2, 3))) {
-				luft += level.getBlockState(l).isAir() ? 1 : 0;
+			int luft = 0, hoch = 0; // seine Gänge sind nur zwei hoch: wo es oft drei hoch frei ist, ist es eine Höhle
+			for (BlockPos l : BlockPos.betweenClosed(b.offset(-3, 0, -3), b.offset(3, 0, 3))) {
+				boolean a = level.getBlockState(l).isAir(), m = level.getBlockState(l.above()).isAir(), o = level.getBlockState(l.above(2)).isAir();
+				luft += (a ? 1 : 0) + (m ? 1 : 0) + (o ? 1 : 0);
+				hoch += a && m && o ? 1 : 0;
 			}
-			return luft >= 46;
+			return luft >= 46 && hoch >= 12;
 		}
 
 		/** Sieht er diese freie Stelle von hier aus? */
