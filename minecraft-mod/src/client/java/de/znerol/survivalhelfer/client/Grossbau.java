@@ -628,8 +628,11 @@ final class Grossbau {
 		if (!fuss(level, start) || !HolBot.frei(level, start.above())) {
 			BlockPos s = start; // er steht am Rand einer Kette, Stufe …
 			Vec3 ich = Minecraft.getInstance().player.position();
-			start = Direction.Plane.HORIZONTAL.stream().map(s::relative).filter(n -> begehbar(level, n)).min(Comparator.comparingDouble(n -> Vec3.atBottomCenterOf(n).distanceToSqr(ich))).orElse(start.above());
+			start = Direction.Plane.HORIZONTAL.stream().map(s::relative).filter(n -> begehbar(level, n)).min(Comparator.comparingDouble(n -> Vec3.atBottomCenterOf(n).distanceToSqr(ich))).orElse(null);
 			da.put(start0, start0); // erst einmal dort hinüber, dann weiter
+			if (start == null) {
+				return da; // eingesperrt
+			}
 		}
 		BlockPos o = mitte(m);
 		Bauplan pl = plan(level);
@@ -946,10 +949,33 @@ final class Grossbau {
 		private int hoch = Integer.MIN_VALUE, hochTicks, festMal, rausTicks;
 		private BlockPos festBei, raus;
 
+		private int notaus;
+
+		/** Eingesperrt (zum Beispiel hinter der Wand)? Dann gräbt er sich in die Halle zurück. */
+		private boolean notausgang(ClientLevel level, Stash.Merk m, LocalPlayer p, Map<BlockPos, BlockPos> u) {
+			if (u.size() > 25 || notaus >= 4) {
+				return false;
+			}
+			notaus++;
+			List<BlockPos> t = tunnel(level, m, p.blockPosition(), s -> {
+				BlockPos r = s.subtract(mitte(m));
+				BlockState b = plan(level).bloecke.get(r);
+				return b != null && b.isAir() && Math.abs(r.getX()) < 6 && !u.containsKey(s) && begehbar(level, s);
+			});
+			log("eingesperrt, Notausgang: {}", t == null ? null : t.size());
+			if (t == null) {
+				return false;
+			}
+			weg = t;
+			tunnel = true;
+			steht = 0;
+			return true;
+		}
+
 		/** Hat er sich selbst eingebaut? Dann hebt er sich mit einem Stein unter den Füßen heraus. */
 		private boolean eingebaut(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<BlockPos, BlockPos> u) {
 			BlockPos b = p.blockPosition();
-			if (u.size() > 8 || !p.onGround() || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
+			if (u.size() > 8 || !p.onGround() && !p.isInWater() || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
 				return false;
 			}
 			// Nur wenn er von dort oben wirklich weiter kommt (ein Block höher, dann noch einen hüpfen)
@@ -976,6 +1002,7 @@ final class Grossbau {
 				mc.options.keyJump.setDown(schaut);
 				return;
 			}
+			mc.options.keyJump.setDown(p.isInWater());
 			BlockHitResult h = Sicht.fadenkreuz(p);
 			if (schaut && p.getY() > hoch + 1.02 && level.getBlockState(unter).canBeReplaced() && h != null && h.getBlockPos().equals(unter.below()) && h.getDirection() == Direction.UP) {
 				HolBot.gesetztUm = System.currentTimeMillis();
@@ -1133,6 +1160,9 @@ final class Grossbau {
 					return null;
 				}
 			}
+			if (notausgang(level, m, p, u)) {
+				return null;
+			}
 			log("kommt an {} nicht heran, z. B. {}", l.size(), l.keySet().stream().limit(8).map(b -> b.subtract(mitte(m)).toShortString()).toList());
 			boolean viele = l.size() > 40;
 			aufgegeben.addAll(viele && runde < 2 ? Set.of() : l.keySet());
@@ -1258,6 +1288,9 @@ final class Grossbau {
 					tunnelFehler++;
 					return null;
 				}
+			}
+			if (notausgang(level, m, p, u)) {
+				return null;
 			}
 			boolean material = offen(level, m, von(m), false).values().stream().anyMatch(s -> stapel(p, s) == null);
 			if (++leer < 15) {
