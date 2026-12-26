@@ -613,7 +613,7 @@ final class HolBot {
 				return erstEisen(p, "Diamanten", wunsch);
 			}
 			erzStarten(true, anzahl);
-			return "Hol-Bot gräbt eine Treppe bis Höhe -58 und macht dort Strip-Mining. Nur Diamanten, die ich wirklich sehe."
+			return "Hol-Bot gräbt eine Treppe bis Höhe -58 und macht dort Strip-Mining. " + (Stufen.durchWaende() > 0 ? "Liegt welches in der Nähe, gehe ich direkt hin." : "Nur Diamanten, die ich wirklich sehe.")
 					+ danach + " Stoppen: !hol stop";
 		}
 		if (w.matches("gold(erz)?")) {
@@ -3446,23 +3446,31 @@ final class HolBot {
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
+	/** Nur mit Cheats: das nächste Erz hinter der Wand (oder null). */
+	private static BlockPos erzDurchWand(LocalPlayer p) {
+		if (Stufen.durchWaende() == 0 || sammelBlock == null) {
+			return null;
+		}
+		List<BlockPos> l = Griff.sofort(p, Stufen.durchWaende() / 16 + 1, 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (w, x) -> !UNERREICHBAR.contains(x));
+		return l.isEmpty() ? null : l.get(0);
+	}
+
 	/**
 	 * Erst denken, dann graben: Durch welche Höhle kommt er zu Fuß an Erz? Dorthin geht er. Gibt es keine offene Höhle, gräbt er sich zur
 	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
-		if (Stufen.durchWaende() > 0) {
+		BlockPos durch = erzDurchWand(p);
+		if (durch != null) {
 			// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
-			for (BlockPos b : Griff.sofort(p, Stufen.durchWaende() / 16 + 1, 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (l, x) -> !UNERREICHBAR.contains(x))) {
-				Reise.zu(b, 2.5);
-				Reise.hoechstens(400);
-				block = b;
-				grabenLaeuft = false;
-				erkunden = false;
-				phase = Phase.REISEN;
-				ticks = 0;
-				return true;
-			}
+			Reise.zu(durch, 2.5);
+			Reise.hoechstens(400);
+			block = durch;
+			grabenLaeuft = false;
+			erkunden = false;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
 		}
 		erzWo = "Höhle";
 		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
@@ -4115,6 +4123,12 @@ final class HolBot {
 				neuSuchen();
 				return;
 			}
+		}
+		if (art == Art.ERZ && !ausgraben && ticks % 60 == 59 && erzDurchWand(p) != null) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			neuSuchen();
+			return;
 		}
 		boolean ohne = fortschritt && stufe(p, "_chestplate") < 3;
 		if (!ohne) {
