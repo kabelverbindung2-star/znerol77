@@ -494,8 +494,11 @@ final class BotKampf {
 			l = r = false;
 			zurueck |= !vor;
 		}
-		if (vor && HolBot.abgrund(p, hin, 4)) {
+		if (vor && HolBot.abgrund(p, hin, sprungTiefe(p, ziel, d))) {
 			vor = false;
+			if (anDerKante(p, ziel)) {
+				zurueck = true;
+			}
 		}
 		if (zurueck && (HolBot.abgrund(p, hin.scale(-1), 3) || wand(p, hin.scale(-1)))) {
 			// Hinten geht es nicht weiter: zur Seite weg
@@ -533,6 +536,27 @@ final class BotKampf {
 		return !level.getBlockState(b).getCollisionShape(level, b).isEmpty();
 	}
 
+	private static int kante, kanteUm;
+
+	/** So viele Blöcke springt er im Kampf hinunter: einem Schützen direkt unter ihm auf den Kopf, solange er genug Leben hat. */
+	private static int sprungTiefe(LocalPlayer p, Entity ziel, double d) {
+		if (ziel.getY() > p.getY() - 2.5 || d > 9 || p.getHealth() < 9) {
+			return 4;
+		}
+		int viele = p.level().getEntities(ziel, ziel.getBoundingBox().inflate(6), x -> x instanceof net.minecraft.world.entity.monster.Enemy && x.isAlive()).size();
+		return viele > 2 ? 4 : 5;
+	}
+
+	/** Er steht oben an der Kante, kommt nicht hinunter und wird beschossen: nach einer halben Sekunde zurück, außer Sicht. */
+	private static boolean anDerKante(LocalPlayer p, Entity ziel) {
+		if (!(ziel instanceof net.minecraft.world.entity.monster.RangedAttackMob) || ziel.getY() > p.getY() - 1.5) {
+			return false;
+		}
+		kante = p.tickCount - kanteUm > 40 || p.tickCount < kanteUm ? 0 : kante + 1;
+		kanteUm = p.tickCount;
+		return kante > 10;
+	}
+
 	/** Laufen: hin, um das Ziel kreisen, bei Spielern auf Abstand bleiben, vor Creepern zurück. */
 	private static void bewegen(Minecraft mc, LocalPlayer p, Entity ziel, double d, boolean spieler) {
 		boolean creeperGefahr = ziel instanceof Creeper c && c.getSwelling(1F) > 0.1F;
@@ -560,8 +584,11 @@ final class BotKampf {
 		Vec3 hin = new Vec3(ziel.getX() - p.getX(), 0, ziel.getZ() - p.getZ());
 		hin = hin.lengthSqr() < 1.0E-4 ? Vec3.ZERO : hin.normalize();
 		boolean lohe = ziel instanceof net.minecraft.world.entity.monster.Blaze; // höchstens so tief, dass es nicht wehtut
-		if (vor && HolBot.abgrund(p, hin, lohe ? 3 : 4)) {
+		if (vor && HolBot.abgrund(p, hin, lohe ? 3 : sprungTiefe(p, ziel, d))) {
 			vor = false;
+			if (anDerKante(p, ziel)) {
+				zurueck = true;
+			}
 		}
 		if (zurueck && HolBot.abgrund(p, hin.scale(-1), lohe ? 3 : 4)) {
 			zurueck = false;
