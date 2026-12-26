@@ -3431,7 +3431,7 @@ final class HolBot {
 		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe) : null;
 		if (gemerkt != null) {
 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);
-			Reise.zu(gemerkt, 2);
+			Reise.zu(gemerkt, 1.3);
 			Reise.hoechstens(260);
 			grabenLaeuft = false;
 			erkunden = true;

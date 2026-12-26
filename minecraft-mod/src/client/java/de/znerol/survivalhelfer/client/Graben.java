@@ -220,7 +220,14 @@ final class Graben {
 				}
 				// Noch ohne Rüstung: nicht in Höhlen hineingraben, dort warten im Dunkeln Monster
 				if (vorsichtig && !hoch && d != Direction.DOWN && d != richtung.getOpposite() && !EGAL.contains(n) && hoehle(level, n, d)) {
-					Durchspielen.hoehleGesehen(n);
+					// Die Stelle hinter dem Loch merken (das Loch selbst mauert er gleich zu)
+					BlockPos drin = n.relative(d);
+					for (int i = 0; i < 6 && level.getBlockState(drin.below()).isAir(); i++) {
+						drin = drin.below();
+					}
+					if (level instanceof net.minecraft.client.multiplayer.ClientLevel c && Hoehlen.geraeumig(c, drin)) {
+						Durchspielen.hoehleGesehen(drin);
+					}
 					if (d == richtung) {
 						return drehen("Hier sind überall Höhlen.");
 					}
