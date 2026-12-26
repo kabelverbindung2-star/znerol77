@@ -3472,7 +3472,7 @@ final class HolBot {
 		}
 		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 3 : 8;
 		if (hoehlenLauf >= strecken || LAUF_WAR.size() > 30 || p.isInWater()
-				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > 18 || !hoehlenErlaubt(p, level)
+				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 ? 32 : 14) || !hoehlenErlaubt(p, level)
 				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
 			return false;
 		}
