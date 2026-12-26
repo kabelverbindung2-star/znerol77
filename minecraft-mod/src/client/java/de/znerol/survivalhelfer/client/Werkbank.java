@@ -50,6 +50,8 @@ final class Werkbank {
 	private static int pause;
 	private static int ticks;
 	private static int platzGemacht;
+	private static int fehltSeit;
+	private static int klemmt;
 	private static int quelle = -1;
 	private static BlockPos tisch;
 	private static BlockPos tischUnten;
@@ -308,20 +310,25 @@ final class Werkbank {
 	private static void leeren(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		if (!menu.getCarried().isEmpty()) {
 			Integer frei = freierSlot(menu, p);
-			if (frei != null) {
-				mc.gameMode.handleContainerInput(menu.containerId, frei, 0, ContainerInput.PICKUP, p);
-				pause = takt(3, 7);
-			}
+			// Alles voll: fallen lassen, sonst steht er mit dem Stapel an der Maus herum
+			mc.gameMode.handleContainerInput(menu.containerId, frei != null ? frei : -999, 0, ContainerInput.PICKUP, p);
+			pause = takt(3, 7);
 			return;
 		}
 		int groesse = rasterGroesse(menu);
 		for (int i = 1; i <= groesse * groesse; i++) {
 			if (!menu.getSlot(i).getItem().isEmpty()) {
-				mc.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.QUICK_MOVE, p);
+				if (++klemmt > 12) {
+					mc.gameMode.handleContainerInput(menu.containerId, i, 1, ContainerInput.THROW, p); // passt nirgends mehr hin
+				} else {
+					mc.gameMode.handleContainerInput(menu.containerId, i, 0, ContainerInput.QUICK_MOVE, p);
+				}
 				pause = takt(3, 7);
 				return;
 			}
 		}
+		klemmt = 0;
+		fehltSeit = 0;
 		stufe = Stufe.LEGEN;
 		ticks = Math.min(ticks, 20 * 60);
 	}
@@ -369,12 +376,20 @@ final class Werkbank {
 				Ingredient ing = (Ingredient) z[1];
 				Integer von = quelleFuer(menu, p, st -> ing.test(st) && (slot.getItem().isEmpty() || ItemStack.isSameItemSameComponents(st, slot.getItem())));
 				if (von == null) {
-					if (ticks > 20 * 70) {
+					if (Boolean.getBoolean("holbot.debug") && ticks % 100 < 6) {
+						StringBuilder sb = new StringBuilder();
+						for (Slot x : menu.slots) {
+							sb.append(x.index).append('=').append(x.getItem()).append(' ');
+						}
+						de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("WERKBANK fehlt fuer {} mal {} (Schritt {}/{}: {}) in {}", name(s), s.mal(), index, schritte.size(), schritte.stream().map(x -> name(x) + "x" + x.mal()).toList(), sb);
+					}
+					if (++fehltSeit > 12) { // ein paar Sekunden: dann ist sie wirklich weg, neu planen statt warten
 						return fertig(mc, false, "Mir fehlt eine Zutat für " + name(s));
 					}
 					pause = 5; // vielleicht ist das Inventar noch nicht angekommen
 					return null;
 				}
+				fehltSeit = 0;
 				quelle = von;
 				mc.gameMode.handleContainerInput(menu.containerId, von, 0, ContainerInput.PICKUP, p);
 				pause = takt(3, 8);
