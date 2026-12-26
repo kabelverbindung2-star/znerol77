@@ -2802,7 +2802,9 @@ final class HolBot {
 		}
 		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
 		if (eisen && Durchspielen.an && fehltMetall > 0) {
-			fehltMetall += 3; // gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra
+			// Gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra. Aber nur, was er nicht schon hat
+			int schilde = zaehlen(p, x -> x.is(Items.SHIELD)) + (p.getOffhandItem().is(Items.SHIELD) ? 1 : 0);
+			fehltMetall += (Werkbank.hat(p, x -> x.is(Items.FLINT_AND_STEEL)) ? 0 : 1) + Math.max(0, 2 - Math.max(0, schilde - 1));
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
