@@ -31,6 +31,11 @@ final class Gehoer {
 		ort = null;
 	}
 
+	private record Laut(BlockPos wo, long wann, boolean schuetze) {
+	}
+
+	private static final java.util.List<Laut> LAUT = new java.util.ArrayList<>();
+
 	static void tick(Minecraft mc) {
 		if (!an && mc.player != null) {
 			an = true;
@@ -46,6 +51,24 @@ final class Gehoer {
 			return;
 		}
 		BlockPos b = BlockPos.containing(ton.getX(), ton.getY() + 0.2, ton.getZ());
+		// Ohne Schild nicht zu Skeletten graben, und nie zu einem ganzen Haufen (Verlies): dort kommt er nicht mehr heraus
+		boolean schild = p.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD);
+		String laut = ton.getIdentifier().getPath();
+		if (!laut.startsWith("entity.bat") && b.closerThan(p.blockPosition(), WEIT + 6)) {
+			boolean schuetze = laut.startsWith("entity.skeleton") || laut.startsWith("entity.stray") || laut.startsWith("entity.bogged") || laut.startsWith("entity.witch");
+			LAUT.removeIf(x -> level.getGameTime() - x.wann() > 20 * 12);
+			LAUT.add(new Laut(b, level.getGameTime(), schuetze));
+			long orte = LAUT.stream().map(x -> new BlockPos(x.wo().getX() >> 2, x.wo().getY() >> 2, x.wo().getZ() >> 2)).distinct().count();
+			if (orte >= (schild ? 5 : 3) || !schild && schuetze) {
+				if (ort != null && ort.closerThan(b, 14)) {
+					ort = null;
+				}
+				if (WAR.stream().noneMatch(w -> w.closerThan(b, 10))) {
+					WAR.add(b);
+				}
+				return;
+			}
+		}
 		// Nur was unter der Erde ist, nicht schon neben ihm, und wo er noch nicht nachgesehen hat
 		if (!b.closerThan(p.blockPosition(), WEIT) || b.closerThan(p.blockPosition(), 4) || b.getY() > p.getBlockY() + 8
 				|| level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ()) < b.getY() + 6

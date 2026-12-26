@@ -21,6 +21,10 @@ final class Mauer {
 		}
 		int n = p.level().getEntities(p, p.getBoundingBox().inflate(9, 5, 9), e -> e instanceof Enemy && e.isAlive()
 				&& !(e instanceof net.minecraft.world.entity.monster.EnderMan) && p.hasLineOfSight(e)).size();
+		if (p.getArmorValue() < 10 && !p.getOffhandItem().is(net.minecraft.world.item.Items.SHIELD)) {
+			// Ohne Schild und Rüstung zählt jeder Bogenschütze doppelt: zwei davon sind schon zu viele
+			n += p.level().getEntities(p, p.getBoundingBox().inflate(14, 6, 14), e -> e instanceof Enemy && e.isAlive() && HolBot.schiesst(e) && p.hasLineOfSight(e)).size();
+		}
 		return n >= 3 && (eng(p) || p.getHealth() <= 13);
 	}
 
