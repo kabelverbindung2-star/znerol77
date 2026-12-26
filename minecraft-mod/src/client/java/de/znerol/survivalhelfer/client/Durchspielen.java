@@ -436,7 +436,9 @@ final class Durchspielen {
 	/** Gut genug für den Nether? Eisenrüstung, Schwert, Schild, Diamantspitzhacke, Eimer. */
 	private static boolean bereit(LocalPlayer p) {
 		if (nurNoetig()) {
-			return HolBot.stufe(p, "_pickaxe") >= (giessen(Minecraft.getInstance()) || merk(Minecraft.getInstance()).portalOben != null || hat(p, Items.OBSIDIAN) >= 10 ? 3 : 4)
+			// Zum Gießen reicht auch eine aus Stein, wenn die eiserne beim Graben zerbrochen ist: dafür holt er nicht noch einmal Eisen
+			boolean eimer = hat(p, Items.FLINT_AND_STEEL) > 0 && hat(p, Items.BUCKET) + hat(p, Items.WATER_BUCKET) + hat(p, Items.LAVA_BUCKET) > 0;
+			return HolBot.stufe(p, "_pickaxe") >= (eimer && giessen(Minecraft.getInstance()) ? 1 : giessen(Minecraft.getInstance()) || merk(Minecraft.getInstance()).portalOben != null || hat(p, Items.OBSIDIAN) >= 10 ? 3 : 4)
 					&& (HolBot.stufe(p, "_axe") >= 2 || HolBot.stufe(p, "_sword") >= 2) && (p.getOffhandItem().is(Items.SHIELD) || hat(p, Items.SHIELD) > 0);
 		}
 		// Die Diamantspitzhacke braucht er nur für den Obsidian. Steht das Portal schon (z. B. nach einem Tod), reicht Eisen
@@ -1344,13 +1346,27 @@ final class Durchspielen {
 				}
 				return null;
 			}
+			if (vergeblich % 40 == 0 && HolBot.stufe(p, "_pickaxe") < 2 && HolBot.steinpickenNoetig(p)) {
+				return "Zuerst eine neue Spitzhacke."; // mit der aus Holz dauert jeder Block ewig
+			}
 			was = "gräbt nach unten zur Lava";
 			if (Float.isNaN(gang)) {
 				if (umzuege == 0) HolBot.melden("Oben sehe ich keine Lava. Ganz unten gibt es fast immer welche, ich grabe mich hinunter.", false);
 				gang = Math.round(p.getYRot() / 90) * 90F;
 				Reise.stopp();
 			}
+			BlockPos laut = Gehoer.lava(p);
+			if (laut != null && schlecht.stream().noneMatch(y -> y.closerThan(laut, 12)) && (gehoert == null || !gehoert.closerThan(laut, 12))) {
+				gehoert = laut;
+				HolBot.melden("Ich höre Lava blubbern, da grabe ich hin.", false);
+				Reise.stopp();
+				Reise.zu(laut.above(), 4);
+			}
 			if (!Reise.unterwegs()) {
+				if (gehoert != null) {
+					schlecht.add(gehoert); // dort war er schon
+					gehoert = null;
+				}
 				Vec3 r = Vec3.directionFromRotation(0, gang);
 				int runter = Math.min(24, Math.max(0, p.getBlockY() + 54)), vor = runter > 4 ? 2 : 32; // eng im Zickzack hinunter: zwei Blöcke je Stufe statt drei wie bei der langen Treppe
 				Reise.zu(new BlockPos((int) Math.floor(p.getX() + r.x * vor), p.getBlockY() - runter, (int) Math.floor(p.getZ() + r.z * vor)), 1.5);
@@ -1366,6 +1382,8 @@ final class Durchspielen {
 
 		private int ankunft, sackgasse, zumLand, nass, umzuege;
 		private BlockPos umzug;
+		/** Lava, die er hinter dem Stein gehört hat. */
+		private BlockPos gehoert;
 		/** Zuletzt weit genug weg von der Lava, und seit wann er dorthin zurückgeht. */
 		private BlockPos trocken;
 		private int wegSeit;

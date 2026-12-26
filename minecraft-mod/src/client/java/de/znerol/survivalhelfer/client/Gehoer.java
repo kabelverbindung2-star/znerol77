@@ -46,6 +46,14 @@ final class Gehoer {
 	private static void gehoert(Minecraft mc, SoundInstance ton) {
 		LocalPlayer p = mc.player;
 		ClientLevel level = mc.level;
+		if (p != null && level != null && HolBot.aktiv() && !ton.isRelative() && ton.getIdentifier().getPath().startsWith("block.lava.")) {
+			BlockPos l = BlockPos.containing(ton.getX(), ton.getY() - 0.3, ton.getZ());
+			// Mehrmals aus derselben Ecke: Da ist ein See, nicht nur ein Rinnsal
+			lavaZahl = lava != null && lava.closerThan(l, 12) && level.getGameTime() - lavaZeit < 20 * 30 ? lavaZahl + 1 : 1;
+			lava = l;
+			lavaZeit = level.getGameTime();
+			return;
+		}
 		if (p == null || level == null || !HolBot.aktiv() || level.dimension() != Level.OVERWORLD || ton.isRelative()
 				|| ton.getSource() != SoundSource.HOSTILE && !ton.getIdentifier().getPath().startsWith("entity.bat")) {
 			return;
@@ -77,6 +85,15 @@ final class Gehoer {
 		}
 		ort = b;
 		zeit = level.getGameTime();
+	}
+
+	private static BlockPos lava;
+	private static long lavaZeit;
+	private static int lavaZahl;
+
+	/** Wo er gerade Lava blubbern hört (null = nirgends). */
+	static BlockPos lava(LocalPlayer p) {
+		return lava == null || lavaZahl < 2 || p.level().getGameTime() - lavaZeit > 20 * 15 || !lava.closerThan(p.blockPosition(), 24) ? null : lava;
 	}
 
 	/** Wo er gerade eine Höhle gehört hat (null = nirgends). Danach gilt die Stelle als erledigt. */

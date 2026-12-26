@@ -4216,8 +4216,8 @@ final class HolBot {
 		return new Object[] {STEINPICKEN, (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 2)), "Steinspitzhacken")};
 	}
 
-	private static boolean steinpickenNoetig(LocalPlayer p) {
-		return stufe(p, "_pickaxe") == 3 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) == 0
+	static boolean steinpickenNoetig(LocalPlayer p) {
+		return (stufe(p, "_pickaxe") == 3 || stufe(p, "_pickaxe") < 2 && Durchspielen.an && Werkbank.hat(p, s -> s.is(Items.FLINT_AND_STEEL))) && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) == 0
 				&& zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4;
 	}
