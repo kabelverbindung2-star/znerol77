@@ -2727,7 +2727,7 @@ final class HolBot {
 			fehlt.removeIf(t -> t.item() != Items.DIAMOND_PICKAXE);
 		}
 		if (eisen && Ziel.brauche(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
-			fehlt.add(Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
+			fehlt.add(schildZuerst(p) ? 0 : Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
 		}
 		if (eisen && Ziel.brauche(Items.BUCKET) && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
 			fehlt.add(new Teil(Items.BUCKET, 3));
@@ -2762,7 +2762,7 @@ final class HolBot {
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
-		if (eisen && holen != null && stufe(p, "_pickaxe") >= 3 && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12) {
+		if (eisen && holen != null && stufe(p, "_pickaxe") >= 3 && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
 			plan.add(holen);
 			holen = null;
 		}
@@ -3403,6 +3403,12 @@ final class HolBot {
 
 	/** So lange gräbt er schon ohne Brustpanzer nach Erz (Ticks). */
 	private static int pech;
+
+	private static boolean schildZuerst(LocalPlayer p) {
+		return Durchspielen.an && pech > 20 * 60 * 2 && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
+				&& zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT)) > 0 && Werkbank.hat(p, Ofen::brennstoff)
+				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 8;
+	}
 
 	/** Mit Brustpanzer immer. Ohne erst, wenn er lange vergeblich gegraben hat und mit Schild, Schwert, Leben und Essen gut dasteht. */
 	static boolean hoehlenBereit(LocalPlayer p) {
@@ -4076,6 +4082,13 @@ final class HolBot {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			phase = Phase.SUCHEN;
+			return;
+		}
+		// Kaum Eisen hier und noch kein Schild: ein Stück reicht dafür, und mit Schild kann er in die Höhlen gehen
+		if (ohne && art == Art.ERZ && pech % 60 == 0 && schildZuerst(p)) {
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			fertig(mc, "Hier ist kaum Eisen. Ich baue mir zuerst einen Schild, dann schaue ich in die Höhlen.");
 			return;
 		}
 		Graben.vorsichtig = ohne && !hoehlenBereit(p);
