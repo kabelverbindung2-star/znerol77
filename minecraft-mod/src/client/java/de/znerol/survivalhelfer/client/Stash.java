@@ -49,6 +49,8 @@ final class Stash {
 	private static int einkaeufe, abstiege, bestellungen, runden;
 	private static long nachgesehen;
 	private static boolean vorabFertig;
+	/** Das Material ist ganz aufgebraucht: heiler Fels bleibt stehen, Löcher macht er mit irgendeinem Stein zu. */
+	private static boolean knapp;
 
 	// ------------------------------------------------------------------ Merken (je Welt)
 
@@ -193,6 +195,7 @@ final class Stash {
 		bestellungen = 0;
 		runden = 0;
 		vorabFertig = false;
+		knapp = false;
 		nachgesehen = 0;
 		fragt = false;
 		Einkauf.NICHT_DA.clear();
@@ -403,6 +406,9 @@ final class Stash {
 			if (passt(b, m, z.teil)) {
 				continue;
 			}
+			if (knapp && z.phase >= 1 && z.phase <= 3 && b.isCollisionShapeFullBlock(p.level(), welt(m, z))) {
+				continue; // für mehr reicht es nicht, der Fels hält auch
+			}
 			if (z.teil == Teil.LUFT && moebel.contains(BlockPos.asLong(z.x, z.h, z.z)) && (b.hasBlockEntity() || moebelBlock(b, m)
 					|| pfeiler.contains(BlockPos.asLong(z.x, z.h, z.z)) && passt(b, m, Teil.PFEILER))) {
 				continue; // da steht schon ein Möbel
@@ -410,7 +416,7 @@ final class Stash {
 			if (z.phase >= 1 && z.phase <= 3 && !Graben.offen(p.level(), welt(m, z)) && verdeckt(m, p, z, moebel)) {
 				continue; // dahinter kommt er nicht mehr, und zu sehen ist es auch nicht
 			}
-			if (kannFehlen(z.teil) && Griff.zaehlen(p, s -> stoff(s, m, z.teil)) == 0 || z.teil == Teil.FACKEL && licht) {
+			if (kannFehlen(z.teil) && Griff.zaehlen(p, s -> stoff(s, m, z.teil)) == 0 || z.teil == Teil.FACKEL && (licht || hat(p, Items.TORCH) + hat(p, Items.SOUL_TORCH) == 0)) {
 				continue;
 			}
 			l.add(z);
@@ -593,16 +599,19 @@ final class Stash {
 		for (Item i : stoffe(m, Teil.LICHT)) {
 			licht |= hat(p, i) >= 4;
 		}
-		if (bretter < holz && kisten > 0 && !HolBot.gesperrt(mc, "Holz für die Base")) {
+		if (!licht && kohle(p) == 0) {
+			holz += 12; // brennt er unten zu Holzkohle, statt oben lange nach Kohle zu suchen
+		}
+		if (bretter < holz && !HolBot.gesperrt(mc, "Holz für die Base")) {
 			plan.add(new Object[] {"Holz für die Base", "holz " + ((holz + 3) / 4)});
 		}
-		if (!licht) {
-			if (hat(p, Items.COAL) + hat(p, Items.CHARCOAL) >= 2) {
-				plan.add(new Object[] {"Fackeln für die Base", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, 8)), "Fackeln")});
-			} else if (!HolBot.gesperrt(mc, "Kohle für Licht")) {
-				plan.add(new Object[] {"Kohle für Licht", "kohle 3"});
-			}
+		if (!licht && kohle(p) >= 2) {
+			plan.add(new Object[] {"Fackeln für die Base", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.TORCH, 8)), "Fackeln")});
 		}
+	}
+
+	private static int kohle(LocalPlayer p) {
+		return hat(p, Items.COAL) + hat(p, Items.CHARCOAL);
 	}
 
 	private static final Teil[] BLOECKE = {Teil.WAND, Teil.DECKE, Teil.BODEN, Teil.BODEN2, Teil.SAEULE, Teil.PFEILER, Teil.LICHT};
@@ -744,12 +753,14 @@ final class Stash {
 		}
 		List<CraftPlan.Wunsch> w = new ArrayList<>();
 		Map<Item, Integer> noetig = new HashMap<>();
+		boolean dunkel = bedarf(m, p).containsKey(Teil.FACKEL) && hat(p, Items.TORCH) == 0 && plan(m).stream()
+				.noneMatch(z -> z.teil == Teil.LICHT && (hat(p, stoffe(m, Teil.LICHT).get(0)) > 0 || stoffe(m, Teil.LICHT).contains(p.level().getBlockState(welt(m, z)).getBlock().asItem())));
 		for (Map.Entry<Teil, Integer> e : bedarf(m, p).entrySet()) {
 			Teil t = e.getKey();
 			if (t == Teil.WERKBANK || t == Teil.OFEN || t == Teil.KISTE || t == Teil.FACKEL) {
 				Item i = stoffe(m, t).get(0);
-				int holz = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
-				int geht = t == Teil.KISTE ? Math.min(e.getValue(), hat(p, i) + holz / 8) : t == Teil.FACKEL ? hat(p, Items.COAL) + hat(p, Items.CHARCOAL) > 0 && holz > 1 ? 4 : 0 : t == Teil.WERKBANK && holz < 4 ? 0 : 1;
+				int holz = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) - (t != Teil.FACKEL && dunkel && kohle(p) == 0 ? 12 : 0);
+				int geht = t == Teil.KISTE ? Math.min(e.getValue(), hat(p, i) + Math.max(0, holz) / 8) : t == Teil.FACKEL ? hat(p, Items.COAL) + hat(p, Items.CHARCOAL) > 0 && holz > 1 ? 4 : 0 : t == Teil.WERKBANK && holz < 4 ? 0 : 1;
 				if (geht > hat(p, i)) {
 					w.add(new CraftPlan.Wunsch(i, geht));
 				}
@@ -761,10 +772,10 @@ final class Stash {
 			}
 		}
 		// Vier rohe Blöcke werden vier geschliffene, daraus Ziegel, daraus Fliesen
-		int roh = hat(p, Items.COBBLED_DEEPSLATE);
+		int roh = hat(p, Items.COBBLED_DEEPSLATE) - (w.stream().anyMatch(x -> x.item() == Items.FURNACE) ? 8 : 0);
 		for (Item i : new Item[] {Items.POLISHED_DEEPSLATE, Items.DEEPSLATE_BRICKS, Items.DEEPSLATE_TILES}) {
 			int fehlt = noetig.getOrDefault(i, 0) - hat(p, i);
-			int machen = Math.min((fehlt + 3) / 4 * 4, roh / 4 * 4);
+			int machen = Math.min((fehlt + 3) / 4 * 4, Math.max(0, roh) / 4 * 4);
 			if (fehlt > 0 && machen > 0 && (hat(p, i) < 8 || fehlt <= machen)) {
 				w.add(new CraftPlan.Wunsch(i, hat(p, i) + machen));
 				roh -= machen;
@@ -776,6 +787,17 @@ final class Stash {
 		}
 		if (!offen.isEmpty() && runden < 4 && !HolBot.gesperrt(mc, "Base ausbauen")) {
 			plan.add(new Object[] {"Base ausbauen", (Runnable) () -> HolBot.schrittStarten("Base ausbauen", new Bauen(false))});
+			return;
+		}
+		if (dunkel && kohle(p) == 0 && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) >= 3 && !HolBot.gesperrt(mc, "Holzkohle brennen")) {
+			plan.add(new Object[] {"Holzkohle brennen", (Runnable) () -> {
+				Ofen.holzkohle = 2;
+				HolBot.schmelzenMitOfen(p);
+			}});
+			return;
+		}
+		if (offen.stream().anyMatch(z -> z.teil == Teil.FACKEL) && !HolBot.gesperrt(mc, "Fackeln anbringen")) {
+			plan.add(new Object[] {"Fackeln anbringen", (Runnable) () -> HolBot.schrittStarten("Fackeln anbringen", new Bauen(false))});
 			return;
 		}
 		plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(offen.size()))});
@@ -1255,7 +1277,18 @@ final class Stash {
 				return null;
 			}
 			// Geht das Ausgesuchte aus, das Nächste, das er hat
-			return stoffe(m, t).stream().filter(i -> hat(p, i) > 0).findFirst().orElse(null);
+			Item rest = stoffe(m, t).stream().filter(i -> hat(p, i) > 0).findFirst().orElse(null);
+			if (rest != null) {
+				return rest;
+			}
+			knapp = true;
+			for (int i = 0; i < 36; i++) {
+				ItemStack s = p.getInventory().getItem(i);
+				if (Werkbank.bauBlock(s) && !s.is(Items.DIRT) && !s.is(Items.NETHERRACK)) {
+					return s.getItem();
+				}
+			}
+			return null;
 		}
 
 		private boolean erreichbar(ClientLevel level, LocalPlayer p, Merk m, Zelle z) {
