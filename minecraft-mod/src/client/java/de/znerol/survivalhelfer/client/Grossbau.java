@@ -846,19 +846,26 @@ final class Grossbau {
 			return b.getY() < p.getY() && p.getBoundingBox().move(0, -0.6, 0).intersects(new AABB(b));
 		}
 
-		/** Läuft Wasser oder Lava herein: die Quelle mit einem Stein zumachen. */
+		/** Unter ihm ist eine Höhle: Da braucht er erst wieder Boden. (Sein eigener Gang ist nur zwei tief.) */
+		private boolean loch(ClientLevel level, Stash.Merk m, BlockPos b) {
+			int h = b.getY() - mitte(m).getY();
+			return von(m) > 1 && h == von(m) - 1 && plan(level).bloecke.containsKey(b.subtract(mitte(m)).above()) && level.getBlockState(b).isAir() && level.getBlockState(b.below()).isAir()
+					&& level.getBlockState(b.below(2)).isAir();
+		}
+
+		/** Läuft Wasser oder Lava herein: die Quelle mit einem Stein zumachen. Löcher im Boden auch. */
 		private boolean dicht(Minecraft mc, LocalPlayer p, ClientLevel level, Stash.Merk m) {
 			if (ticks % 5 != 0 && zuerst == null) {
 				return false;
 			}
 			Vec3 a = p.getEyePosition();
-			if (zuerst == null || level.getFluidState(zuerst).isEmpty()) {
+			if (zuerst == null || !loch(level, m, zuerst) && level.getFluidState(zuerst).isEmpty()) {
 				zuerst = null;
 				BlockPos o = mitte(m);
 				for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-4, -3, -4), p.blockPosition().offset(4, 5, 4))) {
 					BlockState s = plan(level).bloecke.get(b.subtract(o));
 					var f = level.getFluidState(b);
-					if (s == null || f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || nirgends.contains(b)) {
+					if (s == null || !loch(level, m, b) && (f.isEmpty() || !f.isSource() && !f.is(net.minecraft.tags.FluidTags.LAVA)) || p.getBoundingBox().intersects(new AABB(b)) || Vec3.atCenterOf(b).distanceTo(a) > WEIT || nirgends.contains(b)) {
 						continue;
 					}
 					zuerst = b.immutable();

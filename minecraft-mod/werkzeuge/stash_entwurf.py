@@ -49,59 +49,65 @@ for (x,h,z) in list(g):
         if n not in g and not innen(*n):
             g[n]= WAND
 def saeule(z): return abs(z) in P
-# --- Boden
+def glut(x,z): pq(x,0,z,F)                 # Leuchtlinie im Boden
+# --- Boden: heller Laeufer zwischen zwei Leuchtlinien, dunkle Seiten, in der Mitte ein Stern im Lichtring
 for x in range(0,10):
     for z in range(0,L+1):
-        if x==0: s=F
-        elif x==1: s=M
-        elif x==2: s=D
-        elif x in(3,4): s=WS
-        elif x==5: s=PU
-        elif x==6: s=D if not saeule(z) else W
-        else: s=D if (x+z)%2 else DT
+        jm=8.5 if z<12 else 15.5; d=x+abs(z-jm)          # Abstand zur Mitte des Jochs
+        if x<=1: s=PU if d<=1.5 else DT
+        elif x==2: glut(x,z); continue
+        elif x==3: s=D
+        elif x==4: s=D
+        elif x<=6: s=D
+        else: s=DT
+        if saeule(z) and x<=1: s=WS if x else A
+        if x in(7,8) and (saeule(z) or x==7 and 0): s=D
         pq(x,0,z,s)
-        if x==1: pq(x,-1,z,F)
-for z in (8,9,15,16):
-    for x in (3,4): pq(x,0,z,F if (x+z)%2 else A)
-# Medaillon unter der Kuppel: Stern im Ring
-KREIS=['FFAWPD','FAWWPD','AWFPDD','WWPFD.','PPDD..','DDD...']
-for x in range(6):
-    for z in range(6):
-        k=KREIS[z][x]
-        if k=='.': continue
-        pq(x,0,z,{'F':F,'A':A,'W':WS,'P':PU,'D':D,'M':M}[k])
-        if k=='M': pq(x,-1,z,F)
-# --- Decke: Felder, Rippen, Stufen
+# Stern: vier lange und vier kurze Spitzen, aussen herum der Ring, zu den beiden Nischen je zwei Leuchtlinien
+for x in range(7):
+    for z in range(7):
+        r=(x*x+z*z)**.5; a,b=max(x,z),min(x,z)
+        if r>=5.5: 
+            if x>=5 and z==2 or 0: glut(x,z)
+            elif x>=5 and z<2: pq(x,0,z,DT)
+            elif x<=5 and z<=5: pq(x,0,z,D)
+            continue
+        if r>=4.45: glut(x,z); continue
+        if r==0: s=F
+        elif a==1: s=A
+        elif a+2*b<=4: s=WS
+        else: s=PU
+        pq(x,0,z,s)
+for x in (7,8):
+    glut(x,2)
+    for z in (0,1): pq(x,0,z,DT)
+# --- Decke: dunkles Gewoelbe, heller Rundbogen ueber jedem Saeulenpaar, dazwischen ein Lichtband im First
 for x in range(0,10):
     for z in range(0,L+1):
         t=top(x,z); kup=abs(z)<=4 and x<=4 and x+z<=6
         if kup: continue
         q=min(abs(z-i) for i in P)
-        s=V1 if (x+z)%2 else V2
-        if x==0: s=A
-        if q in(3,) and x in(2,4): s=F
-        if (3*x+5*z)%11==0 and x>1: s=F
-        if q in(3,) and x==1: s=G; pq(x,t+2,z,F)
-        pq(x,t+1,z,s)
-        if x in(8,7,5,3) : pq(x,t,z,stair(VS,'east',True))
+        pq(x,t+1,z,W if x==2 and z>5 and q>1 else V1)
+        if x in(8,7,5,3): pq(x,t,z,stair(VS,'east',True))
+        if x<=1 and z>5 and q>=2: pq(x,t+1,z,G if x else F); x and pq(x,t+2,z,F)
         if saeule(z):
-            pq(x,t+1,z,W); pq(x,t,z,WB if x else A)
-            if x in(8,7,5,3): pq(x,t-1,z,stair(QS,'east',True)); pq(x,t,z,W)
-            if x==0: pq(x,t-1,z,st('end_rod',facing='down'))
-for z in (8,9,15,16):
-    pq(0,13,z,st('end_rod',facing='down')); pq(4,12,z,st('end_rod',facing='down'))
-    pq(2,13,z,st('amethyst_cluster',facing='down'))
+            pq(x,t+1,z,W)
+for z in P:
+    pq(5,11,z,W); pq(5,12,z,W); pq(4,12,z,W); pq(4,11,z,stair(QS,'east',True))
+    pq(3,13,z,W); pq(3,12,z,stair(QS,'east',True)); pq(2,13,z,W); pq(1,13,z,slab(QS,'top')); pq(0,13,z,A)
+    pq(0,12,z,st('amethyst_cluster',facing='down') if z<19 else 'air')
+    pq(7,11,z,W); pq(7,10,z,stair(QS,'west',True)); pq(8,10,z,W)
 # --- Kuppel
 for x in range(0,6):
     for z in range(0,6):
         if not(abs(z)<=4 and x<=4 and x+z<=6): continue
         r=max(x,z); t=top(x,z)
-        pq(x,t+1,z,{4:W,3:V2 if (x+z)%2 else F,2:A,1:G,0:G}[r])
+        pq(x,t+1,z,{4:W,3:V2 if (x and z) else F,2:V1,1:G,0:G}[r])
         if r<=1: pq(x,t+2,z,F)
         # Kanten der Stufen: Licht in den Ecken
 # Seitenflaechen der Kuppel
 for (x,h,z),s in list(g.items()):
-    if abs(x)<=5 and abs(z)<=5 and h>=14 and s==WAND: g[(x,h,z)]={14:W,15:V2,16:A,17:D}.get(h,W)
+    if abs(x)<=5 and abs(z)<=5 and h>=14 and s==WAND: g[(x,h,z)]={14:W,15:V2,16:W,17:V1}.get(h,W)
 for a in range(-3,4):
     if abs(a) in (1,3): 
         px(4,14,a,stair(QS,'east',True)); p(a,14,4,stair(QS,'south',True)); p(a,14,-4,stair(QS,'north',True))
@@ -111,29 +117,26 @@ for z in range(0,L+1):
         if h<=top(9,z): pq(10,h,z,WAND)
 # Galerie
 for z in range(0,L+1):
-    pq(6,5,z,A if not saeule(z) else W)
-    pq(5,5,z,stair(QS,'east',True))
-    pq(7,5,z,WS); pq(8,5,z,WS if z%2 else F)
+    pq(6,5,z,W)
+    pq(5,5,z,stair('purpur','east',True))
+    pq(7,5,z,WS); pq(8,5,z,F if min(abs(z-i) for i in P) in(2,3) or z<5 and z%2==0 else WS)
     pq(9,5,z,S if z>5 else WS)
     pq(6,6,z,'purple_stained_glass_pane')
-for z in (0,3,7,10,14): pq(5,4,z,st('end_rod',facing='down'))
-# Saeulen
+    pq(6,11,z,W)                                       # Balken unter dem Gewoelbe
+for z in (8,9,15,16): pq(6,4,z,st('end_rod',facing='down'))
+# Saeulen: zwei tief, vom Boden bis zum Bogen, mit Fuss und Kapitell; dazwischen Rundboegen
 for z in P:
-    zz=[z]
     for h in range(1,12):
-        if h==5: continue
-        if h<=10: pq(6,h,z,PI if h not in(1,6) else W)
+        if h<=10: pq(6,h,z,W if h in(5,) else PI)
+        if h<=10: pq(5,h,z,PI if h not in(1,5) else (W if h==1 else A))
         if h<=9: pq(9,h,z,PI)
-    pq(5,1,z,stair(QS,'east')); pq(5,4,z,stair(QS,'east',True)); pq(5,5,z,F); pq(5,6,z,stair(QS,'east')); 
-    for h in (2,3): pq(5,h,z,st('end_rod',facing='up' if h==2 else 'down'))
-    pq(5,10,z,stair(QS,'east',True))
+    pq(4,1,z,stair(QS,'east')); pq(4,5,z,stair(QS,'east',True)); pq(4,10,z,stair(QS,'east',True)); pq(4,11,z,W)
     for d,f in ((1,'north'),(-1,'south')):
         if abs(z+d)<=L:
-            pq(6,4,z+d,stair(QS,f,True)); pq(6,11,z+d,stair(QS,f,True))
+            pq(6,1,z+d,stair(QS,f)); pq(5,1,z+d,stair(QS,f))
+            pq(6,4,z+d,stair(QS,f,True)); pq(6,4,z+2*d,slab(QS,'top'))
+            pq(6,10,z+d,stair(QS,f,True))
             pq(9,9,z+d,stair(QS,f,True))
-    for x in (7,8): pq(x,4,z,stair(QS,'east' if x==8 else 'west',True))
-for z in range(0,L+1):
-    pass
 # --- Kisten
 DO=0
 def kiste(x,h,z,f,t): p(x,h,z,st('chest',facing=f,type=t))
@@ -151,9 +154,9 @@ for z in range(6,L):
 # --- Vierung: Nischen unten, Fenster oben
 for z in range(0,5):
     for h in (1,2,3,4): pq(10,h,z,D if h in(1,4) else PU)
-    for h in (6,7,8,9): pq(10,h,z,(G if (z in(1,2,3) or h in(7,8)) and z<4 else A)); 
+    for h in (6,7,8,9): pq(10,h,z,W if z==4 or z==3 and h==9 else (M if z==0 else G))
     for h in (6,7,8,9):
-        if g[(10,h,z)]==G: pq(11,h,z,F)
+        if g[(10,h,z)] in(G,M): pq(11,h,z,F)
 for z in range(0,5): pq(9,5,z,WS)
 # Gamble (Westen): zwei Dropper, der Knopf in der Mitte loest beide aus
 for z in (-1,1): p(-10,2,z,st('dropper',facing='east'))
@@ -179,29 +182,29 @@ for z in (-4,4):
 for z in range(-3,4): p(9,4,z,slab(QS,'top') if z%3 else st('amethyst_cluster',facing='down'))
 # --- Leuchter
 for h in (17,16,15): p(0,h,0,st('iron_chain',axis='y'))
-KR={14:0,13:1,12:2,11:2,10:1,9:0}
-for h,r in KR.items():
-    for x in range(-2,3):
-        for z in range(-2,3):
-            if abs(x)+abs(z)<=r: p(x,h,z,F if (x,z)==(0,0) and h in(10,11,12,13) else (G if abs(x)+abs(z)==r and r==2 and x and z else A))
 def cl(x,h,z,f):
     if g.get((x,h,z))=='air': p(x,h,z,st('amethyst_cluster',facing=f))
+R4=(('east',1,0),('west',-1,0),('south',0,1),('north',0,-1))
+for h in (14,13,12): p(0,h,0,st('iron_chain',axis='y'))
+for h,s in ((11,A),(10,F),(9,A)): p(0,h,0,s)
 cl(0,8,0,'down')
-for h in (12,11,13,10):
-    r=KR[h]+1
-    cl(r,h,0,'east'); cl(-r,h,0,'west'); cl(0,h,r,'south'); cl(0,h,-r,'north')
-for x in(1,-1):
-    for z in (1,-1): p(x,10,z,st('end_rod',facing='down')); p(x,13,z,st('end_rod',facing='up'))
+for f,dx,dz in R4:
+    for i in (1,2): p(dx*i,11,dz*i,st('end_rod',facing=f))
+    p(3*dx,11,3*dz,A); cl(3*dx,10,3*dz,'down'); cl(3*dx,12,3*dz,'up'); cl(dx,9,dz,f)
+    for s in (1,-1): p(3*dx+s*dz,11,3*dz+s*dx,slab(QS,'top')); p(2*dx+s*dz,11,2*dz+s*dx,slab(QS,'top'))
+for x in (2,-2):
+    for z in (2,-2): p(x,11,z,F); p(x,10,z,st('end_rod',facing='down')); cl(x,12,z,'up')
 # --- Grosse Treppe und Balkon im Sueden
 for z in (17,18,19):
     for x in range(0,6): px(x,5,z,WS if (x+z)%2 else C)
 for x in range(0,3): px(x,6,17,'purple_stained_glass_pane')
-for x in range(0,6): px(x,5,17,A) 
+for x in range(0,6): px(x,5,17,W)
+for x in range(0,3): px(x,5,16,stair(QS,'south',True))
 for x in (3,4,5):
     for i in range(5):
         z=12+i; h=1+i
         px(x,h,z,stair(QS if x!=4 else 'purpur','south'))
-        for k in range(1,h): px(x,k,z,WB if x!=3 else W)
+        for k in range(1,h): px(x,k,z,DT if k<h-1 else W)
         for k in range(h+1,h+4): px(x,k,z,'air')
 for i in range(5): 
     px(2,1+i,12+i,'air')
@@ -209,6 +212,8 @@ px(5,6,17,'air'); px(4,6,17,'air'); px(3,6,17,'air')
 for z in (17,18,19): px(6,6,z,'air')
 px(6,6,19,'air')
 for h in range(6,10): px(6,h,19,PI)
+for x,z in ((5,11),(4,12),(5,18),(6,18),(4,19)):      # Saeulenfuss weg, wo Treppe und Kabine Platz brauchen
+    if g[(x,1,z)].startswith('smooth_quartz_stairs') and z!=12: px(x,1,z,'air')
 # unter dem Balkon: Auto-Regear. Notenblock -> Beobachter -> Redstone ueber den Werfern -> Ruestung
 for x in range(0,3):
     for h in range(1,5): px(x,h,20,A if x==2 or h==4 else W)
@@ -219,19 +224,20 @@ for h in (1,2):
 p(0,3,19,F)
 for x in (-1,0,1): p(x,3,20,'redstone_wire'); p(x,3,21,W); p(x,4,20,W)
 p(-1,3,19,'redstone_wire'); p(1,3,19,'redstone_wire')
-p(1,3,18,st('observer',facing='north')); p(1,3,17,'note_block'); p(-1,3,18,F); 
+p(1,3,18,st('observer',facing='north')); p(1,3,17,'note_block'); p(-1,3,18,F); p(-1,3,17,A)
 px(2,3,19,A); px(2,3,18,stair(QS,'south',True)); px(2,1,19,st('ender_chest',facing='north'))
-p(0,0,19,A); p(0,4,17,st('end_rod',facing='down'))
+p(0,0,19,A); px(1,0,19,M); p(0,4,17,st('end_rod',facing='down'))
 # --- Rosette im Sueden und Norden
 def rosette(z,mh,R=3):
     d=1 if z>0 else -1
     for x in range(-R-1,R+2):
         for h in range(mh-R-1,mh+R+2):
-            r=((x*x)+(h-mh)**2)**.5
+            r=((x*x)+(h-mh)**2)**.5; a,b=max(abs(x),abs(h-mh)),min(abs(x),abs(h-mh))
             if r<=R+.3:
-                s=D if (x==0 or h==mh or abs(x)==abs(h-mh)) and r>1.1 and r<R-.3 else (M if r<1.6 or R-.8<r else G)
+                s=A if a==0 else (M if a+b<=R-1 else G)
                 p(x,h,z,s); p(x,h,z+d,F)
-            elif r<=R+1.2: p(x,h,z,A)
+            elif r<=R+1.2: p(x,h,z,W)
+    p(0,mh,z-d,st('amethyst_cluster',facing='north' if d>0 else 'south'))
 rosette(20,10,3); 
 rosette(-20,11,2)
 # --- Aquarium im Norden
@@ -240,7 +246,7 @@ for x in range(-5,6):
         for z in (-19,-18):
             if abs(x)<=4 and h<=6: p(x,h,z,'water')
             else: p(x,h,z,W if h<7 else A)
-        if abs(x)<=4 and h<=6: p(x,h,-17,'glass'); p(x,h,-20,F if (x+h)%2 else 'light_blue_stained_glass'); p(x,h,-21,F); 
+        if abs(x)<=4 and h<=6: p(x,h,-17,'glass'); p(x,h,-20,'light_blue_stained_glass'); p(x,h,-21,F); 
         else: p(x,h,-17,PI if h<7 else A)
 for x in range(-4,5):
     p(x,0,-19,F if x%2 else C); p(x,0,-18,C if x%2 else F); p(x,7,-18,F if x%2==0 else A); p(x,7,-19,F if x%2==0 else A)

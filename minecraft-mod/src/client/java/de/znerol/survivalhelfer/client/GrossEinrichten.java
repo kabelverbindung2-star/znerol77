@@ -371,7 +371,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 				for (int x = 8; x <= (aus && z <= 3 ? 9 : 8); x++) {
 					BlockPos b = w(x, 0, z);
 					BlockState s = level.getBlockState(b);
-					if ((x == 9 || z >= -2) && !leer(level, b) && !s.is(Blocks.POLISHED_DEEPSLATE) && !s.is(Blocks.DEEPSLATE_TILES) && (hat(p, Items.POLISHED_DEEPSLATE) || hat(p, Items.DEEPSLATE_TILES)) && ziel(b)) {
+					BlockState soll = plan.bloecke.get(b.subtract(o));
+					if ((x == 9 || z >= -2) && !leer(level, b) && !(soll != null && s.is(soll.getBlock())) && !s.is(Blocks.POLISHED_DEEPSLATE) && !s.is(Blocks.DEEPSLATE_TILES) && (hat(p, Items.POLISHED_DEEPSLATE) || hat(p, Items.DEEPSLATE_TILES)) && ziel(b)) {
 						graben(mc, p, level, b);
 						return true;
 					}
