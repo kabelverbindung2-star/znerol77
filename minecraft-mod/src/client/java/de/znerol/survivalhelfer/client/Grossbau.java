@@ -442,14 +442,19 @@ final class Grossbau {
 		}
 		// Nur, was auch hineinpasst; den Rest holt er, wenn das verbaut ist
 		int frei = platz(p) - (machen.isEmpty() ? 1 : 4);
+		Einkauf.Wunsch teil = null;
 		for (java.util.Iterator<Einkauf.Wunsch> it = l.iterator(); it.hasNext();) {
 			Einkauf.Wunsch w = it.next();
 			int st = (w.anzahl() - Griff.zaehlen(p, s -> s.is(w.item())) + 63) / 64;
 			if (st > frei) {
 				it.remove();
+				teil = teil == null && frei > 0 ? new Einkauf.Wunsch(w.item(), (Griff.zaehlen(p, s -> s.is(w.item())) / 64 + frei) * 64, w.hoechstens()) : teil;
 			} else {
 				frei -= st;
 			}
+		}
+		if (l.isEmpty() && teil != null) {
+			l.add(teil); // wenigstens so viel, wie noch hineinpasst
 		}
 		if (!l.isEmpty()) {
 			log("Band {}: kauft {}", m.band, l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList());
@@ -620,14 +625,16 @@ final class Grossbau {
 	private static LinkedHashMap<BlockPos, BlockPos> umgebung(ClientLevel level, Stash.Merk m, BlockPos start0) {
 		BlockPos start = start0;
 		LinkedHashMap<BlockPos, BlockPos> da = new LinkedHashMap<>();
-		if (!fuss(level, start)) {
+		if (!fuss(level, start) || !HolBot.frei(level, start.above())) {
 			BlockPos s = start; // er steht am Rand einer Kette, Stufe …
-			start = Direction.Plane.HORIZONTAL.stream().map(s::relative).filter(n -> begehbar(level, n)).findFirst().orElse(start.above());
+			Vec3 ich = Minecraft.getInstance().player.position();
+			start = Direction.Plane.HORIZONTAL.stream().map(s::relative).filter(n -> begehbar(level, n)).min(Comparator.comparingDouble(n -> Vec3.atBottomCenterOf(n).distanceToSqr(ich))).orElse(start.above());
+			da.put(start0, start0); // erst einmal dort hinüber, dann weiter
 		}
 		BlockPos o = mitte(m);
 		Bauplan pl = plan(level);
 		ArrayDeque<BlockPos> q = new ArrayDeque<>();
-		da.put(start, start);
+		da.put(start, start0);
 		q.add(start);
 		while (!q.isEmpty() && da.size() < 5000) {
 			BlockPos b = q.poll();
@@ -874,6 +881,17 @@ final class Grossbau {
 				}
 				offen.keySet().removeAll(nirgends);
 			}
+			if (raus != null) {
+				HolBot.tastenLos(mc);
+				BlockPos r = raus;
+				if (HolBot.frei(level, r) || ++rausTicks > 100) {
+					raus = null;
+					Sicht.loslassen(mc);
+				} else {
+					Sicht.durch(mc, p, r, 50F, r::equals);
+				}
+				return null;
+			}
 			if (hoch != Integer.MIN_VALUE) {
 				hoch(mc, p, level);
 				return null;
@@ -925,7 +943,8 @@ final class Grossbau {
 			return bauen(mc, p, level, m);
 		}
 
-		private int hoch = Integer.MIN_VALUE, hochTicks;
+		private int hoch = Integer.MIN_VALUE, hochTicks, festMal, rausTicks;
+		private BlockPos festBei, raus;
 
 		/** Hat er sich selbst eingebaut? Dann hebt er sich mit einem Stein unter den Füßen heraus. */
 		private boolean eingebaut(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<BlockPos, BlockPos> u) {
@@ -1259,6 +1278,15 @@ final class Grossbau {
 			if (!material || getan == 0) {
 				runde++;
 			}
+			if (material) {
+				Map<String, Integer> f = new java.util.TreeMap<>();
+				offen(level, m, von(m), false).values().stream().filter(s -> stapel(p, s) == null).forEach(s -> f.merge(name(s.getBlock().asItem()), 1, Integer::sum));
+				log("fehlt: {}, Käufe {}, gebastelt {}, Platz {}, gesetzt {}", f, kaeufe, bastelt, platz(p), getan);
+				if (getan > 0) { // es geht voran: dann darf er auch wieder einkaufen und basteln
+					kaeufe = Math.min(kaeufe, 6);
+					bastelt = 0;
+				}
+			}
 			return ende(mc, material ? "Mir fehlt noch Material." : "Dieses Stück ist verkleidet.");
 		}
 
@@ -1395,6 +1423,23 @@ final class Grossbau {
 				weg.clear();
 				steht = 0;
 				HolBot.tastenLos(mc);
+				// Dreimal an derselben Stelle: Da steht etwas Dünnes im Weg (Leuchtstab, Kette), das muss kurz heraus
+				festMal = p.blockPosition().equals(festBei) ? festMal + 1 : 1;
+				festBei = p.blockPosition();
+				if (festMal >= 3) {
+					festMal = 0;
+					Vec3 zu = Vec3.atBottomCenterOf(n).subtract(p.position());
+					Direction d2 = Direction.getApproximateNearest(zu.x, 0, zu.z);
+					for (BlockPos b : new BlockPos[] {festBei, festBei.above(), festBei.relative(d2), festBei.relative(d2).above()}) {
+						BlockState s = level.getBlockState(b);
+						if (!HolBot.frei(level, b) && s.getFluidState().isEmpty() && !s.hasBlockEntity() && !s.isCollisionShapeFullBlock(level, b)) {
+							raus = b;
+							rausTicks = 0;
+							log("macht sich frei: {} bei {}", s.getBlock(), b.subtract(o).toShortString());
+							return;
+						}
+					}
+				}
 				if (tunnel) {
 					tunnel = false;
 					tunnelFehler++;
