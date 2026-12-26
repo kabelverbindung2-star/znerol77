@@ -79,6 +79,7 @@ final class Reise {
 		final int bloecke;
 		/** Wassereimer dabei (und er verdampft hier nicht): er darf von Klippen springen. */
 		final boolean mlg;
+		private final List<Zone> zonen;
 		private final double lavaKosten;
 		final List<ItemStack> werkzeug;
 		final Map<Long, Integer> sperren;
@@ -119,6 +120,8 @@ final class Reise {
 			this.mlg = p.level().dimension() != net.minecraft.world.level.Level.NETHER && p.getHealth() > 6 + 4 * Lernen.gefahr("fall") && Lernen.gefahr("fall") < 2 && !p.isInWater()
 					&& Einstellungen.MLG_AB.wert() <= 8 && Werkbank.hat(p, s -> s.is(net.minecraft.world.item.Items.WATER_BUCKET));
 			this.sperren = new HashMap<>(SPERREN);
+			ZONEN.removeIf(z0 -> System.currentTimeMillis() > z0.bis || z0.mitte.closerThan(start, z0.radius * 0.5));
+			this.zonen = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? List.copyOf(ZONEN) : List.of();
 			Map<Long, Integer> gelernt = new HashMap<>();
 			Lernen.wege(gelernt);
 			gelernt.forEach((k, v) -> sperren.merge(k, v, Integer::sum));
@@ -201,6 +204,12 @@ final class Reise {
 				}
 			}
 			Integer s = sperren.get(BlockPos.asLong(x, y, z));
+			for (Zone z0 : zonen) {
+				if (z0.mitte.distToCenterSqr(x + 0.5, y + 0.5, z + 0.5) < z0.radius * z0.radius) {
+					k += 7;
+					break;
+				}
+			}
 			return s == null ? k : k + s;
 		}
 
@@ -571,6 +580,17 @@ final class Reise {
 	/** Zellen, um die er aus Erfahrung einen Bogen macht ({@link Lernen}): auch nicht quer darüber abkürzen. */
 	private static java.util.Set<Long> GELERNT = java.util.Set.of();
 	private static final Map<Long, Integer> SPERREN = new HashMap<>();
+
+	/** Hier lieber außen herum: ein Monster-Spawner oder ein Haufen Monster, vor dem er gerade geflohen ist. */
+	private record Zone(BlockPos mitte, double radius, long bis) {
+	}
+
+	private static final List<Zone> ZONEN = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+	static void meiden(BlockPos mitte, double radius, int ticks) {
+		ZONEN.removeIf(z0 -> z0.mitte.closerThan(mitte, 6));
+		ZONEN.add(new Zone(mitte.immutable(), radius, System.currentTimeMillis() + ticks * 50L));
+	}
 	private static String was = "";
 	static boolean fehltBau;
 

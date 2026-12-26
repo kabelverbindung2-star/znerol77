@@ -148,6 +148,9 @@ final class Gesehen {
 				}
 				if (merken != null && wichtig(s)) {
 					merken.put(m.asLong(), Boolean.TRUE);
+					if (s.is(Blocks.SPAWNER) && level.dimension() == Level.OVERWORLD) {
+						Reise.meiden(m, 10, 20 * 60 * 10); // da kommen immer neue heraus
+					}
 					if (s.is(Blocks.LAVA) && level.dimension() == Level.OVERWORLD) {
 						Durchspielen.lavaGesehen(level, m.immutable());
 					}

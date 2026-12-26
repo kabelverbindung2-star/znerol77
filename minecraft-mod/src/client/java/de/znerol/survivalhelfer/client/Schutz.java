@@ -29,7 +29,7 @@ final class Schutz {
 	private Schutz() {
 	}
 
-	private enum Stufe { HIN, MAUERN, RUNTER, DECKEL, WARTEN, AUF, AUFBRECHEN }
+	private enum Stufe { HIN, MAUERN, RUNTER, DECKEL, WARTEN, AUF, AUFBRECHEN, TUNNEL }
 
 	private static boolean laeuft;
 	private static Stufe stufe;
@@ -337,6 +337,8 @@ final class Schutz {
 		tiefe = 3;
 		hin = null;
 		fitSeit = 0;
+		tunnelZu = false;
+		tunnelFrei = null;
 		stufe = Stufe.RUNTER;
 		loch = p.blockPosition();
 		startY = p.getBlockY();
@@ -360,6 +362,7 @@ final class Schutz {
 			case DECKEL -> deckel(mc, p);
 			case WARTEN -> warten(mc, p);
 			case AUF -> auf(mc, p);
+			case TUNNEL -> tunnel(mc, p);
 		};
 	}
 
@@ -562,6 +565,14 @@ final class Schutz {
 			boolean heilt = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen);
 			fitSeit = fit ? fitSeit + 1 : 0;
 			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
+			// Oben warten mehrere: nicht zu ihnen hinaus, sondern unter der Erde von ihnen weg graben
+			if (fit && fitSeit > 20 && ticks % 10 == 5 && !tunnelZu && HolBot.unterErde(p) && tunnelRichtung(p)) {
+				stufe = Stufe.TUNNEL;
+				ticks = 0;
+				tunnelAb = p.blockPosition();
+				HolBot.melden("Da warten noch welche auf mich. Ich grabe mich auf der anderen Seite heraus.", false);
+				return null;
+			}
 			// Wieder gesund und bewaffnet: nicht ewig warten, sondern hinaus und kämpfen
 			if (ticks > 20 * (fit ? 0 : heilt ? 75 : 20) && (ticks > 20 * 60 * (heilt ? 4 : 1) || waffe && fitSeit > 20 * 20 || ticks % 10 == 0 && obenFrei(p))) {
 				stufe = hin != null ? Stufe.AUFBRECHEN : Stufe.AUF;
@@ -576,6 +587,98 @@ final class Schutz {
 		}
 		return null;
 	}
+
+	private static Direction tunnelHin;
+	private static BlockPos tunnelAb;
+	/** Der Tunnel ging nicht (Wasser, Lava, zu hart): dann doch der alte Weg. */
+	private static boolean tunnelZu;
+
+	/** Wohin graben? Weg von den Monstern, die er hört, durch festen Stein. false = es wartet höchstens einer oder es geht nirgends. */
+	private static boolean tunnelRichtung(LocalPlayer p) {
+		Vec3 summe = Vec3.ZERO;
+		int n = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(12, 8, 12), x -> x instanceof Enemy && x.isAlive()
+				&& !(x instanceof net.minecraft.world.entity.monster.EnderMan m && !Endermen.boese(m)))) {
+			summe = summe.add(e.position());
+			n++;
+		}
+		if (n < 2) {
+			return false;
+		}
+		BlockPos wo = BlockPos.containing(summe.scale(1.0 / n));
+		Reise.meiden(wo, 11, 20 * 60 * 5);
+		Vec3 weg = p.position().subtract(summe.scale(1.0 / n)).multiply(1, 0, 1);
+		tunnelHin = null;
+		double best = -1e9;
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			boolean geht = true;
+			for (int i = 1; i <= 2 && geht; i++) {
+				geht = grabbar(p.level(), p.blockPosition().relative(d, i)) && grabbar(p.level(), p.blockPosition().relative(d, i).above());
+			}
+			double w = d.getStepX() * weg.x + d.getStepZ() * weg.z;
+			if (geht && w > best) {
+				best = w;
+				tunnelHin = d;
+			}
+		}
+		return tunnelHin != null;
+	}
+
+	/** Fester Stein oder Erde, nichts Flüssiges daneben. */
+	private static boolean grabbar(Level level, BlockPos b) {
+		BlockState s = level.getBlockState(b);
+		if (s.isAir() || !s.getFluidState().isEmpty() || s.hasBlockEntity() || s.getBlock() instanceof FallingBlock || s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5) {
+			return false;
+		}
+		for (Direction d : Direction.values()) {
+			if (!level.getFluidState(b.relative(d)).isEmpty() || d == Direction.UP && level.getBlockState(b.above()).getBlock() instanceof FallingBlock) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Zwei hoch geradeaus, bis er weit genug weg ist oder in eine Höhle kommt. Hinter ihm ist alles zu, da kommt keiner nach. */
+	private static Boolean tunnel(Minecraft mc, LocalPlayer p) {
+		BlockPos fuss = p.blockPosition(), vor = fuss.relative(tunnelHin);
+		boolean weit = fuss.distManhattan(tunnelAb) >= 14;
+		boolean offen = p.level().getBlockState(vor).isAir() && p.level().getBlockState(vor.above()).isAir();
+		if (weit || offen && !vor.equals(tunnelFrei) || feindNah(p, 6)) {
+			return aufgeben(mc); // da: normal weiter
+		}
+		if (offen) {
+			Sicht.loslassen(mc);
+			if (ticks > 60) {
+				return aufgeben(mc);
+			}
+			HolBot.gehe(mc, p, Vec3.atBottomCenterOf(vor), false);
+			return null;
+		}
+		for (BlockPos b : new BlockPos[] {vor.above(), vor}) {
+			if (p.level().getBlockState(b).isAir()) {
+				continue;
+			}
+			if (!grabbar(p.level(), b) || ticks > 20 * 15) {
+				Sicht.loslassen(mc);
+				tunnelZu = true;
+				if (fuss.distManhattan(tunnelAb) >= 5) {
+					return aufgeben(mc);
+				}
+				stufe = Stufe.WARTEN;
+				ticks = 0;
+				return null;
+			}
+			tunnelFrei = vor;
+			HolBot.besteWerkzeug(p, p.level().getBlockState(b));
+			BlockPos zb = b;
+			Sicht.durch(mc, p, b, 22F, x -> x.equals(zb) || x.equals(vor.above()));
+			return null;
+		}
+		return null;
+	}
+
+	/** Diese Stelle hat er selbst freigegraben (und nicht eine Höhle gefunden). */
+	private static BlockPos tunnelFrei;
 
 	/** Kein Monster in der Nähe des Lochs? Im Dunkeln sieht man sie nicht, aber man hört sie. */
 	private static boolean obenFrei(LocalPlayer p) {
