@@ -2495,7 +2495,7 @@ final class HolBot {
 		}
 		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
 		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 6 && !sichtbareKohle(p).isEmpty()) {
-			plan.add(new Object[] {"Kohle (fürs Schmelzen später)", "kohle 6"});
+			plan.add(new Object[] {KOHLE_NEBENBEI, "kohle 6"});
 		}
 		// Bevor es lange unter die Erde geht: genug Essen und Holz (für Stöcke, Werkbank) mitnehmen
 		if (picke >= 2 && (picke < 4 || stufe(p, "_chestplate") < 3)
@@ -2677,6 +2677,8 @@ final class HolBot {
 			return "geht in eine andere Gegend";
 		}
 	}
+
+	private static final String KOHLE_NEBENBEI = "Kohle (fürs Schmelzen später)";
 
 	private static List<BlockPos> sichtbareKohle(LocalPlayer p) {
 		List<BlockPos> l = new ArrayList<>();
@@ -3003,6 +3005,13 @@ final class HolBot {
 				return;
 			} else if (art == Art.ERZ || steinSuche) {
 				grabenStarten(mc, p);
+			} else if (fortschritt && KOHLE_NEBENBEI.equals(fortSchritt)) {
+				// Die Kohle nimmt er nur mit, weil er gerade welche sieht: dafür nicht weiter durch die Gegend laufen
+				if (abgebaut > 0) {
+					fertig(mc, "Fertig: Die Kohle hier habe ich.");
+				} else {
+					stoppen(mc, "Gestoppt: An die Kohle komme ich nicht heran.");
+				}
 			} else if (sammelName.equals("Holz") && ausgrabenStarten(mc, p, level)) {
 				erkundet = 0; // Bäume gibt es nur oben
 			} else if (erkundet < maxErkunden()) {
