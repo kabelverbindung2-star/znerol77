@@ -3446,6 +3446,12 @@ final class HolBot {
 		BlockPos ziel = hoehlenPlan.tief;
 		hoehlenPlan = null;
 		hoehlenLeer++;
+		if (ziel == null) {
+			Durchspielen.hoehleLeer(Minecraft.getInstance(), p.blockPosition());
+			for (BlockPos w : HOEHLEN_WAR) {
+				Durchspielen.hoehleLeer(Minecraft.getInstance(), w);
+			}
+		}
 		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe) : null;
 		if (gemerkt != null) {
 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);

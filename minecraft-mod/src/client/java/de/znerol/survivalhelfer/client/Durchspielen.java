@@ -63,6 +63,8 @@ final class Durchspielen {
 		List<int[]> lohen = new ArrayList<>();
 		/** Höhlen, in die er ohne Rüstung nicht hineinwollte. Mit Brustpanzer holt er sich dort das Eisen. */
 		List<int[]> hoehlen = new ArrayList<>();
+		/** Stellen in Höhlen, an denen er schon war: dort ist nichts mehr zu holen. */
+		List<int[]> hoehlenLeer = new ArrayList<>();
 		/** Eisen, Gold und Diamanten, die er im Vorbeigehen gesehen hat. */
 		List<int[]> erze = new ArrayList<>();
 		/** Lavaseen, die er unterwegs gesehen hat (für Obsidian). */
@@ -126,7 +128,7 @@ final class Durchspielen {
 		if (m.hoehlen == null) {
 			m.hoehlen = new ArrayList<>();
 		}
-		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.hoehlenBereit(mc.player) && b.closerThan(mc.player.blockPosition(), 14)) {
+		if (m.hoehlen.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || m.hoehlenLeer != null && m.hoehlenLeer.stream().anyMatch(x -> ort(x).closerThan(b, 14)) || mc.player != null && HolBot.hoehlenBereit(mc.player) && b.closerThan(mc.player.blockPosition(), 14)) {
 			return; // kennt er schon, oder er ist gerade selbst dort und schaut sich um
 		}
 		m.hoehlen.add(ort(b));
@@ -188,6 +190,25 @@ final class Durchspielen {
 			}
 		}
 		return false;
+	}
+
+	/** Hier hat er sich umgesehen und nichts mehr gefunden: nicht noch einmal herkommen. */
+	static void hoehleLeer(Minecraft mc, BlockPos b) {
+		Merk m = merk(mc);
+		if (!an || m.hoehlen == null) {
+			return;
+		}
+		m.hoehlen.removeIf(x -> ort(x).closerThan(b, 14));
+		if (m.hoehlenLeer == null) {
+			m.hoehlenLeer = new ArrayList<>();
+		}
+		if (m.hoehlenLeer.stream().noneMatch(x -> ort(x).closerThan(b, 6))) {
+			m.hoehlenLeer.add(ort(b));
+			if (m.hoehlenLeer.size() > 80) {
+				m.hoehlenLeer.remove(0);
+			}
+			speichern();
+		}
 	}
 
 	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
