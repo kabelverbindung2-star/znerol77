@@ -516,6 +516,10 @@ final class HolBot {
 		if (w.equals("stop") || w.equals("stopp") || w.equals("aus")) {
 			boolean liste = !Auftraege.leer();
 			Auftraege.leeren();
+			if (KreativBau.laeuft()) {
+				KreativBau.stoppen(mc);
+				return "Bauen gestoppt. Mit !baue eine Stash baut er eine neue.";
+			}
 			if (!aktiv && weiterIn > 0) {
 				return "Modus \"Immer besser werden\" gestoppt.";
 			}

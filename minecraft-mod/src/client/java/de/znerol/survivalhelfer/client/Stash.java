@@ -168,7 +168,10 @@ final class Stash {
 		if (!Erlaubt.hier(mc)) {
 			return Erlaubt.warumNicht(mc);
 		}
-		if (mc.player.isCreative() || mc.player.isSpectator()) {
+		if (mc.player.isCreative()) {
+			return KreativBau.starten(mc, s);
+		}
+		if (mc.player.isSpectator()) {
 			return "Der Hol-Bot geht nur im Überleben-Modus.";
 		}
 		Merk m = merk(mc);

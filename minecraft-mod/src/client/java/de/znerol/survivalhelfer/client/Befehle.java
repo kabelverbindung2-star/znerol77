@@ -27,6 +27,7 @@ final class Befehle {
 			{"!haus bewohner", "holt einen Dorfbewohner aus dem nächsten Dorf nach Hause (im Boot an der Leine) und baut einen Zaun und einen Arbeitsblock dazu"},
 			{"!haus dorf", "sucht ein Dorf und baut das Haus daneben (die Häuser der Dorfbewohner bleiben ganz)"},
 			{"!haus zaubern", "baut einen Zaubertisch ins Haus und verzaubert deine gute Ausrüstung"},
+			{"!baue eine Stash", "im Kreativ-Modus: baut in etwa 7 Minuten eine riesige, schöne Stash (168 Doppelkisten, Auto-Regear, Pearl-Platz, Gamble, Aquarium)"},
 			{"!baue eine sichere Base mit 100 Mio", "baut eine versteckte Base tief unter der Erde (einfach, schöne oder sichere), kauft auf Servern mit Shop das Material"},
 			{"!hol befehle / wo ist meine Base", "was der Server kann, wo die Base ist"},
 			{"!haus neu", "vergisst das alte Haus und baut woanders ein neues"},
