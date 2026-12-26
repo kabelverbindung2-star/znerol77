@@ -509,7 +509,9 @@ final class Reise {
 			return new Art(FREI, false, 0, false, s.canBeReplaced());
 		}
 		boolean gefaehrlich = s.is(Blocks.MAGMA_BLOCK) || s.is(Blocks.CACTUS) || s.is(BlockTags.CAMPFIRES);
-		boolean boden = hoch <= 1.01 && hoch >= 0.4 && !gefaehrlich && !s.is(BlockTags.LEAVES) || s.is(BlockTags.LEAVES);
+		// Auf Spitzen, Ketten, Scheiben und Stangen steht man nicht sicher: zu schmal
+		boolean breit = !leer && form.max(Direction.Axis.X) - form.min(Direction.Axis.X) >= 0.6 && form.max(Direction.Axis.Z) - form.min(Direction.Axis.Z) >= 0.6;
+		boolean boden = hoch <= 1.01 && hoch >= 0.4 && breit && !gefaehrlich && !s.is(BlockTags.LEAVES) || s.is(BlockTags.LEAVES);
 		return new Art(FEST, boden, grab, s.getBlock() instanceof FallingBlock, false);
 	}
 
@@ -723,7 +725,24 @@ final class Reise {
 			return b.above(); // steht auf einer Stufe, Truhe …
 		}
 		if (!p.isInWater() && level.getBlockState(b.below()).getCollisionShape(level, b.below()).isEmpty()) {
-			// Steht am Rand: der Block, der ihn wirklich trägt
+			// Steht am Rand: der Block, der ihn wirklich trägt. Auch wenn darüber etwas Schmales steht (Tropfstein, Spitze, Zaun) oder er nur
+			// mit einer Ecke darauf steht. Sonst hält er die Luft neben der Kante für seinen Platz und läuft hinunter
+			if (p.onGround()) {
+				BlockPos halt = null;
+				double nah = 9;
+				for (BlockPos u : BlockPos.betweenClosed(b.offset(-1, -1, -1), b.offset(1, -1, 1))) {
+					VoxelShape form = level.getBlockState(u).getCollisionShape(level, u);
+					double weit = Vec3.atBottomCenterOf(u).subtract(p.position()).horizontalDistance();
+					if (weit < nah && !form.isEmpty() && Math.abs(p.getY() - u.getY() - form.max(Direction.Axis.Y)) < 0.05
+							&& form.bounds().move(u).inflate(0, 0.1, 0).intersects(p.getBoundingBox())) {
+						nah = weit;
+						halt = u.above();
+					}
+				}
+				if (halt != null) {
+					return halt;
+				}
+			}
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				BlockPos n = b.relative(d);
 				VoxelShape niedrig = level.getBlockState(n).getCollisionShape(level, n);
@@ -1550,6 +1569,10 @@ final class Reise {
 		}
 		schnellTick = p.tickCount;
 		boolean fest = art(level, nach.below()).typ == FEST;
+		if (!fest && art(level, von.below()).typ != FEST) {
+			schnellTick = -1;
+			return false; // unter ihm ist gar kein fester Block: dann stimmt der Abstand zur Kante nicht, lieber schleichen
+		}
 		if (!fest && schrittTicks > 140) {
 			return false; // sitzt nach sieben Sekunden immer noch nicht: langsam, und dann neu planen
 		}
