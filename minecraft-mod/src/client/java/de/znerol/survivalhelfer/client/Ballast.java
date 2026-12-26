@@ -103,6 +103,11 @@ final class Ballast {
 
 	private static boolean steil;
 
+	/** Ist irgendwo Platz zum Wegwerfen, ohne dass es zurückprallt? */
+	static boolean kannWerfen(LocalPlayer p) {
+		return !Float.isNaN(wurfRichtung(p));
+	}
+
 	/** Inventar-Platz mit dem unnützesten Stapel, -1 = nichts übrig. */
 	static int naechster(LocalPlayer p) {
 		int beste = -1, wert = 0;
