@@ -1854,7 +1854,7 @@ final class HolBot {
 			return;
 		}
 		// In einer Höhle gegen eine Gruppe: hinter die Ecke und einzeln kommen lassen, nicht hinterherlaufen
-		if (!basenLauf && fortschritt && !monsterJagd && !spielerJagd && !Lage.gefangen(p) && Deckung.tick(mc, p)) {
+		if (!basenLauf && (fortschritt || Einstellungen.BOT_MONSTER.wert() == 3) && !monsterJagd && !spielerJagd && !Lage.gefangen(p) && Deckung.tick(mc, p)) {
 			if (phase == Phase.ESSEN || phase == Phase.FLIEHEN) {
 				phase = Phase.SUCHEN;
 			}
