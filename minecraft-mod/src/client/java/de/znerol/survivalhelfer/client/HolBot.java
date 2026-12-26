@@ -3488,9 +3488,6 @@ final class HolBot {
 	 * herum und schaut nach einem Eingang, am liebsten dort, wo es bergig ist. true = er läuft los.
 	 */
 	private static boolean hoehleSuchen(LocalPlayer p, ClientLevel level) {
-		if (new java.io.File("hoehle.alt").exists()) {
-			return false; // nur zum Vergleichen im Test
-		}
 		if (Math.abs(p.tickCount - laufZuletzt) > 20 * 60 * 8) {
 			LAUF_WAR.clear();
 		}
@@ -3570,7 +3567,7 @@ final class HolBot {
 
 	/** Mit Brustpanzer immer. Ohne nur mit Schwert, Leben und Essen: In Höhlen findet er viel schneller Eisen, aber dort sind auch Monster. */
 	static boolean hoehlenBereit(LocalPlayer p) {
-		return stufe(p, "_chestplate") >= 3 || (!new java.io.File("hoehle.alt").exists() || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD)) && (stufe(p, "_sword") >= 2 || stufe(p, "_axe") >= 2) && p.getHealth() >= 15
+		return stufe(p, "_chestplate") >= 3 || (stufe(p, "_sword") >= 2 || stufe(p, "_axe") >= 2) && p.getHealth() >= 15
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
@@ -4400,7 +4397,7 @@ final class HolBot {
 			return;
 		}
 		// Hinter der Wand ist etwas zu hören: Da ist eine Höhle, also dorthin statt weiter geradeaus
-		if (art == Art.ERZ && !ausgraben && p.onGround() && ticks % 10 == 6 && hoehlenErlaubt(p, level) && !new java.io.File("hoehle.alt").exists()) {
+		if (art == Art.ERZ && !ausgraben && p.onGround() && ticks % 10 == 6 && hoehlenErlaubt(p, level)) {
 			BlockPos laut = Gehoer.hoehle(p);
 			if (laut != null) {
 				melden("Ich höre etwas hinter dem Stein. Da ist eine Höhle, ich grabe mich hin.", false);

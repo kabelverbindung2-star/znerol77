@@ -226,7 +226,7 @@ final class Durchspielen {
 	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
 	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe, boolean nehmen) {
 		Merk m = merk(mc);
-		if (m.hoehlen == null || !an && new java.io.File("hoehle.alt").exists()) {
+		if (m.hoehlen == null) {
 			return null;
 		}
 		int[] beste = null;
