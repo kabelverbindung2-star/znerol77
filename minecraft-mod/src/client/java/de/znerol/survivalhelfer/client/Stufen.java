@@ -38,6 +38,7 @@ final class Stufen {
 			return "Gerade: " + NAMEN[Einstellungen.BOT_STUFE.wert()] + ". Ändern: !hol modus 1 (voll), !hol modus 2 (etwas), !hol modus 3 (ohne).";
 		}
 		Einstellungen.BOT_STUFE.setzen(neu);
+		tick(mc); // gilt sofort
 		String was = switch (neu) {
 			case 0 -> "Ohne Cheats: Ich weiß nur, was ich selbst sehe.";
 			case 1 -> "Etwas Cheats: Ich weiß, was in der Nähe hinter Wänden ist. Laufen, Bauen und Kämpfen bleiben normal.";

@@ -123,7 +123,7 @@ public final class Bewegung {
 		// Speed: am Boden schneller laufen
 		if ((HelferState.speed || HelferState.botVoll && !Reise.brueckt(p) && !HolBot.haengtUeber(p)) && p.onGround() && laeuft && !p.isInWater() && !p.isInLava() && !o.keyShift.isDown()) {
 			double h = v.horizontalDistance();
-			double ziel = p.isSprinting() ? 0.42 : 0.32;
+			double ziel = HelferState.botVoll && p.isSprinting() ? 0.55 : p.isSprinting() ? 0.42 : 0.32;
 			if (h > 0.01 && h < ziel) {
 				double f = ziel / h;
 				p.setDeltaMovement(v.x * f, v.y, v.z * f);
