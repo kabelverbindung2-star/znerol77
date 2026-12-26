@@ -68,6 +68,8 @@ final class Grossbau {
 		band = -1;
 		aufgegeben.clear();
 		nass.clear();
+		glas.clear();
+		glasWar.clear();
 		versucht.clear();
 	}
 
@@ -269,6 +271,8 @@ final class Grossbau {
 
 	/** Hier kam Wasser oder Lava aus dem Fels: Da steckt ein Stein drin, den tauscht er erst, wenn er den richtigen Block hat. */
 	private static final Set<BlockPos> nass = new HashSet<>();
+	/** Glas, das noch einmal heraus muss, und welches schon einmal heraus war. */
+	private static final Set<BlockPos> glas = new HashSet<>(), glasWar = new HashSet<>();
 
 	/** Notsteine in der Wand, die noch gegen den richtigen Block getauscht werden müssen. Vor Lava bleiben sie drin. */
 	private static Map<BlockPos, BlockState> tauschen(ClientLevel level, Stash.Merk m, int von) {
@@ -312,7 +316,7 @@ final class Grossbau {
 	private static boolean schutt(ItemStack s) {
 		return s.is(Items.COBBLED_DEEPSLATE) || s.is(Items.COBBLESTONE) || s.is(Items.TUFF) || s.is(Items.GRANITE) || s.is(Items.DIORITE) || s.is(Items.ANDESITE) || s.is(Items.DIRT)
 				|| s.is(Items.GRAVEL) || s.is(Items.RAW_COPPER) || s.is(Items.CLAY_BALL) || s.is(Items.SMOOTH_BASALT) || s.is(Items.POINTED_DRIPSTONE) || s.is(Items.DRIPSTONE_BLOCK)
-				|| s.is(Items.REDSTONE) || s.is(Items.LAPIS_LAZULI) || s.is(Items.FLINT) || s.is(Items.ROTTEN_FLESH) || s.is(Items.BONE) || s.is(Items.ARROW) || s.is(Items.STRING)
+				|| s.is(Items.LAPIS_LAZULI) || s.is(Items.FLINT) || s.is(Items.ROTTEN_FLESH) || s.is(Items.BONE) || s.is(Items.ARROW) || s.is(Items.STRING)
 				|| s.is(Items.SPIDER_EYE) || s.is(Items.GUNPOWDER) || s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD) || s.is(Items.AMETHYST_SHARD) || s.is(Items.GLOW_LICHEN) || s.is(Items.MOSS_BLOCK);
 	}
 
@@ -815,6 +819,7 @@ final class Grossbau {
 		private List<BlockPos> weg = new ArrayList<>();
 		private final Map<BlockPos, Set<BlockPos>> nichtVon = new HashMap<>();
 		private final Set<BlockPos> nirgends = new HashSet<>();
+		private final Map<BlockPos, Integer> grabNicht = new HashMap<>();
 		private final Map<BlockPos, Integer> dichtMal = new HashMap<>();
 		private int standAlt = -1, standSeit, standMal;
 		private final Map<BlockPos, Integer> dichtNicht = new HashMap<>();
@@ -876,6 +881,8 @@ final class Grossbau {
 				offen = offen(level, m, von(m), graben);
 				if (!graben) {
 					loch = von(m) < 0 ? offen(level, m, von(m), true) : new HashMap<>();
+					glas.removeIf(b -> level.getBlockState(b).canBeReplaced());
+					glas.forEach(b -> loch.put(b, soll(m, plan(level).bloecke.get(b.subtract(mitte(m))))));
 					tauschen(level, m, von(m)).forEach((b, s) -> {
 						if (stapel(p, s) != null) {
 							loch.put(b, s);
@@ -917,11 +924,11 @@ final class Grossbau {
 				return null;
 			}
 			// Beim Boden: ein paar Steine heraus, gleich die neuen hinein
-			if (!loch.isEmpty() && (grab != null || offen.keySet().stream().filter(b -> b.distSqr(p.blockPosition()) < 16).count() < 6)) {
+			if (!loch.isEmpty() && (grab != null || offen.entrySet().stream().filter(e -> e.getKey().distSqr(p.blockPosition()) < 16 && geht(level, p, e.getKey(), e.getValue())).count() < 6)) {
 				if (grab == null || !loch.containsKey(grab) || level.getBlockState(grab).canBeReplaced()) {
 					grab = null;
 					Vec3 a = p.getEyePosition();
-					for (BlockPos b : loch.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT && !unter(p, b) && offen.size() < 12)
+					for (BlockPos b : loch.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT && !unter(p, b) && grabNicht.getOrDefault(b, 0) < ticks)
 							.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a))).limit(40).toList()) {
 						if (Sicht.sichtPunkt(level, p, b) != null) {
 							grab = b;
@@ -932,6 +939,7 @@ final class Grossbau {
 				if (grab != null) {
 					HolBot.tastenLos(mc);
 					if (Sicht.durch(mc, p, grab, 40F, loch::containsKey) == Sicht.NICHT_ZU_SEHEN || ++zielTicks > 80) {
+						grabNicht.put(grab, ticks + 400); // von hier geht es nicht, erst einmal ein anderer
 						grab = null;
 						zielTicks = 0;
 					} else if (level.getBlockState(grab).canBeReplaced()) {
@@ -1183,7 +1191,54 @@ final class Grossbau {
 		}
 
 		private boolean geht(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
-			return level.getBlockState(b).canBeReplaced() && !versucht(b) && stapel(p, s) != null && s.canSurvive(level, b);
+			return level.getBlockState(b).canBeReplaced() && !versucht(b) && stapel(p, s) != null && s.canSurvive(level, b) && (runde > 1 || !davor(level, p, b, s));
+		}
+
+		/** Glas vor einem Licht: erst das Licht dahinter, sonst kommt er da nie mehr hin. */
+		private boolean davor(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
+			if (s.canOcclude()) {
+				return false;
+			}
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos n = b.relative(d);
+				if (hinten(b, d) && level.getBlockState(n).canBeReplaced() && !aufgegeben.contains(n) && offenBei(level, n) != null && stapel(p, offenBei(level, n)) != null) {
+					return true;
+				}
+			}
+			return false;
+		}
+
+		private boolean hinten(BlockPos b, Direction d) {
+			BlockPos v = b.subtract(mitte(Stash.merk(Minecraft.getInstance())));
+			return v.getX() * d.getStepX() + v.getZ() * d.getStepZ() > 0;
+		}
+
+		/** Der volle Block, der laut Plan dort hin muss (oder null). */
+		private BlockState offenBei(ClientLevel level, BlockPos n) {
+			Stash.Merk m = Stash.merk(Minecraft.getInstance());
+			BlockPos r = n.subtract(mitte(m));
+			BlockState s = plan(level).bloecke.get(r);
+			return s == null || !Bauplan.voll(s) || versteckt(level).contains(r) || GrossEinrichten.spaeter(r) ? null : soll(m, s);
+		}
+
+		/** Stellen hinter schon gesetztem Glas: das Glas muss noch einmal heraus. true = da ist etwas zu tun. */
+		private boolean glasWeg(ClientLevel level, Stash.Merk m) {
+			boolean neu = false;
+			for (BlockPos b : offen(level, m, von(m), false).keySet()) {
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					BlockPos f = b.relative(d.getOpposite());
+					BlockState s = level.getBlockState(f), soll = plan(level).bloecke.get(f.subtract(mitte(m)));
+					if (hinten(f, d) && soll != null && !soll.isAir() && Bauplan.voll(s) && !s.canOcclude() && !s.hasBlockEntity() && glasWar.add(f)) {
+						glas.add(f);
+						neu = true;
+					}
+				}
+			}
+			if (neu) {
+				log("nimmt {} Glas noch einmal heraus", glas.size());
+				seit = 0;
+			}
+			return neu;
 		}
 
 		private boolean versucht(BlockPos b) {
@@ -1300,12 +1355,16 @@ final class Grossbau {
 				// Zum nächsten Stück Boden, das noch heraus muss
 				for (BlockPos s : u.keySet()) {
 					Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
-					if (!s.equals(p.blockPosition()) && loch.keySet().stream().anyMatch(b -> !b.equals(s.below()) && Vec3.atCenterOf(b).distanceTo(e) < WEIT - 0.7 && frei(level, p, e, b))) {
+					if (!s.equals(p.blockPosition()) && loch.keySet().stream().anyMatch(b -> !b.equals(s.below()) && grabNicht.getOrDefault(b, 0) < ticks && Vec3.atCenterOf(b).distanceTo(e) < WEIT - 0.7 && frei(level, p, e, b))) {
 						weg = weg(u, s);
 						steht = 0;
 						return null;
 					}
 				}
+				return null;
+			}
+			if (!material && runde < 2 && glasWeg(level, m)) {
+				leer = 0;
 				return null;
 			}
 			if (!material || getan == 0) {
