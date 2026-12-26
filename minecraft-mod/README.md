@@ -114,6 +114,15 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.82.0: **Höhlen statt Strip-Mine:** Der Hol-Bot sucht jetzt zuerst Höhlen und holt auch Erz oben an den Wänden. Frag ihn mit `!hol wie hast du das gefunden`.
+
+**Schnelles Durchspielen:** `!hol durchspielen` macht nur noch das Nötigste (Holzspitzhacke, Steinspitzhacke, Axt, ein Schild, etwas Eisen). Mit `!hol durchspielen sicher` geht es wie früher mit voller Rüstung.
+
+**Drei Cheat-Modi** (nur eigene Welt und Mod-Server): `!hol modus 1` = voll, `!hol modus 2` = etwas, `!hol modus 3` = ohne Cheats (Standard). Auch per Rechtsklick auf den Hol-Bot im Menü.
+
+**Besser im Kampf:** Schild gegen Creeper und Skelette, enge Gänge mauert er vor Monstergruppen zu. Er merkt sich außerdem, wobei er viel Zeit verloren hat, und macht es beim nächsten Mal anders.
+
+**Ehrlich:** Ganz durchgespielt ohne Tod hat er in den Tests noch nicht.
   - **Neu in 1.81.0: **Hol-Bot überlebt mehr und hängt seltener fest.** Er ertrinkt nicht mehr an Kanten unter Wasser, findet ganz unten schneller Lava für das Obsidian und kann auch von Seelensand aus Brücken bauen.
     - Vor Skeletten geht er von Klippen weg. Ist sein Rucksack voll, wirft er überflüssige Steine weg, statt an Ofen oder Werkbank stehen zu bleiben.
     - Er merkt sich, wo Lohen und Wasser waren. Kommt er beim Graben nicht voran, versucht er es woanders. Erz durch Wände zählt er nicht mehr mit.
