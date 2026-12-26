@@ -465,7 +465,7 @@ final class Grossbau {
 			kaufen(plan, m, l);
 			return;
 		}
-		if (!machen.isEmpty() && bastelt < 14 && !HolBot.gesperrt(mc, "Material machen")) {
+		if (!machen.isEmpty() && bastelt < 30 && !HolBot.gesperrt(mc, "Material machen")) {
 			// Nur, wofür die Zutaten reichen
 			Map<String, Integer> da = new HashMap<>();
 			List<CraftPlan.Wunsch> geht = new ArrayList<>();
@@ -483,9 +483,14 @@ final class Grossbau {
 			if (!geht.isEmpty()) {
 				// Eins nach dem anderen, sonst verplant er die Zutaten doppelt
 				CraftPlan.Wunsch w = geht.get(0);
+				int jetzt = zahl(p, name(w.item())), gibt = MACHEN.get(name(w.item())).gibt;
+				if (w.anzahl() - jetzt > 48 * gibt) { // auf einmal so viel verplant er nicht
+					w = new CraftPlan.Wunsch(w.item(), jetzt + 48 * gibt);
+				}
+				CraftPlan.Wunsch eins = w;
 				bastelt++;
 				log("Band {}: macht {} {}", m.band, w.anzahl(), name(w.item()));
-				plan.add(new Object[] {"Material machen", (Runnable) () -> HolBot.herstellen(List.of(w), "Material")});
+				plan.add(new Object[] {"Material machen", (Runnable) () -> HolBot.herstellen(List.of(eins), "Material")});
 				return;
 			}
 		}
