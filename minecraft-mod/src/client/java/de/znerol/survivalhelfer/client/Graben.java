@@ -43,6 +43,19 @@ final class Graben {
 	/** Welches Erz er sucht (null = keins). Gesetzt vom Hol-Bot beim Erz-Graben. */
 	static java.util.function.Predicate<BlockState> gespuer;
 
+	/** Die Blöcke, mit denen er gerade eine Monstergruppe ausgesperrt hat: die gräbt er nicht gleich wieder auf. */
+	private static final java.util.Set<BlockPos> MAUER = new java.util.HashSet<>();
+	private static long mauerBis;
+
+	static void mauer(BlockPos b) {
+		if (System.currentTimeMillis() > mauerBis) {
+			MAUER.clear();
+		}
+		mauerBis = System.currentTimeMillis() + 180_000;
+		MAUER.add(b.immutable());
+		MAUER.add(b.below());
+	}
+
 	/**
 	 * In welcher Himmelsrichtung liegt im Umkreis von 24 Blöcken das meiste Erz, das er schon gesehen hat (z. B. vorhin in
 	 * einer Höhle)? Verstecktes Erz zählt nicht, er spielt ohne X-Ray.
@@ -200,6 +213,9 @@ final class Graben {
 		// Nicht in einen geschützten Bereich oder unter das eigene Haus graben (steht er schon drin, geht er vorher hinaus)
 		if (!Gemerkt.schutz(fuss) && zellen.stream().anyMatch(z -> Gemerkt.schutz(z) || Gemerkt.schutz(z.relative(richtung)))) {
 			return drehen("Hier ist ein geschützter Bereich.");
+		}
+		if (System.currentTimeMillis() < mauerBis && zellen.stream().anyMatch(MAUER::contains)) {
+			return drehen("Dahinter warten die Monster.");
 		}
 		// Gefahren um die offenen Zellen: Lava/Wasser daneben, Loch im Boden
 		for (BlockPos z : zellen) {

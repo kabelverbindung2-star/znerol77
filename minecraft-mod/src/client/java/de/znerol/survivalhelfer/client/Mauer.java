@@ -25,6 +25,11 @@ final class Mauer {
 			// Ohne Schild und Rüstung zählt jeder Bogenschütze doppelt: zwei davon sind schon zu viele
 			n += p.level().getEntities(p, p.getBoundingBox().inflate(14, 6, 14), e -> e instanceof Enemy && e.isAlive() && HolBot.schiesst(e) && p.hasLineOfSight(e)).size();
 		}
+		if (n >= 1 && n < 3 && eng(p)) {
+			// Im engen Gang verdeckt der erste die anderen: die hört er
+			n = Math.max(n, p.level().getEntities(p, p.getBoundingBox().inflate(9, 2, 9), e -> e instanceof Enemy && e.isAlive()
+					&& !(e instanceof net.minecraft.world.entity.monster.EnderMan)).size());
+		}
 		return n >= 3 && (eng(p) || p.getHealth() <= 13);
 	}
 
@@ -65,6 +70,11 @@ final class Mauer {
 		int unten = zu(level, c) ? 1 : 0; // Treppe nach oben: eine Stufe höher zumachen
 		BlockPos oben = c.above(unten + 1);
 		return !zu(level, oben) ? oben : !zu(level, c.above(unten)) ? c.above(unten) : null;
+	}
+
+	/** Ist der Gang zu diesem Monster hin so eng, dass zwei Blöcke reichen? */
+	static boolean moeglich(LocalPlayer p, Entity monster) {
+		return p.onGround() && !p.isInWater() && Werkbank.hat(p, Werkbank::bauBlock) && Math.abs(monster.getY() - p.getY()) < 1.6 && luecke(p, monster) != null;
 	}
 
 	private static BlockPos unten;
@@ -120,6 +130,13 @@ final class Mauer {
 			rest = 40;
 		}
 		int r = setzen(mc, p, b);
+		if (r == Griff.GEKLICKT) {
+			Graben.mauer(b);
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			var fk = Sicht.fadenkreuz(p);
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("MAUER {} r={} nah={} hand={} blick={}/{} kreuz={}", b.toShortString(), r, String.format("%.1f", nah), p.getMainHandItem().getItem(), (int) p.getYRot(), (int) p.getXRot(), fk == null ? null : fk.getBlockPos().toShortString() + fk.getDirection());
+		}
 		return r != Griff.GEHT_NICHT && r != Griff.FEHLT;
 	}
 }

@@ -164,6 +164,7 @@ final class BotKampf {
 
 	private static int stossZeit;
 	private static int stossPause;
+	private static int getroffenUm = -100;
 
 	/**
 	 * Nebenbei zuhauen und weiter: Schwimmt er oder läuft er weg und ein Monster ist ihm im Weg oder an ihm dran, stößt er es mit
@@ -177,6 +178,13 @@ final class BotKampf {
 		if (benutzt || p.isUsingItem() || !schwimmt && !HolBot.flieht() || stossPause > 0 || Schutz.laeuft()) { // eingegraben: in Ruhe essen
 			stossZeit = 0;
 			return false;
+		}
+		if (p.hurtTime > 0 || getroffenUm > p.tickCount) {
+			getroffenUm = p.tickCount;
+		}
+		if (!schwimmt && mc.gameMode.isDestroying() && p.tickCount - getroffenUm > 40) {
+			stossZeit = 0;
+			return false; // hinter der Mauer kommt keiner an ihn heran: in Ruhe weitergraben, jeder Schlag würde den Block neu anfangen lassen
 		}
 		float weg = Pfeile.tasten(mc, p);
 		Entity ziel = null;

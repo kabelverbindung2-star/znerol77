@@ -1961,7 +1961,7 @@ final class HolBot {
 		schwach |= beschuss;
 		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
 		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
-		boolean pulk = fortschritt && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
+		boolean pulk = modus == 3 && !basenLauf && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
 		schwach |= pulk;
 		// Vergiftet: das Gift nimmt noch viele Herzen, da darf kein Monster dazukommen. Früh eingraben und auskurieren
 		var gift = p.getEffect(net.minecraft.world.effect.MobEffects.POISON);
@@ -1997,6 +1997,17 @@ final class HolBot {
 			}
 			fliehTicks++;
 			boolean allein = modus == 3 && !basenLauf && !monsterJagd && !spielerJagd;
+			// Eine ganze Gruppe im engen Gang: zwei Blöcke davor. Steht schon einer in der Lücke, erst zurückschlagen
+			if (allein && pulk && !creeper && Mauer.moeglich(p, monster)) {
+				unterbrochen = true;
+				if (Mauer.tick(mc, p, monster, nah)) {
+					oben(p, "mauert den Gang zu", ChatFormatting.RED);
+					Reise.meiden(monster.blockPosition(), 9, 20 * 60 * 3);
+				} else {
+					kaempfen(mc, p, monster);
+				}
+				return;
+			}
 			if (allein && !creeper && (fliehTicks % 5 == 1) && verschanzen(mc, p)) {
 				return;
 			}
