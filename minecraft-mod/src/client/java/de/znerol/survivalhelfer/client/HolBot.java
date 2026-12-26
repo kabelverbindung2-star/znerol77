@@ -1742,7 +1742,7 @@ final class HolBot {
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
 			Entity nahe = naechstesMonster(p, 3);
-			if (!Boolean.getBoolean("holbot.alt") && Schutz.nochOffen(p) && naechsterSchlaeger(p) < 3) {
+			if (Schutz.nochOffen(p) && naechsterSchlaeger(p) < 3) {
 				// Sie sind schneller da, als er gräbt: aufhören und richtig kämpfen (Turm, Schild), statt halb im Loch zu stehen
 				Schutz.abbrechen(mc);
 				turmPause = 0;
@@ -1850,15 +1850,6 @@ final class HolBot {
 		}
 		// Ein Creeper im Getümmel ist das Gefährlichste: zuerst um ihn kümmern, egal wer sonst noch zuschlägt
 		if (!basenLauf && (monsterJagd || fortschritt || Einstellungen.BOT_MONSTER.wert() == 3) && creeperZuerst(mc, p)) {
-			unterbrochen = true;
-			return;
-		}
-		// In einer Höhle gegen eine Gruppe: hinter die Ecke und einzeln kommen lassen, nicht hinterherlaufen
-		if (!basenLauf && (fortschritt || Einstellungen.BOT_MONSTER.wert() == 3) && !monsterJagd && !spielerJagd && !Lage.gefangen(p) && Deckung.tick(mc, p)) {
-			if (phase == Phase.ESSEN || phase == Phase.FLIEHEN) {
-				phase = Phase.SUCHEN;
-			}
-			oben(p, "steht hinter der Ecke und lässt sie kommen", ChatFormatting.RED);
 			unterbrochen = true;
 			return;
 		}
@@ -1977,7 +1968,7 @@ final class HolBot {
 				return;
 			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
-			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && (Boolean.getBoolean("holbot.alt") || naechsterSchlaeger(p) > 4.5) && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
+			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && naechsterSchlaeger(p) > 4.5 && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
@@ -3842,9 +3833,6 @@ final class HolBot {
 		}
 		if (p.isInWater() || e.isInWater()) {
 			return 3.5;
-		}
-		if (Deckung.wartet(p)) {
-			return 4.5;
 		}
 		return e instanceof net.minecraft.world.entity.monster.RangedAttackMob || kampfTicks > 0 ? 12 : art == Art.SCHRITT ? 9 : 6.5;
 	}
