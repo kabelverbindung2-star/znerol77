@@ -142,7 +142,7 @@ final class HolBot {
 	private static Entity beute;
 	private static boolean nebenJagd;
 	private static int essenPruefen;
-	private static int erlegt;
+	private static int erlegt, letzteBeute;
 	private static int jagdZiel;
 	/** Jagt der Bot Monster statt Tiere ("!hol monster")? */
 	private static boolean monsterJagd;
@@ -2124,6 +2124,11 @@ final class HolBot {
 			return;
 		} else if (art == Art.FARM && abgebaut >= sammelZiel && phase == Phase.SUCHEN) {
 			fertig(mc, "Fertig: " + abgebaut + " Pflanzen geerntet und neu gepflanzt.");
+			return;
+		} else if (art == Art.JAGEN && !nebenJagd && "Essen für die Reise".equals(fortSchritt) && phase != Phase.SUCHEN && p.tickCount % 20 == 0 && beute == null
+				&& Math.abs(p.tickCount - letzteBeute) > 20 * 25 && Durchspielen.genugGejagt(p)) {
+			Durchspielen.jagdReicht = true;
+			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
 			return;
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
 			fertig(mc, spielerJagd ? "Fertig: " + erlegt + "x gegen Spieler gewonnen." : monsterJagd ? "Fertig: " + erlegt + " Monster getötet." : "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
@@ -5524,6 +5529,7 @@ final class HolBot {
 			if (beute instanceof net.minecraft.world.entity.LivingEntity l && l.isDeadOrDying()) {
 				if (!nebenJagd) {
 					erlegt++;
+					letzteBeute = p.tickCount;
 				}
 				block = beute.blockPosition();
 				phase = Phase.AUFSAMMELN;

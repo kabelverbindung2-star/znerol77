@@ -510,7 +510,10 @@ final class Durchspielen {
 		Object[] jagen = null;
 		// Ist fürs Portal schon alles da, reicht unten auch etwas weniger: hochlaufen und jagen kostet zehn Minuten
 		boolean portalFertig = m.portalOben == null ? hat(p, Items.OBSIDIAN) >= 10 && hat(p, Items.FLINT_AND_STEEL) > 0 : ort(m.portalOben).closerThan(p.blockPosition(), 100);
-		if (essen < (tief && portalFertig ? 10 : 16)) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
+		if (essen < 8) {
+			jagdReicht = false;
+		}
+		if (essen < (tief && portalFertig ? 10 : jagdReicht ? 12 : 16)) { // im Nether heilt nur Essen, und jeder Kampf kostet Leben
 			jagen = new Object[] {"Essen für die Reise", "jagen " + Math.max(4, (24 - essen) / 2)};
 			if (!tief) {
 				plan.add(jagen);
@@ -594,6 +597,14 @@ final class Durchspielen {
 
 	/** So viele Bau-Blöcke braucht er für den nächsten Weg im Nether (0 = egal). */
 	static int bloeckeZiel;
+
+	/** Für die Reise ist fast genug zu essen da und kein Tier mehr in der Nähe: nicht für drei Hühner minutenlang weiterlaufen. */
+	static boolean jagdReicht;
+
+	/** Während der Jagd für die Reise: Reicht das Fleisch, wenn hier nichts mehr zu finden ist? */
+	static boolean genugGejagt(LocalPlayer p) {
+		return Griff.zaehlen(p, HolBot::istEssen) >= 13;
+	}
 
 	/** Steht nichts Dringenderes an, das gerade auch geht? Was eben nicht ging (z. B. Fleisch braten), hält den Rest nicht auf. */
 	private static boolean frei(List<Object[]> plan) {
