@@ -2058,6 +2058,15 @@ final class HolBot {
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
 				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
+		// Unter Beschuss wird das Essen nie fertig (der Schild muss immer wieder hoch): erst aus der Schusslinie
+		if ((hunger || phase == Phase.ESSEN) && ausDerSchusslinie(mc, p)) {
+			if (phase == Phase.ESSEN) {
+				phase = nachEssen;
+			}
+			oben(p, "läuft aus der Schusslinie, bevor er isst", ChatFormatting.AQUA);
+			unterbrochen = true;
+			return;
+		}
 		if (phase != Phase.ESSEN && phase != Phase.KISTE && hunger && Werkbank.hat(p, essbar) && !(turmPlatz == null && zornigerEnderman(p, 14))) {
 			if (nimm(p, essbar)) {
 				Sicht.loslassen(mc);
@@ -3607,6 +3616,13 @@ final class HolBot {
 
 	/** Eine einzelne Hexe in der Nähe und ein Schwert dabei: angreifen ist sicherer als weglaufen. */
 	private static boolean hexeAngreifen(LocalPlayer p, Entity monster, double nah) {
+		if (!Boolean.getBoolean("holbot.alt") && monster instanceof net.minecraft.world.entity.monster.Witch && nah < 12 && p.hasLineOfSight(monster)
+				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES)) && !Lage.gefangen(p)) {
+			// Verlangsamt kommt er nicht weg, und sie wirft bis 10 Blöcke weit: dann erst recht hin. Sonst, wenn höchstens eins dabeisteht
+			boolean langsam = p.hasEffect(net.minecraft.world.effect.MobEffects.SLOWNESS);
+			int dabei = p.level().getEntities(p, p.getBoundingBox().inflate(6), e -> e != monster && e instanceof Enemy && e.isAlive() && !schiesst(e) && p.hasLineOfSight(e)).size();
+			return langsam ? dabei <= 2 : dabei <= 1 && (nah < 6 || p.getHealth() > 6);
+		}
 		return monster instanceof net.minecraft.world.entity.monster.Witch && nah < 9 && p.hasLineOfSight(monster) && !Lage.gefangen(p)
 				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES))
 				&& p.level().getEntities(p, p.getBoundingBox().inflate(8), e -> e != monster && e instanceof Enemy && e.isAlive() && p.hasLineOfSight(e)).isEmpty();
@@ -4589,6 +4605,39 @@ final class HolBot {
 	}
 
 	/** Ein Fernkämpfer sieht ihn: oben auf einem Turm wäre er nur eine Zielscheibe. */
+	private static int schussSeit = -9999;
+
+	/** Schießt gerade einer auf ihn, an den er nicht herankommt? Dann weglaufen, bis der ihn nicht mehr sieht. true = läuft gerade. */
+	private static boolean ausDerSchusslinie(Minecraft mc, LocalPlayer p) {
+		if (Boolean.getBoolean("holbot.alt") || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || basenLauf || turmPlatz != null || Stellung.steht(p) || Lage.gefangen(p) || p.isInWater() || p.getFoodData().getFoodLevel() <= 5) {
+			return false;
+		}
+		Entity e = p.level().getEntities(p, p.getBoundingBox().inflate(18), x -> x instanceof Enemy && x.isAlive() && schiesst(x) && p.hasLineOfSight(x)).stream()
+				.min(Comparator.comparingDouble(x -> x.distanceToSqr(p))).orElse(null);
+		int seit = p.tickCount - schussSeit;
+		if (seit < 0 || seit > 20 * 25) {
+			if (e == null) {
+				return false;
+			}
+			schussSeit = p.tickCount;
+			seit = 0;
+		}
+		if (e == null || seit > 20 * 8) {
+			return false; // außer Sicht, oder es hilft nicht: dann eben so essen
+		}
+		mc.options.keyUse.setDown(false);
+		Vec3 weg = p.position().subtract(e.position());
+		Vec3 r = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
+		if (r == null) {
+			return false;
+		}
+		Sicht.loslassen(mc);
+		rennt = true;
+		gehe(mc, p, p.position().add(r.scale(5)), p.horizontalCollision, true);
+		rennt = false;
+		return true;
+	}
+
 	private static boolean schuetzeDa(LocalPlayer p) {
 		return !p.level().getEntities(p, p.getBoundingBox().inflate(16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).isEmpty();
 	}
