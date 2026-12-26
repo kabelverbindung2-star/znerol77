@@ -1015,6 +1015,8 @@ final class HolBot {
 		hoehlenPlan = null;
 		hoehlenLeer = 0;
 		HOEHLEN_WAR.clear();
+		hoehlenLauf = 0;
+		laufRichtung = null;
 		Flug.landen(); // fliegt er noch zum alten Ziel: hier runter
 		nebenJagd = false;
 		UNERREICHBAR.clear();
@@ -3277,10 +3279,18 @@ final class HolBot {
 			neuSuchen();
 			return;
 		}
+		if (laufAn && ticks % 10 == 0 && Durchspielen.naechsteHoehle(mc, p, grabHoehe, false) != null) {
+			laufAn = false; // unterwegs eine Höhle gesehen: gleich hin
+			Reise.stopp();
+			tastenLos(mc);
+			neuSuchen();
+			return;
+		}
 		Reise.Stand s = Reise.tick(mc, p);
 		if (s == Reise.Stand.LAEUFT) {
 			return;
 		}
+		laufAn = false;
 		Reise.stopp();
 		tastenLos(mc);
 		if (erkunden) {
@@ -3442,6 +3452,79 @@ final class HolBot {
 		return luft > 50;
 	}
 	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
+	/** Die Suche nach einem Höhleneingang an der Oberfläche: wie viele Strecken er schon gelaufen ist, wohin, und wo er überall schon geschaut hat. */
+	private static int hoehlenLauf;
+	private static Vec3 laufRichtung;
+	private static boolean laufAn;
+	private static final List<BlockPos> LAUF_WAR = new ArrayList<>();
+	private static int laufZuletzt;
+
+	/**
+	 * In einer Höhle liegt das Erz offen an der Wand, beim Graben sieht er nur die paar Blöcke um seinen Gang. Also läuft er oben erst ein Stück
+	 * herum und schaut nach einem Eingang, am liebsten dort, wo es bergig ist. true = er läuft los.
+	 */
+	private static boolean hoehleSuchen(LocalPlayer p, ClientLevel level) {
+		if (new java.io.File("hoehle.alt").exists()) {
+			return false; // nur zum Vergleichen im Test
+		}
+		if (Math.abs(p.tickCount - laufZuletzt) > 20 * 60 * 8) {
+			LAUF_WAR.clear();
+		}
+		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 3 : 8;
+		if (hoehlenLauf >= strecken || LAUF_WAR.size() > 30 || p.isInWater()
+				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > 18 || !hoehlenErlaubt(p, level)
+				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
+			return false;
+		}
+		BlockPos hier = p.blockPosition(), ziel = null;
+		LAUF_WAR.add(hier);
+		laufZuletzt = p.tickCount;
+		double best = -1e9;
+		for (int i = 0; i < 16; i++) {
+			double w = i * Math.PI / 8;
+			Vec3 r = new Vec3(Math.cos(w), 0, Math.sin(w));
+			int x = hier.getX() + (int) (r.x * 44), z = hier.getZ() + (int) (r.z * 44);
+			if (!level.hasChunkAt(new BlockPos(x, 64, z))) {
+				continue;
+			}
+			double k = laufRichtung == null ? 0 : 10 * r.dot(laufRichtung);
+			int vorher = hier.getY();
+			for (int d = 8; d <= 60; d += 4) {
+				int bx = hier.getX() + (int) (r.x * d), bz = hier.getZ() + (int) (r.z * d);
+				if (!level.hasChunkAt(new BlockPos(bx, 64, bz))) {
+					break;
+				}
+				int h = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, bx, bz);
+				k += Math.min(6, Math.abs(h - vorher)); // Hänge und Löcher: dort sind die Eingänge
+				k -= level.getFluidState(new BlockPos(bx, h - 1, bz)).isEmpty() ? 0 : 6;
+				vorher = h;
+			}
+			for (BlockPos war : LAUF_WAR) {
+				double d = Math.hypot(war.getX() - x, war.getZ() - z);
+				k -= d < 40 ? (40 - d) * 1.2 : 0;
+			}
+			if (k > best && level.getFluidState(new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z) - 1, z)).isEmpty()) {
+				best = k;
+				ziel = new BlockPos(x, 0, z);
+				laufRichtung = r;
+			}
+		}
+		if (ziel == null) {
+			return false;
+		}
+		if (hoehlenLauf++ == 0) {
+			melden("Ich suche zuerst eine Höhle, da liegt das Erz offen. Graben kann ich danach immer noch.", false);
+		}
+		Reise.zuXZ(ziel.getX(), ziel.getZ(), 6);
+		Reise.hoechstens(130);
+		laufAn = true;
+		grabenLaeuft = false;
+		erkunden = true;
+		hoehlenLeer = 0;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
 
 	private static boolean hoehlenErlaubt(LocalPlayer p, ClientLevel level) {
 		return !Regeln.gilt(Regeln.KEINE_HOEHLEN) && level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !(Durchspielen.an && !hoehlenBereit(p));
@@ -3457,9 +3540,9 @@ final class HolBot {
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 8;
 	}
 
-	/** Mit Brustpanzer immer. Ohne erst, wenn er lange vergeblich gegraben hat und mit Schild, Schwert, Leben und Essen gut dasteht. */
+	/** Mit Brustpanzer immer. Ohne nur mit Schwert, Leben und Essen: In Höhlen findet er viel schneller Eisen, aber dort sind auch Monster. */
 	static boolean hoehlenBereit(LocalPlayer p) {
-		return stufe(p, "_chestplate") >= 3 || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
+		return stufe(p, "_chestplate") >= 3 || (!new java.io.File("hoehle.alt").exists() || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD)) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
@@ -3477,6 +3560,7 @@ final class HolBot {
 	 * nächsten durch. false = keine Höhle in der Nähe, dann eben selbst graben.
 	 */
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
+		laufAn = false;
 		BlockPos durch = erzDurchWand(p);
 		if (durch != null) {
 			// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
@@ -3531,12 +3615,14 @@ final class HolBot {
 		hoehlenPlan = null;
 		hoehlenLeer++;
 		if (ziel == null) {
-			Durchspielen.hoehleLeer(Minecraft.getInstance(), p.blockPosition());
+			if (unterErde(p)) {
+				Durchspielen.hoehleLeer(Minecraft.getInstance(), p.blockPosition());
+			}
 			for (BlockPos w : HOEHLEN_WAR) {
 				Durchspielen.hoehleLeer(Minecraft.getInstance(), w);
 			}
 		}
-		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe) : null;
+		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true) : null;
 		if (gemerkt != null) {
 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);
 			Reise.zu(gemerkt, 1.3);
@@ -3545,6 +3631,9 @@ final class HolBot {
 			erkunden = true;
 			phase = Phase.REISEN;
 			ticks = 0;
+			return true;
+		}
+		if (ziel == null && hoehleSuchen(p, level)) {
 			return true;
 		}
 		if (ziel == null) {

@@ -121,7 +121,7 @@ final class Durchspielen {
 
 	static void hoehleGesehen(BlockPos b) {
 		Minecraft mc = Minecraft.getInstance();
-		if (!an || mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
+		if (mc.level == null || mc.level.dimension() != Level.OVERWORLD) {
 			return;
 		}
 		Merk m = merk(mc);
@@ -195,7 +195,7 @@ final class Durchspielen {
 	/** Hier hat er sich umgesehen und nichts mehr gefunden: nicht noch einmal herkommen. */
 	static void hoehleLeer(Minecraft mc, BlockPos b) {
 		Merk m = merk(mc);
-		if (!an || m.hoehlen == null) {
+		if (m.hoehlen == null) {
 			return;
 		}
 		m.hoehlen.removeIf(x -> ort(x).closerThan(b, 14));
@@ -212,9 +212,9 @@ final class Durchspielen {
 	}
 
 	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
-	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe) {
+	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe, boolean nehmen) {
 		Merk m = merk(mc);
-		if (!an || m.hoehlen == null) {
+		if (m.hoehlen == null || !an && new java.io.File("hoehle.alt").exists()) {
 			return null;
 		}
 		int[] beste = null;
@@ -229,8 +229,10 @@ final class Durchspielen {
 		if (beste == null) {
 			return null;
 		}
-		m.hoehlen.remove(beste);
-		speichern();
+		if (nehmen) {
+			m.hoehlen.remove(beste);
+			speichern();
+		}
 		return ort(beste);
 	}
 

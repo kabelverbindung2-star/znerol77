@@ -60,7 +60,16 @@ final class Gesehen {
 			Erkunden.vergessen();
 			Hoehlen.vergessen();
 		}
-		if (p == null || mc.level == null || !HolBot.aktiv()) {
+		if (p == null || mc.level == null) {
+			return;
+		}
+		if (!HolBot.aktiv()) {
+			// Du spielst selbst: Er schaut mit und merkt sich Höhlen, an denen du vorbeikommst. Dann weiß er beim nächsten Auftrag gleich, wohin
+			if (p.tickCount % 2 == 0 && mc.level.dimension() == Level.OVERWORLD && !de.znerol.survivalhelfer.HelferState.freecam && !p.isSpectator()) {
+				hoehlenBlick = true;
+				float yaw = p.getYRot() + (float) ((Math.random() - 0.5) * 95), pitch = Mth.clamp(p.getXRot() + (float) ((Math.random() - 0.5) * 65), -90, 90);
+				strahl(mc.level, p.getEyePosition(), p.getEyePosition().add(Vec3.directionFromRotation(pitch, yaw).scale(64)), null, BLOECKE.computeIfAbsent(mc.level.dimension(), k -> new ConcurrentHashMap<>()));
+			}
 			return;
 		}
 		Map<Long, Boolean> da = BLOECKE.computeIfAbsent(mc.level.dimension(), k -> new ConcurrentHashMap<>());
