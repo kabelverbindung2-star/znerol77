@@ -539,7 +539,7 @@ final class Durchspielen {
 		boolean knapp = nurNoetig();
 		// Flott: unter der Erde oder nachts nicht zum Jagen hoch, solange noch etwas zu essen da ist
 		boolean unten = knapp && HolBot.unterErde(p);
-		tief |= knapp && (unten || !p.level().isBrightOutside()) && essen >= 3 && p.getFoodData().getFoodLevel() >= 12;
+		tief |= knapp && (unten || !p.level().isBrightOutside()) && (essen >= 3 && p.getFoodData().getFoodLevel() >= 12 || p.getY() < 20 && p.getFoodData().getFoodLevel() >= 14);
 		boolean steinZuerst = unten && Griff.zaehlen(p, Werkbank::bauBlock) < 64;
 		if (steinZuerst) { // hier unten ist überall Stein, oben müsste er erst wieder graben
 			plan.add(new Object[] {"Bau-Blöcke", "stein 72"});
