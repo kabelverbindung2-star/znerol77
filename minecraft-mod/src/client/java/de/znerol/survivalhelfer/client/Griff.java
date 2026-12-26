@@ -51,7 +51,7 @@ final class Griff {
 	}
 
 	/** Punkt auf dieser Seite des Blocks, den man wirklich sieht (oder null). */
-	private static Vec3 seite(ClientLevel level, LocalPlayer p, BlockPos b, Direction d) {
+	static Vec3 seite(ClientLevel level, LocalPlayer p, BlockPos b, Direction d) {
 		Vec3 auge = p.getEyePosition();
 		// Ackerboden, Truhen und Stufen sind oben niedriger als ein ganzer Block
 		var form = level.getBlockState(b).getShape(level, b);

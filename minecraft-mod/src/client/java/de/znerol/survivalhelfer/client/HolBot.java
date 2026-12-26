@@ -337,22 +337,25 @@ final class HolBot {
 			return "Ich handle mit den Dorfbewohnern: verkaufe, was übrig ist (Weizen, Karotten, Stöcke …), und kaufe bessere Ausrüstung, Essen, Enderperlen und Pfeile. "
 					+ "Stoppen: !hol stop";
 		}
-		if (w.matches("(das )?(spiel )?(durchspielen|durchzocken|beat|speedrun|enderdrache|drache|dragon)( (neu|nochmal|von vorne))?")) {
+		if (w.matches("(das )?(spiel )?(durchspielen|durchzocken|beat|speedrun|enderdrache|drache|dragon)( (neu|nochmal|von vorne))?( (sicher|gründlich|langsam|mit rüstung))?")) {
+			boolean gruendlich = w.matches(".*(sicher|gründlich|langsam|rüstung)");
 			if (mc.player.isCreative() || mc.player.isSpectator()) {
 				return "Der Hol-Bot geht nur im Überleben-Modus.";
 			}
-			if (w.matches(".*(neu|nochmal|von vorne)")) {
+			if (w.matches(".*(neu|nochmal|von vorne).*")) {
 				Durchspielen.vergessen(mc);
 			} else if (Durchspielen.merk(mc).gewonnen && mc.level.dimension() != net.minecraft.world.level.Level.END) {
 				return "Der Enderdrache ist hier schon besiegt, das Spiel ist durchgespielt! Mit \"!hol durchspielen neu\" fange ich noch einmal von vorne an.";
 			}
 			fortschritt = true;
 			Durchspielen.an = true;
+			Durchspielen.flott = !gruendlich;
 			Fernwaffe.neuerLauf();
 			GESPERRT.clear();
 			runde = 0;
 			weiterIn = 1;
-			return "Modus \"Durchspielen\": Ausrüstung, Netherportal, Lohenruten, Enderperlen, Enderaugen, Stronghold, Enderdrache. "
+			return (gruendlich ? "Modus \"Durchspielen\" mit voller Ausrüstung: " : "Modus \"Durchspielen\", so schnell es geht und nur mit dem Nötigsten (gründlich: !hol durchspielen sicher): ")
+					+ "Ausrüstung, Netherportal, Lohenruten, Enderperlen, Enderaugen, Stronghold, Enderdrache. "
 					+ "Ich bin bei " + Durchspielen.stand(mc, mc.player) + ". Sterbe ich oder stoppst du mich, geht es beim nächsten Mal da weiter. "
 					+ "Stoppen: !hol stop";
 		}
@@ -2054,7 +2057,7 @@ final class HolBot {
 			unterbrochen = false;
 		}
 		// Verteidigen: nur Monster, nie Spieler. Fliehende Monster sprintend verfolgen.
-		if (monster != null && modus == 3 && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT || p.hurtTime > 0) && sieht(p, monster)
+		if (monster != null && modus == 3 && !weiterlaufen(p, monster, nah) && !(monsterJagd && phase == Phase.JAGEN) && !schwach && nah < angriffAb(p, monster) && (kampfTicks < 20 * 30 || art == Art.SCHRITT || p.hurtTime > 0) && sieht(p, monster)
 				&& !(p.isInWater() && !p.onGround() && !monsterJagd && !Lage.gefangen(p) && !(monster instanceof net.minecraft.world.entity.monster.Witch && nah < 8)) // im tiefen Wasser nur wegstoßen und weiterschwimmen
 				&& !(monster instanceof net.minecraft.world.entity.monster.Blaze && art == Art.SCHRITT && nah > 5 && !(schritt instanceof NetherSchritte.Lohen))) {
 			if (kampfTicks == 0) {
@@ -2480,8 +2483,8 @@ final class HolBot {
 			melden("Meine Sachen liegen zu weit weg. Ich besorge alles neu.", false);
 		}
 		if (rueckwegOffen && todOrt != null && (drueben || mc.level.getGameTime() - todZeit < 20 * 60 * 40)
-				&& (!drueben || mc.level.dimension() != net.minecraft.world.level.Level.OVERWORLD || p.getArmorValue() >= 12 && stufe(p, "_sword") >= 3)
-				&& (!tief || stufe(p, "_pickaxe") >= 2 && stufe(p, "_sword") >= 2)) {
+				&& (!drueben || mc.level.dimension() != net.minecraft.world.level.Level.OVERWORLD || Durchspielen.nurNoetig() && stufe(p, "_pickaxe") >= 2 || p.getArmorValue() >= 12 && stufe(p, "_sword") >= 3)
+				&& (!tief || stufe(p, "_pickaxe") >= 2 && (stufe(p, "_sword") >= 2 || stufe(p, "_axe") >= 2))) {
 			if (tief && stufe(p, "_pickaxe") == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
 						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
@@ -2528,7 +2531,8 @@ final class HolBot {
 			if (zaehlen(p, s -> s.is(Items.IRON_INGOT)) >= 4 && (bretter >= 4 || Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)))) {
 				metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 			}
-			plan.add(new Object[] {"Holzwerkzeug", "starter"});
+			// Zum schnellen Durchspielen nur die Spitzhacke, der Rest wird gleich aus Stein
+			plan.add(new Object[] {"Holzwerkzeug", Durchspielen.nurNoetig() ? (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzspitzhacke") : "starter"});
 		}
 		// Das Metall für ein bestimmtes Teil ist schon da: gleich schmelzen und bauen, ohne Umwege
 		if (Ziel.an && picke >= 1 && Ziel.metallDa(p, 3)) {
@@ -2543,7 +2547,7 @@ final class HolBot {
 		if (picke < 2) {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));
 		}
-		if (stufe(p, "_sword") < 2) {
+		if (stufe(p, "_sword") < 2 && !Durchspielen.nurNoetig()) { // zum schnellen Durchspielen reicht die Axt, die haut sogar stärker zu
 			stein.add(new CraftPlan.Wunsch(Items.STONE_SWORD, 1));
 		}
 		if (stufe(p, "_axe") < 2) {
@@ -2574,14 +2578,14 @@ final class HolBot {
 				&& p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() < 16
 				&& p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
 			// Nicht planlos Tiere suchen: nur, wenn welche zu sehen sind; tagsüber ohne jedes Essen auch mal suchen
-			if (essen < 6 && (tierZuSehen(p) || essen < 2 && p.level().isBrightOutside())) {
+			if (essen < 6 && (tierZuSehen(p) || !Durchspielen.nurNoetig() && essen < 2 && p.level().isBrightOutside())) {
 				plan.add(new Object[] {"Essen für unterwegs", essen < 2 ? "jagen 4" : "jagen 2"});
 			}
-			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < (zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? 24 : 40)) {
+			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < (Durchspielen.nurNoetig() ? 16 : zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? 24 : 40)) {
 				// Ohne Kohle auch gleich genug zum Schmelzen: von ganz unten wieder nach Holz hochlaufen kostet zehn Minuten
-				plan.add(new Object[] {"Holz für unterwegs", zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? "holz 8" : "holz 12"});
+				plan.add(new Object[] {"Holz für unterwegs", Durchspielen.nurNoetig() ? "holz 5" : zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? "holz 8" : "holz 12"});
 			}
-			if (picke == 2 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
+			if (picke == 2 && !Durchspielen.nurNoetig() && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
 						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
 			}
@@ -2593,7 +2597,7 @@ final class HolBot {
 		if (picke >= 2) {
 			metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 		}
-		if (picke >= 3) {
+		if (picke >= 3 && (!Durchspielen.nurNoetig() || gesperrt(mc, "Netherportal gießen"))) {
 			metallPlanen(mc, p, plan, DIAMANT, 4, Items.DIAMOND, "Diamant", false);
 		}
 		// Alles da: immer weiter Vorräte sammeln
@@ -2772,7 +2776,7 @@ final class HolBot {
 			String name, boolean eisen) {
 		List<Teil> fehlt = new ArrayList<>();
 		for (Teil t : teile) {
-			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item())) {
+			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item()) && !(Durchspielen.nurNoetig() && !endung(t.item()).equals("_pickaxe"))) {
 				fehlt.add(t);
 			}
 		}
@@ -2814,7 +2818,7 @@ final class HolBot {
 		if (eisen && Durchspielen.an && fehltMetall > 0) {
 			// Gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra. Aber nur, was er nicht schon hat
 			int schilde = zaehlen(p, x -> x.is(Items.SHIELD)) + (p.getOffhandItem().is(Items.SHIELD) ? 1 : 0);
-			fehltMetall += (Werkbank.hat(p, x -> x.is(Items.FLINT_AND_STEEL)) ? 0 : 1) + Math.max(0, 2 - Math.max(0, schilde - 1));
+			fehltMetall += (Werkbank.hat(p, x -> x.is(Items.FLINT_AND_STEEL)) ? 0 : 1) + (Durchspielen.nurNoetig() ? 0 : Math.max(0, 2 - Math.max(0, schilde - 1)));
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
@@ -3430,7 +3434,7 @@ final class HolBot {
 			melden("Ich habe keine passende Spitzhacke mehr. Ich baue zuerst eine.", false);
 			return;
 		}
-		Item pick = new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(s) ? Items.WOODEN_PICKAXE
+		Item pick = new ItemStack(Items.WOODEN_PICKAXE).isCorrectToolForDrops(s) && zaehlen(p, x -> x.is(ItemTags.STONE_TOOL_MATERIALS)) < 3 ? Items.WOODEN_PICKAXE
 				: new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(s) ? Items.STONE_PICKAXE : Items.IRON_PICKAXE;
 		String weiter = aufgabe;
 		herstellen(List.of(new CraftPlan.Wunsch(pick, zaehlen(p, x -> x.is(pick)) + 1)), itemName(pick));
@@ -3560,7 +3564,7 @@ final class HolBot {
 
 	/** Mit Brustpanzer immer. Ohne nur mit Schwert, Leben und Essen: In Höhlen findet er viel schneller Eisen, aber dort sind auch Monster. */
 	static boolean hoehlenBereit(LocalPlayer p) {
-		return stufe(p, "_chestplate") >= 3 || (!new java.io.File("hoehle.alt").exists() || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD)) && stufe(p, "_sword") >= 2 && p.getHealth() >= 15
+		return stufe(p, "_chestplate") >= 3 || (!new java.io.File("hoehle.alt").exists() || pech > Tempo.geduld(sammelName, 20 * 60 * 3) && p.getOffhandItem().is(Items.SHIELD)) && (stufe(p, "_sword") >= 2 || stufe(p, "_axe") >= 2) && p.getHealth() >= 15
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
@@ -4101,6 +4105,28 @@ final class HolBot {
 	}
 
 	/** Ab wann er sich um ein Monster kümmert: Schützen früh, andere erst, wenn sie nah sind; beim Schwimmen nur, wenn sie zubeißen. */
+	private static final long[] TREFFER = new long[2];
+	private static int hurtVorher;
+
+	/**
+	 * Schnelles Durchspielen: Unterwegs kämpft er nicht jedes Monster tot. Ist eins ganz nah, gibt er ihm einen Schlag im Sprint (das stößt
+	 * es weg) und läuft weiter. Nur wenn er so zweimal kurz nacheinander getroffen wird oder festsitzt, kämpft er richtig. true = weiterlaufen.
+	 */
+	private static boolean weiterlaufen(LocalPlayer p, Entity monster, double nah) {
+		long jetzt = p.level().getGameTime();
+		if (p.hurtTime > hurtVorher) {
+			TREFFER[0] = TREFFER[1];
+			TREFFER[1] = jetzt;
+		}
+		hurtVorher = p.hurtTime;
+		if (!Durchspielen.an || !Durchspielen.flott || Durchspielen.netherit > 0 || monsterJagd || !Reise.unterwegs() || p.isInWater()
+				|| phase != Phase.REISEN && !(art == Art.SCHRITT && !(schritt instanceof NetherSchritte.Lohen) && !(schritt instanceof NetherSchritte.Perlen))
+				|| jetzt - TREFFER[0] < 100 || jetzt - TREFFER[1] < 100 && TREFFER[0] > jetzt - 200 || Lage.gefangen(p)) {
+			return false;
+		}
+		return nah > 3.2 || p.getAttackStrengthScale(0) < 0.92F;
+	}
+
 	private static double angriffAb(LocalPlayer p, Entity e) {
 		if (monsterJagd) {
 			return 12;
