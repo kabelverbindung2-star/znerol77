@@ -41,6 +41,16 @@ final class Einkauf implements HolBot.Schritt {
 	private static boolean shopGelesen;
 	/** Was es hier gerade nirgends gibt (bis zum nächsten Auftrag). */
 	static final Set<Item> NICHT_DA = new HashSet<>();
+	private static final Map<Item, Long> SEIT = new HashMap<>();
+
+	/** Andere Spieler stellen ständig Neues hinein: Was es vor so vielen Sekunden nicht gab, danach darf er wieder suchen. */
+	static void nochmal(int sekunden, Item... was) {
+		for (Item i : was) {
+			if (System.currentTimeMillis() - SEIT.getOrDefault(i, 0L) > sekunden * 1000L) {
+				NICHT_DA.remove(i);
+			}
+		}
+	}
 
 	/** Zu diesem Preis hat er es zuletzt gesehen (je Stück). */
 	private static final Map<Item, Double> GESEHEN = new HashMap<>();
@@ -350,6 +360,7 @@ final class Einkauf implements HolBot.Schritt {
 	private void abhaken(boolean nichts) {
 		if (nichts) {
 			NICHT_DA.add(jetzt.item);
+			SEIT.put(jetzt.item, System.currentTimeMillis());
 			log("{} gibt es gerade nicht (oder zu teuer)", jetzt.item);
 		}
 		liste.remove(jetzt);

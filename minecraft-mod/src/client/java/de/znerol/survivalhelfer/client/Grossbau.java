@@ -64,6 +64,7 @@ final class Grossbau {
 	private static final Map<BlockPos, Integer> versucht = new HashMap<>();
 
 	static void neu() {
+		wartet = 0;
 		grabFehler = 0;
 		kaeufe = 0;
 		bastelt = 0;
@@ -652,11 +653,16 @@ final class Grossbau {
 		boolean boden = von < 0;
 		boolean kaufen = m.budget > 0 && Markt.da(mc);
 		Map<BlockPos, BlockState> weg = offen(level, m, von, true);
+		Einkauf.nochmal(hackt(p) < 6 ? 50 : 240, Items.IRON_PICKAXE, Items.DIAMOND_PICKAXE, Items.IRON_INGOT);
+		int holz = Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS));
 		// Werkzeug und Essen
 		if (kaufen && kaeufe < 12) {
 			List<Einkauf.Wunsch> l = new ArrayList<>();
 			if (hackt(p) < Math.min(500, weg.size() + 60) && !weg.isEmpty()) {
 				spitzhacke(p, m, l);
+				if (l.isEmpty() && zahl(p, "iron_ingot") < 3 && !Einkauf.NICHT_DA.contains(Items.IRON_INGOT)) {
+					l.add(new Einkauf.Wunsch(Items.IRON_INGOT, 9, Math.max(m.budget * 0.05, 10_000))); // keine zu kaufen: dann macht er sich welche
+				}
 			}
 			if (Griff.zaehlen(p, HolBot::istEssen) < 6) {
 				Item e = Einkauf.NICHT_DA.contains(Items.COOKED_BEEF) ? Items.GOLDEN_CARROT : Items.COOKED_BEEF;
@@ -664,7 +670,7 @@ final class Grossbau {
 					l.add(new Einkauf.Wunsch(e, 32, m.budget * 0.03));
 				}
 			}
-			if (zahl(p, "crafting_table") == 0 && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS) || s.is(ItemTags.PLANKS)) < 4) {
+			if (holz < 4 && (zahl(p, "crafting_table") == 0 || hackt(p) < 60 && Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE))) {
 				// Werkbänke verkauft kaum jemand: dann eben Holz, daraus macht er sich eine
 				List.of(Items.CRAFTING_TABLE, Items.OAK_PLANKS, Items.OAK_LOG, Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.DARK_OAK_LOG).stream().filter(i -> !Einkauf.NICHT_DA.contains(i)).findFirst()
 						.ifPresent(i -> l.add(new Einkauf.Wunsch(i, i == Items.CRAFTING_TABLE ? 1 : 4, Math.max(m.budget * 0.01, 2000))));
@@ -678,13 +684,29 @@ final class Grossbau {
 				return;
 			}
 		}
+		if (hackt(p) < Math.min(500, weg.size() + 60) && !weg.isEmpty() && zahl(p, "iron_ingot") >= 3 && holz >= 4 && platz(p) >= 2 && !HolBot.gesperrt(mc, "Spitzhacken machen")) {
+			plan.add(new Object[] {"Spitzhacken machen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.IRON_PICKAXE, zahl(p, "iron_pickaxe") + zahl(p, "iron_ingot") / 3)), "Spitzhacken")});
+			return;
+		}
 		if (hackt(p) < Math.min(60, weg.size() + 5) && zahl(p, "cobbled_deepslate") + zahl(p, "cobblestone") >= 6 && !HolBot.gesperrt(mc, "Ersatz-Spitzhacken")) {
-			if (platz(p) < 3 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) { // Stöcke und Spitzhacken brauchen Platz
-				plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64, 3))});
+			int brauchtPlatz = holz < 4 ? 7 : 3; // Stöcke und Spitzhacken brauchen Platz, und wer erst Holz holen muss, sammelt oben noch mehr ein
+			if (platz(p) < brauchtPlatz && !HolBot.gesperrt(mc, "Schutt wegwerfen")) {
+				plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64, brauchtPlatz))});
 				return;
 			}
 			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, zahl(p, "stone_pickaxe") + 2)), "Ersatz-Spitzhacken")});
 			return;
+		}
+		if (hackt(p) < 6 && weg.size() > 3 && kaufen && wartet < 40) {
+			if (wartet++ == 0) {
+				HolBot.melden("Gerade verkauft niemand eine Spitzhacke. Ich warte und schaue jede Minute nach.", true);
+			}
+			kaeufe = Math.min(kaeufe, 10);
+			plan.add(new Object[] {"Auf eine Spitzhacke warten", (Runnable) () -> HolBot.schrittStarten("Auf eine Spitzhacke warten", new Warten())});
+			return;
+		}
+		if (hackt(p) >= 60) {
+			wartet = 0;
 		}
 		if (hackt(p) < 6 && weg.size() > 3) { // ohne Spitzhacke fängt er gar nicht erst an
 			plan.add(new Object[] {"Aufhören", (Runnable) () -> HolBot.schrittStarten("Aufhören", new Aufhoeren("SCHLUSS! Meine Spitzhacke ist kaputt, und ich bekomme gerade keine neue. Gib mir bitte eine und sag dann: !baue weiter"))});
@@ -1014,6 +1036,25 @@ final class Grossbau {
 			}
 		}
 		return n;
+	}
+
+	/** So oft hat er schon vergeblich auf eine Spitzhacke gewartet. */
+	private static int wartet;
+
+	/** Eine Minute ruhig stehen bleiben. */
+	private static final class Warten implements HolBot.Schritt {
+		private int ticks;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			HolBot.tastenLos(mc);
+			return ++ticks > 20 * 60 ? "Ich schaue noch einmal nach." : null;
+		}
+
+		@Override
+		public String was() {
+			return "wartet auf neue Angebote im Auktionshaus";
+		}
 	}
 
 	private record Aufhoeren(String text) implements HolBot.Schritt {
