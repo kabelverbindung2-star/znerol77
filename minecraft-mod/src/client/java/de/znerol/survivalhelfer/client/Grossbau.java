@@ -549,8 +549,8 @@ final class Grossbau {
 		// Werkzeug und Essen
 		if (kaufen && kaeufe < 12) {
 			List<Einkauf.Wunsch> l = new ArrayList<>();
-			if (hackt(p) < Math.min(500, weg.size() + 60) && !weg.isEmpty() && !Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE)) {
-				l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, m.budget * 0.1));
+			if (hackt(p) < Math.min(500, weg.size() + 60) && !weg.isEmpty()) {
+				spitzhacke(p, m, l);
 			}
 			if (Griff.zaehlen(p, HolBot::istEssen) < 6) {
 				Item e = Einkauf.NICHT_DA.contains(Items.COOKED_BEEF) ? Items.GOLDEN_CARROT : Items.COOKED_BEEF;
@@ -571,7 +571,15 @@ final class Grossbau {
 			}
 		}
 		if (hackt(p) < Math.min(60, weg.size() + 5) && zahl(p, "cobbled_deepslate") + zahl(p, "cobblestone") >= 6 && !HolBot.gesperrt(mc, "Ersatz-Spitzhacken")) {
+			if (platz(p) < 3 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) { // Stöcke und Spitzhacken brauchen Platz
+				plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64, 3))});
+				return;
+			}
 			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, zahl(p, "stone_pickaxe") + 2)), "Ersatz-Spitzhacken")});
+			return;
+		}
+		if (hackt(p) < 6 && weg.size() > 3) { // ohne Spitzhacke fängt er gar nicht erst an
+			plan.add(new Object[] {"Aufhören", (Runnable) () -> HolBot.schrittStarten("Aufhören", new Aufhoeren("SCHLUSS! Meine Spitzhacke ist kaputt, und ich bekomme gerade keine neue. Gib mir bitte eine und sag dann: !baue weiter"))});
 			return;
 		}
 		if (festgesessen && umwege < 6 && !weg.isEmpty()) {
@@ -719,8 +727,8 @@ final class Grossbau {
 			return false;
 		}
 		List<Einkauf.Wunsch> l = new ArrayList<>();
-		if (hackt(p) < 300 && !Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE)) {
-			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, m.budget * 0.1));
+		if (hackt(p) < 300) {
+			spitzhacke(p, m, l);
 		}
 		if (HolBot.stufe(p, "_sword") < 3 && HolBot.stufe(p, "_axe") < 3 && !Einkauf.NICHT_DA.contains(Items.IRON_SWORD)) {
 			l.add(new Einkauf.Wunsch(Items.IRON_SWORD, 1, m.budget * 0.02));
@@ -734,6 +742,16 @@ final class Grossbau {
 		}
 		kaufen(plan, m, l);
 		return true;
+	}
+
+	/** Mit wenig Geld lieber drei aus Eisen (die ganze Halle frisst rund zehn aus Diamant), sonst Diamant; gibt es die eine nicht, dann die andere. */
+	private static void spitzhacke(LocalPlayer p, Stash.Merk m, List<Einkauf.Wunsch> l) {
+		boolean eisen = m.budget < 3_000_000 && !Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE) || Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE);
+		if (!eisen) {
+			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, m.budget * 0.1));
+		} else if (!Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE)) {
+			l.add(new Einkauf.Wunsch(Items.IRON_PICKAXE, zahl(p, "iron_pickaxe") + 3, m.budget * 0.05));
+		}
 	}
 
 	/** Unten ist es dunkel, und eine Rüstung kostet weniger als alles, was er beim Sterben verliert. */
