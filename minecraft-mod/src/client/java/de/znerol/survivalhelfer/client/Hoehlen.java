@@ -140,7 +140,7 @@ final class Hoehlen {
 								}
 							}
 						}
-						if (z != null && schritte.get(z.asLong()) < 0 && !Gemerkt.schutz(z) && !lava(z)) {
+						if (z != null && schritte.get(z.asLong()) < 0 && !Gemerkt.schutz(z) && !lava(z) && !(n > 2 && Reise.gemieden(z))) {
 							schritte.put(z.asLong(), n + 1);
 							dran.add(z);
 						}

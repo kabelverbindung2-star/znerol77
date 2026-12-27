@@ -1981,7 +1981,7 @@ final class Haus {
 						}
 						float w = Gemerkt.richtung(level, p, false, null);
 						Vec3 z = p.position().add(Vec3.directionFromRotation(0, Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w).scale(50));
-						Reise.zuXZ((int) z.x, (int) z.z, 8);
+						Reise.zuOben(p, (int) z.x, (int) z.z, 8);
 						return null;
 					}
 				}

@@ -1069,6 +1069,7 @@ final class HolBot {
 		spielerJagd = naechsteSpielerJagd;
 		naechsteSpielerJagd = false;
 		abgebaut = 0;
+		letzterFund = -1;
 		umgezogen = 0;
 		erlegt = 0;
 		verstaut = 0;
@@ -1657,6 +1658,7 @@ final class HolBot {
 			return; // mitten im Sprung über eine Lücke
 		}
 		merkeAngreifer(p);
+		grube(mc, p);
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
 		// Fällt er tief: Fenster zu, damit er Wasser setzen kann (AutoMlg), Sortieren später nachholen
@@ -2280,8 +2282,13 @@ final class HolBot {
 			Durchspielen.jagdReicht = true;
 			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
 			return;
-		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && schildZuerst(p) && unterErde(p) && !monsterNah(p)) {
+		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)) {
 			fertig(mc, "Das erste Eisen. Damit baue ich mir einen Schild, dann geht es weiter.");
+		} else if (art == Art.ERZ && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN) && "Eisenerz".equals(sammelName) && letzterFund >= 0 && Math.abs(p.tickCount - letzterFund) > 20 * 35
+				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 8 && !monsterNah(p) && p.onGround()) {
+			Reise.stopp();
+			tastenLos(mc);
+			fertig(mc, "Hier ist gerade kein Eisen mehr. Aus den " + zaehlen(p, s -> s.is(Items.RAW_IRON)) + " mache ich erst einmal, was geht.");
 		} else if (art == Art.JAGEN && Haus.an && Haus.nurSchafe && erlegt >= jagdZiel && jagdZiel < 10 && phase == Phase.SUCHEN && Haus.wolleFehlt(p) > 0) {
 			jagdZiel = Math.min(10, erlegt + Haus.wolleFehlt(p)); // verschiedene Farben: gleich hier weiter, nicht erst heim und noch einmal los
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
@@ -2901,7 +2908,7 @@ final class HolBot {
 				}
 				kurs = w;
 				Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(Flug.weite(p, 110)));
-				Reise.zuXZ((int) z.x, (int) z.z, 10);
+				Reise.zuOben(p, (int) z.x, (int) z.z, 10);
 			}
 			Reise.Stand s = Reise.tick(mc, p);
 			if (s != Reise.Stand.LAEUFT) {
@@ -2994,7 +3001,8 @@ final class HolBot {
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
-		if (eisen && holen != null && (stufe(p, "_pickaxe") >= 3 || Durchspielen.nurNoetig() && Durchspielen.ohneEisenpicke()) && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
+		boolean zuWenig = hab + zaehlen(p, s -> s.is(Items.RAW_IRON)) < Math.min(8, brauche); // daraus wird noch kein Teil
+		if (eisen && holen != null && (stufe(p, "_pickaxe") >= 3 || zuWenig && stufe(p, "_pickaxe") >= 2 || Durchspielen.nurNoetig() && Durchspielen.ohneEisenpicke()) && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
 			plan.add(holen);
 			holen = null;
 		}
@@ -3929,7 +3937,7 @@ final class HolBot {
 		}
 		erzWo = "Höhle";
 		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
-		if (erz != null && !UNERREICHBAR.contains(erz)) {
+		if (erz != null && !UNERREICHBAR.contains(erz) && !Reise.gemieden(erz)) {
 			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
 			Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
 			Reise.zu(erz, 2.5);
@@ -4742,7 +4750,7 @@ final class HolBot {
 			return;
 		}
 		// Kaum Eisen hier und noch kein Schild: ein Stück reicht dafür, und mit Schild kann er in die Höhlen gehen
-		if (ohne && art == Art.ERZ && pech % 60 == 0 && schildZuerst(p)) {
+		if (ohne && art == Art.ERZ && pech % 60 == 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p)) {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			fertig(mc, "Ich baue mir zuerst einen Schild, dann schaue ich in die Höhlen.");
@@ -5102,9 +5110,47 @@ final class HolBot {
 
 	/** Zombies und Creeper, die tief unter ihm stehen, kommen nicht (gleich) hoch: nicht zu ihnen hinunterspringen. */
 	private static boolean tiefUnten(LocalPlayer p, Entity e) {
+		if (p.tickCount < grubeBis && p.getY() - e.getY() > 2.2 && e.distanceTo(p) > 3.5) {
+			return true; // in die Grube mit den vielen Monstern springt er nicht hinein
+		}
 		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
 		return p.getY() - e.getY() > 3.2 && dx * dx + dz * dz < 64 && p.onGround()
 				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
+	}
+
+	private static int grubeBis;
+
+	/** Unter ihm warten mehrere Monster (Höhle, Schlucht) und er hat kaum Rüstung: nicht hinunter, sondern außen herum und woanders suchen. */
+	private static void grube(Minecraft mc, LocalPlayer p) {
+		if (grubeBis > p.tickCount + 200) {
+			grubeBis = 0; // neue Welt, neue Zeitrechnung
+		}
+		if (p.tickCount % 5 != 0 || art != Art.ERZ || !p.onGround() || p.getArmorValue() >= 12 || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+			return;
+		}
+		Vec3 summe = Vec3.ZERO;
+		int n = 0, schuetzen = 0;
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(14, 11, 14), x -> x instanceof Enemy && x.isAlive() && p.getY() - x.getY() > 2.2
+				&& (kaempfbar(x) || x instanceof Creeper) && p.hasLineOfSight(x))) {
+			summe = summe.add(e.position());
+			n++;
+			schuetzen += schiesst(e) ? 1 : 0;
+		}
+		if (n < 3 && !(n == 2 && schuetzen > 0)) {
+			return;
+		}
+		boolean neu = p.tickCount >= grubeBis;
+		grubeBis = p.tickCount + 100;
+		BlockPos mitte = BlockPos.containing(summe.scale(1.0 / n));
+		if (neu && !Reise.gemieden(mitte)) {
+			Reise.meiden(mitte, 10, 20 * 60 * 3);
+			melden("Da unten sind " + n + " Monster auf einmal. Ohne Rüstung gehe ich da nicht hinein.", false);
+			if (phase == Phase.REISEN || phase == Phase.LAUFEN || phase == Phase.SUCHEN) {
+				Sicht.loslassen(mc);
+				tastenLos(mc);
+				neuSuchen();
+			}
+		}
 	}
 
 	/** Wie weit ist das nächste Monster weg, das von nahem zuschlägt? Graben dauert, so lange darf keins da sein. */
@@ -5944,6 +5990,8 @@ final class HolBot {
 	private static BlockState zuletztAbgebaut;
 	/** So viele hat er gerade hintereinander abgebaut, ohne einzusammeln. */
 	private static int serie, serieWarten;
+	/** Wann er zuletzt ein Stück vom gesuchten Erz abgebaut hat. */
+	private static int letzterFund = -1;
 	/** Hier hat er zuletzt alles abgebaut: überall dort liegt noch etwas. */
 	private static AABB serieOrt;
 
@@ -5969,6 +6017,7 @@ final class HolBot {
 			// Weg (abgebaut oder von jemand anderem): einsammeln
 			Sicht.loslassen(mc);
 			if (!(art == Art.ERZ && zuletztAbgebaut != null && nebenbeiErz(zuletztAbgebaut))) {
+				letzterFund = p.tickCount;
 				abgebaut++;
 			}
 			serie++;

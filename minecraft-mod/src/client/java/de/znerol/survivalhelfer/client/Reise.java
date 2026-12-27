@@ -602,6 +602,16 @@ final class Reise {
 		ZONEN.removeIf(z0 -> z0.mitte.closerThan(mitte, 6));
 		ZONEN.add(new Zone(mitte.immutable(), radius, System.currentTimeMillis() + ticks * 50L));
 	}
+	/** Liegt diese Stelle gerade in so einer Ecke? */
+	static boolean gemieden(BlockPos b) {
+		for (Zone z0 : ZONEN) {
+			if (System.currentTimeMillis() < z0.bis && z0.mitte.closerThan(b, z0.radius)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static String was = "";
 	static boolean fehltBau;
 
@@ -620,6 +630,38 @@ final class Reise {
 				return dx * dx + dy * dy + dz * dz <= nah * nah;
 			}
 		});
+	}
+
+	/** Zu einer Stelle an der Oberfläche: von unten erst hinauf und dann hin, statt tief durch die Höhlen. {@code hoehe} = ungefähr so hoch liegt sie. */
+	static void zuOben(int zx, int zz, int hoehe, double nah) {
+		int ab = hoehe - 8;
+		starten(new Ziel() {
+			@Override
+			public Vec3 fern() {
+				return new Vec3(zx, 0, zz);
+			}
+
+			@Override
+			public double rest(int x, int y, int z) {
+				double dx = Math.abs(x - zx), dz = Math.abs(z - zz);
+				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz) + Math.max(0, ab - y) * 2.5;
+			}
+
+			@Override
+			public boolean da(int x, int y, int z) {
+				double dx = x - zx, dz = z - zz;
+				return y >= ab && dx * dx + dz * dz <= nah * nah;
+			}
+		});
+	}
+
+	/** Irgendwohin an der Oberfläche der Oberwelt; in den anderen Welten ist die Höhe egal. */
+	static void zuOben(LocalPlayer p, int zx, int zz, double nah) {
+		if (p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
+			zuOben(zx, zz, 62, nah);
+		} else {
+			zuXZ(zx, zz, nah);
+		}
 	}
 
 	/** Zu einer Stelle, egal auf welcher Höhe. */

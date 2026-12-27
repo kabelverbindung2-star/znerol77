@@ -432,6 +432,14 @@ final class Werkbank {
 						}
 						de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("WERKBANK fehlt fuer {} mal {} (Schritt {}/{}: {}) in {}", name(s), s.mal(), index, schritte.size(), schritte.stream().map(x -> name(x) + "x" + x.mal()).toList(), sb);
 					}
+					// Zwei Sorten Stein: In einem Feld passt nur eine. Dann nimmt er erst, was schon geht, und macht den Rest danach
+					int schon = ziele.stream().mapToInt(x -> menu.getSlot((Integer) x[0]).getItem().getCount()).min().orElse(0);
+					if (fehltSeit > 2 && schon >= 1 && schon < s.mal()) {
+						schritte.set(index, new CraftPlan.Schritt(s.ergebnis(), schon, s.breite(), s.hoehe(), s.felder(), s.werkbank()));
+						schritte.add(index + 1, new CraftPlan.Schritt(s.ergebnis(), s.mal() - schon, s.breite(), s.hoehe(), s.felder(), s.werkbank()));
+						fehltSeit = 0;
+						return null;
+					}
 					if (++fehltSeit > 12) { // ein paar Sekunden: dann ist sie wirklich weg, neu planen statt warten
 						return fertig(mc, false, "Mir fehlt eine Zutat für " + name(s));
 					}

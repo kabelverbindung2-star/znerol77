@@ -233,12 +233,12 @@ final class Essen {
 				gemerkt = Notizen.naechster(mc, p, 500, Essen::passt);
 				if (gemerkt != null) {
 					was = "geht zu einem gemerkten Ort (" + gemerkt.was + ")";
-					Reise.zuXZ(gemerkt.x, gemerkt.z, 12);
+					Reise.zuOben(gemerkt.x, gemerkt.z, gemerkt.y, 12);
 				} else {
 					was = "sucht Essen";
 					float w = Gemerkt.richtung(level, p, true, null);
 					Vec3 z = p.position().add(Vec3.directionFromRotation(0, Float.isNaN(w) ? (float) Mensch.zufall(0, 360) : w).scale(Flug.weite(p, 120)));
-					Reise.zuXZ((int) z.x, (int) z.z, 10);
+					Reise.zuOben(p, (int) z.x, (int) z.z, 10);
 				}
 			}
 			Reise.Stand s = Reise.tick(mc, p);

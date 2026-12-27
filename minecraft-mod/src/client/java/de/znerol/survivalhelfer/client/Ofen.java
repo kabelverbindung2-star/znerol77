@@ -401,7 +401,8 @@ final class Ofen {
 		}
 		// Weggegangen (Kampf, oder du hast ihn bewegt): mit dem richtigen Wegfinder zurück
 		boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) <= p.blockInteractionRange() - 0.3;
-		if (laufend || !nah && (p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) > 6 || !Sicht.sichtbar(p.level(), p, ofen))) {
+		if (laufend || !nah && (p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) > 6 || !Sicht.sichtbar(p.level(), p, ofen)
+				|| ticks > 40 && ticks < 20 * 30)) { // steht vor einem Absatz: geradeaus geht es nicht
 			if (!laufend || !Reise.unterwegs()) {
 				laufend = true;
 				Reise.zu(ofen, 3);
