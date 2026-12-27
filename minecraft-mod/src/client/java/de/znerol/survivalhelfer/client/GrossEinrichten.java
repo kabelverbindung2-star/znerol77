@@ -102,7 +102,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (perle || becken) {
 			// Leere Eimer zählen mit: die füllt er im Schacht
 			int da = zahl(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET));
-			int n = (perle ? 4 : 9) - da;
+			int n = 4 - da;
 			if (n > 0 || zahl(p, s -> s.is(Items.WATER_BUCKET)) < 2 && perle) {
 				g.wunsch(l, p, m, Items.WATER_BUCKET, zahl(p, s -> s.is(Items.WATER_BUCKET)) + Math.max(2, n), 0.05);
 			}
@@ -204,7 +204,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	/** Erste Spalte (von links), in der oben noch Glas fehlt; -99 = alles zu. */
 	private int glasFehlt(ClientLevel level) {
-		for (int x : new int[] {-4, -2, -3, -1, 1, 0, 2, 4, 3}) { // die Mitte vor jedem Turm zuletzt: durch sie schaut er schräg zu den Nachbarn
+		for (int x : new int[] {-4, -2, -3, -1, 1, 0, 2, 4, 3}) { // die Mitte vor jedem Turm zuletzt, nur dort gießt er
 			if ((leer(level, w(x, 6, -17)) || !beckenAus && trocken(level, x)) && !lassen.contains(w(x, 6, -17))) {
 				return x;
 			}
@@ -215,7 +215,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 	/** Das Glas ist schon zu, aber dahinter fehlt Wasser (beim ersten Mal hatte er zu wenig). */
 	private boolean trocken(ClientLevel level, int x) {
 		// Fließt es von nebenan herein, sieht man keinen Unterschied; aufmachen würde nur die Halle fluten
-		return level.getFluidState(w(x, 6, -19)).isEmpty() && level.getFluidState(w(x, 6, -18)).isEmpty() && !lassen.contains(w(x, 6, -19));
+		return x == mitte(x) && level.getFluidState(w(x, 6, -19)).isEmpty() && level.getFluidState(w(x, 6, -18)).isEmpty() && !lassen.contains(w(x, 6, -19));
 	}
 
 	private boolean stehtDa(ClientLevel level, BlockPos b) {
@@ -650,9 +650,10 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 			return turmWeg(mc, p, level);
 		}
-		int t = mitte(x), x0 = leer(level, w(t, 6, -17)) || trocken(level, t) ? t : x; // ist die Mitte schon fertig, stellt er sich genau davor
+		int x0 = mitte(x);
 		BlockPos hinten = w(x, 6, -19), vorn = w(x, 6, -18), scheibe = w(x, 6, -17);
-		BlockPos fehlt = aus ? null : !quelle(level, hinten) && !lassen.contains(hinten) ? hinten : !quelle(level, vorn) && !lassen.contains(vorn) ? vorn : null;
+		// Nur geradeaus gießen, zu den Seiten fließt es von selbst: Ist seitlich schon Wasser, spült es ihn durch das offene Glas vom Turm
+		BlockPos fehlt = aus || x != x0 ? null : !quelle(level, hinten) && !lassen.contains(hinten) ? hinten : !quelle(level, vorn) && !lassen.contains(vorn) ? vorn : null;
 		boolean fisch = hat(p, Items.AXOLOTL_BUCKET) && level.getEntitiesOfClass(Axolotl.class, new AABB(o).inflate(8, 8, 24)).size() < 3;
 		if (fehlt != null && !hat(p, Items.WATER_BUCKET) && !fisch) {
 			// Eimer leer: am Pearl-Platz nachfüllen
@@ -699,17 +700,12 @@ final class GrossEinrichten implements HolBot.Schritt {
 		}
 		basis = Integer.MIN_VALUE;
 		if (fehlt != null) {
-			// Alle trockenen Spalten vor diesem Turm müssen offen sein, sonst sieht er nicht schräg hinein
-			for (int i : new int[] {x, x0}) {
-				BlockPos auf = w(i, 6, -17);
-				if (leer(level, auf) || !trocken(level, i) || lassen.contains(auf)) {
-					continue;
-				}
-				if (ziel(auf)) {
+			if (!leer(level, scheibe)) {
+				if (ziel(scheibe)) {
 					was = "macht das Aquarium noch einmal auf";
-					if (Sicht.durch(mc, p, auf, 50F, auf::equals) == Sicht.NICHT_ZU_SEHEN && ++zu > 20) {
+					if (Sicht.durch(mc, p, scheibe, 50F, scheibe::equals) == Sicht.NICHT_ZU_SEHEN && ++zu > 20) {
 						zu = 0;
-						fehl(auf);
+						fehl(scheibe);
 					}
 				}
 				return true;
@@ -719,7 +715,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			Sicht.loslassen(mc);
 			if (ziel(fehlt)) {
 				// Die Axolotl kommen in die Mitte der hinteren Reihe, sonst normales Wasser
-				boolean hierFisch = fisch && (fehlt.equals(hinten) && x % 2 == 0 || !hat(p, Items.WATER_BUCKET));
+				boolean hierFisch = fisch && (fehlt.equals(hinten) || !hat(p, Items.WATER_BUCKET));
 				Predicate<ItemStack> eimer = s -> s.is(hierFisch ? Items.AXOLOTL_BUCKET : Items.WATER_BUCKET);
 				Vec3 v = giessPunkt(level, p, p.getEyePosition(), fehlt);
 				if (v == null) {
