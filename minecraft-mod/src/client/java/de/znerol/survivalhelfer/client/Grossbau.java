@@ -359,6 +359,22 @@ final class Grossbau {
 	}
 
 	private static final String ZURUECK = "Zurück in die Halle";
+	private static boolean festgesessen;
+	private static int umwege;
+
+	/** Er sitzt auf einem Sims oder einer Säule fest: ein Platz, von dem aus er an die offenen Stellen kommt. */
+	private static BlockPos andererPlatz(ClientLevel level, Stash.Merk m, LocalPlayer p, Set<BlockPos> offen) {
+		Set<BlockPos> u = umgebung(level, m, p.blockPosition()).keySet();
+		BlockPos beste = null;
+		for (Map.Entry<BlockPos, BlockState> e : plan(level).bloecke.entrySet()) {
+			BlockPos s = mitte(m).offset(e.getKey());
+			if (e.getValue().isAir() && !u.contains(s) && (beste == null || s.distSqr(p.blockPosition()) < beste.distSqr(p.blockPosition())) && begehbar(level, s)
+					&& offen.stream().anyMatch(b -> b.distSqr(s) < 14 && b.getY() >= s.getY() - 1)) {
+				beste = s;
+			}
+		}
+		return beste != null ? beste : offen.stream().min(Comparator.comparingDouble(b -> b.distSqr(p.blockPosition()))).orElse(null);
+	}
 	private static int rettungen;
 
 	/** Steht er unter dem Hallenboden, ohne Weg hinauf (in einer Höhle, in einem Loch)? */
@@ -426,6 +442,8 @@ final class Grossbau {
 			bastelt = 0;
 			runde = 0;
 			grabFehler = 0;
+			umwege = 0;
+			festgesessen = false;
 			versucht.clear();
 		}
 		if (!m.eingerichtet && (draussen(level, m, p.blockPosition()) || m.band >= BAND.length && abgeschnitten(level, m, p)) && !HolBot.gesperrt(mc, ZURUECK)) {
@@ -505,6 +523,18 @@ final class Grossbau {
 		if (hackt(p) < Math.min(60, weg.size() + 5) && zahl(p, "cobbled_deepslate") + zahl(p, "cobblestone") >= 6 && !HolBot.gesperrt(mc, "Ersatz-Spitzhacken")) {
 			plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, zahl(p, "stone_pickaxe") + 2)), "Ersatz-Spitzhacken")});
 			return;
+		}
+		if (festgesessen && umwege < 6 && !weg.isEmpty()) {
+			festgesessen = false;
+			BlockPos hin = andererPlatz(level, m, p, weg.keySet());
+			if (hin != null) {
+				umwege++;
+				grabFehler = 0;
+				runde = 0;
+				log("sitzt fest bei {}, geht hinüber nach {}", p.blockPosition().subtract(mitte(m)).toShortString(), hin.subtract(mitte(m)).toShortString());
+				plan.add(new Object[] {"Zum nächsten Stück gehen", (Runnable) () -> HolBot.geheZu(hin, level.getBlockState(hin).isAir() ? 1.2 : 2.6, "zum nächsten Stück")});
+				return;
+			}
 		}
 		if (grabFehler > 3) {
 			plan.add(new Object[] {"Aufhören", (Runnable) () -> HolBot.schrittStarten("Aufhören", new Aufhoeren("SCHLUSS! Ich komme an " + weg.size() + " Blöcke nicht heran. Schau bitte nach, was im Weg ist, und sag dann: !baue weiter"))});
@@ -588,7 +618,7 @@ final class Grossbau {
 			return;
 		}
 		// Ohne freien Platz passt das Ergebnis nirgends hin: dann erst verbauen, was er schon hat
-		if (!machen.isEmpty() && platz(p) >= 2 && bastelt < 30 && !HolBot.gesperrt(mc, "Material machen")) {
+		if (!machen.isEmpty() && platz(p) >= 1 && bastelt < 30 && !HolBot.gesperrt(mc, "Material machen")) {
 			// Nur, wofür die Zutaten reichen
 			Map<String, Integer> da = new HashMap<>();
 			List<CraftPlan.Wunsch> geht = new ArrayList<>();
@@ -701,6 +731,10 @@ final class Grossbau {
 			l.merge(r.aus, fehlt > 0 ? (fehlt + r.gibt - 1) / r.gibt * r.nimmt : 0, Integer::sum);
 			l.merge(n, 0, Integer::sum);
 		});
+		if (m.band >= BAND.length) {
+			// Fertig gebaut: Was übrig ist, braucht er zum Einrichten nicht mehr, nur ein wenig für den Boden und das Aquarium
+			l.replaceAll((n, k) -> n.equals("polished_deepslate") || n.equals("deepslate_tiles") ? 64 : n.equals("glass") ? 16 : n.equals("soul_sand") ? 7 : 0);
+		}
 		l.remove("cobbled_deepslate"); // das zählt er selbst
 		l.put("bucket", 6); // leere Eimer liegen einzeln herum, mehr braucht er zum Schöpfen nicht
 		return l;
@@ -1686,7 +1720,8 @@ final class Grossbau {
 			}
 			log("kommt an {} nicht heran, z. B. {}", l.size(), l.keySet().stream().limit(8).map(b -> b.subtract(mitte(m)).toShortString()).toList());
 			boolean viele = l.size() > 40;
-			aufgegeben.addAll(viele && runde < 2 ? Set.of() : l.keySet());
+			aufgegeben.addAll(viele && (runde < 2 || l.size() > 150) ? Set.of() : l.keySet());
+			festgesessen = viele;
 			runde++;
 			grabFehler += viele ? 1 : 0;
 			return ende(mc, viele ? "Da komme ich nicht hin, ich versuche es noch einmal." : "Dieses Stück ist ausgegraben.");
