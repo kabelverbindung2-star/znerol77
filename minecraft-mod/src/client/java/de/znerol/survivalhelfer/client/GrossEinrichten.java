@@ -24,6 +24,7 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.animal.axolotl.Axolotl;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
@@ -132,6 +133,33 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private BlockPos w(int x, int h, int z) {
 		return o.offset(x, h, z);
+	}
+
+	private static int leiste = 4;
+
+	/** In die Hand: mit der Zifferntaste auf einen Platz der Leiste tauschen (am Mauszeiger ginge es im Schacht verloren). */
+	private static boolean nimm(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was) {
+		if (was.test(p.getInventory().getSelectedItem()) || Werkbank.leisteMit(p, was) >= 0 || p.containerMenu != p.inventoryMenu || !p.containerMenu.getCarried().isEmpty()) {
+			return HolBot.nimm(p, was);
+		}
+		for (int k = 9; k < 36; k++) {
+			if (was.test(p.getInventory().getItem(k))) {
+				for (int v = 0; v < 9; v++) {
+					leiste = leiste >= 8 ? 0 : leiste + 1;
+					ItemStack s = p.getInventory().getItem(leiste);
+					if (s.isEmpty() || !s.is(ItemTags.PICKAXES) && !s.is(ItemTags.SWORDS) && !s.is(ItemTags.AXES) && !HolBot.istEssen(s) && !s.is(Items.SHIELD)) {
+						break;
+					}
+				}
+				mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, k, leiste, ContainerInput.SWAP, p);
+				return false;
+			}
+		}
+		return false;
+	}
+
+	private static boolean hat(LocalPlayer p, Predicate<ItemStack> was) {
+		return Werkbank.hat(p, was);
 	}
 
 	private static int zahl(LocalPlayer p, Predicate<ItemStack> was) {
@@ -722,7 +750,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 		}
 		HolBot.tastenLos(mc);
-		if (!HolBot.nimm(p, stein(p))) {
+		if (!nimm(mc, p, stein(p))) {
 			return true;
 		}
 		boolean schaut = drehen(p, p.getYRot(), 89F);
@@ -797,7 +825,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 				return true;
 			}
 			Vec3 punkt = da ? sieht(level, p, p.getEyePosition(), b) : v;
-			if (punkt == null || !da && !HolBot.nimm(p, x -> x.is(ItemTags.WOODEN_TRAPDOORS))) {
+			if (punkt == null || !da && !nimm(mc, p, x -> x.is(ItemTags.WOODEN_TRAPDOORS))) {
 				return true;
 			}
 			boolean ruhe = Mensch.schauen(p, punkt, 26F);
@@ -837,7 +865,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 				float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
 				return d.horizontalDistance() > 1.1 && Math.abs(Mth.wrapDegrees(yaw - soll)) < (fehler.getOrDefault(b, 0) > 0 ? 65 : 20) && trifft(level, p, a, v, b.below(), Direction.UP);
 			};
-			if (!stehen(mc, p, level, b, geht, q -> true) || !HolBot.nimm(p, s -> s.is(Items.ARMOR_STAND))) {
+			if (!stehen(mc, p, level, b, geht, q -> true) || !nimm(mc, p, s -> s.is(Items.ARMOR_STAND))) {
 				return true;
 			}
 			boolean ruhe = Mensch.schauen(p, v, 26F);
@@ -968,6 +996,9 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (!stehen(mc, p, level, b, e -> Griff.setzbar(level, p, e, b), s -> !s.equals(b) && !s.above().equals(b) && !(s.equals(p.blockPosition()) && k.intersects(p.getBoundingBox())))) {
 			return;
 		}
+		if (hat(p, was) && !nimm(mc, p, was)) {
+			return;
+		}
 		Griff.eilig = true;
 		int r = Griff.setzen(mc, p, b, was);
 		Griff.eilig = false;
@@ -994,7 +1025,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private void ausgiessen(Minecraft mc, LocalPlayer p, BlockPos b, Vec3 v, Predicate<ItemStack> eimer) {
 		HolBot.tastenLos(mc);
-		if (!HolBot.nimm(p, eimer)) {
+		if (!nimm(mc, p, eimer)) {
 			return;
 		}
 		boolean ruhe = Mensch.schauen(p, v, 26F);
@@ -1022,7 +1053,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (!stehen(mc, p, level, b, e -> siehtWasser(level, p, e, b), s -> true)) {
 			return;
 		}
-		if (!HolBot.nimm(p, s -> s.is(Items.BUCKET))) {
+		if (!nimm(mc, p, s -> s.is(Items.BUCKET))) {
 			return;
 		}
 		boolean ruhe = Mensch.schauen(p, Vec3.atCenterOf(b).add(0, 0.3, 0), 26F);

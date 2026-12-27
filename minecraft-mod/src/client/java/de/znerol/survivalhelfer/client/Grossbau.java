@@ -506,7 +506,7 @@ final class Grossbau {
 			return;
 		}
 		if (!hin.isEmpty()) {
-			log("Band {}: {} Stellen bleiben erst einmal offen: {}", m.band, hin.size(), hin.entrySet().stream().limit(12).map(e -> e.getKey().subtract(mitte(m)).toShortString() + " " + name(e.getValue().getBlock().asItem())).toList());
+			log("Band {}: {} Stellen bleiben erst einmal offen: {}", m.band, hin.size(), hin.entrySet().stream().limit(90).map(e -> e.getKey().subtract(mitte(m)).toShortString() + " " + name(e.getValue().getBlock().asItem())).toList());
 		}
 		m.band++;
 		Stash.speichern();
@@ -802,7 +802,26 @@ final class Grossbau {
 	}
 
 	/** Wie setzt er von hier aus den Block so, dass er richtig herum steht? null = von hier aus nicht. */
+	/** Steht er im Becken und macht vor sich die Scheibe zu? Dann käme er nicht mehr heraus. */
+	private static boolean sperrtEin(ClientLevel level, Vec3 auge, BlockPos b, BlockState soll) {
+		if (soll.canOcclude() || !Bauplan.voll(soll) || soll.hasBlockEntity()) {
+			return false;
+		}
+		BlockPos o = mitte(Stash.merk(Minecraft.getInstance())), v = b.subtract(o);
+		Vec3 a = auge.subtract(Vec3.atCenterOf(b));
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockState da = plan(level).bloecke.get(v.relative(d));
+			if (v.getX() * d.getStepX() + v.getZ() * d.getStepZ() > 0 && a.x * d.getStepX() + a.z * d.getStepZ() > 0.5 && da != null && !da.canOcclude() && !Bauplan.voll(da)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, BlockState soll, ItemStack stapel) {
+		if (sperrtEin(level, auge, b, soll)) {
+			return null;
+		}
 		float yaw = p.getYRot(), pitch = p.getXRot(), kopf = p.getYHeadRot();
 		boolean richtung = soll.hasProperty(BlockStateProperties.HALF) || soll.hasProperty(BlockStateProperties.SLAB_TYPE);
 		try {
@@ -1021,12 +1040,39 @@ final class Grossbau {
 			});
 			log("eingesperrt, Notausgang: {}", t == null ? null : t.size());
 			if (t == null) {
-				return false;
+				return durchsGlas(level, p);
 			}
 			weg = t;
 			tunnel = true;
 			steht = 0;
 			return true;
+		}
+
+		/** Hinter Glas gefangen: zwei Scheiben zur Mitte hin heraus, von draußen macht er sie wieder zu. */
+		private boolean durchsGlas(ClientLevel level, LocalPlayer p) {
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				if (hinten(p.blockPosition(), d)) {
+					continue;
+				}
+				for (int i = 1; i <= 4; i++) {
+					BlockPos f = p.blockPosition().relative(d, i);
+					boolean da = false;
+					for (BlockPos n : new BlockPos[] {f, f.above()}) {
+						BlockState s = level.getBlockState(n);
+						if (Bauplan.voll(s) && !s.canOcclude() && !s.hasBlockEntity() && plan(level).bloecke.get(n.subtract(mitte(Stash.merk(Minecraft.getInstance())))) != null) {
+							da |= glas.add(n);
+						}
+					}
+					if (da) {
+						log("macht sich durch das Glas frei");
+						return true;
+					}
+					if (!HolBot.frei(level, f)) {
+						break;
+					}
+				}
+			}
+			return false;
 		}
 
 		/** Hat er sich selbst eingebaut? Dann hebt er sich mit einem Stein unter den Füßen heraus. */
@@ -1245,6 +1291,16 @@ final class Grossbau {
 
 		/** Glas vor einem Licht: erst das Licht dahinter, sonst kommt er da nie mehr hin. */
 		private boolean davor(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
+			if (!s.is(Blocks.REDSTONE_WIRE)) {
+				// Redstone, das er damit zubauen würde, kommt zuerst (aber nicht, wenn es erst darauf liegen muss)
+				for (Direction d : Direction.values()) {
+					BlockPos n = b.relative(d);
+					BlockState w = d == Direction.UP || !level.getBlockState(n).canBeReplaced() || aufgegeben.contains(n) ? null : plan(level).bloecke.get(n.subtract(mitte(Stash.merk(Minecraft.getInstance()))));
+					if (w != null && w.is(Blocks.REDSTONE_WIRE) && w.canSurvive(level, n) && stapel(p, w) != null) {
+						return true;
+					}
+				}
+			}
 			if (s.canOcclude()) {
 				return false;
 			}
