@@ -8,6 +8,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.decoration.ArmorStand;
 import net.minecraft.world.entity.player.Player;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -44,6 +46,17 @@ public abstract class MinecraftMixin {
 		Minecraft mc = (Minecraft) (Object) this;
 		if (mc.hitResult instanceof EntityHitResult t) {
 			Kampf.vorAngriff(mc, t.getEntity());
+		}
+	}
+
+	/** Freecam: Fenster, die du mit einer Taste aufmachst (Inventar), sind deine und bleiben sichtbar. */
+	@WrapOperation(method = "handleKeybinds", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;setScreen(Lnet/minecraft/client/gui/screens/Screen;)V"))
+	private void survivalhelfer$deinFenster(net.minecraft.client.gui.Gui gui, net.minecraft.client.gui.screens.Screen fenster, Operation<Void> original) {
+		de.znerol.survivalhelfer.client.Freecam.vonDir(true);
+		try {
+			original.call(gui, fenster);
+		} finally {
+			de.znerol.survivalhelfer.client.Freecam.vonDir(false);
 		}
 	}
 

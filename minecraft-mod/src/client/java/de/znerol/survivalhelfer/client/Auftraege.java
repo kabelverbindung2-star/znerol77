@@ -59,6 +59,15 @@ final class Auftraege {
 		return LISTE.isEmpty() && buch == null;
 	}
 
+	/** Der letzte Auftrag von dir: "!hol weiter" macht nach einem Stopp damit weiter. */
+	static String zuletzt;
+
+	static void merken(String befehl, String antwort) {
+		if (antwort.contains("Stoppen: !hol stop")) { // nur, was wirklich läuft, keine Fragen und Einstellungen
+			zuletzt = Stash.an || Haus.an && !Haus.zaubern && !Haus.bewohner ? "baue weiter" : befehl.replaceFirst("(?i) (?:neu|nochmal|von vorne)$", ""); // nicht noch einmal von vorn
+		}
+	}
+
 	/** Als Nächstes dran, vor allem anderen auf der Liste. */
 	static void zuerst(String befehl) {
 		LISTE.addFirst(befehl);
@@ -83,6 +92,12 @@ final class Auftraege {
 			}
 		}
 		return l;
+	}
+
+	/** "eisen holen, danach eine Base bauen": mehrere Aufträge nacheinander, und jeder ist klar? */
+	static boolean mehrere(String text) {
+		String[] l = Reden.glatt(text).split("(?i),?\\s*\\b(?:und )?(?:danach|dann|anschließend)\\b\\s*");
+		return l.length > 1 && java.util.Arrays.stream(l).allMatch(t -> !t.isBlank() && erkennen(t) != null);
 	}
 
 	/** Ein Teil in Alltagssprache → Befehl für den Hol-Bot, oder null, wenn er nicht klar ist. */
@@ -123,9 +138,9 @@ final class Auftraege {
 		String[][] worte = {
 				{"diamant\\w*|diamond\\w*|dias?", "diamanten"}, {"eisen\\w*|iron", "eisen"}, {"gold\\w*", "gold"},
 				{"kohle|coal", "kohle"}, {"holz|wood", "holz"}, {"steine?|bruchsteine?|cobble\\w*", "stein"},
-				{"handel\\w*|trade\\w*|tausch\\w*|verkauf\\w*|smaragde?|emeralds?", "handeln"}, {"brot", "brot 16"}, {"essen|nahrung|futter", "essen 16"}, {"fleisch|jag\\w*", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
+				{"handel\\w*|trade\\w*|tausch\\w*|verkauf\\w*|smaragde?|emeralds?", "handeln"}, {"brot", "brot 16"}, {"essen|nahrung|futter|hunger", "essen 16"}, {"fleisch|jag\\w*", "jagen"}, {"farm\\w*|ernt\\w*|felde?r?", "farm"},
 				{"verstau\\w*|einlager\\w*|kisten?|truhen?", "verstauen"}, {"holzwerkzeug|starter", "starter"},
-				{"durchspiel\\w* (sicher|gründlich|langsam)", "durchspielen sicher"}, {"durchspiel\\w*|enderdrachen?", "durchspielen"}, {"monster|zombies?|skelette?", "monster"},
+				{"durchspiel\\w* (sicher|gründlich|langsam)", "durchspielen sicher"}, {"durchspiel\\w*|enderdrachen?|spiel\\w* (?:.* )?durch", "durchspielen"}, {"monster|zombies?|skelette?", "monster"},
 				{"besser werden|immer besser", "besser"}};
 		for (String[] x : worte) {
 			if (w.matches(".*\\b(?:" + x[0] + ")\\b.*") && !w.matches(".*(spitzhacke|schwert|rüstung|axt|schaufel|pickaxe|haus|base|basis).*")) {
@@ -135,8 +150,11 @@ final class Auftraege {
 		if (w.matches(".*(?:dorfbewohner|villager|händler).*") && w.matches(".*\\b(?:hol\\w*|bring\\w*|ran\\w*|her\\w*|nach hause|zum haus)\\b.*")) {
 			return "haus bewohner";
 		}
-		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*")) {
-			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : w.matches(".*\\bdorf\\b.*") ? "haus dorf" : "haus";
+		if (w.matches(".*\\b(?:bau\\w*|mach\\w*|verbesser\\w*)\\b.*\\b(?:haus|hütte|base|basis)\\b.*") || w.matches(".*\\b(?:haus|hütte|base|basis)\\b.*\\b(?:bauen|baut|besser|schöner|verbessern)\\b.*") || w.matches(" haus (?!.*(?:neu|zauber|bewohner|villager|händler)).*")) {
+			if (Stash.richtung(w) < 0) {
+				return "base: " + teil.strip(); // unter der Erde: das ist nicht das Haus
+			}
+			return w.matches(".*\\b(?:besser|schöner|verbesser\\w*)\\b.*") ? "haus besser" : w.matches(".*\\bdorf\\b.*") && !Stash.ohneDorf(w) ? "haus dorf" : "haus";
 		}
 		if (w.matches(".*(?:zaubertisch|verzauber|enchant).*")) {
 			return "haus zaubern";
@@ -149,7 +167,10 @@ final class Auftraege {
 
 	/** Für "!ki …": ist es ein klarer Auftrag an den Hol-Bot, gleich starten. null = die KI soll antworten. */
 	static String ausSatz(Minecraft mc, String satz) {
-		String s = satz.toLowerCase(Locale.ROOT).strip();
+		String s = Reden.glatt(satz).toLowerCase(Locale.ROOT);
+		if (HolBot.beschaeftigt() && Reden.stopp(s)) {
+			return HolBot.starten(mc, "stop"); // "!ki hör auf", während er arbeitet
+		}
 		// "Such ein Dorf", "kannst du im Fluss schwimmen?": das ist klar, auch ohne "Hol-Bot" davor
 		if (teilen(s).size() == 1 && Ausflug.erkennen(s) != null) {
 			return HolBot.starten(mc, Ausflug.erkennen(s));
@@ -170,8 +191,14 @@ final class Auftraege {
 		} else {
 			return null;
 		}
-		if (rest.matches("\\W*(?:soll |bitte )*(?:stopp?\\w*|anhalten|aufhören)\\W*")) {
+		if (rest.matches("\\W*(?:soll |bitte )*(?:stopp?\\w*|anhalten|aufhören)\\W*") || Reden.stopp(rest)) {
 			return HolBot.starten(mc, "stop");
+		}
+		if (!mehrere(rest)) {
+			String base = Stash.befehl(mc, rest.replaceFirst("^\\W*", "")); // "baue eine Base unter der Erde": genauso wie mit !hol
+			if (base != null) {
+				return base;
+			}
 		}
 		List<String> befehle = new ArrayList<>();
 		for (String t : teilen(rest)) {
@@ -192,12 +219,24 @@ final class Auftraege {
 
 	/** Für "!hol …" und das KI-Werkzeug "holen": einer oder mehrere Aufträge. */
 	static String ausText(Minecraft mc, String text) {
+		text = Reden.glatt(text);
+		if (Reden.stopp(text)) {
+			return HolBot.starten(mc, "stop");
+		}
 		List<String> teile = teilen(text);
+		String[] und = text.split("(?i)\\s+und\\s+");
+		if (teile.size() == 1 && und.length > 1 && !text.toLowerCase(Locale.ROOT).matches(".*(verstau|einlager|kiste|truhe|fass).*")
+				&& java.util.Arrays.stream(und).allMatch(t -> erkennen(t) != null)) {
+			teile = List.of(und); // "eisen und holz" sind zwei Aufträge
+		}
 		if (teile.size() <= 1) {
-			String b = erkennen(text);
+			String b = text.toLowerCase(Locale.ROOT).matches("(?:wie|was|wo|wer|warum|wieso|wann|welche\\w*)\\b.*") ? null : erkennen(text); // Fragen sind keine Aufträge
 			boolean spitzhacke = text.toLowerCase(Locale.ROOT).matches(".*(spitzhacke|pickaxe).*");
 			if (b != null && !spitzhacke && (b.startsWith("buch ") || b.startsWith("netherit"))) {
 				return starten(mc, List.of(b));
+			}
+			if (b != null && b.startsWith("base: ")) {
+				return Stash.befehl(mc, b.substring(6));
 			}
 			if (b != null && b.startsWith("geh ")) {
 				return HolBot.starten(mc, b);
@@ -241,6 +280,9 @@ final class Auftraege {
 		if (b.startsWith("buch ")) {
 			return "Buch mit " + b.substring(5).replace("mending", "Reparatur (Mending)").replace('_', ' ');
 		}
+		if (b.startsWith("base: ")) {
+			return "Base unter der Erde";
+		}
 		b = b.replaceFirst("^(eisen|diamant) ", "$1").replace("pickaxe", "spitzhacke").replace("sword", "schwert").replaceFirst("(?<!pick)axe$", "axt").replace("chestplate", "brustpanzer")
 				.replace("leggings", "hose").replace("boots", "stiefel").replace("helmet", "helm").replace("ausrüstung", "-Ausrüstung");
 		return b.isEmpty() ? b : Character.toUpperCase(b.charAt(0)) + b.substring(1);
@@ -250,6 +292,7 @@ final class Auftraege {
 		LocalPlayer p = mc.player;
 		if (p == null || mc.level == null) {
 			LISTE.clear();
+			zuletzt = null;
 			buch = null;
 			sucht = false;
 			return;
@@ -278,7 +321,7 @@ final class Auftraege {
 			}
 			return;
 		}
-		String antwort = HolBot.starten(mc, b);
+		String antwort = b.startsWith("base: ") ? Stash.befehl(mc, b.substring(6)) : HolBot.starten(mc, b);
 		HolBot.melden(antwort + (LISTE.isEmpty() ? "" : " Danach: " + schoen(LISTE.peek()) + "."), !HolBot.beschaeftigt());
 	}
 

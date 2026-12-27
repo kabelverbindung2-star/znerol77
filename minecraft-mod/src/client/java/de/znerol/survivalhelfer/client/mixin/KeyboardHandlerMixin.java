@@ -22,14 +22,22 @@ public abstract class KeyboardHandlerMixin {
 		return Freecam.verborgen(net.minecraft.client.Minecraft.getInstance()) ? null : original.call(gui);
 	}
 
+	/** Freecam, während der Bot arbeitet: Wegwerfen und Hotbar-Tasten sind nicht für die Figur. */
+	@WrapOperation(method = "keyPress", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/KeyMapping;click(Lcom/mojang/blaze3d/platform/InputConstants$Key;)V"))
+	private void survivalhelfer$nichtFuerDieFigur(com.mojang.blaze3d.platform.InputConstants.Key taste, Operation<Void> original) {
+		if (!Freecam.schlucken(taste)) {
+			original.call(taste);
+		}
+	}
+
 	@Inject(method = "keyPress", at = @At("HEAD"))
 	private void survivalhelfer$makroTaste(long fenster, int aktion, KeyEvent event, CallbackInfo ci) {
 		Minecraft mc = Minecraft.getInstance();
 		if (aktion == GLFW.GLFW_PRESS && mc.player != null && (mc.gui.screen() == null || Freecam.verborgen(mc))) {
 			if (mc.options.keyInventory.matches(event)) {
 				Freecam.inventarTaste();
-			} else if (event.isEscape() && Freecam.verborgen(mc)) {
-				mc.player.closeContainer(); // dann kommt gleich das Pause-Menü
+			} else if (Freecam.verborgen(mc) && (event.isEscape() || mc.options.keyChat.matches(event) || mc.options.keyCommand.matches(event))) {
+				mc.player.closeContainer(); // dann kommt gleich das Pause-Menü oder der Chat
 			}
 		}
 		if (aktion == GLFW.GLFW_PRESS && Minecraft.getInstance().gui.screen() == null) {

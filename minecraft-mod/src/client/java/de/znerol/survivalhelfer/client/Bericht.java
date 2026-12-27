@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
@@ -76,7 +77,7 @@ final class Bericht {
 	/** Etwas ging schief. */
 	static void fehler(String schritt, String was) {
 		dazu(FEHLER, (schritt == null || schritt.isEmpty() ? "" : schritt + ": ") + was + (was.contains("gestorben") ? wo() : ""));
-		ABLAUF.add(new Zeile("FEHLER " + (schritt == null ? "" : schritt) + " " + was + wo()));
+		dazu(ABLAUF, "FEHLER " + (schritt == null ? "" : schritt) + " " + was + wo()); // über dazu: sonst wächst die Liste ohne Ende
 	}
 
 	/** An diese Stelle kam er nicht oder er blieb dort hängen. */
@@ -99,6 +100,7 @@ final class Bericht {
 		StringBuilder s = new StringBuilder("Hol-Bot Fehlerbericht, " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")));
 		s.append("\nVersion ").append(FabricLoader.getInstance().getModContainer("survivalhelfer").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?"));
 		s.append(", ").append(art).append(", Cheats: ").append(Stufen.NAMEN[Einstellungen.BOT_STUFE.wert()]);
+		s.append(Zuschauen.kurz(FEHLER));
 		s.append("\n\nWAS SCHIEFGING (").append(FEHLER.size()).append(")");
 		if (FEHLER.isEmpty()) {
 			s.append("\nNichts.");
@@ -111,6 +113,10 @@ final class Bericht {
 
 	/** Jeden Tick: Bist du aus der Welt gegangen, das Fenster zeigen. */
 	static void tick(Minecraft mc) {
+		if (!angemeldet) {
+			angemeldet = true;
+			ClientLifecycleEvents.CLIENT_STOPPING.register(m -> beimSchliessen());
+		}
 		if (mc.level != null && mc.player != null) {
 			if (!warDrin) {
 				warDrin = true;
@@ -121,6 +127,11 @@ final class Bericht {
 			return;
 		}
 		Screen s = mc.gui.screen();
+		if (!warDrin && s instanceof TitleScreen && !nachgesehen) {
+			nachgesehen = true;
+			vomLetztenMal(mc, s);
+			return;
+		}
 		if (!warDrin || !(s instanceof TitleScreen || s instanceof JoinMultiplayerScreen || s instanceof SelectWorldScreen)) {
 			return;
 		}
@@ -136,6 +147,35 @@ final class Bericht {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht speichern", e);
 		}
 		mc.gui.setScreen(new Fenster(s, text));
+	}
+
+	private static boolean angemeldet, nachgesehen;
+
+	private static Path offen() {
+		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-bericht-offen.txt");
+	}
+
+	/** Du hast das ganze Spiel zugemacht, ohne die Welt zu verlassen: Dann gab es kein Fenster. Er zeigt es beim nächsten Start. */
+	private static void beimSchliessen() {
+		if (warDrin && !FEHLER.isEmpty() && Einstellungen.BOT_BERICHT.an()) {
+			try {
+				Files.writeString(offen(), text());
+			} catch (IOException e) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht speichern", e);
+			}
+		}
+	}
+
+	private static void vomLetztenMal(Minecraft mc, Screen s) {
+		try {
+			if (Files.exists(offen())) {
+				String text = Files.readString(offen());
+				Files.delete(offen()); // nur einmal zeigen
+				mc.gui.setScreen(new Fenster(s, text));
+			}
+		} catch (IOException e) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht laden", e);
+		}
 	}
 
 	static void oeffnen(Minecraft mc) {

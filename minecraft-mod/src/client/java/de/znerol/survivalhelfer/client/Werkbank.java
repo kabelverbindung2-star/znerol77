@@ -74,18 +74,39 @@ final class Werkbank {
 		schritte = new ArrayList<>(s);
 		index = 0;
 		genommen = 0;
-		tisch = null;
+		tisch = gemerkte(Minecraft.getInstance().player);
+		wiederbenutzt = tisch != null;
+		steht = null;
 		starten();
+	}
+
+	/** Hier steht noch eine Werkbank von ihm: gleich braucht er sie wieder, oder er wurde beim Craften gestört. */
+	private static BlockPos steht;
+	private static boolean wiederbenutzt;
+
+	/** Seine Werkbank, wenn sie noch in Griffweite steht und er sie sieht (sonst null). */
+	static BlockPos gemerkte(LocalPlayer p) {
+		return p != null && steht != null && p.getEyePosition().distanceTo(Vec3.atCenterOf(steht)) < 6
+				&& p.level().getBlockState(steht).is(Blocks.CRAFTING_TABLE) && Sicht.sichtbar(p.level(), p, steht) ? steht : null;
 	}
 
 	/** Sortiert die Hotbar, wenn nötig. true = es gibt etwas zu tun. */
 	static boolean sortieren(LocalPlayer p) {
-		if (laeuft() || naechsterTausch(p, false) == null) {
+		return sortieren(p, false);
+	}
+
+	/** {@code tischMit}: Eine Werkbank, die er stehen gelassen hat, nimmt er dabei wieder mit. */
+	static boolean sortieren(LocalPlayer p, boolean tischMit) {
+		BlockPos t = tischMit ? gemerkte(p) : null;
+		if (laeuft() || t == null && naechsterTausch(p, false) == null) {
 			return false;
 		}
 		schritte = List.of();
 		index = 0;
-		tisch = null;
+		tisch = t;
+		if (t != null) {
+			steht = null;
+		}
 		starten();
 		return true;
 	}
@@ -118,6 +139,9 @@ final class Werkbank {
 			return;
 		}
 		stufe = Stufe.AUS;
+		if (tisch != null) {
+			steht = tisch; // nach der Störung an derselben weitermachen, statt eine neue zu bauen
+		}
 		EXTRA.clear();
 		Sicht.loslassen(mc);
 		if (mc.player != null && HolBot.behaelterOffen(mc)) {
@@ -130,6 +154,9 @@ final class Werkbank {
 	private static Boolean fertig(Minecraft mc, boolean ok, String text) {
 		tischWeg = 0;
 		stufe = Stufe.AUS;
+		if (!ok && tisch != null) {
+			steht = tisch;
+		}
 		EXTRA.clear();
 		fehler = text;
 		if (mc.player != null && HolBot.behaelterOffen(mc)) {
@@ -242,7 +269,7 @@ final class Werkbank {
 					return null;
 				}
 				// Immer noch voll (der Kram prallt im engen Gang zurück): die Werkbank liegen lassen, sie kostet nur vier Bretter
-				if (item == null || voll || ticks > 20 * 85 || ++aufheben > 20 * 8) {
+				if (item == null || voll || ticks > 20 * 85 || ++aufheben > 20 * 4) { // vier Sekunden reichen: länger dauert auch eine neue nicht
 					aufheben = 0;
 					HolBot.tastenLos(mc);
 					tisch = null;
@@ -277,6 +304,11 @@ final class Werkbank {
 				p.closeContainer();
 				pause = takt(3, 8);
 				return null;
+			}
+			if (tisch != null && HolBot.werkbankBleibt(p)) {
+				steht = tisch;
+				tisch = null;
+				return fertig(mc, true, "");
 			}
 			if (tisch != null) {
 				stufe = Stufe.TISCH_ABBAUEN;
@@ -638,6 +670,13 @@ final class Werkbank {
 		if (mc.gui.screen() instanceof CraftingScreen) {
 			stufe = Stufe.LEEREN;
 			pause = takt(4, 9);
+			wiederbenutzt = false;
+			return null;
+		}
+		if (wiederbenutzt && ticks > 20 * 8) { // an die alte kommt er doch nicht heran: neu hinstellen
+			wiederbenutzt = false;
+			tisch = null;
+			stufe = Stufe.START;
 			return null;
 		}
 		if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE) || ticks > 20 * 70) {

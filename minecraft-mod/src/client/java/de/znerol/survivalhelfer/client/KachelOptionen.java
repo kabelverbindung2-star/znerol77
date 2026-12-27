@@ -301,7 +301,7 @@ public final class KachelOptionen {
 						+ "Pfeile, Bauwerke, Items und Mobs."));
 				l.add(schalter(Einstellungen.BOT_BERICHT, "Fehlerbericht", "Verlässt du die Welt, zeigt ein Fenster alles, was beim Hol-Bot schiefging, mit einem Knopf zum Kopieren. Jederzeit öffnen: !hol bericht"));
 				l.add(schalter(Einstellungen.BOT_LERNT, "Lernt aus Fehlern", "Merkt sich je Welt, woran er gestorben ist, wo er hängen blieb und was zu lange gedauert hat, und macht es "
-						+ "danach anders. Ansehen: !hol was hast du gelernt. Löschen: !hol vergiss was du gelernt hast."));
+						+ "danach anders. Steuerst du kurz selbst und findest klar schneller Erz, schaut er sich das ab. Ansehen: !hol was hast du gelernt. Löschen: !hol vergiss was du gelernt hast."));
 				l.add(schalter(Einstellungen.BOT_ANZEIGE, "Sagt, was er macht", "Zeigt oben, was der Hol-Bot gerade macht, und schreibt Zwischenmeldungen in den Chat (nur für dich). "
 						+ "Aus: Es steht nirgends etwas, nur Antworten und das Ergebnis."));
 				l.add(schalter(Einstellungen.BOT_ZEIGEN, "Plan zeigen", "Zeigt den Weg (orange = hier sprintet er), "

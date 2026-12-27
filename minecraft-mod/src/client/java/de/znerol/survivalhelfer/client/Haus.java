@@ -31,7 +31,13 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
+import net.minecraft.world.level.block.SlabBlock;
+import net.minecraft.world.level.block.StairBlock;
+import net.minecraft.world.level.block.TrapDoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.Half;
+import net.minecraft.world.level.block.state.properties.SlabType;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
@@ -85,6 +91,10 @@ final class Haus {
 		/** Plätze mit einem Dorfbewohner im Boot (umzäunt), und wo der nächste hin soll. */
 		List<int[]> staende;
 		int[] standZiel;
+		/** Bauart: 0 = bis 1.86 (Bruchstein mit Pyramidendach, bleibt so gültig), 1 = Fachwerk mit Satteldach. */
+		int art;
+		/** So viele Zierteile gehen hier nicht (Hang, Baum …): die versucht er nicht jedes Mal wieder. */
+		int zierRest;
 	}
 
 	private static Map<String, Merk> alle;
@@ -140,6 +150,7 @@ final class Haus {
 		m.beet = null;
 		m.start = false;
 		m.tisch = false;
+		m.zierRest = 0;
 		m.fertig = false;
 		kasten = null;
 		feldKasten = null;
@@ -234,7 +245,8 @@ final class Haus {
 		BlockPos z = ort(m.beet);
 		beetKasten = z == null ? null : new Kasten(z.offset(-1, -1, -1), z.offset(1, 1, 1));
 		zaunKasten = g == null ? null : new Kasten(g.offset(-3, 0, -3), g.offset(3, 1, 3));
-		kasten = h == null ? null : new Kasten(h.offset(-4, 0, -4), h.offset(4, 8, 4));
+		int weit = m.art == 0 ? 4 : 5; // mit Dachüberstand und Vordach
+		kasten = h == null ? null : new Kasten(h.offset(-weit, 0, -weit), h.offset(weit, m.art == 0 ? 8 : 10, weit));
 		feldKasten = f == null ? null : new Kasten(f.offset(-3, -1, -3), f.offset(3, 1, 3));
 	}
 
@@ -248,9 +260,16 @@ final class Haus {
 	private record Platz(int x, int h, int z, Teil teil, int fuss) {
 	}
 
-	private static final List<Platz> PLAN = new ArrayList<>();
+	/** Alte Häuser (Pyramidendach): nur noch zum Fertigbauen und Ausbessern. */
+	private static final List<Platz> PLAN_ALT = new ArrayList<>();
+	private static final List<Platz> PLAN_NEU = new ArrayList<>();
 	/** Die letzte Dachluke setzt er beim Heruntergehen. */
-	private static final Map<Long, Teil> SOLL = new HashMap<>();
+	private static final Map<Long, Teil> SOLL_ALT = new HashMap<>();
+	private static final Map<Long, Teil> SOLL_NEU = new HashMap<>();
+
+	private static List<Platz> plan(Merk m) {
+		return m.art == 0 && m.mitte != null ? PLAN_ALT : PLAN_NEU;
+	}
 
 	private static long schluessel(int x, int h, int z) {
 		return BlockPos.asLong(x, h, z);
@@ -268,9 +287,9 @@ final class Haus {
 					boolean tuer = r == 3 && x == 0 && z == 3 && h <= 2;
 					Teil t = tuer ? Teil.LUFT : h <= 4 && r == 3 ? ecke ? Teil.STAMM : Teil.WAND : teil;
 					if (t != Teil.LUFT) {
-						PLAN.add(new Platz(x, h, z, t, fuss));
+						PLAN_ALT.add(new Platz(x, h, z, t, fuss));
 					}
-					SOLL.put(schluessel(x, h, z), t);
+					SOLL_ALT.put(schluessel(x, h, z), t);
 				}
 			}
 		}
@@ -286,8 +305,56 @@ final class Haus {
 		ring(2, 6, 5, Teil.BRETT);
 		ring(1, 6, 5, Teil.BRETT);
 		ring(1, 7, 6, Teil.BRETT);
-		PLAN.add(new Platz(0, 7, 0, Teil.BRETT, 5));
-		SOLL.put(schluessel(0, 7, 0), Teil.BRETT);
+		PLAN_ALT.add(new Platz(0, 7, 0, Teil.BRETT, 5));
+		SOLL_ALT.put(schluessel(0, 7, 0), Teil.BRETT);
+		neuesHaus();
+	}
+
+	/**
+	 * Fachwerkhaus: Sockel aus Bruchstein, Eckpfosten, Bretterwände, steiles Satteldach (First von der Tür nach hinten). Braucht etwa so viel
+	 * Material wie das alte und geht genauso ganz von der Säule in der Mitte aus. Innen (bis h 6 über der Mitte) bleibt alles frei.
+	 */
+	private static void neuesHaus() {
+		for (int h = 1; h <= 5; h++) {
+			for (int runde = 0; runde < 2; runde++) {
+				for (int x = -3; x <= 3; x++) {
+					for (int z = -3; z <= 3; z++) {
+						boolean ecke = Math.abs(x) == 3 && Math.abs(z) == 3;
+						if (Math.max(Math.abs(x), Math.abs(z)) != 3 || ecke != (runde == 0)) {
+							continue;
+						}
+						Teil t = x == 0 && z == 3 && h <= 2 ? Teil.LUFT : h == 1 && !ecke || h == 5 && Math.abs(x) == 3 ? Teil.WAND : h <= 4 && ecke ? Teil.STAMM : Teil.BRETT;
+						neu(x, h, z, t, h <= 2 ? 1 : h == 5 ? 4 : 3);
+					}
+				}
+			}
+		}
+		// Je Reihe erst die Giebel, dann von beiden Enden zur Mitte: so hängt jeder Block schon an einem anderen
+		for (int h = 6; h <= 8; h++) {
+			int b = 8 - h;
+			for (int z = 3; z >= 0; z--) {
+				for (int seite = z == 0 ? 1 : -1; seite <= 1; seite += 2) {
+					for (int x = b; x >= 0; x--) {
+						if (x < b && z < 3) {
+							continue;
+						}
+						Teil t = x == b ? Teil.WAND : Teil.BRETT;
+						int fuss = h == 8 && z == 0 ? 6 : h - 1;
+						neu(x, h, z * seite, t, fuss);
+						if (x > 0) {
+							neu(-x, h, z * seite, t, fuss);
+						}
+					}
+				}
+			}
+		}
+	}
+
+	private static void neu(int x, int h, int z, Teil t, int fuss) {
+		if (t != Teil.LUFT) {
+			PLAN_NEU.add(new Platz(x, h, z, t, fuss));
+		}
+		SOLL_NEU.put(schluessel(x, h, z), t);
 	}
 
 	private static Direction tuer(Merk m) {
@@ -319,7 +386,7 @@ final class Haus {
 		return switch (t) {
 			case STAMM -> s.is(BlockTags.LOGS);
 			case WAND -> stein(s) || s.is(BlockTags.IMPERMEABLE) || s.is(Blocks.BOOKSHELF);
-			case BRETT -> s.is(BlockTags.PLANKS);
+			case BRETT -> s.is(BlockTags.PLANKS) || s.is(BlockTags.IMPERMEABLE) || s.is(Blocks.BOOKSHELF); // Fenster und Regale in der Bretterwand
 			case GLAS -> s.is(BlockTags.IMPERMEABLE);
 			case LUFT -> s.isAir() || s.getBlock() instanceof DoorBlock;
 		};
@@ -365,17 +432,17 @@ final class Haus {
 	}
 
 	/** So viel fehlt laut Plan noch: Stämme, Stein, Bretter. */
-	private static int[] fehlt = {16, 78, 73};
+	private static int[] fehlt = {16, 68, 77};
 
 	private static void fehltRechnen(Merk m, LocalPlayer p) {
 		if (m.mitte == null) {
 			fehlt = new int[] {0, 0, 0};
-			for (Platz b : PLAN) {
+			for (Platz b : plan(m)) {
 				fehlt[b.teil.ordinal()]++;
 			}
 		} else if (geladen(m, p)) {
 			int[] f = {0, 0, 0};
-			for (Platz b : PLAN) {
+			for (Platz b : plan(m)) {
 				if (!passt(p.level().getBlockState(welt(m, b.x, b.h, b.z)), b.teil)) {
 					f[b.teil.ordinal()]++;
 				}
@@ -507,10 +574,14 @@ final class Haus {
 		}
 		if (!besser) {
 			bettPlanen(m, p, plan);
+			if (!mc.hasSingleplayerServer()) {
+				schmuckPlanen(m, p, plan); // auf Servern gleich schön, in der eigenen Welt erst mit !haus besser
+			}
 		}
 		feldPlanen(mc, p, m, plan);
 		if (besser) {
 			verbessern(mc, p, m, plan);
+			schmuckPlanen(m, p, plan);
 			beetPlanen(mc, p, m, plan);
 			regalePlanen(p, m, plan);
 			if (m.dorf != null || m.staende != null) {
@@ -574,11 +645,11 @@ final class Haus {
 	}
 
 	private static final Set<String> ZUHAUSE = Set.of("Holzkohle brennen", "Eisen schmelzen", "Glas schmelzen", "Hacke", "Fackeln", "Fackeln für draußen", "Bett", "Wassereimer", "Zaubertisch", "Brot backen",
-			"Bücher", "Bücherregale craften", "Bretter für den Boden", "Zaun und Tor", "Nacht abwarten");
+			"Bücher", "Bücherregale craften", "Treppen und Stufen craften", "Bretter für den Boden", "Zaun und Tor", "Nacht abwarten");
 
 	private static final Set<String> IM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Bücherregale aufstellen", "Zaubertisch umstellen", "Ersatz-Spitzhacken", "Holzboden", "Bett aufstellen", "Fertig", "Verzaubern", "Schild", "Sachen für das Haus craften");
 
-	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus fertig machen", "Bücherregale aufstellen", "Zaubertisch umstellen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern", "Zuckerrohrbeet anlegen");
+	private static final Set<String> AM_HAUS = Set.of("Haus einrichten", "Haus schön machen", "Haus fertig machen", "Bücherregale aufstellen", "Zaubertisch umstellen", "Feld anlegen", "Holzboden", "Licht um das Haus", "Fenster", "Bett aufstellen", "Verzaubern", "Tiergehege bauen", "Tiere schlachten", "Tiere füttern", "Zuckerrohrbeet anlegen");
 
 	private static boolean drinnen(Merk m, LocalPlayer p) {
 		BlockPos o = ort(m.mitte);
@@ -599,7 +670,7 @@ final class Haus {
 					+ (Zaubern.zuTeuer > p.experienceLevel ? " (mir fehlen Level: ich brauche mindestens " + Zaubern.zuTeuer + ")" : "") + ". Sag später nochmal !haus zaubern.");
 		}
 		if (!besser) {
-			return "GESCHAFFT! Das Haus steht" + (m.dorf != null && ort(m.dorf).closerThan(ort(m.mitte), 80) ? " neben dem Dorf" : "") + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohr).";
+			return "GESCHAFFT! Das Haus steht" + (m.dorf != null && ort(m.dorf).closerThan(ort(m.mitte), 80) ? " neben dem Dorf" : "") + (m.feld != null && feldOffen(m, p)[1] < 6 ? ", mit Feld" : "") + ". Mit !haus besser mache ich es noch schöner (Dach mit Überstand, Vordach, Fensterläden, Fenster, Holzboden, Bett, mehr Licht, Gehege mit Kühen, Zuckerrohr).";
 		}
 		List<String> offen = new ArrayList<>();
 		if (!umbauOffen(m, p, FENSTER).isEmpty()) {
@@ -610,6 +681,9 @@ final class Haus {
 		}
 		if (!bettDa(m, p)) {
 			offen.add("Bett");
+		}
+		if (zierOffen(m, p).size() > m.zierRest) {
+			offen.add("Dach und Schmuck");
 		}
 		String g = Gehege.offen(m, p);
 		if (g != null) {
@@ -667,6 +741,7 @@ final class Haus {
 		Siedler.neuerLauf();
 		regaleAmAnfang = -1;
 		regaleSoll = 0;
+		schmuckLaeufe = 0;
 		kuhRunden = 0;
 		rohrRunden = 0;
 	}
@@ -852,6 +927,8 @@ final class Haus {
 		willGlas = false;
 		if (fenster > 0) {
 			int glas = hat(p, item(Teil.GLAS)), sand = hat(p, s -> s.is(Items.SAND));
+			// Zwei mehr für die Giebelfenster, die setzt er beim Dachdecken von außen ein
+			fenster += m.art == 0 ? 0 : (int) ZIER.stream().filter(z -> z.art == Zierart.GLAS && p.level().getBlockState(welt(m, z.x, z.h, z.z)).is(BlockTags.PLANKS)).count();
 			if (glas >= fenster) {
 				plan.add(new Object[] {"Fenster", (Runnable) () -> HolBot.schrittStarten("Fenster", new Umbau(FENSTER, "Fenster", item(Teil.GLAS)))});
 			} else if (glas + sand >= fenster) {
@@ -1114,6 +1191,525 @@ final class Haus {
 		return 1;
 	}
 
+	// ------------------------------------------------------------------ Dach decken und Schmuck
+
+	/**
+	 * Was das Haus schön macht, alles außen: Dach aus Treppen mit Überstand, Balken am Giebel, Vordach auf Pfosten, Fensterläden,
+	 * Fensterbänke, Schornstein. Ohne das ist das Haus trotzdem dicht, es darf also jederzeit etwas davon fehlen.
+	 */
+	private enum Zierart {
+		ERDE, ZAUN, STUFE_OBEN, STUFE_UNTEN, BANK, LADEN, BALKEN, TREPPE, STEIN, GLAS
+	}
+
+	/** Ein Zierteil: Stelle wie bei {@link Platz}, dazu wohin es zeigt (seitlich). {@code alt}: passt auch an die alten Häuser. */
+	private record Zier(int x, int h, int z, Zierart art, int dx, boolean alt) {
+	}
+
+	private static final List<Zier> ZIER = new ArrayList<>();
+	/**
+	 * Von wo aus er das anbringt: seitlich, vor, Fußhöhe (über 1 auf einer Säule). Nachgerechnet, dass von hier alles zu sehen und
+	 * richtig herum zu setzen ist: Treppen müssen zum First zeigen, das geht nur von außen.
+	 */
+	private static final List<int[]> STAENDE = new ArrayList<>();
+
+	static {
+		for (int s = -1; s <= 1; s += 2) {
+			ZIER.add(new Zier(2 * s, 0, 5, Zierart.ERDE, 0, true));
+			ZIER.add(new Zier(2 * s, 1, 5, Zierart.ZAUN, 0, true));
+			ZIER.add(new Zier(2 * s, 2, 5, Zierart.ZAUN, 0, true));
+			ZIER.add(new Zier(2 * s, 1, 4, Zierart.BANK, 0, true));
+			for (int z = -1; z <= 1; z++) {
+				ZIER.add(new Zier(4 * s, 1, z, Zierart.BANK, 0, true));
+			}
+			ZIER.add(new Zier(4 * s, 2, -2, Zierart.LADEN, s, true));
+			ZIER.add(new Zier(4 * s, 2, 2, Zierart.LADEN, s, true));
+		}
+		for (int x = -2; x <= 2; x++) {
+			ZIER.add(new Zier(x, 3, 4, Zierart.STUFE_OBEN, 0, true));
+			ZIER.add(new Zier(x, 3, 5, Zierart.STUFE_UNTEN, 0, true));
+		}
+		for (int s = -1; s <= 1; s += 2) {
+			ZIER.add(new Zier(0, 6, 3 * s, Zierart.GLAS, 0, false));
+			for (int x = -3; x <= 3; x++) {
+				ZIER.add(new Zier(x, 8 - Math.abs(x), 4 * s, Zierart.BALKEN, 0, false));
+			}
+		}
+		for (int x = 4; x >= 1; x--) {
+			for (int z = -4; z <= 4; z++) {
+				ZIER.add(new Zier(x, 9 - x, z, Zierart.TREPPE, -1, false));
+				ZIER.add(new Zier(-x, 9 - x, z, Zierart.TREPPE, 1, false));
+			}
+		}
+		ZIER.add(new Zier(2, 8, -2, Zierart.STEIN, 0, false));
+		ZIER.add(new Zier(2, 9, -2, Zierart.STEIN, 0, false));
+		STAENDE.addAll(List.of(new int[] {0, 6, 1}, new int[] {0, 6, 3}, new int[] {0, 6, 5}, new int[] {0, -5, 5}));
+		for (int s = 1; s >= -1; s -= 2) {
+			STAENDE.addAll(List.of(new int[] {5 * s, -3 * s, 1}, new int[] {5 * s, 0, 1}, new int[] {5 * s, 3 * s, 1}));
+		}
+		for (int s = -1; s <= 1; s += 2) {
+			for (int z = -2; z <= 2; z += 4) {
+				for (int h = 5; h <= 8; h++) {
+					STAENDE.add(new int[] {5 * s, z, h});
+				}
+			}
+		}
+	}
+
+	private static Predicate<ItemStack> zierItem(Zierart a) {
+		return switch (a) {
+			case ERDE -> s -> s.is(Items.DIRT);
+			case ZAUN -> s -> s.is(ItemTags.WOODEN_FENCES);
+			case STUFE_OBEN, STUFE_UNTEN -> s -> s.is(Items.COBBLESTONE_SLAB) || s.is(Items.COBBLED_DEEPSLATE_SLAB);
+			case BANK -> s -> s.is(ItemTags.WOODEN_SLABS);
+			case LADEN -> s -> s.is(ItemTags.WOODEN_TRAPDOORS);
+			case BALKEN -> s -> s.is(ItemTags.LOGS);
+			case TREPPE -> s -> s.is(Items.COBBLESTONE_STAIRS) || s.is(Items.COBBLED_DEEPSLATE_STAIRS);
+			case STEIN -> Haus::steinItem;
+			case GLAS -> s -> s.is(Items.GLASS);
+		};
+	}
+
+	private static boolean zierPasst(ClientLevel level, Merk m, Zier z, BlockPos b, BlockState s) {
+		return switch (z.art) {
+			case ERDE -> fest(level, b);
+			case ZAUN -> s.is(BlockTags.FENCES);
+			case STUFE_OBEN, BANK -> s.getBlock() instanceof SlabBlock && s.getValue(SlabBlock.TYPE) != SlabType.BOTTOM;
+			case STUFE_UNTEN -> s.getBlock() instanceof SlabBlock && s.getValue(SlabBlock.TYPE) != SlabType.TOP;
+			case LADEN -> s.getBlock() instanceof TrapDoorBlock && s.getValue(TrapDoorBlock.OPEN);
+			case BALKEN -> s.is(BlockTags.LOGS);
+			case TREPPE -> s.getBlock() instanceof StairBlock && s.getValue(StairBlock.FACING) == seitlich(m, z.dx) && s.getValue(StairBlock.HALF) == Half.BOTTOM;
+			case STEIN -> stein(s);
+			case GLAS -> s.is(BlockTags.IMPERMEABLE);
+		};
+	}
+
+	private static Direction seitlich(Merk m, int dx) {
+		Direction rechts = tuer(m).getCounterClockWise();
+		return dx < 0 ? rechts.getOpposite() : rechts;
+	}
+
+	/** So soll der Block aus diesem Stapel dort stehen. */
+	private static BlockState zierSoll(Merk m, Zier z, ItemStack stapel) {
+		BlockState s = net.minecraft.world.level.block.Block.byItem(stapel.getItem()).defaultBlockState();
+		return switch (z.art) {
+			case STUFE_OBEN, BANK -> s.setValue(SlabBlock.TYPE, SlabType.TOP);
+			case STUFE_UNTEN -> s.setValue(SlabBlock.TYPE, SlabType.BOTTOM);
+			case LADEN -> s.setValue(TrapDoorBlock.FACING, seitlich(m, z.dx)).setValue(TrapDoorBlock.HALF, Half.BOTTOM);
+			case BALKEN -> s.hasProperty(RotatedPillarBlock.AXIS) ? s.setValue(RotatedPillarBlock.AXIS, tuer(m).getAxis()) : s;
+			case TREPPE -> s.setValue(StairBlock.FACING, seitlich(m, z.dx)).setValue(StairBlock.HALF, Half.BOTTOM);
+			default -> s;
+		};
+	}
+
+	/** Steht vor der Tür schon ein richtiges Zierteil? Das räumt er beim Bauen nicht weg. */
+	private static boolean zierSteht(Merk m, ClientLevel level, int x, int h, int z) {
+		BlockPos b = welt(m, x, h, z);
+		return ZIER.stream().anyMatch(t -> t.x == x && t.h == h && t.z == z && zierPasst(level, m, t, b, level.getBlockState(b)));
+	}
+
+	/** Natur, die da im Weg ist (Laub, Ast, Erde, Blumen). Anderes, was jemand hingebaut hat, bleibt stehen. */
+	private static boolean imWeg(ClientLevel level, BlockPos b, BlockState s) {
+		return s.is(BlockTags.LEAVES) || s.is(BlockTags.LOGS) || s.is(BlockTags.DIRT) || s.is(Blocks.GRASS_BLOCK) || s.is(BlockTags.SAND)
+				|| s.getCollisionShape(level, b).isEmpty() && !s.hasBlockEntity() && !fackel(s) && s.getFluidState().isEmpty();
+	}
+
+	/** Was vom Schmuck noch fehlt (ohne Stellen, an denen etwas anderes steht). */
+	private static List<Zier> zierOffen(Merk m, LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		List<Zier> l = new ArrayList<>();
+		for (Zier z : ZIER) {
+			if (m.art == 0 && !z.alt || z.art == Zierart.GLAS && hat(p, zierItem(z.art)) == 0) {
+				continue;
+			}
+			BlockPos b = welt(m, z.x, z.h, z.z);
+			BlockState s = level.getBlockState(b);
+			if (!zierPasst(level, m, z, b, s) && (s.canBeReplaced() || imWeg(level, b, s) || z.art == Zierart.GLAS && s.is(BlockTags.PLANKS)
+					|| z.art == Zierart.LADEN && s.getBlock() instanceof TrapDoorBlock)) {
+				l.add(z);
+			}
+		}
+		return l;
+	}
+
+	/** Weg vor der Tür: nur auf ebenem Gras. */
+	private static List<BlockPos> wegOffen(Merk m, ClientLevel level) {
+		List<BlockPos> l = new ArrayList<>();
+		for (int z = 4; z <= 9; z++) {
+			for (int x = -1; x <= 1; x++) {
+				BlockPos b = welt(m, x, 0, z);
+				BlockState s = level.getBlockState(b), o = level.getBlockState(b.above());
+				if ((z < 7 || x == 0) && (s.is(Blocks.GRASS_BLOCK) || s.is(Blocks.DIRT)) && (o.isAir() || o.canBeReplaced() && o.getFluidState().isEmpty())) {
+					l.add(b);
+				}
+			}
+		}
+		return l;
+	}
+
+	/** So oft hat er in diesem Durchgang schon am Schmuck gebaut. */
+	private static int schmuckLaeufe;
+
+	private static int zahl(List<Zier> l, Zierart... arten) {
+		return (int) l.stream().filter(z -> List.of(arten).contains(z.art)).count();
+	}
+
+	/** Dunkles Dach aus Tiefenschiefer, wenn er genug davon hat (oder schon damit angefangen hat), sonst Bruchstein. */
+	private static boolean dunkel(Merk m, LocalPlayer p, int noetig) {
+		int hell = hat(p, s -> s.is(Items.COBBLESTONE_STAIRS)), dunkel = hat(p, s -> s.is(Items.COBBLED_DEEPSLATE_STAIRS));
+		for (Zier z : ZIER) {
+			if (z.art == Zierart.TREPPE) {
+				BlockState s = p.level().getBlockState(welt(m, z.x, z.h, z.z));
+				hell += s.is(Blocks.COBBLESTONE_STAIRS) ? 1 : 0;
+				dunkel += s.is(Blocks.COBBLED_DEEPSLATE_STAIRS) ? 1 : 0;
+			}
+		}
+		return hell + dunkel > 0 ? dunkel > hell : hat(p, s -> s.is(Items.COBBLED_DEEPSLATE)) >= noetig;
+	}
+
+	private static void schmuckPlanen(Merk m, LocalPlayer p, List<Object[]> plan) {
+		List<Zier> l = zierOffen(m, p);
+		int weg = wegOffen(m, (ClientLevel) p.level()).size();
+		if (l.size() <= m.zierRest) {
+			l = List.of();
+		}
+		if (schmuckLaeufe >= 3 || l.isEmpty() && (weg <= 3 || schmuckLaeufe > 0)) {
+			return;
+		}
+		// Stein: 6 geben 4 Treppen, 3 geben 6 Stufen
+		int treppen = zahl(l, Zierart.TREPPE), stufen = zahl(l, Zierart.STUFE_OBEN, Zierart.STUFE_UNTEN);
+		int machT = Math.max(0, treppen - hat(p, zierItem(Zierart.TREPPE))), machS = Math.max(0, stufen - hat(p, zierItem(Zierart.STUFE_OBEN)));
+		int stein = (machT + 3) / 4 * 6 + (machS + 5) / 6 * 3;
+		boolean dunkel = dunkel(m, p, stein);
+		Item sorte = dunkel ? Items.COBBLED_DEEPSLATE : Items.COBBLESTONE;
+		int da = hat(p, s -> s.is(sorte)), geruest = l.isEmpty() ? 0 : m.art == 0 ? 4 : 10, bloecke = hat(p, Werkbank::bauBlock);
+		int fehltStein = Math.max(stein - da, stein + zahl(l, Zierart.STEIN) + geruest - bloecke);
+		if (fehltStein > 0) {
+			plan.add(new Object[] {"Bruchstein für das schöne Dach", "stein " + Math.min(64, fehltStein + 4)});
+		}
+		// Holz: alles aus der Sorte, von der er am meisten hat
+		int baenke = Math.max(0, zahl(l, Zierart.BANK) - hat(p, zierItem(Zierart.BANK))), laeden = Math.max(0, zahl(l, Zierart.LADEN) - hat(p, zierItem(Zierart.LADEN)));
+		int zaun = Math.max(0, zahl(l, Zierart.ZAUN) - hat(p, zierItem(Zierart.ZAUN))), balken = zahl(l, Zierart.BALKEN), stamm = hat(p, item(Teil.STAMM));
+		boolean schaufel = weg > 0 && hat(p, s -> s.is(ItemTags.SHOVELS)) == 0;
+		int bretter = (baenke + 5) / 6 * 3 + (laeden + 1) / 2 * 6 + (zaun + 2) / 3 * 4 + (zaun > 0 || schaufel ? 4 : 0);
+		Item holz = holzArt(p);
+		int davon = hat(p, s -> s.is(holz)) + 4 * hat(p, s -> s.is(ItemTags.LOGS) && bretter(s.getItem()) == holz);
+		int fehltHolz = Math.max(balken + (Math.max(0, bretter - hat(p, s -> s.is(holz))) + 3) / 4 - stamm, (bretter - davon + 3) / 4);
+		if (fehltHolz > 0) {
+			plan.add(new Object[] {"Holz für Balken und Vordach", "holz " + Math.min(16, Math.max(3, fehltHolz))});
+		}
+		List<CraftPlan.Wunsch> w = new ArrayList<>();
+		if (fehltStein <= 0) {
+			wunsch(w, p, dunkel ? Items.COBBLED_DEEPSLATE_STAIRS : Items.COBBLESTONE_STAIRS, machT);
+			wunsch(w, p, dunkel ? Items.COBBLED_DEEPSLATE_SLAB : Items.COBBLESTONE_SLAB, machS);
+		}
+		if (fehltHolz <= 0) {
+			wunsch(w, p, ausHolz(holz, "_slab"), baenke);
+			wunsch(w, p, ausHolz(holz, "_trapdoor"), laeden);
+			wunsch(w, p, ausHolz(holz, "_fence"), zaun);
+			wunsch(w, p, Items.STONE_SHOVEL, schaufel ? 1 : 0);
+		}
+		if (!w.isEmpty()) {
+			plan.add(new Object[] {"Treppen und Stufen craften", (Runnable) () -> HolBot.herstellen(w, "Treppen, Stufen und Fensterläden")});
+		}
+		if (l.stream().anyMatch(z -> hat(p, zierItem(z.art)) > 0) || weg > 0) {
+			plan.add(new Object[] {"Haus schön machen", (Runnable) () -> {
+				schmuckLaeufe++;
+				HolBot.schrittStarten("Haus schön machen", new Schmuecken());
+			}});
+		}
+	}
+
+	/** Womit er das baut: Balken je Giebel aus einem Holz, sonst wovon er am meisten hat. */
+	private static ItemStack zierStapel(LocalPlayer p, Merk m, Zier z) {
+		for (Zier t : ZIER) {
+			if (z.art == Zierart.BALKEN && t.art == z.art && t.z == z.z) {
+				Item i = p.level().getBlockState(welt(m, t.x, t.h, t.z)).getBlock().asItem();
+				ItemStack s = i == Items.AIR ? ItemStack.EMPTY : haeufigste(p, x -> x.is(i) && x.is(ItemTags.LOGS));
+				if (!s.isEmpty()) {
+					return s;
+				}
+			}
+		}
+		return haeufigste(p, zierItem(z.art));
+	}
+
+	private static void wunsch(List<CraftPlan.Wunsch> w, LocalPlayer p, Item i, int mehr) {
+		if (mehr > 0) {
+			w.add(new CraftPlan.Wunsch(i, hat(p, s -> s.is(i)) + mehr));
+		}
+	}
+
+	/** Geht die Stände der Reihe nach ab und setzt von jedem aus, was von dort richtig herum geht. Zum Schluss der Weg vor der Tür. */
+	private static final class Schmuecken implements HolBot.Schritt {
+		private int ticks, standTicks, nr, fuss, leer, zielTicks, ruhig, klickAb, getan, ohneWeg, runde;
+		private boolean aktiv, schluss, wegTeil;
+		private String was = "macht das Haus schön";
+		/** Steigt auf Säulen und baut sie wieder ab, wie beim Hausbau. */
+		private final Bauen turm = new Bauen();
+		private final Map<Object, Integer> fehler = new HashMap<>(), geklickt = new HashMap<>();
+		private BlockPos naechste;
+		private int naechsterFuss;
+		private Zier jetzt;
+		private Grossbau.Ziel ziel;
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Merk m = merk(mc);
+			if (m.mitte == null || !geladen(m, p)) {
+				return "!Ich bin zu weit weg vom Haus.";
+			}
+			if (++ticks > 20 * 60 * 13) {
+				return "!Das dauert zu lange.";
+			}
+			if (keinWeg) {
+				keinWeg = false;
+				ohneWeg++;
+			}
+			schluss |= ticks > 20 * 60 * 12 || ticks % 40 == 0 && insBett(mc, p);
+			if (wegTeil) {
+				return schluss ? spaeter(mc, p) : weg(mc, p, level, m);
+			}
+			boolean ende = schluss || nr >= STAENDE.size() && naechste == null;
+			if (!aktiv) {
+				if (!ende && naechste == null) {
+					HolBot.tastenLos(mc);
+					suchen(level, p, m); // je Tick nur einen Stand, das Nachrechnen kostet Zeit
+					return null;
+				}
+				if (turm.basis != null && (ende || !turm.basis.equals(naechste))) {
+					was = "baut das Gerüst ab";
+					if (++standTicks < 20 * 60 && turm.abbauenSaeule(mc, p, level, m) == null) {
+						return null;
+					}
+					turm.basis = null;
+					standTicks = 0;
+				}
+				if (schluss) {
+					return spaeter(mc, p);
+				}
+				if (ende) {
+					wegTeil = true;
+					standTicks = 0;
+					return null;
+				}
+				turm.basis = naechste;
+				fuss = naechsterFuss;
+				naechste = null;
+				aktiv = true;
+				standTicks = 0;
+				ohneWeg = 0;
+				leer = 0;
+				return null;
+			}
+			if (schluss || ++standTicks > 20 * 90 || ohneWeg > 5) {
+				aktiv = false; // fertig für heute, oder da kommt er nicht hin oder nicht hinauf
+				standTicks = 0;
+				jetzt = null;
+				Sicht.loslassen(mc);
+				return null;
+			}
+			was = fuss > 3 ? "deckt das Dach" : "baut Vordach und Fensterläden";
+			if (turm.hoehe(mc, p, level, m, fuss)) {
+				arbeiten(mc, p, level, m);
+			} else {
+				jetzt = null;
+			}
+			return null;
+		}
+
+		private String spaeter(Minecraft mc, LocalPlayer p) {
+			HolBot.tastenLos(mc);
+			schmuckLaeufe--; // die Nacht zählt nicht als Versuch
+			return "Am Haus geht es später weiter.";
+		}
+
+		private void suchen(ClientLevel level, LocalPlayer p, Merk m) {
+			int[] s = STAENDE.get(nr++);
+			BlockPos c = welt(m, s[0], 0, s[1]), b = null;
+			if (turm.basis != null && turm.basis.getX() == c.getX() && turm.basis.getZ() == c.getZ()) {
+				b = turm.basis;
+			}
+			for (int d = 2; d >= -4 && b == null; d--) {
+				BlockPos x = c.above(d);
+				if ((fest(level, x) || level.getBlockState(x).is(Blocks.DIRT_PATH)) && HolBot.frei(level, x.above()) && HolBot.frei(level, x.above(2))) {
+					b = x;
+				}
+			}
+			int f = b == null ? 99 : s[2] == 1 ? 1 : Math.max(1, s[2] - b.getY() + m.mitte[1]);
+			if (f > 10) {
+				return;
+			}
+			Vec3 auge = Vec3.atBottomCenterOf(b.above(f)).add(0, 1.62, 0);
+			for (Zier z : zierOffen(m, p)) {
+				if (geht(level, p, m, auge, z)) {
+					naechste = b;
+					naechsterFuss = f;
+					return;
+				}
+			}
+		}
+
+		private boolean geht(ClientLevel level, LocalPlayer p, Merk m, Vec3 auge, Zier z) {
+			BlockPos b = welt(m, z.x, z.h, z.z);
+			double weit = auge.distanceTo(Vec3.atCenterOf(b));
+			if (weit > 5.2 || fehler.getOrDefault(z, 0) > 2) {
+				return false;
+			}
+			ItemStack stapel = zierStapel(p, m, z);
+			BlockState s = level.getBlockState(b);
+			if (!s.canBeReplaced()) {
+				return weit < 4 && (!stapel.isEmpty() || s.getBlock() instanceof TrapDoorBlock);
+			}
+			return !stapel.isEmpty() && Grossbau.wie(level, p, auge, b, zierSoll(m, z, stapel), stapel) != null;
+		}
+
+		private void gehtNicht(Minecraft mc) {
+			fehler.merge(jetzt, 1, Integer::sum);
+			jetzt = null;
+			Sicht.loslassen(mc);
+		}
+
+		private void arbeiten(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+			if (jetzt == null) {
+				for (Zier z : zierOffen(m, p)) {
+					if (geht(level, p, m, p.getEyePosition(), z)) {
+						jetzt = z;
+						ziel = null;
+						zielTicks = 0;
+						ruhig = 0;
+						leer = 0;
+						break;
+					}
+				}
+				if (jetzt == null) {
+					aktiv = ++leer < 8; // kurz warten, falls der Server noch etwas zurücknimmt
+					standTicks = aktiv ? standTicks : 0;
+					return;
+				}
+			}
+			BlockPos b = welt(m, jetzt.x, jetzt.h, jetzt.z);
+			BlockState s = level.getBlockState(b);
+			if (zierPasst(level, m, jetzt, b, s)) {
+				jetzt = null;
+				return;
+			}
+			if (++zielTicks > 100) {
+				gehtNicht(mc);
+				return;
+			}
+			if (jetzt.art == Zierart.LADEN && s.getBlock() instanceof TrapDoorBlock) {
+				// Hängt waagerecht: aufklappen, dann liegt er als Fensterladen an der Wand
+				if (ticks >= klickAb && Griff.klicken(mc, p, b, null, null) == Griff.GEKLICKT) {
+					klickAb = ticks + 25;
+				}
+				return;
+			}
+			if (!s.canBeReplaced()) {
+				if (Sicht.durch(mc, p, b, 22F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
+					gehtNicht(mc);
+				}
+				return;
+			}
+			Sicht.loslassen(mc);
+			ItemStack stapel = zierStapel(p, m, jetzt);
+			if (stapel.isEmpty()) {
+				jetzt = null;
+				return;
+			}
+			BlockState soll = zierSoll(m, jetzt, stapel);
+			if (ziel == null || zielTicks % 25 == 0) {
+				ziel = Grossbau.wie(level, p, p.getEyePosition(), b, soll, stapel);
+				if (ziel == null) {
+					gehtNicht(mc);
+					return;
+				}
+			}
+			if (!HolBot.nimm(p, x -> x.is(soll.getBlock().asItem()))) {
+				return;
+			}
+			Mensch.flott(p, ziel.punkt(), 40F);
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (h == null || !h.getBlockPos().relative(h.getDirection()).equals(b) || Sicht.geht(level, h.getBlockPos())
+					|| !Grossbau.richtig(level, b, Grossbau.wird(p, p.getInventory().getSelectedItem(), h), soll)) {
+				ruhig = 0;
+				return;
+			}
+			// Der Server muss seinen Blick kennen, sonst steht die Treppe falsch herum
+			if (++ruhig < 3 || ticks < klickAb) {
+				return;
+			}
+			HolBot.gesetztUm = System.currentTimeMillis();
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			klickAb = ticks + Mensch.ticks(4, 8);
+			ruhig = 0;
+			getan++;
+			if (geklickt.merge(jetzt, 1, Integer::sum) > 3) {
+				fehler.put(jetzt, 3); // der Server nimmt es immer wieder weg
+				jetzt = null;
+			}
+		}
+
+		private String weg(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
+			was = "legt den Weg vor der Tür an";
+			List<BlockPos> l = wegOffen(m, level);
+			l.removeIf(b -> fehler.getOrDefault(b, 0) > 1);
+			if (l.isEmpty() || hat(p, s -> s.is(ItemTags.SHOVELS)) == 0 || ++standTicks > 20 * 90) {
+				Reise.stopp();
+				HolBot.tastenLos(mc);
+				return fertig(p, m);
+			}
+			BlockPos b = l.get(0);
+			int r = naehern(mc, p, b.above(), 2.2);
+			if (r != 1) {
+				fehler.merge(b, r < 0 ? 2 : 0, Integer::sum);
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			if (!level.getBlockState(b.above()).isAir()) { // unter Gras und Blumen wird es kein Weg
+				if (Sicht.durch(mc, p, b.above(), 24F, x -> false) == Sicht.NICHT_ZU_SEHEN) {
+					fehler.merge(b, 1, Integer::sum);
+				}
+				return null;
+			}
+			Sicht.loslassen(mc);
+			if (Griff.klicken(mc, p, b, Direction.UP, s -> s.is(ItemTags.SHOVELS)) == Griff.GEHT_NICHT) {
+				fehler.merge(b, 1, Integer::sum);
+			}
+			return null;
+		}
+
+		private String fertig(LocalPlayer p, Merk m) {
+			List<Zier> l = zierOffen(m, p);
+			if (!l.isEmpty() && getan > 0 && runde++ == 0) {
+				nr = 0; // manches geht erst, wenn etwas anderes schon hängt
+				getan = 0;
+				wegTeil = false;
+				fehler.clear();
+				return null;
+			}
+			if (l.isEmpty()) {
+				return "Das Haus ist jetzt richtig schön.";
+			}
+			if (l.stream().allMatch(z -> hat(p, zierItem(z.art)) > 0)) {
+				m.zierRest = l.size(); // am Material lag es nicht: hier geht nicht mehr
+				speichern();
+			}
+			return "Das Haus ist schöner geworden, " + l.size() + " Teile gingen nicht.";
+		}
+
+		@Override
+		public void unterbrochen() {
+			jetzt = null;
+			turm.unterbrochen();
+		}
+
+		@Override
+		public String was() {
+			return was;
+		}
+	}
+
 	// ------------------------------------------------------------------ Feld
 
 	private static boolean acker(BlockState s) {
@@ -1216,14 +1812,14 @@ final class Haus {
 	static BlockPos wieseSuchen(ClientLevel level, Merk m, int r, double bestWert) {
 		BlockPos h = ort(m.mitte), beste = null;
 		Direction vor = tuer(m);
-		int aussen = r == 2 && !bewohner ? 14 : 30;
+		int aussen = r == 2 && !bewohner ? 14 : 30, frei = m.art == 0 ? 0 : 1; // Platz für Überstand und Vordach
 		for (int x = -aussen; x <= aussen; x++) {
 			for (int z = -aussen; z <= aussen; z++) {
-				if (Math.max(Math.abs(x), Math.abs(z)) < 5 + r || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
+				if (Math.max(Math.abs(x), Math.abs(z)) < 5 + frei + r || !level.hasChunk(h.getX() + x >> 4, h.getZ() + z >> 4)) {
 					continue;
 				}
 				int raus = x * vor.getStepX() + z * vor.getStepZ(), seite = Math.abs(x * vor.getStepZ()) + Math.abs(z * vor.getStepX());
-				if (raus > 3 && seite < 2 + r) {
+				if (raus > 3 && seite < 2 + frei + r) {
 					continue; // vor der Tür frei lassen
 				}
 				int y = level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, h.getX() + x, h.getZ() + z) - 1;
@@ -1786,8 +2382,8 @@ final class Haus {
 		return zeit > 12600 && zeit < 23000;
 	}
 
-	/** Tür aus dem Holz, von dem er am meisten hat. */
-	private static Item tuerArt(LocalPlayer p) {
+	/** Bretter der Holzart, von der er am meisten hat. */
+	private static Item holzArt(LocalPlayer p) {
 		Map<Item, Integer> arten = new HashMap<>();
 		for (int i = 0; i < 36; i++) {
 			ItemStack s = p.getInventory().getItem(i);
@@ -1796,9 +2392,51 @@ final class Haus {
 				arten.merge(b, s.getCount() * (s.is(ItemTags.LOGS) ? 4 : 1), Integer::sum);
 			}
 		}
-		Item holz = arten.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(Items.OAK_PLANKS);
-		Item t = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(BuiltInRegistries.ITEM.getKey(holz).getPath().replace("_planks", "_door")));
-		return t == Items.AIR ? Items.OAK_DOOR : t;
+		return arten.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(Items.OAK_PLANKS);
+	}
+
+	/** Etwas aus dieser Holzart, z. B. {@code _door}, {@code _slab}. */
+	private static Item ausHolz(Item bretter, String was) {
+		Item t = BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace(BuiltInRegistries.ITEM.getKey(bretter).getPath().replace("_planks", was)));
+		return t == Items.AIR ? BuiltInRegistries.ITEM.getValue(Identifier.withDefaultNamespace("oak" + was)) : t;
+	}
+
+	/** Tür aus dem Holz, von dem er am meisten hat. */
+	private static Item tuerArt(LocalPlayer p) {
+		return ausHolz(holzArt(p), "_door");
+	}
+
+	/** Welches Holz (oder welcher Stein) hierhin: dieselbe Sorte wie darunter oder daneben, sonst die häufigste. Sonst wird das Haus bunt gescheckt. */
+	private static Predicate<ItemStack> sorte(LocalPlayer p, Merk m, Platz b) {
+		Predicate<ItemStack> art = item(b.teil);
+		List<BlockPos> neben = new ArrayList<>(List.of(welt(m, b.x, b.h - 1, b.z)));
+		if (b.teil != Teil.STAMM) {
+			neben.addAll(List.of(welt(m, b.x - 1, b.h, b.z), welt(m, b.x + 1, b.h, b.z), welt(m, b.x, b.h, b.z - 1), welt(m, b.x, b.h, b.z + 1)));
+		} else if (b.h == 1) {
+			neben.addAll(List.of(welt(m, -b.x, 1, b.z), welt(m, b.x, 1, -b.z), welt(m, -b.x, 1, -b.z)));
+		}
+		for (BlockPos n : neben) {
+			Item i = p.level().getBlockState(n).getBlock().asItem();
+			if (i != Items.AIR && art.test(new ItemStack(i)) && hat(p, s -> s.is(i)) >= (b.teil == Teil.STAMM && b.h == 1 ? 4 : 1)) {
+				return s -> s.is(i);
+			}
+		}
+		ItemStack s = haeufigste(p, art);
+		return s.isEmpty() ? art : x -> x.is(s.getItem());
+	}
+
+	/** Davon hat er am meisten. */
+	private static ItemStack haeufigste(LocalPlayer p, Predicate<ItemStack> art) {
+		ItemStack beste = ItemStack.EMPTY;
+		int n = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (!s.isEmpty() && art.test(s) && hat(p, x -> x.is(s.getItem())) > n) {
+				n = hat(p, x -> x.is(s.getItem()));
+				beste = s;
+			}
+		}
+		return beste;
 	}
 
 	private static boolean materialDa(LocalPlayer p) {
@@ -1820,7 +2458,7 @@ final class Haus {
 			int n = Math.min(16, brauchtStamm - stamm);
 			plan.add(new Object[] {"Holz für das Haus (" + stamm + "/" + brauchtStamm + " Stämme)", "holz " + Math.max(2, n)});
 		} else if (brett < fehlt[2]) {
-			bretterCraften(p, fehlt[0], fehlt[2] - brett, plan, "Bretter für das Dach");
+			bretterCraften(p, fehlt[0], fehlt[2] - brett, plan, "Bretter für das Haus");
 		}
 	}
 
@@ -1836,7 +2474,8 @@ final class Haus {
 			}
 			int uebrig = hat(p, item(Teil.STAMM)) - lassen, noetig = (fehlen + 3) / 4;
 			List<CraftPlan.Wunsch> l = new ArrayList<>();
-			for (var e : arten.entrySet()) {
+			// Die häufigste Holzart zuerst: dann sind Wände und Böden aus einem Holz
+			for (var e : arten.entrySet().stream().sorted(Map.Entry.<Item, Integer>comparingByValue().reversed()).toList()) {
 				Item b = bretter(e.getKey());
 				int n = Math.min(Math.min(e.getValue(), uebrig), noetig);
 				if (b != null && n > 0) {
@@ -1969,6 +2608,8 @@ final class Haus {
 							Merk m = merk(mc);
 							m.mitte = new int[] {ort.getX(), ort.getY(), ort.getZ()};
 							m.tuer = tuer;
+							m.art = 1;
+							m.zierRest = 0;
 							m.feld = null;
 							m.fertig = false;
 							speichern();
@@ -2022,7 +2663,7 @@ final class Haus {
 						return;
 					}
 					wert += d > 0 ? d * 2 : -d * 2;
-					for (int h = 1; h <= 7; h++) {
+					for (int h = 1; h <= 8; h++) {
 						BlockState s = level.getBlockState(b.set(x + i, y + h, z + k));
 						if (!s.isAir()) {
 							if (!natur(s) && s.isSolid() || !s.getFluidState().isEmpty()) {
@@ -2188,7 +2829,7 @@ final class Haus {
 						continue;
 					}
 					for (int h = 0; h <= (z > 3 ? 3 : saeule ? 6 : 4); h++) {
-						if (h > 4 && Math.max(Math.abs(x), Math.abs(z)) > 6 - h) {
+						if (h > 4 && (m.art == 0 ? Math.max(Math.abs(x), Math.abs(z)) > 6 - h : Math.abs(x) > 7 - h || Math.abs(z) > 2)) {
 							continue; // Höheres räumt er erst weg, wenn er oben steht (unter dem Dach)
 						}
 						BlockPos b = welt(m, x, h, z);
@@ -2207,8 +2848,8 @@ final class Haus {
 							if (s.isAir() || x == 0 && z == 0 && Werkbank.bauBlock(new ItemStack(s.getBlock()))) {
 								continue; // frei, oder die eigene Säule
 							}
-							Teil t = SOLL.get(schluessel(x, h, z));
-							if (t != null && passt(s, t) || moebelHier(s, x, h, z)) {
+							Teil t = (m.art == 0 ? SOLL_ALT : SOLL_NEU).get(schluessel(x, h, z));
+							if (t != null && passt(s, t) || moebelHier(s, x, h, z) || z > 3 && zierSteht(m, level, x, h, z)) {
 								continue;
 							}
 							if (z > 3 && !s.blocksMotion()) {
@@ -2324,15 +2965,22 @@ final class Haus {
 
 		// ---------------- Schicht für Schicht
 
+		/** Bodenblock, auf dem die Säule steht: null = in der Mitte vom Haus, sonst draußen (für Dach und Schmuck). */
+		private BlockPos basis;
+
+		private BlockPos basis(Merk m) {
+			return basis == null ? ort(m.mitte) : basis;
+		}
+
 		private boolean aufSaeule(LocalPlayer p, Merk m) {
-			Vec3 v = Vec3.atBottomCenterOf(ort(m.mitte));
-			return p.position().subtract(v).horizontalDistance() < 0.75 && p.getY() > v.y + 1.6 && p.getY() < v.y + 8;
+			Vec3 v = Vec3.atBottomCenterOf(basis(m));
+			return p.position().subtract(v).horizontalDistance() < 0.75 && p.getY() > v.y + 1.6 && p.getY() < v.y + (basis == null ? 8.4 : 12);
 		}
 
 		private String bauen(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m) {
 			Platz naechster = null;
 			boolean halbHoch = true;
-			for (Platz b : PLAN) {
+			for (Platz b : plan(m)) {
 				BlockPos w = welt(m, b.x, b.h, b.z);
 				if (passt(level.getBlockState(w), b.teil) || fehler.getOrDefault(w, 0) > 5) {
 					continue;
@@ -2391,7 +3039,7 @@ final class Haus {
 				return null;
 			}
 			schrittTicks = 0;
-			int r = Griff.setzen(mc, p, ziel, item(teil));
+			int r = Griff.setzen(mc, p, ziel, sorte(p, m, naechster));
 			if (r == Griff.GEHT_NICHT) {
 				if (Boolean.getBoolean("holbot.debug")) {
 					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HAUS geht nicht: {} bei {} von {}", naechster, level.getBlockState(ziel), p.position());
@@ -2400,7 +3048,7 @@ final class Haus {
 				BlockHitResult h = level.clip(new net.minecraft.world.level.ClipContext(p.getEyePosition(), Vec3.atCenterOf(ziel),
 						net.minecraft.world.level.ClipContext.Block.OUTLINE, net.minecraft.world.level.ClipContext.Fluid.NONE, p));
 				if (h.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK && fehler.getOrDefault(ziel, 0) < 5) {
-					for (Platz b : PLAN.subList(PLAN.indexOf(naechster) + 1, PLAN.size())) {
+					for (Platz b : plan(m).subList(plan(m).indexOf(naechster) + 1, plan(m).size())) {
 						if (welt(m, b.x, b.h, b.z).equals(h.getBlockPos())) {
 							platzMachen = h.getBlockPos();
 							schrittTicks = 0;
@@ -2415,8 +3063,9 @@ final class Haus {
 
 		private int saeuleHoehe(ClientLevel level, Merk m) {
 			int n = 0;
-			for (int h = 1; h <= 6; h++) {
-				if (!level.getBlockState(welt(m, 0, h, 0)).isAir()) {
+			for (int h = 1; h <= (basis == null ? 6 : 10); h++) {
+				BlockState s = level.getBlockState(basis(m).above(h));
+				if (basis == null ? !s.isAir() : Werkbank.bauBlock(new ItemStack(s.getBlock()))) {
 					n = h;
 				}
 			}
@@ -2431,33 +3080,42 @@ final class Haus {
 				return "Das Haus steht.";
 			}
 			was = "baut die Säule wieder ab";
-			hoehe(mc, p, level, m, 1);
+			if (hoehe(mc, p, level, m, 1) && n > 0) {
+				// Er steht darunter, und ein Rest hängt noch oben (heruntergefallen, bevor alles weg war)
+				BlockPos b = basis(m).above();
+				while (level.getBlockState(b).isAir()) {
+					b = b.above();
+				}
+				Sicht.durch(mc, p, b, 20F, x -> false);
+			}
 			return null;
 		}
 
 		/** Bringt ihn in die Mitte vom Haus, Füße in dieser Höhe (1 = Boden). true = steht richtig. */
 		private boolean hoehe(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, int fuss) {
-			BlockPos mitte = ort(m.mitte);
+			BlockPos mitte = basis(m);
 			Vec3 v = Vec3.atBottomCenterOf(mitte);
 			double weg = p.position().subtract(v).horizontalDistance();
 			int saeule = saeuleHoehe(level, m);
 			boolean oben = aufSaeule(p, m);
 			if (!oben && saeule > 0 && !(weg < 0.75)) {
 				// Die Säule steht noch, er aber daneben: von unten abbauen
-				BlockPos b = welt(m, 0, 1, 0);
+				BlockPos b = mitte.above();
 				for (int h = 1; h <= saeule; h++) {
-					if (!level.getBlockState(welt(m, 0, h, 0)).isAir()) {
-						b = welt(m, 0, h, 0);
-						if (h <= 3) {
-							break;
-						}
+					if (!level.getBlockState(mitte.above(h)).isAir()) {
+						b = mitte.above(h);
+						break;
 					}
+				}
+				if (b.getY() > mitte.getY() + 3) {
+					hin(mc, p, mitte.above(), 0.2); // der Rest hängt zu hoch: von genau darunter
+					return false;
 				}
 				if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) < 4 && Sicht.durch(mc, p, b, 20F, x -> false) != Sicht.NICHT_ZU_SEHEN) {
 					HolBot.tastenLos(mc);
 					return false;
 				}
-				hin(mc, p, welt(m, 1, 1, 1), 0.4);
+				hin(mc, p, basis == null ? welt(m, 1, 1, 1) : mitte.above().relative(Direction.getApproximateNearest(mitte.getX() - m.mitte[0], 0, mitte.getZ() - m.mitte[2])), 0.4);
 				return false;
 			}
 			if (!oben && (weg > 0.2 || Math.abs(p.getY() - v.y - 1) > 0.6 && p.onGround())) {

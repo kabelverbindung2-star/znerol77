@@ -176,10 +176,11 @@ final class Tempo {
 	/** Wie viel mal besser waren Höhlen als Gänge für dieses Erz? 1 = weiß er noch nicht (unter fünf Minuten probiert). */
 	static float hoehleBesser(String name) {
 		Weg h = wissen().wege.get(name + "/Höhle"), g = wissen().wege.get(name + "/Gang");
+		float du = Zuschauen.hoehlenFaktor(name); // von dir abgeschaut
 		if (!Einstellungen.BOT_LERNT.an() || h == null || g == null || h.sekunden < 300 || g.sekunden < 300) {
-			return 1;
+			return du;
 		}
-		return Math.max(0.2F, Math.min(5, (h.proMinute() + 0.2F) / (g.proMinute() + 0.2F)));
+		return Math.max(0.2F, Math.min(5, du * (h.proMinute() + 0.2F) / (g.proMinute() + 0.2F)));
 	}
 
 	/** So viele Ticks gräbt er vergeblich, bis er lieber in eine Höhle geht: Hat er gelernt, dass Höhlen besser sind, geht er früher. */

@@ -150,7 +150,7 @@ final class Stash {
 		if (mc.player == null || mc.level == null) {
 			return null;
 		}
-		String s = Markt.klar(satz).replaceAll("[!?\"„“]", " ").replaceAll("\\s+", " ").strip();
+		String s = zahlWorte(Reden.glatt(Markt.klar(satz)).replaceAll("[!?\"„“]", " ").replaceAll("\\s+", " ").strip());
 		if (s.matches("(zeig( mir)? |welche |was für |schau( dir)? )?(die |alle |deine )?(server ?)?(befehle|commands)( an| gibt es( hier)?)?|server|was kann (der|dieser) server( alles)?")) {
 			return Erlaubt.hier(mc) ? Markt.uebersicht(mc) : Erlaubt.warumNicht(mc);
 		}
@@ -162,30 +162,54 @@ final class Stash {
 				double g = Markt.geld(mc);
 				return g < 0 ? "Ich sehe nicht, wie viel Geld du hast. Sag mir eine Zahl, z. B. !hol 10 Mio" : budget(mc, g);
 			}
-			if (s.matches("((du )?(darfst|kannst|nimm|maximal|max|höchstens|bis zu|ungefähr|so|ja) )*\\$?[\\d.,']+ ?([a-zäöü]+ ?){0,3}") && Markt.zahl(s) >= 0) {
+			if (s.matches("((du )?(hast|darfst|kannst|nimm|maximal|max|höchstens|bis zu|ungefähr|so|ja|für|mit|nur|okay) )*\\$?[\\d.,']+ ?([a-zäöü]+ ?){0,3}") && Markt.zahl(s) >= 0) {
 				return budget(mc, Markt.zahl(s));
 			}
 		}
-		if (s.matches("wo (ist|liegt|war) (denn )?(meine?|die|deine?) (base|basis|stash|versteck|bunker)")) {
+		if (s.matches("wo (ist|liegt|war) (denn )?(meine?|die|deine?) (base|basis|stash|versteck|bunker)( denn)?")) {
 			BlockPos o = Haus.ort(merk(mc).mitte);
 			return o == null ? "Ich habe hier noch keine Base gebaut." : "Die Base ist bei " + o.getX() + " / " + (o.getY() + 1) + " / " + o.getZ() + (merk(mc).fertig ? "." : " (noch nicht fertig).");
 		}
+		if (s.matches("((geh|gehe|lauf|laufe|komm|bring mich|bitte|jetzt) )*(zurück )?(zur|zu (meiner|deiner|der|unserer)) (base|basis|stash)( zurück| gehen)?")) {
+			BlockPos o = Haus.ort(merk(mc).mitte);
+			return Haus.merk(mc).mitte != null || o == null ? HolBot.starten(mc, "nach hause") : "Die Base unter der Erde ist bei " + o.getX() + " / " + (o.getY() + 1) + " / " + o.getZ() + ". Hin: !hol geh " + o.getX() + " " + (o.getY() + 1) + " " + o.getZ();
+		}
 		boolean weiter = s.matches("(bau|baue|bitte|die|base|mach|mache|am|an|der|jetzt|weiter ?)*\\b(weiterbauen|weiterbaun)|(jetzt |bitte )?(bau|baue|mach|mache)( bitte| jetzt)? weiter( bauen| damit)?");
-		if (weiter && mc.player != null && !mc.player.isCreative() && Haus.merk(mc).mitte != null && Erlaubt.hier(mc)
-				&& (Haus.merk(mc).zuletzt > merk(mc).zuletzt || !merk(mc).weit || merk(mc).fertig)) {
-			// Zuletzt am Haus oben gebaut: da geht es weiter, nicht an der alten Base unter der Erde
+		// Zuletzt oben auf dem Land gebaut (auch, wenn das Haus noch gar nicht steht): da geht es weiter, nicht an der alten Base unter der Erde
+		boolean obenZuletzt = Haus.merk(mc).zuletzt > merk(mc).zuletzt;
+		if (weiter && mc.player != null && !mc.player.isCreative() && (Haus.merk(mc).mitte != null || obenZuletzt) && Erlaubt.hier(mc)
+				&& (obenZuletzt || !merk(mc).weit || merk(mc).fertig)) {
 			String a = HolBot.starten(mc, "haus besser");
 			return a.startsWith("Modus") ? "Ich baue an deiner Base oben auf dem Land weiter. Stoppen: !hol stop" : a;
 		}
 		weiter &= merk(mc).weit && !merk(mc).fertig;
-		if (!weiter && (!s.matches(".*\\b(bau|baue|bauen|bau'|mach|mache|errichte|bastel|bastle)\\b.*") && !s.matches("(base|stash|versteck|bunker) .*") || !s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*")
-				|| s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*"))) {
+		if (!weiter && s.matches("(wie|was|wo|wann|wer|welche\\w*|kann ich|darf ich|soll ich)\\b.*")) {
+			return null; // eine Frage, kein Auftrag
+		}
+		int wo = richtung(s);
+		boolean base = s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*") || wo < 0 && s.matches(".*\\b(haus|hütte)\\b.*");
+		if (!weiter && !base && wo != 0 && (an || Haus.an || merk(mc).weit && !merk(mc).fertig) && s.matches(".*\\b(nicht|kein\\w*|gesagt|" + BAU + "|lieber|sondern|soll\\w*|will|möchte)\\b.*|(oben|unten|(auf dem|an) land)( bitte)?")
+				&& !s.matches(".*\\b(geh\\w*|lauf\\w*|such\\w*|hole?n?|find\\w*|höhlen?)\\b.*") && Auftraege.erkennen(s) == null) {
+			// "Ich hab gesagt auf dem Land, nicht unter der Erde": er meint die Base, an der gerade gebaut wird
+			if (wo > 0 ? Haus.an : an) {
+				return wo > 0 ? "Ja, ich baue die Base oben auf dem Land. Unter die Erde gehe ich nur kurz, um Stein und Eisen zu holen." : "Ja, ich baue die Base unter der Erde.";
+			}
+			s = "baue eine base " + s;
+			base = true;
+		}
+		boolean auftrag = s.matches(".*\\b(" + BAU + "|mach|mache|errichte|bastel|bastle|soll\\w*|lieber|gesagt)\\b.*") || s.matches("(((eine|ne|neue|große|schöne|kleine|sichere) )+(base|basis|stash|versteck|bunker)\\b|(base|stash|versteck|bunker) ).*")
+				|| s.matches(".*\\b(will|möchte|brauche?|hätte)\\b.*") && (wo != 0 || s.matches(".*\\b(eine|ne|neue)\\b.*"));
+		boolean hin = s.matches(".*\\b(zur|zu (meiner|deiner|der)|geh|gehe|lauf|laufe)\\b.*") && !s.matches(".*\\b(" + BAU + ")\\b.*");
+		if (!weiter && (!base || !auftrag || hin || s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*"))) {
 			return null;
 		}
 		if (!Erlaubt.hier(mc)) {
 			return Erlaubt.warumNicht(mc);
 		}
-		boolean oben = oben(mc, s);
+		if (wo == 0 && s.matches(".*\\bkeine?n?( neuen?)? (base|basis|stash|versteck)\\b.*") && !s.contains("sondern")) {
+			return (an || Haus.an ? HolBot.starten(mc, "stop") + " " : "") + "Okay, ich baue keine Base.";
+		}
+		boolean oben = wo > 0 || wo == 0 && Erlaubt.eigeneWelt(mc);
 		if (mc.player.isCreative()) {
 			return KreativBau.starten(mc, s, oben);
 		}
@@ -193,8 +217,8 @@ final class Stash {
 			return "Der Hol-Bot geht nur im Überleben-Modus.";
 		}
 		Merk m = merk(mc);
-		if (oben && !weiter && !(m.weit && !m.fertig && !s.matches(OBEN))) {
-			if (Haus.merk(mc).mitte == null && (s.matches(".*\\b(d[oö]rf\\w*|villages?)\\b.*") || dorfHier(mc))) {
+		if (oben && !weiter && !(m.weit && !m.fertig && wo == 0 && !obenZuletzt)) {
+			if (Haus.merk(mc).mitte == null && !ohneDorf(s) && (s.matches(".*\\b(d[oö]rf\\w*|villages?)\\b.*") || dorfHier(mc))) {
 				// Neben einem Dorf ist das Essen geregelt (Felder, Heu) und es gibt Händler
 				for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
 					if (e instanceof net.minecraft.world.entity.npc.villager.Villager && e.isAlive() && e.distanceTo(mc.player) < 80) {
@@ -225,7 +249,7 @@ final class Stash {
 			m.art = art;
 		}
 		double stunden = stunden(s);
-		String ohneZeit = s.replaceAll(ZEIT, " ");
+		String ohneZeit = s.replaceAll(ZEIT, " ").replaceAll(KEIN_GELD, " ");
 		if (Markt.zahl(ohneZeit) >= 0) {
 			m.budget = Markt.zahl(ohneZeit);
 			if (m.unten && m.wahlVorher != null) {
@@ -270,10 +294,49 @@ final class Stash {
 				+ (laden ? "Erst einkaufen" : "Einen Shop gibt es hier nicht, also mache ich das Material selbst") + ", dann weit weg gehen, eingraben und bauen. Stoppen: !hol stop";
 	}
 
-	private static final String OBEN = ".*(\\bnicht\\b[a-zäöü ]{0,20}\\b(unter|tief|unterirdisch|in der erde|in die erde)\\b|\\bkeine?\\b[a-zäöü ]{0,12}unterirdisch|\\b(auf|über) (dem |der |den |die )?(land|erde|boden|oberfläche|wiese|gras)\\b|\\büberirdisch|\\b(oben|draußen|drausen|im freien|an der oberfläche)\\b).*";
-	private static final String UNTEN = ".*\\b(unter|unterirdisch\\w*|tief\\w*|in der erde|versteckt\\w*|geheim\\w*|bunker|versteck)\\b.*";
+	/** Worte für einen Ort oben (Gruppe 1), einen Ort unten (2) und für "versteckt" (3: heißt unten, aber nur, wenn sonst nichts gesagt ist). */
+	private static final java.util.regex.Pattern ORT = java.util.regex.Pattern.compile("\\b(?:"
+			+ "((?:auf|aufm|über|überm|an)(?: (?:dem|der|den|die|das|einem|einer|einen|nem|ner))? (?:land|erde|boden|oberfläche|wiese|gras|berg|hügel|insel|festland)|überirdisch\\w*|oberirdisch\\w*|oberhalb|oben|draußen|im freien)"
+			+ "|(unter[mn]?(?! (?:\\d|einer mill))(?: (?:dem|der|den|die|das|einem|einer))?(?: (?:land|erde|boden|erdboden|oberfläche))?|unterirdisch\\w*|tief\\w*|unten|in (?:der|die) erde|im (?:boden|untergrund|keller)|in (?:einer|der|die|eine|ner|ne) höhle|(?<=keine )höhle|(?<=nicht )graben)"
+			+ "|(versteckt\\w*|geheim\\w*|bunker|versteck))\\b");
+	private static final String BAU = "bau(?:en?|'|t|e?st|n)?|gebaut";
+	private static final String NEIN = "nicht|kein|keine|keinen|keiner|keinem|nie|niemals|ohne|statt|anstatt|weder|hör auf";
 
-	/** Oben auf dem Land oder versteckt unter der Erde? Was du sagst, gilt. Sagst du nichts: in deiner eigenen Welt oben, auf Servern unten. */
+	/**
+	 * Oben auf dem Land (1) oder unter der Erde (-1)? 0 = dazu sagt der Satz nichts. "nicht" zählt für den Ort, der danach kommt: "nicht oben,
+	 * sondern unter der Erde" heißt unten, "auf keinen Fall unter der Erde" heißt oben.
+	 */
+	static int richtung(String satz) {
+		String s = satz.replaceAll("[.,;:]", " , ").replaceAll("\\s+", " ");
+		var m = ORT.matcher(s);
+		int bisher = 0, wahl = 0, stark = -1;
+		String davor = "";
+		int ende = 0;
+		boolean altNein = false;
+		while (m.find()) {
+			int hin = m.group(1) != null ? 1 : -1;
+			// Bis zum letzten Ort zurück, höchstens fünf Worte, und nur bis zum letzten "sondern"/"aber"
+			String[] w = s.substring(ende, m.start()).replaceFirst("^.*\\b(?:sondern|aber|lieber|doch)\\b", "_").strip().split(" ");
+			davor = String.join(" ", java.util.Arrays.copyOfRange(w, Math.max(0, w.length - 5), w.length));
+			boolean nein = davor.matches(".*\\b(?:" + NEIN + ")\\b.*") || hin == bisher && altNein && !davor.contains("_") && w.length <= 3
+					|| s.substring(m.end()).matches("(?: (?:will|möchte|mag|soll) \\w+)? nicht(?: sein| haben| bauen)?(?: ,.*| sondern.*| aber.*|)");
+			int wert = nein ? 1 : m.group(3) != null ? 0 : davor.matches(".*\\b(?:" + BAU + "|will|möchte|soll\\w*|gesagt)\\b.*") || w[0].equals("_") ? 3 : 2;
+			if (wert >= stark) {
+				stark = wert;
+				wahl = nein ? -hin : hin;
+			}
+			bisher = hin;
+			altNein = nein;
+			ende = m.end();
+		}
+		return wahl;
+	}
+
+	/** "nicht im Dorf", "weit weg vom Dorf". */
+	static boolean ohneDorf(String s) {
+		return s.matches(".*\\b(nicht|kein\\w*|ohne|weg)\\b( [a-zäöü]+){0,3} d[oö]rf.*");
+	}
+
 	/** Sieht er hier gerade ein Dorf (mindestens zwei Dorfbewohner) oder hat er sich in der Nähe eins gemerkt? */
 	private static boolean dorfHier(Minecraft mc) {
 		if (mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD && Notizen.naechster(mc, mc.player, 250, Notizen.DORF::equals, true) != null) {
@@ -286,21 +349,29 @@ final class Stash {
 		return n >= 2;
 	}
 
-	static boolean oben(Minecraft mc, String s) {
-		return s.matches(OBEN) || !s.matches(UNTEN) && Erlaubt.eigeneWelt(mc);
-	}
+	private static final List<String> ZAHLEN = List.of("null", "ein", "zwei", "drei", "vier", "fünf", "sechs", "sieben", "acht", "neun", "zehn", "elf", "zwölf");
+	private static final String ZEIT = "\\b(\\d+(?:[.,]\\d+)?|(?:ein(?:e|er)? )?halbe|ein(?:e|er)?|" + String.join("|", ZAHLEN.subList(2, 13)) + ") ?(std|stunden?|h|minuten?|min)\\b";
+	/** Zahlen, die kein Geld sind ("mit 4 Kisten", "50 Blöcke tief"). */
+	private static final String KEIN_GELD = "\\b\\d+ ?(?:x ?\\d+|x\\b|(?:blöcken?|block|meter|doppelkisten|kisten?|truhen?|öfen|ofen|räumen?|raum|zimmern?|etagen?|stockwerken?|betten?|leuten?|spielern?|mal|tagen?|sekunden)\\b)";
 
-	private static final String ZEIT = "\\b(\\d+(?:[.,]\\d+)?|ein(?:e|er)?|zwei|drei|vier|fünf|sechs|acht|zehn) ?(?:std|stunden?|h)\\b";
-
-	/** "du hast 5 Stunden Zeit" → 5, sonst -1. */
+	/** "du hast 5 Stunden Zeit" → 5, "30 Minuten" → 0.5, sonst -1. */
 	private static double stunden(String s) {
 		var t = java.util.regex.Pattern.compile(ZEIT).matcher(s);
 		if (!t.find()) {
 			return -1;
 		}
 		String z = t.group(1);
-		int i = List.of("zwei", "drei", "vier", "fünf", "sechs", "", "acht", "", "zehn").indexOf(z);
-		return z.startsWith("ein") ? 1 : i >= 0 ? i + 2 : Double.parseDouble(z.replace(',', '.'));
+		double n = z.endsWith("halbe") ? 0.5 : z.startsWith("ein") ? 1 : ZAHLEN.contains(z) ? ZAHLEN.indexOf(z) : Double.parseDouble(z.replace(',', '.'));
+		return t.group(2).startsWith("min") ? n / 60 : n;
+	}
+
+	/** "hundert Millionen" → "100 millionen", "eine Million" → "1 million": Geld in Worten. */
+	private static String zahlWorte(String s) {
+		var t = java.util.regex.Pattern.compile("\\b(?:(ein(?:e|er)?|" + String.join("|", ZAHLEN.subList(2, 13)) + "|zwanzig|fünfzig)|(ein|zwei|drei|fünf)?hundert) ?(?=(?:tausend|mio|mill|mrd|milliard))").matcher(s);
+		return t.replaceAll(r -> {
+			String e = r.group(1), h = r.group(2);
+			return (e == null ? 100 * (h == null ? 1 : ZAHLEN.indexOf(h)) : e.equals("zwanzig") ? 20 : e.equals("fünfzig") ? 50 : e.startsWith("ein") ? 1 : ZAHLEN.indexOf(e)) + " ";
+		});
 	}
 
 	private static String schluessel(Minecraft mc) {

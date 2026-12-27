@@ -93,8 +93,16 @@ final class Ofen {
 		return sachen >= 24 ? MEHR : sachen >= 14 ? 3 : sachen >= 6 ? 2 : 1;
 	}
 
-	private static int sachen(LocalPlayer p) {
-		return Griff.zaehlen(p, Ofen::schmelzbar) + holzkohle;
+	static int sachen(LocalPlayer p) {
+		int eisen = Griff.zaehlen(p, s -> s.is(Items.RAW_IRON));
+		return Griff.zaehlen(p, Ofen::schmelzbar) - eisen + Math.min(eisen, eisenRest) + holzkohle;
+	}
+
+	/** So viel Rohes Eisen legt er noch ein. Für den ersten Schild reicht eins: der Rest kommt später mit dem anderen zusammen dran. */
+	static int eisenRest = Integer.MAX_VALUE;
+
+	private static boolean jetztSchmelzen(ItemStack s) {
+		return schmelzbar(s) && (eisenRest > 0 || !s.is(Items.RAW_IRON));
 	}
 
 	/** So viele Stämme soll er noch zu Holzkohle brennen (für Fackeln, ohne Kohle zu suchen). */
@@ -182,6 +190,7 @@ final class Ofen {
 
 	private static Boolean ende(Minecraft mc, boolean ok, String text) {
 		holzkohle = 0;
+		eisenRest = Integer.MAX_VALUE;
 		if (mc.player != null && mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
 			mc.player.closeContainer();
 		}
@@ -212,7 +221,7 @@ final class Ofen {
 	private static Boolean suchen(Minecraft mc, LocalPlayer p) {
 		weltPruefen(p);
 		OEFEN.entrySet().removeIf(e -> !e.getKey().closerThan(p.blockPosition(), e.getValue() == 0 ? 32 : 120) || !nochDa(p, e.getKey()));
-		if (OEFEN.isEmpty() && !Werkbank.hat(p, Ofen::schmelzbar) && !(holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS)))) {
+		if (OEFEN.isEmpty() && !Werkbank.hat(p, Ofen::jetztSchmelzen) && !(holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS)))) {
 			return ende(mc, true, "Nichts zu schmelzen.");
 		}
 		if (OEFEN.isEmpty() && !Werkbank.hat(p, Ofen::brennstoff)) {
@@ -305,7 +314,7 @@ final class Ofen {
 	/** Zum nächsten Ofen: erst alle leeren füllen, dann zu dem, der zuerst fertig ist. Bleibt er am selben, bleibt das Fenster offen. */
 	private static Boolean naechster(Minecraft mc, LocalPlayer p) {
 		BlockPos ziel = null;
-		if (Werkbank.hat(p, Ofen::schmelzbar) || holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS))) {
+		if (Werkbank.hat(p, Ofen::jetztSchmelzen) || holzkohle > 0 && Werkbank.hat(p, s -> s.is(ItemTags.LOGS))) {
 			for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
 				if (e.getValue() == 0 && (ziel == null || e.getKey().equals(ofen))) {
 					ziel = e.getKey();
@@ -474,9 +483,9 @@ final class Ofen {
 				}
 				return naechster(mc, p);
 			}
-			Integer q = inventarSlot(menu, p, s -> s.is(Items.RAW_IRON) || s.is(Items.RAW_GOLD));
+			Integer q = inventarSlot(menu, p, s -> s.is(Items.RAW_IRON) && eisenRest > 0 || s.is(Items.RAW_GOLD));
 			if (q == null) {
-				q = inventarSlot(menu, p, Ofen::schmelzbar);
+				q = inventarSlot(menu, p, Ofen::jetztSchmelzen);
 			}
 			if (q != null) {
 				// Gleichmäßig auf die noch leeren Öfen verteilen
@@ -484,7 +493,12 @@ final class Ofen {
 				for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
 					leer += e.getValue() == 0 && !e.getKey().equals(ofen) ? 1 : 0;
 				}
-				teilen(mc, p, menu, q, 0, (sachen(p) + leer - 1) / leer);
+				int n = (sachen(p) + leer - 1) / leer;
+				if (menu.getSlot(q).getItem().is(Items.RAW_IRON) && eisenRest < Integer.MAX_VALUE) {
+					n = Math.min(n, eisenRest);
+					eisenRest -= Math.min(n, menu.getSlot(q).getItem().getCount());
+				}
+				teilen(mc, p, menu, q, 0, n);
 				return null;
 			}
 			q = holzkohle > 0 ? inventarSlot(menu, p, s -> s.is(ItemTags.LOGS)) : null;

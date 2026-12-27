@@ -63,6 +63,8 @@ public final class Freecam {
 			return;
 		}
 		aktiv = true;
+		wer = p;
+		neu = 0;
 		pos = p.getEyePosition();
 		posAlt = pos;
 		yaw = p.getYRot();
@@ -85,6 +87,7 @@ public final class Freecam {
 		}
 		aktiv = false;
 		figur = false;
+		wer = null;
 		if (vorherPerspektive != null) {
 			mc.options.setCameraType(vorherPerspektive);
 			vorherPerspektive = null;
@@ -102,11 +105,43 @@ public final class Freecam {
 	/** Du hast gerade selbst auf "Inventar" gedrückt: das willst du auch sehen. */
 	public static void inventarTaste() {
 		selbstAuf = System.currentTimeMillis();
+		Minecraft mc = Minecraft.getInstance();
+		if (verborgen(mc)) {
+			mc.player.sendOverlayMessage(Component.literal("Dein Inventar geht auf, sobald der Bot mit seinem Fenster fertig ist"));
+		}
+	}
+
+	private static boolean vonDir;
+
+	/**
+	 * Minecraft macht gerade ein Fenster auf, weil du eine Taste gedrückt hast. Der Druck kann schon länger her sein (solange der Bot sein
+	 * Fenster offen hatte). Würde es versteckt, sähest du nichts und der Bot wartete ewig darauf, dass du es zumachst.
+	 */
+	public static void vonDir(boolean an) {
+		vonDir = an;
+	}
+
+	/**
+	 * Du steuerst nur die Kamera, der Bot die Figur: Klicks, Wegwerfen, Hand wechseln und Hotbar gehen dann nicht an die Figur. Sonst haut sie
+	 * zu oder macht eine Kiste auf, die du gar nicht siehst.
+	 */
+	public static boolean nurKamera() {
+		return aktiv && !figur && HolBot.aktiv();
+	}
+
+	/** Soll dieser Tastendruck nicht bei der Figur ankommen? */
+	public static boolean schlucken(com.mojang.blaze3d.platform.InputConstants.Key taste) {
+		if (!nurKamera()) {
+			return false;
+		}
+		net.minecraft.client.Options o = Minecraft.getInstance().options;
+		return java.util.stream.Stream.concat(java.util.stream.Stream.of(o.keyAttack, o.keyUse, o.keyPickItem, o.keyDrop, o.keySwapOffhand), java.util.Arrays.stream(o.keyHotbarSlots))
+				.anyMatch(k -> net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper.getBoundKeyOf(k).equals(taste));
 	}
 
 	/** Ein Fenster geht auf. Ist es vom Bot, während du in der Freecam bist? Dann bleibt es unsichtbar und die Maus bei der Kamera. */
 	public static boolean verstecken(net.minecraft.client.gui.screens.Screen s) {
-		fenster = aktiv && !figur && HolBot.aktiv() && s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
+		fenster = aktiv && !figur && !vonDir && HolBot.aktiv() && s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
 				&& System.currentTimeMillis() - selbstAuf > 700 ? s : null;
 		return fenster != null;
 	}
@@ -129,6 +164,9 @@ public final class Freecam {
 		LocalPlayer p = mc.player;
 		if (!aktiv || p == null) {
 			return;
+		}
+		if (verborgen(mc)) {
+			p.closeContainer(); // du übernimmst die Figur: das unsichtbare Fenster vom Bot würde deine Tasten blockieren
 		}
 		figur = !figur;
 		figurAlt = p.position();
@@ -196,6 +234,11 @@ public final class Freecam {
 		return aktiv && !figur && !HolBot.aktiv();
 	}
 
+	/** Zu dieser Figur gehört die Kamera. Nach dem Tod und in einer anderen Dimension gibt es eine neue. */
+	private static LocalPlayer wer;
+	private static int neu;
+	private static int vergessen;
+
 	/** Jeden Tick: Kamera mit W/A/S/D, Leertaste (hoch) und Shift (runter) bewegen. */
 	public static void tick(Minecraft mc) {
 		if (!aktiv) {
@@ -207,9 +250,29 @@ public final class Freecam {
 		}
 		LocalPlayer p = mc.player;
 		if (p != null) {
+			if (p != wer) {
+				wer = p;
+				neu = 10; // kurz dranbleiben, bis der Server gesagt hat, wo die Figur steht
+				letzteVerletzung = p.hurtTime;
+			}
 			angriffPruefen(mc, p);
+			// Der Bot hat aufgehört und sein unsichtbares Fenster offen gelassen: zumachen, sonst gehen Chat und Inventar nicht mehr auf
+			vergessen = verborgen(mc) && !HolBot.beschaeftigt() ? vergessen + 1 : 0;
+			if (vergessen > 40) {
+				vergessen = 0;
+				p.closeContainer();
+			}
 		}
 		if (mc.gui.screen() != null && !verborgen(mc)) {
+			tempoJetzt = Vec3.ZERO;
+			return;
+		}
+		if (neu > 0 && p != null) {
+			// Neue Welt oder wiederbelebt: die Kamera hinge sonst an der alten Stelle fest, oft im Nichts
+			neu--;
+			pos = p.getEyePosition();
+			posAlt = pos;
+			figurAlt = p.position();
 			tempoJetzt = Vec3.ZERO;
 			return;
 		}
@@ -249,10 +312,10 @@ public final class Freecam {
 	private static void angriffPruefen(Minecraft mc, LocalPlayer p) {
 		if (p.hurtTime > letzteVerletzung) {
 			warnung = 60;
-			Entity wer = mc.level.getEntities(p, p.getBoundingBox().inflate(8),
+			Entity gegner = mc.level.getEntities(p, p.getBoundingBox().inflate(8),
 					e -> e instanceof LivingEntity l && l.isAlive() && (e instanceof Enemy || e instanceof Player))
 					.stream().min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
-			angreifer = wer != null ? wer.getName().getString() : "";
+			angreifer = gegner != null ? gegner.getName().getString() : "";
 		}
 		letzteVerletzung = p.hurtTime;
 		if (warnung > 0) {

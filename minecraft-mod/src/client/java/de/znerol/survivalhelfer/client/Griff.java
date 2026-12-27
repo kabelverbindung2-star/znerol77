@@ -270,15 +270,30 @@ final class Griff {
 	private static int aufhebenTicks;
 	private static int nahSeit;
 
+	/** Darauf läuft er gerade zu: Das zählt als drei Blöcke näher, sonst dreht er zwischen zwei Sachen ständig um. */
+	static double fern(LocalPlayer p, ItemEntity e) {
+		return e.distanceToSqr(p) - (e.getId() == aufhebenId ? 9 : 0);
+	}
+
+	/** Dahin kam er eben nicht: eine Weile liegen lassen. */
+	static boolean laesst(ItemEntity e) {
+		return LASSEN.containsKey(e.getId());
+	}
+
+	/** So weit darf der Umweg zum nächsten {@link #aufheben} höchstens sein (gilt für einen Aufruf). */
+	static double umweg = 80;
+
 	/** Liegen gebliebene Sachen einsammeln. true = nichts (mehr) da, was sich lohnt. */
 	static boolean aufheben(Minecraft mc, LocalPlayer p, Predicate<ItemStack> was, double weite) {
+		double umwegJetzt = umweg;
+		umweg = 80;
 		if (aufhebenId != -1 && aufhebenTicks > 20 * 15) {
 			LASSEN.put(aufhebenId, p.level().getGameTime() + 20 * 90); // kommt er nicht hin, eine Weile nicht mehr versuchen
 		}
 		LASSEN.values().removeIf(t -> t < p.level().getGameTime());
 		ItemEntity e = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(weite, weite / 2, weite),
 						i -> i.isAlive() && was.test(i.getItem()) && !LASSEN.containsKey(i.getId()) && !i.isInLava())
-				.stream().min(Comparator.comparingDouble(i -> i.distanceToSqr(p))).orElse(null);
+				.stream().min(Comparator.comparingDouble(i -> fern(p, i))).orElse(null);
 		if (e != null && !e.onGround() && !e.isInWater() && e.getY() < p.getY() - 0.4 && inDenAbgrund(p.level(), e.blockPosition())) {
 			LASSEN.put(e.getId(), p.level().getGameTime() + 20 * 90); // fällt gerade in die Schlucht: weg ist weg
 			return false;
@@ -317,7 +332,7 @@ final class Griff {
 			}
 			if (!Reise.unterwegs()) {
 				Reise.zu(e.blockPosition(), 1.1);
-				Reise.hoechstens(80);
+				Reise.hoechstens(umwegJetzt);
 			}
 		}
 		if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {

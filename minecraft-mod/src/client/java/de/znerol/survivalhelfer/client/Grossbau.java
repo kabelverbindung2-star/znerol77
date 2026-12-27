@@ -1453,14 +1453,14 @@ final class Grossbau {
 
 	// ------------------------------------------------------------------ Setzen
 
-	private record Ziel(BlockPos b, BlockState soll, ItemStack stapel, Vec3 punkt, BlockPos an, Direction seite) {
+	record Ziel(BlockPos b, BlockState soll, ItemStack stapel, Vec3 punkt, BlockPos an, Direction seite) {
 	}
 
-	private static BlockState wird(LocalPlayer p, ItemStack s, BlockHitResult h) {
+	static BlockState wird(LocalPlayer p, ItemStack s, BlockHitResult h) {
 		return s.getItem() instanceof BlockItem i ? i.getBlock().getStateForPlacement(new BlockPlaceContext(p, InteractionHand.MAIN_HAND, s, h)) : null;
 	}
 
-	private static boolean richtig(ClientLevel level, BlockPos b, BlockState wird, BlockState soll) {
+	static boolean richtig(ClientLevel level, BlockPos b, BlockState wird, BlockState soll) {
 		return wird != null && (passt(wird, soll) || halbeKiste(level, b, wird, soll));
 	}
 
@@ -1481,7 +1481,7 @@ final class Grossbau {
 		return false;
 	}
 
-	private static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 oben, BlockPos b, BlockState soll, ItemStack stapel) {
+	static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 oben, BlockPos b, BlockState soll, ItemStack stapel) {
 		if (sperrtEin(level, oben, b, soll)) {
 			return null;
 		}

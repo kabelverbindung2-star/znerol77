@@ -81,7 +81,28 @@ public final class CraftPlan {
 			}
 			geschafft++;
 		}
+		zusammenlegen(schritte);
 		return new Plan(schritte, geschafft);
+	}
+
+	/** Bretter für Werkbank, Stöcke und Spitzhacke in einem Schritt statt dreimal hintereinander. Nur, wenn dafür nichts vorher gecraftet wird. */
+	private static void zusammenlegen(List<Schritt> l) {
+		for (int i = 0; i < l.size(); i++) {
+			for (int k = l.size() - 1; k > i; k--) {
+				Schritt a = l.get(i), b = l.get(k);
+				if (a.ergebnis() != b.ergebnis() || a.breite() != b.breite() || a.mal() + b.mal() > 16 || !a.felder().equals(b.felder())) {
+					continue;
+				}
+				boolean gecraftet = false;
+				for (Schritt vorher : l.subList(0, k)) {
+					gecraftet |= b.felder().stream().anyMatch(o -> o.isPresent() && o.get().items().anyMatch(h -> h.value() == vorher.ergebnis()));
+				}
+				if (!gecraftet) {
+					l.set(i, new Schritt(a.ergebnis(), a.mal() + b.mal(), a.breite(), a.hoehe(), a.felder(), a.werkbank()));
+					l.remove(k);
+				}
+			}
+		}
 	}
 
 	/** Gibt es überhaupt ein Rezept für dieses Item? */
