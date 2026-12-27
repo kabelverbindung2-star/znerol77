@@ -61,6 +61,7 @@ final class Stash {
 		int[] mitte;
 		/** So viel darf er noch ausgeben, -1 = weiß er noch nicht. */
 		double budget = -1;
+		boolean eingeteilt;
 		double ausgegeben;
 		/** Weit weg vom Start, unten angekommen, Eingang zu, alles gebaut. */
 		boolean weit, platz, unten, zu, fertig;
@@ -597,6 +598,17 @@ final class Stash {
 					}});
 					return true;
 				}
+			}
+		}
+		if (m.gross && !m.unten && !m.eingeteilt && m.budget > 0 && Markt.da(mc) && einkaeufe > 0) {
+			m.eingeteilt = true; // die Preise hat er beim ersten Einkauf gesehen
+			String s = Grossbau.einteilen((ClientLevel) p.level(), m);
+			speichern();
+			if (s != null) {
+				HolBot.melden(s, true);
+			}
+			if (!m.gross) {
+				einkaeufe = 0; // für die kleine braucht er andere Sachen
 			}
 		}
 		if (essen == 0 && (hunger <= 14 || p.getHealth() <= 12 && hunger < 18) || essen < 3 && !m.unten) {

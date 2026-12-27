@@ -52,6 +52,13 @@ final class Einkauf implements HolBot.Schritt {
 		return a != null ? a.einzeln() : g != null ? g * 1.1 : 250;
 	}
 
+	/** Was ein Stück kostet, soweit er es schon gesehen hat, sonst -1. */
+	static double preis(Item i) {
+		Double g = GESEHEN.get(i);
+		Angebot a = SHOP.get(i);
+		return a != null ? a.einzeln() : g != null ? g : -1;
+	}
+
 	private final List<Wunsch> liste;
 	private final List<String> gekauft = new ArrayList<>();
 	private double rest, ausgegeben;

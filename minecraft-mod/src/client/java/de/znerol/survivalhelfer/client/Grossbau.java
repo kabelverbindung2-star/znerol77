@@ -177,6 +177,60 @@ final class Grossbau {
 		return null;
 	}
 
+	/** Was ein Stoff in dieser Menge ungefähr kostet (Stein gräbt er selbst). */
+	private static double kosten(String n, double menge) {
+		while (MACHEN.containsKey(n)) {
+			Rezept r = MACHEN.get(n);
+			menge = Math.ceil(menge / r.gibt) * r.nimmt;
+			n = r.aus;
+		}
+		if (n.equals("cobbled_deepslate")) {
+			return 0;
+		}
+		double p = Einkauf.preis(item(n));
+		return menge * (p >= 0 ? p : n.contains("froglight") || n.contains("amethyst") ? 1500 : 250); // nicht im Shop: geraten
+	}
+
+	/**
+	 * Reicht das Geld für die ganze Halle? Wenn nicht, nimmt er für das Teuerste gleich überall etwas Billigeres, damit
+	 * sie nicht halb so und halb so aussieht. Reicht auch das nicht, wird es die kleine. Gibt zurück, was er dazu sagt.
+	 */
+	static String einteilen(ClientLevel level, Stash.Merk m) {
+		Map<String, Integer> menge = new HashMap<>();
+		plan(level).bloecke.forEach((b, s) -> {
+			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b)) {
+				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
+			}
+		});
+		double werkzeug = 6 * Math.max(2000, Einkauf.preis(Items.DIAMOND_PICKAXE));
+		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + werkzeug;
+		double voll = summe.getAsDouble();
+		log("Halle kostet etwa {} (Werkzeug {}), Budget {}, das Teuerste {}", (long) voll, (long) werkzeug, (long) m.budget, menge.entrySet().stream()
+				.sorted(Comparator.comparingDouble(e -> -kosten(e.getKey(), e.getValue()))).limit(8).map(e -> e.getKey() + " " + e.getValue() + " = " + (long) kosten(e.getKey(), e.getValue())).toList());
+		if (voll <= m.budget * 0.85) {
+			return null;
+		}
+		List<String> teuer = menge.keySet().stream().sorted(Comparator.comparingDouble(n -> -kosten(n, menge.get(n)))).toList();
+		for (String n : teuer) {
+			if (summe.getAsDouble() <= m.budget * 0.85) {
+				break;
+			}
+			double jetzt = kosten(n, menge.get(n));
+			ERSATZ.getOrDefault(n, List.of()).stream().filter(e -> zuBekommen(e) && kosten(e, menge.get(n)) < jetzt * 0.5).findFirst().ifPresent(e -> {
+				m.wahl.put(n, e);
+				log("spart: statt {} nimmt er {}", n, e);
+			});
+		}
+		double spar = summe.getAsDouble();
+		String etwa = "Für die große Stash brauche ich hier etwa " + Markt.kurz(voll) + ".";
+		if (spar > m.budget * 0.95) {
+			m.wahl.clear();
+			m.gross = false;
+			return etwa + " Das reicht nicht, ich baue mit " + Markt.kurz(m.budget) + " eine kleinere.";
+		}
+		return etwa + " Du hast mir " + Markt.kurz(m.budget) + " gegeben, also nehme ich für das Teure billigere Blöcke.";
+	}
+
 	/** Was jetzt an diese Stelle soll. Wasser und was darunter und darüber gehört, kommt ganz zum Schluss. */
 	private static BlockState soll(Stash.Merk m, BlockState s) {
 		if (s.isAir()) {
