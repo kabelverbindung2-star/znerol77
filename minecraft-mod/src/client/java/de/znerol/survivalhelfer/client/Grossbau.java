@@ -3,6 +3,7 @@ package de.znerol.survivalhelfer.client;
 import de.znerol.survivalhelfer.CraftPlan;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -58,6 +59,8 @@ final class Grossbau {
 
 	private static int grabFehler, kaeufe, bastelt, runde, band = -1;
 	private static final Set<BlockPos> aufgegeben = new HashSet<>();
+	/** Reste in den Stücken darüber, an die er gerade nicht herankommt: die macht er am Schluss beim Ausbessern, mit Gerüst. */
+	private static final Set<BlockPos> obenLassen = new HashSet<>();
 	private static final Map<BlockPos, Integer> versucht = new HashMap<>();
 
 	static void neu() {
@@ -67,6 +70,7 @@ final class Grossbau {
 		runde = 0;
 		band = -1;
 		aufgegeben.clear();
+		obenLassen.clear();
 		nass.clear();
 		stopfen.clear();
 		see.clear();
@@ -325,7 +329,7 @@ final class Grossbau {
 				}
 				continue;
 			}
-			if (aufgegeben.contains(b)) {
+			if (aufgegeben.contains(b) || obenLassen.contains(b)) {
 				continue;
 			}
 			BlockState s = soll(m, e.getValue());
@@ -338,6 +342,23 @@ final class Grossbau {
 			}
 		}
 		return l;
+	}
+
+	/** Bis zu dieser Höhe (ohne sie) reicht das Stück, an dem er gerade baut; darüber ist schon alles verkleidet. */
+	private static int bis(Stash.Merk m) {
+		return m.band <= 0 || m.band >= BAND.length ? Integer.MAX_VALUE : BAND[m.band - 1];
+	}
+
+	/** Was in den Stücken darüber noch fehlt, nicht durch die fertige Decke angraben. true = da war etwas. */
+	private static boolean obenLassen(Stash.Merk m, Collection<BlockPos> l) {
+		int bis = bis(m), oy = mitte(m).getY();
+		List<BlockPos> o = l.stream().filter(b -> b.getY() - oy >= bis).toList();
+		obenLassen.addAll(o);
+		l.removeAll(o);
+		if (!o.isEmpty()) {
+			log("lässt {} Stellen weiter oben für den Schluss", o.size());
+		}
+		return !o.isEmpty();
 	}
 
 	/** Richtig verbaut? Wo er inzwischen Ersatz nimmt, zählt das Original auch (sonst risse er es wieder heraus). */
@@ -514,6 +535,7 @@ final class Grossbau {
 			vergeblich = 0;
 			festgesessen = false;
 			versucht.clear();
+			obenLassen.clear();
 		}
 		if (!m.eingerichtet && (draussen(level, m, p.blockPosition()) || m.band >= BAND.length && abgeschnitten(level, m, p)) && !HolBot.gesperrt(mc, ZURUECK)) {
 			// Beim Kämpfen oder Weglaufen in eine Höhle nebenan geraten
@@ -1642,6 +1664,7 @@ final class Grossbau {
 
 		private int hoch = Integer.MIN_VALUE, hochTicks, festMal, rausTicks;
 		private BlockPos festBei, raus, dahinter;
+		private final Map<BlockPos, Integer> hochMal = new HashMap<>();
 		/** So viele Ticks läuft er schon auf dieselbe Stelle zu. */
 		private int dahin;
 
@@ -1710,6 +1733,9 @@ final class Grossbau {
 			if (u.size() > 8 || !p.onGround() && !p.isInWater() || !b.equals(stand(p)) || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
 				return false;
 			}
+			if (hochMal.getOrDefault(b.above(), 0) + hochMal.getOrDefault(b, 0) > 2) {
+				return false; // das hat hier schon ein paarmal nichts gebracht
+			}
 			// Nur wenn er von dort oben wirklich weiter kommt (ein Block höher, dann noch einen hüpfen)
 			return Direction.Plane.HORIZONTAL.stream().map(b::relative).anyMatch(n -> begehbar(level, n.above(2)) && HolBot.frei(level, b.above(3)) || begehbar(level, n.above()));
 		}
@@ -1719,6 +1745,7 @@ final class Grossbau {
 			BlockPos unter = new BlockPos(p.getBlockX(), hoch, p.getBlockZ());
 			if (++hochTicks > 100 || p.onGround() && p.getBlockY() > hoch) {
 				log("hebt sich heraus: {}", p.getBlockY() > hoch);
+				hochMal.merge(unter, 1, Integer::sum);
 				hoch = Integer.MIN_VALUE;
 				hochTicks = 0;
 				mc.options.keyJump.setDown(false);
@@ -1893,6 +1920,10 @@ final class Grossbau {
 			}
 			if (++leer < 20) {
 				HolBot.tastenLos(mc);
+				return null;
+			}
+			if (obenLassen(m, l.keySet())) {
+				leer = 0;
 				return null;
 			}
 			if (tunnelFehler < 6) {
@@ -2187,6 +2218,7 @@ final class Grossbau {
 			}
 			if (tunnelFehler < 6 && vergeblich < 4) {
 				Map<BlockPos, BlockState> r = offen(level, m, von(m), false);
+				obenLassen(m, r.keySet());
 				long vor = System.nanoTime();
 				notfall = false;
 				List<BlockPos> t = r.isEmpty() ? null : tunnel(level, m, stand(p), s -> {
