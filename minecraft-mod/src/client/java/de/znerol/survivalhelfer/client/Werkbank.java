@@ -486,8 +486,25 @@ final class Werkbank {
 		return null;
 	}
 
+	/** Ergebnis ist genommen: So viele Ticks wartet er noch, bis das Raster leer ist. */
+	private static int genommen;
+
 	private static Boolean nehmen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		CraftPlan.Schritt s = schritte.get(index);
+		if (genommen > 0) {
+			// Hier sieht es erst so aus, als käme nur eine Portion heraus. Der Server macht gleich alle: so lange nicht zumachen
+			boolean leer = true;
+			for (int i = 1; i <= rasterGroesse(menu) * rasterGroesse(menu); i++) {
+				leer &= menu.getSlot(i).getItem().isEmpty();
+			}
+			if (leer || --genommen == 0) {
+				genommen = 0;
+				index++;
+				stufe = Stufe.START;
+				pause = takt(4, 9);
+			}
+			return null;
+		}
 		ItemStack ergebnis = menu.getSlot(0).getItem();
 		if (ergebnis.is(s.ergebnis())) {
 			// Alles voll? Dann bliebe das Ergebnis liegen: erst einen unnützen Stapel wegwerfen
@@ -504,9 +521,7 @@ final class Werkbank {
 			}
 			// Shift-Klick: nimmt alle auf einmal ins Inventar
 			mc.gameMode.handleContainerInput(menu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
-			index++;
-			stufe = Stufe.START;
-			pause = takt(4, 9);
+			genommen = 50;
 			return null;
 		}
 		if (ticks > 20 * 65) {

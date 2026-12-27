@@ -675,6 +675,11 @@ final class Stash {
 
 	/** Was er von oben mitnehmen muss, weil es das unten nicht gibt. */
 	private static void vorher(Minecraft mc, LocalPlayer p, Merk m, List<Object[]> plan) {
+		if (m.gross && Einkauf.NICHT_DA.contains(Items.CRAFTING_TABLE) && !Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)) && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) == 0
+				&& !HolBot.gesperrt(mc, "Holz für die Werkbank")) {
+			plan.add(new Object[] {"Holz für die Werkbank", "holz 2"}); // unten gibt es kein Holz
+			return;
+		}
 		if (m.gross && (m.budget > 0 && Markt.da(mc) || Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) >= 3)) {
 			return; // das Material kauft er Stück für Stück, wenn er unten ist
 		}

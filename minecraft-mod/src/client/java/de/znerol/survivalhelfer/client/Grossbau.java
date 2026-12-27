@@ -664,8 +664,10 @@ final class Grossbau {
 					l.add(new Einkauf.Wunsch(e, 32, m.budget * 0.03));
 				}
 			}
-			if (zahl(p, "crafting_table") == 0 && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) == 0 && !Einkauf.NICHT_DA.contains(Items.CRAFTING_TABLE)) {
-				l.add(new Einkauf.Wunsch(Items.CRAFTING_TABLE, 1, m.budget * 0.01));
+			if (zahl(p, "crafting_table") == 0 && Griff.zaehlen(p, s -> s.is(ItemTags.LOGS) || s.is(ItemTags.PLANKS)) < 4) {
+				// Werkbänke verkauft kaum jemand: dann eben Holz, daraus macht er sich eine
+				List.of(Items.CRAFTING_TABLE, Items.OAK_PLANKS, Items.OAK_LOG, Items.SPRUCE_LOG, Items.BIRCH_LOG, Items.DARK_OAK_LOG).stream().filter(i -> !Einkauf.NICHT_DA.contains(i)).findFirst()
+						.ifPresent(i -> l.add(new Einkauf.Wunsch(i, i == Items.CRAFTING_TABLE ? 1 : 4, Math.max(m.budget * 0.01, 2000))));
 			}
 			if (!l.isEmpty()) {
 				if (platz(p) < 3 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) {
