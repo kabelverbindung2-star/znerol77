@@ -35,6 +35,8 @@ final class Griff {
 	private static int ticks;
 	private static int pause;
 	private static Vec3 punkt;
+	/** Er steht beim Setzen still: dann darf er die volle Reichweite nutzen, auch wenn er es eilig hat. */
+	static boolean steht;
 
 	private static boolean warten(BlockPos b) {
 		if (!b.equals(ort)) {
@@ -76,7 +78,7 @@ final class Griff {
 			for (double v : new double[] {0, 0.3, -0.3}) {
 				Vec3 m = Vec3.atCenterOf(b).add(d.getStepX() * 0.5 + (d.getStepX() == 0 ? u : 0), oben + d.getStepY() * 0.5 + (d.getStepY() == 0 ? v : 0),
 						d.getStepZ() * 0.5 + (d.getStepZ() == 0 ? d.getStepX() == 0 ? v : u : 0));
-				if (auge.distanceTo(m) > p.blockInteractionRange() - (eilig ? 0.3 : 0.1)) {
+				if (auge.distanceTo(m) > p.blockInteractionRange() - (eilig && !steht ? 0.3 : 0.1)) {
 					continue;
 				}
 				Vec3 hinein = m.subtract(d.getStepX() * 0.02, d.getStepY() * 0.02, d.getStepZ() * 0.02);

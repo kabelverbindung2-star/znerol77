@@ -65,6 +65,8 @@ final class Grossbau {
 
 	static void neu() {
 		geldGesagt = false;
+		nachgeholt = 0;
+		getauscht.clear();
 		wartet = 0;
 		grabFehler = 0;
 		kaeufe = 0;
@@ -279,12 +281,14 @@ final class Grossbau {
 	}
 
 	/** Für die letzten paar Stück keinen ganzen teuren Stapel kaufen, wenn er etwas Ähnliches schon dabei hat. */
+	private static final Set<String> getauscht = new HashSet<>();
+
 	private static boolean kleinkram(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<String, Integer> nehmen) {
 		Map<String, Integer> rest = null;
 		for (Map.Entry<String, Integer> x : nehmen.entrySet()) {
 			String n = x.getKey();
 			int fehlt = x.getValue() - zahl(p, n);
-			if (fehlt <= 0 || fehlt > 12 || !ERSATZ.containsKey(n) || kosten(n, 64) < m.budget * 0.02) {
+			if (fehlt <= 0 || fehlt > 12 || !ERSATZ.containsKey(n) || getauscht.contains(n) || kosten(n, 64) < m.budget * 0.02) {
 				continue;
 			}
 			rest = rest == null ? rest(p) : rest;
@@ -296,11 +300,17 @@ final class Grossbau {
 				if (zahl(p, e) < alle + nehmen.getOrDefault(e, 0) || !zuBekommen(e)) {
 					continue;
 				}
+				boolean neu = false;
 				for (String q : menge(level).keySet()) {
 					if (m.wahl.getOrDefault(q, q).equals(n)) {
 						m.wahl.put(q, e);
+						neu = true;
 					}
 				}
+				if (!neu) {
+					break; // nur eine Zutat für etwas anderes
+				}
+				getauscht.add(n); // sonst tauscht er hin und her
 				log("nur noch {} {}: nimmt dafür {}, das hat er schon", alle, n, e);
 				return true;
 			}
@@ -308,6 +318,8 @@ final class Grossbau {
 		return false;
 	}
 
+	/** So oft ist er schon zum Stück mit der Technik zurückgegangen. */
+	private static int nachgeholt;
 	private static boolean geldGesagt;
 
 	/** Das Geld ist alle, und ohne geht es nicht weiter: sagen, was fehlt und wie er mehr bekommt. */
@@ -704,6 +716,23 @@ final class Grossbau {
 			obenLassen.clear();
 			if (band > 0 && band < BAND.length && m.budget > 0 && Markt.da(mc)) {
 				nachrechnen(level, m);
+			}
+		}
+		if (m.band >= BAND.length && !m.eingerichtet && !ausgebessert && nachgeholt < 2) {
+			// Fehlt unten noch etwas Wichtiges (kein Geld gehabt, zugebaut)? Dann das Stück mit der Technik noch einmal
+			Map<String, Integer> l = new HashMap<>();
+			offen(level, m, 1, false).forEach((b, s) -> {
+				if (b.getY() - mitte(m).getY() < BAND[4] && (s.is(Blocks.REDSTONE_WIRE) || s.is(Blocks.NOTE_BLOCK) || s.is(Blocks.OBSERVER) || s.hasBlockEntity() || s.getBlock() instanceof net.minecraft.world.level.block.ButtonBlock)) {
+					l.merge(s.is(Blocks.REDSTONE_WIRE) ? "redstone" : name(s.getBlock().asItem()), 1, Integer::sum);
+				}
+			});
+			if (!l.isEmpty()) {
+				nachgeholt++;
+				log("unten fehlt noch {}, macht Stück 6 noch einmal", l);
+				m.band = 5;
+				Stash.speichern();
+				planen(mc, p, m, plan);
+				return;
 			}
 		}
 		if (!m.eingerichtet && (draussen(level, m, p.blockPosition()) || m.band >= BAND.length && abgeschnitten(level, m, p)) && !HolBot.gesperrt(mc, ZURUECK)) {

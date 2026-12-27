@@ -114,6 +114,11 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.85.5: **Die große Stash wird fertig, und die Technik geht:** Perlenplatz, Auto-Regear und Dropper sind im Spiel nachgeprüft.
+    - Gibt es keine Spitzhacke zu kaufen, macht er sich welche aus Eisenbarren oder wartet auf neue Angebote, statt aufzuhören
+    - Er rechnet vor jedem Stück nach, ob das Geld reicht, und spart an den Blöcken statt an den Kisten
+    - Geld alle? Er sagt Bescheid. Mehr geben: `!baue die Stash mit 200 Tausend weiter`
+    - Fertige Blöcke reißt er nicht mehr heraus, wenn er auf Ersatz wechselt
   - **Neu in 1.85.4: **Der Hol-Bot bleibt seltener hängen.**
     - Lag Schnee, Gras oder eine Blume vor einem Block, stand er manchmal nur da. Das ist behoben.
     - Beim Eingraben baut er Brücken über große Höhlen, statt aufzugeben, und er gräbt sich nicht mehr auf Eisbergen ein.

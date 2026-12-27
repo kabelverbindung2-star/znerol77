@@ -548,9 +548,9 @@ final class GrossEinrichten implements HolBot.Schritt {
 				boden(mc, p, level, auf, false);
 				return true;
 			}
-			// Unter dem Schacht ist eine Höhle, und an die Löcher kommt er nicht heran: dann eben flacher
+			// Unter dem Schacht ist eine Höhle, und an die Löcher kommt er nicht heran: dann keinen
 			if (!sand && tief < -3 && offeneWand(level, true) != null) {
-				flacher();
+				zuFlach();
 				return true;
 			}
 			for (int i = 0; i < 7; i++) {
@@ -562,7 +562,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 				}
 			}
 			if (!sand && tief < -3) {
-				flacher();
+				zuFlach();
 				return true;
 			}
 			if (!sand) { // eine Stelle ging nicht: dann lieber ganz lassen
@@ -646,10 +646,11 @@ final class GrossEinrichten implements HolBot.Schritt {
 		return tief;
 	}
 
-	private void flacher() {
-		tief++;
+	/** Mit weniger als sechs Blöcken Wasser schlägt die Perle unten auf und schwebt nicht (nachgemessen): dann lieber keinen Pearl-Platz. */
+	private void zuFlach() {
 		weg.clear();
-		log("Pearl-Schacht wird flacher: {}", tief);
+		perleAus = true;
+		probleme.add("Pearl-Platz: nicht tief genug");
 	}
 
 	private BlockPos offeneWand(ClientLevel level, boolean gelassen) {
@@ -1150,7 +1151,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return false;
 		}
 		if (!suchen(level, p, s -> !nicht.contains(s) && wo.test(s) && geht.test(auge(s)))) {
-			log("{}: kein Platz mehr", b.subtract(o).toShortString());
+			log("{}: kein Platz mehr (er steht bei {})", b.subtract(o).toShortString(), p.position().subtract(Vec3.atLowerCornerOf(o)));
 			nichtVon.remove(b);
 			fehl(b);
 			pause = 5;
@@ -1176,15 +1177,20 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private void setzen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos b, Predicate<ItemStack> was) {
 		AABB k = new AABB(b);
-		if (!stehen(mc, p, level, b, e -> Griff.setzbar(level, p, e, b), s -> !s.equals(b) && !s.above().equals(b) && !(s.equals(p.blockPosition()) && k.intersects(p.getBoundingBox())))) {
+		if (!stehen(mc, p, level, b, e -> {
+			Griff.steht = true;
+			boolean geht = Griff.setzbar(level, p, e, b);
+			Griff.steht = false;
+			return geht;
+		}, s -> !s.equals(b) && !s.above().equals(b) && !(s.equals(p.blockPosition()) && k.intersects(p.getBoundingBox())))) {
 			return;
 		}
 		if (hat(p, was) && !nimm(mc, p, was)) {
 			return;
 		}
-		Griff.eilig = true;
+		Griff.eilig = Griff.steht = true;
 		int r = Griff.setzen(mc, p, b, was);
-		Griff.eilig = false;
+		Griff.eilig = Griff.steht = false;
 		if (r == Griff.GEHT_NICHT) {
 			log("{} setzen geht von {} nicht", b.subtract(o).toShortString(), p.blockPosition().subtract(o).toShortString());
 			nichtVonHier(p, b);
