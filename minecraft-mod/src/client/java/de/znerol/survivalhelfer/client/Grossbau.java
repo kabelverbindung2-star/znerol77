@@ -2104,10 +2104,10 @@ final class Grossbau {
 			return s != null && s.canOcclude() && Direction.Plane.HORIZONTAL.stream().map(r::relative).noneMatch(n -> pl.containsKey(n) && pl.get(n).isAir());
 		}
 
-		/** Fehlt dort noch ein voller Block, den er dabei hat? */
+		/** Fehlt dort noch ein voller Block, den er dabei hat (in der ersten Runde auch einer, den er erst noch kauft)? */
 		private boolean offenDa(ClientLevel level, LocalPlayer p, BlockPos n) {
 			BlockState s = level.getBlockState(n).canBeReplaced() && !aufgegeben.contains(n) ? offenBei(level, n) : null;
-			return s != null && stapel(p, s) != null;
+			return s != null && !s.isAir() && (runde == 0 || stapel(p, s) != null);
 		}
 
 		private boolean hinten(BlockPos b, Direction d) {
@@ -2120,7 +2120,8 @@ final class Grossbau {
 			Stash.Merk m = Stash.merk(Minecraft.getInstance());
 			BlockPos r = n.subtract(mitte(m));
 			BlockState s = plan(level).bloecke.get(r);
-			return s == null || !Bauplan.voll(s) || versteckt(level).contains(r) || GrossEinrichten.spaeter(r) ? null : soll(m, s);
+			// Was erst mit einem anderen Stück drankommt, darauf braucht hier nichts zu warten
+			return s == null || !Bauplan.voll(s) || r.getY() < von(m) || obenLassen.contains(n) || versteckt(level).contains(r) || GrossEinrichten.spaeter(r) ? null : soll(m, s);
 		}
 
 		/** Hier fehlt Redstone, und er kommt nicht mehr heran: was davor sitzt, noch einmal weg. */
@@ -2325,7 +2326,7 @@ final class Grossbau {
 						return false;
 					}
 					Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
-					return r.entrySet().stream().anyMatch(x -> Vec3.atCenterOf(x.getKey()).distanceTo(e) < WEIT && geht(level, p, x.getKey(), x.getValue())
+					return r.entrySet().stream().anyMatch(x -> Vec3.atCenterOf(x.getKey()).distanceTo(e) < WEIT && !nichtVon.getOrDefault(x.getKey(), Set.of()).contains(s) && geht(level, p, x.getKey(), x.getValue())
 							&& wie(level, p, e, x.getKey(), x.getValue(), stapel(p, x.getValue())) != null);
 				});
 				if (System.nanoTime() - vor > 100_000_000L) {
@@ -2333,7 +2334,7 @@ final class Grossbau {
 				}
 				tunnelFehler += t == null ? 2 : 0; // nicht jeden Tick dasselbe suchen
 				if (t != null) {
-					log("Gang auf die andere Seite: {}", t.size());
+					log("Gang auf die andere Seite: {} nach {}, offen {}", t.size(), t.get(t.size() - 1).subtract(mitte(m)).toShortString(), r.size());
 					weg = t;
 					tunnel = true;
 					nirgends.clear();
