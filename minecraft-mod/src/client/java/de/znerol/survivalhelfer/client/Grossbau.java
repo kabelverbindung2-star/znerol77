@@ -1682,7 +1682,7 @@ final class Grossbau {
 			Sicht.loslassen(mc);
 			mc.options.keyShift.setDown(false);
 			HolBot.tastenLos(mc);
-			log("{} fertig nach {} s: {} gesetzt, {} offen ({})", graben ? "Graben" : "Bauen", ticks / 20, getan, offen.size(), text);
+			log("{} fertig nach {} s: {} gesetzt, {} offen ({}), nebenbei {}", graben ? "Graben" : "Bauen", ticks / 20, getan, offen.size(), text, dazu);
 			return text;
 		}
 
@@ -1995,7 +1995,7 @@ final class Grossbau {
 			Vec3 blick = p.getViewVector(1F); // was in Blickrichtung liegt, zuerst: das spart das Umdrehen
 			List<BlockPos> nah = offen.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT + 0.3 && !ich.intersects(new AABB(b)) && geht(level, p, b, offen.get(b))
 					&& !nichtVon.getOrDefault(b, Set.of()).contains(p.blockPosition()))
-					.sorted(Comparator.comparingDouble(b -> (hand.is(offen.get(b).getBlock().asItem()) ? 0 : Werkbank.leisteMit(p, x -> x.is(offen.get(b).getBlock().asItem())) >= 0 ? 3 : 5) + Vec3.atCenterOf(b).distanceTo(a) * 0.6 - b.getY() * 0.8 + 2.5 * (1 - blick.dot(Vec3.atCenterOf(b).subtract(a).normalize())) - (partner(level, b, offen.get(b)) ? 9 : 0))).toList();
+					.sorted(Comparator.comparingDouble(b -> (hand.is(offen.get(b).getBlock().asItem()) ? 0 : Werkbank.leisteMit(p, x -> x.is(offen.get(b).getBlock().asItem())) >= 0 ? 3 : 5) + Vec3.atCenterOf(b).distanceTo(a) * 0.6 - b.getY() * 0.8 + 3 * Math.acos(Math.clamp(blick.dot(Vec3.atCenterOf(b).subtract(a).normalize()), -1, 1)) - (partner(level, b, offen.get(b)) ? 9 : 0))).toList();
 			for (BlockPos b : nah) {
 				ziel = wie(level, p, a, b, offen.get(b), stapel(p, offen.get(b)));
 				if (ziel != null) {
@@ -2140,6 +2140,31 @@ final class Grossbau {
 			return s.getBlock() instanceof ChestBlock && s.getValue(ChestBlock.TYPE) != ChestType.SINGLE && level.getBlockState(b.relative(ChestBlock.getConnectedDirection(s))).is(s.getBlock());
 		}
 
+		/** Auf dem Weg zum Ziel zeigt das Fadenkreuz oft schon auf eine andere Stelle, an die derselbe Block muss: gleich mitnehmen. */
+		private boolean nebenbei(Minecraft mc, LocalPlayer p, ClientLevel level, BlockHitResult h) {
+			if (ticks < klickAb || h == null || h.getType() != HitResult.Type.BLOCK) {
+				return false;
+			}
+			BlockPos c = h.getBlockPos().relative(h.getDirection());
+			BlockState s = offen.get(c);
+			ItemStack hand = p.getInventory().getSelectedItem();
+			if (s == null || c.equals(ziel.b) || !Bauplan.voll(s) || !hand.is(s.getBlock().asItem()) || p.getBoundingBox().inflate(0.02).intersects(new AABB(c)) || !geht(level, p, c, s)
+					|| Sicht.geht(level, h.getBlockPos()) || level.getBlockState(h.getBlockPos()).is(Blocks.NOTE_BLOCK) || sperrtEin(level, p.getEyePosition(), c, s) || !richtig(level, c, wird(p, hand, h), s)) {
+				return false;
+			}
+			HolBot.gesetztUm = System.currentTimeMillis();
+			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+			p.swing(InteractionHand.MAIN_HAND);
+			versucht.merge(c, 1, Integer::sum);
+			getan++;
+			dazu++;
+			offen.remove(c);
+			klickAb = ticks + Mensch.ticks(3, 5);
+			return true;
+		}
+
+		private int dazu;
+
 		private void setzen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			HolBot.tastenLos(mc);
 			BlockPos b = ziel.b;
@@ -2155,8 +2180,11 @@ final class Grossbau {
 				zeit[5]++;
 				return;
 			}
-			boolean ruhe = Mensch.schauen(p, ziel.punkt, 50F);
+			boolean ruhe = Mensch.flott(p, ziel.punkt, 50F);
 			BlockHitResult h = Sicht.fadenkreuz(p);
+			if (nebenbei(mc, p, level, h)) {
+				return;
+			}
 			if (h == null || h.getType() != HitResult.Type.BLOCK || !h.getBlockPos().relative(h.getDirection()).equals(b) || Sicht.geht(level, h.getBlockPos())
 					|| !richtig(level, b, wird(p, p.getInventory().getSelectedItem(), h), ziel.soll)) {
 				ruhig = 0;
@@ -2184,7 +2212,7 @@ final class Grossbau {
 			getan++;
 			offen.remove(b);
 			ziel = null;
-			klickAb = ticks + Mensch.ticks(3, 6); // beim Warten schaut er schon zum nächsten
+			klickAb = ticks + Mensch.ticks(3, 5); // beim Warten schaut er schon zum nächsten
 			if (seit > 3 && dreht) {
 				seit = 3;
 			}

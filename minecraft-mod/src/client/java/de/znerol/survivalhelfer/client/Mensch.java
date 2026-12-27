@@ -175,6 +175,20 @@ final class Mensch {
 	}
 
 	/** Weich zu einem Punkt schauen. */
+	/** Wie {@link #schauen}, aber mit geübter Hand: für das zügige Bauen, wo ein Block neben dem anderen liegt. */
+	static boolean flott(LocalPlayer p, Vec3 ziel, float maxProTick) {
+		Vec3 d = ziel.subtract(p.getEyePosition());
+		float dy = Mth.wrapDegrees((float) Math.toDegrees(Math.atan2(-d.x, d.z)) - p.getYRot());
+		float dp = ohneEnderman(p, p.getYRot() + dy, (float) -Math.toDegrees(Math.atan2(d.y, d.horizontalDistance()))) - p.getXRot();
+		if (Math.abs(dy) < 1.5F && Math.abs(dp) < 1.5F) {
+			tempoYaw *= 0.4F;
+			tempoPitch *= 0.4F;
+			return true;
+		}
+		schwung(p, dy, dp, maxProTick, 0.45F, 0.5F, 1F);
+		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;
+	}
+
 	static boolean schauen(LocalPlayer p, Vec3 ziel, float maxProTick) {
 		Vec3 d = ziel.subtract(p.getEyePosition());
 		float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
