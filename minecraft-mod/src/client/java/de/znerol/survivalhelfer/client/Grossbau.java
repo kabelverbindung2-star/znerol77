@@ -202,7 +202,8 @@ final class Grossbau {
 				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
 			}
 		});
-		double werkzeug = 6 * Math.max(2000, Einkauf.preis(Items.DIAMOND_PICKAXE));
+		// Beim ersten Einkauf war fast alles für die Spitzhacke; davon braucht er etwa sechs, jede höchstens ein Zehntel vom Rest
+		double werkzeug = 6 * Math.clamp(Math.max(m.ausgegeben, Einkauf.preis(Items.DIAMOND_PICKAXE)), 2000, Math.max(2000, m.budget * 0.1));
 		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + werkzeug;
 		double voll = summe.getAsDouble();
 		log("Halle kostet etwa {} (Werkzeug {}), Budget {}, das Teuerste {}", (long) voll, (long) werkzeug, (long) m.budget, menge.entrySet().stream()
