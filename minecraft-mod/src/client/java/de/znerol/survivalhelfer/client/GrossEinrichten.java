@@ -54,7 +54,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private final BlockPos o;
 	private final Bauplan plan;
-	private int ticks, pause, zielTicks, steht, holen, wasserWeg, stabil;
+	private int ticks, pause, zielTicks, steht, holen, wasserWeg, sandWeg, glasWeg, stabil;
 	private boolean perleAus, beckenAus;
 	private String was = "richtet die Stash ein";
 	private BlockPos ziel;
@@ -355,7 +355,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (!fertig && !aus) {
 			// Ohne Seelensand oder ohne Eimer fängt er gar nicht erst an
 			boolean wasser = hat(p, Items.WATER_BUCKET) || hat(p, Items.BUCKET) && schoepfStelle(level) != null;
-			if (!sand && !hat(p, Items.SOUL_SAND) || !wasser && ++wasserWeg > 60) {
+			sandWeg = !sand && !hat(p, Items.SOUL_SAND) ? sandWeg + 1 : 0; // beim Umräumen hängt er kurz am Mauszeiger
+			if (sandWeg > 60 || !wasser && ++wasserWeg > 60) {
 				perleAus = true;
 				aus = true;
 				probleme.add(sand ? "Pearl-Platz: kein Wasser" : "Pearl-Platz: kein Seelensand");
@@ -571,6 +572,11 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return turmWeg(mc, p, level);
 		}
 		boolean glas = Werkbank.hat(p, GrossEinrichten::glas);
+		if ((!glas || zahl(p, stein(p)) < 4 && !aufTurm(p)) && ++glasWeg < 60) {
+			HolBot.tastenLos(mc);
+			return true;
+		}
+		glasWeg = glas ? 0 : glasWeg;
 		if (!glas || zahl(p, stein(p)) < 4 && !aufTurm(p)) {
 			if (probleme.add(glas ? "Aquarium: keine Steine für den Turm" : "Aquarium: kein Glas")) {
 				log("Aquarium geht nicht: Glas {}", glas);
@@ -825,7 +831,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			Predicate<Vec3> geht = a -> {
 				Vec3 d = v.subtract(a);
 				float yaw = (float) Math.toDegrees(Math.atan2(-d.x, d.z));
-				return d.horizontalDistance() > 1.1 && Math.abs(Mth.wrapDegrees(yaw - soll)) < 18 && trifft(level, p, a, v, b.below(), Direction.UP);
+				return d.horizontalDistance() > 1.1 && Math.abs(Mth.wrapDegrees(yaw - soll)) < (fehler.getOrDefault(b, 0) > 0 ? 65 : 20) && trifft(level, p, a, v, b.below(), Direction.UP);
 			};
 			if (!stehen(mc, p, level, b, geht, q -> true) || !HolBot.nimm(p, s -> s.is(Items.ARMOR_STAND))) {
 				return true;

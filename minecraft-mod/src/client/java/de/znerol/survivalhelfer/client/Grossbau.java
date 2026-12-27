@@ -244,10 +244,17 @@ final class Grossbau {
 		Map<BlockPos, BlockState> l = new HashMap<>();
 		BlockPos o = mitte(m);
 		for (Map.Entry<BlockPos, BlockState> e : plan(level).bloecke.entrySet()) {
-			if (e.getKey().getY() < von || versteckt(level).contains(e.getKey()) || GrossEinrichten.spaeter(e.getKey())) {
+			if (e.getKey().getY() < von || versteckt(level).contains(e.getKey())) {
 				continue;
 			}
 			BlockPos b = o.offset(e.getKey());
+			if (GrossEinrichten.spaeter(e.getKey())) {
+				// Was später oben hineinkommt (Falltüren, oberstes Glas): nur den Fels heraus
+				if (graben && e.getKey().getY() >= 1 && !level.getBlockState(b).canBeReplaced() && level.getBlockState(b).canOcclude() && !aufgegeben.contains(b)) {
+					l.put(b, Blocks.AIR.defaultBlockState());
+				}
+				continue;
+			}
 			if (aufgegeben.contains(b)) {
 				continue;
 			}
@@ -1320,8 +1327,11 @@ final class Grossbau {
 			List<BlockPos> l = offen.entrySet().stream().filter(e -> geht(level, p, e.getKey(), e.getValue())).map(Map.Entry::getKey)
 					.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a) - b.getY() * 1.5)).toList();
 			int probiert = 0;
+			long start = System.nanoTime();
 			for (BlockPos b : l) {
-				if (++probiert > 25) {
+				// Der Rest kommt im nächsten Tick dran, sonst ruckelt das Spiel
+				if (++probiert > 25 || probiert > 1 && System.nanoTime() - start > 8_000_000L) {
+					probiert = 26;
 					break;
 				}
 				List<BlockPos> st = new ArrayList<>();
@@ -1369,6 +1379,7 @@ final class Grossbau {
 			}
 			if (tunnelFehler < 6) {
 				Map<BlockPos, BlockState> r = offen(level, m, von(m), false);
+				long vor = System.nanoTime();
 				List<BlockPos> t = r.isEmpty() ? null : tunnel(level, m, p.blockPosition(), s -> {
 					if (u.containsKey(s) || !begehbar(level, s)) {
 						return false;
@@ -1377,6 +1388,9 @@ final class Grossbau {
 					return r.entrySet().stream().anyMatch(x -> Vec3.atCenterOf(x.getKey()).distanceTo(e) < WEIT && geht(level, p, x.getKey(), x.getValue())
 							&& wie(level, p, e, x.getKey(), x.getValue(), stapel(p, x.getValue())) != null);
 				});
+				if (System.nanoTime() - vor > 100_000_000L) {
+					log("Suche nach einem Gang: {} ms", (System.nanoTime() - vor) / 1_000_000);
+				}
 				if (t != null) {
 					log("Gang auf die andere Seite: {}", t.size());
 					weg = t;
