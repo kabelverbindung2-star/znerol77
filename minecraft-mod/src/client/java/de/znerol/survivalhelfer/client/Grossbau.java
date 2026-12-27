@@ -1337,6 +1337,7 @@ final class Grossbau {
 			}
 			if (pause > 0) {
 				pause--;
+				zeit[4] += graben ? 0 : 1;
 				HolBot.tastenLos(mc);
 				return null;
 			}
@@ -1380,10 +1381,12 @@ final class Grossbau {
 				return graben(mc, p, level, m, offen);
 			}
 			if (ziel != null) {
+				zeit[0]++;
 				setzen(mc, p, level);
 				return null;
 			}
 			if (!weg.isEmpty()) {
+				zeit[1]++;
 				laufen(mc, p, level);
 				return null;
 			}
@@ -1401,6 +1404,7 @@ final class Grossbau {
 					}
 				}
 				if (grab != null) {
+					zeit[3]++;
 					HolBot.tastenLos(mc);
 					if (Sicht.durch(mc, p, grab, 40F, loch::containsKey) == Sicht.NICHT_ZU_SEHEN || ++zielTicks > 80) {
 						grabNicht.put(grab, ticks + 400); // von hier geht es nicht, erst einmal ein anderer
@@ -1415,6 +1419,7 @@ final class Grossbau {
 				}
 			}
 			Sicht.loslassen(mc);
+			zeit[2]++;
 			return bauen(mc, p, level, m);
 		}
 
@@ -1958,6 +1963,7 @@ final class Grossbau {
 				return;
 			}
 			if (!inDieHand(mc, p, i)) {
+				zeit[5]++;
 				return;
 			}
 			boolean ruhe = Mensch.schauen(p, ziel.punkt, 50F);
