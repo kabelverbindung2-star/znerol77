@@ -229,7 +229,7 @@ final class Grossbau {
 			m.gross = false;
 			return etwa + " Das reicht nicht, ich baue mit " + Markt.kurz(m.budget) + " eine kleinere.";
 		}
-		return etwa + " Du hast mir " + Markt.kurz(m.budget) + " gegeben, also nehme ich für das Teure billigere Blöcke.";
+		return etwa + " Mit " + Markt.kurz(m.budget) + " wird das knapp, also nehme ich für das Teuerste billigere Blöcke.";
 	}
 
 	/** Was jetzt an diese Stelle soll. Wasser und was darunter und darüber gehört, kommt ganz zum Schluss. */

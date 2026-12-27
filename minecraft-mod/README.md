@@ -114,6 +114,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.85.2: **Stash: weniger Hänger, Technik geht wirklich**
+- Der Bot bleibt nicht mehr hängen, wenn sein Inventar voll ist oder wenn er beim Bauen außen um die Halle herumläuft.
+- Fehlt am Auto-Regear ein Stück Redstone, macht er die Stelle noch einmal auf und legt es nach.
+- Das Aquarium wird überall voll, nicht nur zur Hälfte.
+- Er schätzt vorher, ob dein Geld für die große Stash reicht. Wird es knapp, nimmt er billigere Blöcke und sagt dir Bescheid.
+- Beim Bauen schaut er schon zum nächsten Block.
   - **Neu in 1.85.1: **Der Bot bleibt beim Bau der großen Stash nicht mehr hängen.** Stirbt er, kauft er sich neue Ausrüstung und baut weiter. Fällt er in eine Höhle, findet er zurück.
 
 - Craften großer Mengen geht viel schneller
