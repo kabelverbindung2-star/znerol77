@@ -876,7 +876,7 @@ final class Stash {
 			plan.add(new Object[] {"Fackeln anbringen", (Runnable) () -> HolBot.schrittStarten("Fackeln anbringen", new Bauen(false))});
 			return;
 		}
-		plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(offen.size()))});
+		plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", new Fertig(offen.size(), offen.size()))});
 	}
 
 	// ------------------------------------------------------------------ Fragen
@@ -1050,8 +1050,8 @@ final class Stash {
 		return Math.max(m.gross ? -20 : m.art.contains("sicher") ? -36 : -18, level.getMinY() + (m.gross ? 34 : 9));
 	}
 
-	static HolBot.Schritt fertig(int offen) {
-		return new Fertig(offen);
+	static HolBot.Schritt fertig(int offen, int zuSehen) {
+		return new Fertig(offen, zuSehen);
 	}
 
 	private static final class Abstieg implements HolBot.Schritt {
@@ -1589,10 +1589,11 @@ final class Stash {
 	}
 
 	private static final class Fertig implements HolBot.Schritt {
-		private final int offen;
+		private final int offen, zuSehen;
 
-		Fertig(int offen) {
+		Fertig(int offen, int zuSehen) {
 			this.offen = offen;
+			this.zuSehen = zuSehen;
 		}
 
 		@Override
@@ -1604,7 +1605,7 @@ final class Stash {
 			speichern();
 			return "GESCHAFFT! Deine Base ist fertig: " + m.mitte[0] + " / " + (m.mitte[1] + 1) + " / " + m.mitte[2] + "."
 					+ (m.zu ? " Der Eingang oben ist zu." : " Oben ist noch ein Loch vom Graben, mach es am besten zu.")
-					+ (m.ausgegeben > 0 ? " Ausgegeben: " + Markt.kurz(m.ausgegeben) + "." : "") + (offen > 0 ? " " + offen + " Blöcke gingen nicht." : "")
+					+ (m.ausgegeben > 0 ? " Ausgegeben: " + Markt.kurz(m.ausgegeben) + "." : "") + (offen > 0 ? " " + offen + " Blöcke gingen nicht" + (zuSehen < offen ? ", davon sieht man " + zuSehen : "") + "." : "")
 					+ (Markt.befehl(mc, "sethome") != null ? " Tipp: Setz hier dein Zuhause mit /sethome." : " Merk dir die Stelle: !hol wo ist meine Base");
 		}
 

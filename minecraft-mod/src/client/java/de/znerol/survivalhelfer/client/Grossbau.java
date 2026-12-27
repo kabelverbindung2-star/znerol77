@@ -403,9 +403,15 @@ final class Grossbau {
 			return;
 		}
 		if (m.band >= BAND.length) {
-			int n = offen(level, m, -9, true).size() + offen(level, m, -9, false).size() + tauschen(level, m, -9).size();
-			log("fertig, falsch oder offen: {}, aufgegeben {}", n, aufgegeben.size());
-			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", Stash.fertig(n + aufgegeben.size()))});
+			Set<BlockPos> falsch = new HashSet<>(offen(level, m, -9, true).keySet());
+			falsch.addAll(offen(level, m, -9, false).keySet());
+			falsch.addAll(tauschen(level, m, -9).keySet());
+			int n = falsch.size();
+			Map<BlockPos, BlockState> pl = plan(level).bloecke;
+			// Wo gar keine Luft daneben ist, steckt die Stelle hinter Kisten und Treppen
+			int zuSehen = (int) falsch.stream().map(b -> b.subtract(mitte(m))).filter(b -> java.util.Arrays.stream(Direction.values()).map(b::relative).anyMatch(x -> pl.containsKey(x) && pl.get(x).isAir())).count();
+			log("fertig, falsch oder offen: {}, davon zu sehen {}, aufgegeben {}", n, zuSehen, aufgegeben.size());
+			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", Stash.fertig(n + aufgegeben.size(), zuSehen + aufgegeben.size()))});
 			return;
 		}
 		int von = von(m);
@@ -999,6 +1005,9 @@ final class Grossbau {
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			Stash.Merk m = Stash.merk(mc);
+			// Ein Rechtsklick auf den Notenblock spielt nur einen Ton: zum Setzen schleichen
+			boolean leise = ziel != null && level.getBlockState(ziel.an()).is(Blocks.NOTE_BLOCK);
+			mc.options.keyShift.setDown(leise);
 			if (p.onGround() && draussen(level, m, p.blockPosition()) && !HolBot.gesperrt(mc, ZURUECK) && standplatz(level, m, p.blockPosition()) != null) {
 				return ende(mc, "Ich bin aus der Halle geraten, ich gehe zurück.");
 			}
@@ -1236,6 +1245,7 @@ final class Grossbau {
 
 		private String ende(Minecraft mc, String text) {
 			Sicht.loslassen(mc);
+			mc.options.keyShift.setDown(false);
 			HolBot.tastenLos(mc);
 			log("{} fertig nach {} s: {} gesetzt, {} offen ({})", graben ? "Graben" : "Bauen", ticks / 20, getan, offen.size(), text);
 			return text;
@@ -1671,6 +1681,9 @@ final class Grossbau {
 				}
 				return;
 			}
+			if (level.getBlockState(h.getBlockPos()).is(Blocks.NOTE_BLOCK) && !p.isShiftKeyDown()) {
+				return;
+			}
 			var block = ziel.soll.getBlock();
 			boolean dreht = ziel.soll.hasProperty(BlockStateProperties.HORIZONTAL_FACING) || ziel.soll.hasProperty(BlockStateProperties.FACING);
 			// Der Server muss seinen Blick kennen, sonst steht das Teil falsch herum
@@ -1837,6 +1850,7 @@ final class Grossbau {
 			zuerst = null;
 			weg.clear();
 			Griff.eilig = false;
+			Minecraft.getInstance().options.keyShift.setDown(false);
 			Sicht.loslassen(Minecraft.getInstance());
 		}
 
