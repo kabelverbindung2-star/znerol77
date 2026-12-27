@@ -360,6 +360,8 @@ final class Grossbau {
 
 	private static final String ZURUECK = "Zurück in die Halle";
 	private static boolean festgesessen;
+	/** So oft ist er hintereinander nach draußen geraten, ohne etwas zu schaffen. */
+	private static int vergeblich;
 	private static int umwege;
 
 	/** Er sitzt auf einem Sims oder einer Säule fest: ein Platz, von dem aus er an die offenen Stellen kommt. */
@@ -443,6 +445,7 @@ final class Grossbau {
 			runde = 0;
 			grabFehler = 0;
 			umwege = 0;
+			vergeblich = 0;
 			festgesessen = false;
 			versucht.clear();
 		}
@@ -956,6 +959,7 @@ final class Grossbau {
 	private static List<BlockPos> tunnel(ClientLevel level, Stash.Merk m, BlockPos start, java.util.function.Predicate<BlockPos> ziel) {
 		BlockPos o = mitte(m);
 		Bauplan pl = plan(level);
+		int rand = draussen(level, m, start) ? 3 : 1; // außen herum durch eine Höhle gilt als draußen, dann ginge er gleich wieder zurück
 		Map<BlockPos, BlockPos> her = new HashMap<>();
 		Map<BlockPos, Double> preis = new HashMap<>();
 		java.util.PriorityQueue<Knoten> q = new java.util.PriorityQueue<>(Comparator.comparingDouble(Knoten::preis));
@@ -980,7 +984,7 @@ final class Grossbau {
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				for (int dy = -1; dy <= 1; dy++) {
 					BlockPos n = b.relative(d).above(dy);
-					if (Math.abs(n.getX() - o.getX()) > pl.bisX + 3 || Math.abs(n.getZ() - o.getZ()) > pl.bisZ + 3 || Graben.offen(level, n.below())) {
+					if (Math.abs(n.getX() - o.getX()) > pl.bisX + rand || Math.abs(n.getZ() - o.getZ()) > pl.bisZ + rand || Graben.offen(level, n.below())) {
 						continue;
 					}
 					double w = 1;
@@ -1358,6 +1362,7 @@ final class Grossbau {
 			boolean leise = ziel != null && level.getBlockState(ziel.an()).is(Blocks.NOTE_BLOCK);
 			mc.options.keyShift.setDown(leise);
 			if (p.onGround() && draussen(level, m, p.blockPosition()) && !HolBot.gesperrt(mc, ZURUECK) && standplatz(level, m, p.blockPosition()) != null) {
+				vergeblich = getan > 0 ? 0 : vergeblich + 1;
 				return ende(mc, "Ich bin aus der Halle geraten, ich gehe zurück.");
 			}
 			if (++ticks > 20 * 60 * 60) {
@@ -1944,7 +1949,7 @@ final class Grossbau {
 				seit = 0;
 				return null;
 			}
-			if (tunnelFehler < 6) {
+			if (tunnelFehler < 6 && vergeblich < 4) {
 				Map<BlockPos, BlockState> r = offen(level, m, von(m), false);
 				long vor = System.nanoTime();
 				notfall = false;
