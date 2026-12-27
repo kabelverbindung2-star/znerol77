@@ -999,6 +999,26 @@ final class Stash {
 			}
 			HolBot.tastenLos(mc);
 			BlockPos hier = p.blockPosition();
+			// Auf See oder auf einem Eisberg: da ist unten nur Wasser. Land in Sicht? Sonst noch einmal teleportieren, zur Not immer in eine Richtung weiter
+			if (seeOderEis(level, hier) && trocken(level, hier) == null && ++seeMal < 40) {
+				String rtp = Markt.befehl(mc, "rtp", "wild", "randomtp");
+				if (rtp != null && nochmal < 2) {
+					nochmal++;
+					m.weit = false;
+					gesendet = false;
+					geklickt = false;
+					vorher = null;
+					wartet = 0;
+					start = p.position();
+					return null;
+				}
+				if (Float.isNaN(richtung)) {
+					richtung = (float) Mensch.zufall(0, 360);
+				}
+				Vec3 z = p.position().add(Vec3.directionFromRotation(0, richtung).scale(60));
+				Reise.zuXZ((int) z.x, (int) z.z, 10);
+				return null;
+			}
 			if (p.isInWater()) {
 				BlockPos t = probiert < 14 ? trocken(level, hier) : null;
 				if (t == null) {
@@ -1009,7 +1029,7 @@ final class Stash {
 				Reise.zuXZ(t.getX(), t.getZ(), 2);
 				return null;
 			}
-			boolean nass = false;
+			boolean nass = seeOderEis(level, hier);
 			for (BlockPos b : BlockPos.betweenClosed(hier.offset(-3, -3, -3), hier.offset(3, 1, 3))) {
 				nass |= !level.getFluidState(b).isEmpty();
 			}
@@ -1025,6 +1045,21 @@ final class Stash {
 			m.platz = true;
 			speichern();
 			return "Platz gefunden. Hier grabe ich mich ein.";
+		}
+
+		private int seeMal, nochmal;
+
+		/** Steht er im Meer, auf einer Eisscholle oder auf einem Eisberg? */
+		private static boolean seeOderEis(ClientLevel level, BlockPos b) {
+			if (level.getBiome(b).is(net.minecraft.tags.BiomeTags.IS_OCEAN)) {
+				return true;
+			}
+			for (int i = 1; i <= 3; i++) {
+				if (level.getBlockState(b.below(i)).is(net.minecraft.tags.BlockTags.ICE)) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		private static final Set<BlockPos> WAR = new java.util.HashSet<>();
@@ -1064,7 +1099,7 @@ final class Stash {
 				return null;
 			}
 			BlockPos b = new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
-			return level.getFluidState(b.below()).isEmpty() && level.getFluidState(b).isEmpty() ? b : null;
+			return level.getFluidState(b.below()).isEmpty() && level.getFluidState(b).isEmpty() && !seeOderEis(level, b) ? b : null;
 		}
 
 		/** /rtp wie ein Spieler: Welt anklicken, wenn gefragt wird, und stillstehen, bis es losgeht. */
