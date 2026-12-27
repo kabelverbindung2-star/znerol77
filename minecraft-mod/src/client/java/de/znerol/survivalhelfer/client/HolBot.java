@@ -2732,6 +2732,11 @@ final class HolBot {
 			for (Object[] schritt : plan) {
 				GESPERRT.remove((String) schritt[0]);
 			}
+			if (Stash.mittendrin(mc)) {
+				melden("Hier klappt gerade nichts. Ich warte kurz und versuche es noch einmal.", false);
+				weiterIn = 20 * 15;
+				return;
+			}
 			fortSchritt = "Umziehen";
 			melden("Hier klappt gerade nichts. Ich gehe in eine andere Gegend und versuche es dort.", false);
 			schrittStarten("Umziehen", new Umziehen());

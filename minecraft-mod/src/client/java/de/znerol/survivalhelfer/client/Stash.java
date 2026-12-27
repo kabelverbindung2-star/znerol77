@@ -522,6 +522,15 @@ final class Stash {
 		return n;
 	}
 
+	/** Baut er gerade unten an der großen Stash? Dann läuft er nicht einfach in eine andere Gegend. */
+	static boolean mittendrin(Minecraft mc) {
+		if (!an || mc.level == null) {
+			return false;
+		}
+		Merk m = merk(mc);
+		return m.gross && m.unten && !m.fertig;
+	}
+
 	/** Behält er das für die Base (wirft es nicht weg)? */
 	static boolean behalten(ItemStack s) {
 		if (!an || Minecraft.getInstance().level == null) {
@@ -592,6 +601,9 @@ final class Stash {
 		}
 		if (essen == 0 && (hunger <= 14 || p.getHealth() <= 12 && hunger < 18) || essen < 3 && !m.unten) {
 			plan.add(new Object[] {"Essen", "jagen 4"});
+		}
+		if (m.gross && m.unten && !m.fertig && HolBot.stufe(p, "_pickaxe") < 2 && Grossbau.neuAusruesten(mc, p, m, plan)) {
+			return true; // gestorben: mit Geld ist das schneller als Holz und Stein
 		}
 		if (HolBot.stufe(p, "_pickaxe") < 2 && !m.fertig) {
 			return m.unten && !plan.isEmpty(); // erst eine richtige Spitzhacke

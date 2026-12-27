@@ -304,6 +304,29 @@ final class Grossbau {
 				&& (!plan(level).bloecke.containsKey(b.relative(d).subtract(mitte(m))) || versteckt(level).contains(b.relative(d).subtract(mitte(m)))));
 	}
 
+	private static final String ZURUECK = "Zurück in die Halle";
+
+	private static boolean draussen(ClientLevel level, Stash.Merk m, BlockPos b) {
+		BlockPos r = b.subtract(mitte(m));
+		Bauplan pl = plan(level);
+		return Math.abs(r.getX()) > pl.bisX + 1 || Math.abs(r.getZ()) > pl.bisZ + 1;
+	}
+
+	/** Der nächste Platz in der Halle, auf dem er stehen kann. */
+	private static BlockPos standplatz(ClientLevel level, Stash.Merk m, BlockPos hier) {
+		BlockPos beste = null;
+		for (Map.Entry<BlockPos, BlockState> e : plan(level).bloecke.entrySet()) {
+			BlockPos b = e.getKey();
+			if (e.getValue().isAir() && Math.abs(b.getX()) < 6 && b.getY() >= 1) {
+				BlockPos s = mitte(m).offset(b);
+				if ((beste == null || s.distSqr(hier) < beste.distSqr(hier)) && begehbar(level, s)) {
+					beste = s;
+				}
+			}
+		}
+		return beste;
+	}
+
 	private static int von(Stash.Merk m) {
 		int f = BAND[Math.min(m.band, BAND.length - 1)];
 		return f == 0 ? -9 : f;
@@ -339,11 +362,20 @@ final class Grossbau {
 			grabFehler = 0;
 			versucht.clear();
 		}
+		if (!m.eingerichtet && draussen(level, m, p.blockPosition()) && !HolBot.gesperrt(mc, ZURUECK)) {
+			// Beim Kämpfen oder Weglaufen in eine Höhle nebenan geraten
+			BlockPos hin = standplatz(level, m, p.blockPosition());
+			if (hin != null) {
+				log("ist draußen bei {}, geht zurück nach {}", p.blockPosition().subtract(mitte(m)).toShortString(), hin.subtract(mitte(m)).toShortString());
+				plan.add(new Object[] {ZURUECK, (Runnable) () -> HolBot.geheZu(hin, 1.2, "zurück in die Halle")});
+				return;
+			}
+		}
 		if (m.band >= BAND.length && !m.eingerichtet) {
 			// Zum Schluss Wasser, Falltüren, Tiere und Rüstungsständer
 			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 3 ? GrossEinrichten.braucht(level, p, m) : List.of();
 			log("Einrichten braucht {}, Budget {}, Markt {}, Käufe {}, nicht da {}", l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList(), m.budget, Markt.da(mc), kaeufe, Einkauf.NICHT_DA);
-			if (!l.isEmpty()) {
+			if (!l.isEmpty() && !HolBot.gesperrt(mc, "Einkaufen")) {
 				if (platz(p) < 16 && ueberfluessig(p, 64) > 0) {
 					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64))});
 					return;
@@ -468,7 +500,7 @@ final class Grossbau {
 		if (teil != null && (l.isEmpty() || frei > 0)) {
 			l.add(teil); // wenigstens so viel, wie noch hineinpasst
 		}
-		if (!l.isEmpty()) {
+		if (!l.isEmpty() && !HolBot.gesperrt(mc, "Einkaufen")) {
 			log("Band {}: kauft {}", m.band, l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList());
 			kaufen(plan, m, l);
 			return;
@@ -509,6 +541,10 @@ final class Grossbau {
 		}
 		if (!hin.isEmpty()) {
 			log("Band {}: {} Stellen bleiben erst einmal offen: {}", m.band, hin.size(), hin.entrySet().stream().limit(90).map(e -> e.getKey().subtract(mitte(m)).toShortString() + " " + name(e.getValue().getBlock().asItem())).toList());
+		}
+		if (!boden && weg.size() > 150) { // nicht die halbe Halle überspringen
+			plan.add(new Object[] {"Aufhören", (Runnable) () -> HolBot.schrittStarten("Aufhören", new Aufhoeren("SCHLUSS! Ich komme an " + weg.size() + " Blöcke nicht heran. Schau bitte nach, was im Weg ist, und sag dann: !baue weiter"))});
+			return;
 		}
 		m.band++;
 		Stash.speichern();
@@ -947,6 +983,9 @@ final class Grossbau {
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			Stash.Merk m = Stash.merk(mc);
+			if (p.onGround() && draussen(level, m, p.blockPosition()) && !HolBot.gesperrt(mc, ZURUECK) && standplatz(level, m, p.blockPosition()) != null) {
+				return ende(mc, "Ich bin aus der Halle geraten, ich gehe zurück.");
+			}
 			if (++ticks > 20 * 60 * 60) {
 				return ende(mc, "!Das dauert zu lange.");
 			}
