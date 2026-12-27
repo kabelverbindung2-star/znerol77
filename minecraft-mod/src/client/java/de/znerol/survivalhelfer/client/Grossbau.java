@@ -718,6 +718,9 @@ final class Grossbau {
 		return da;
 	}
 
+	/** Unter dem Boden oder hinter der Wand gefangen: dann darf er auch durch fertige Blöcke (die setzt er danach neu). */
+	private static boolean notfall;
+
 	/** Fels, durch den er sich einen Gang graben darf: alles, was nicht schon fertig verbaut ist. */
 	private static boolean fels(ClientLevel level, Stash.Merk m, BlockPos b) {
 		BlockState da = level.getBlockState(b);
@@ -725,7 +728,7 @@ final class Grossbau {
 			return false;
 		}
 		BlockState s = plan(level).bloecke.get(b.subtract(mitte(m)));
-		return s == null ? !name(da.getBlock().asItem()).endsWith("_tiles") : !steht(level, m, b, s);
+		return s == null ? !name(da.getBlock().asItem()).endsWith("_tiles") : notfall && Bauplan.voll(da) && da.canOcclude() || !steht(level, m, b, s);
 	}
 
 	private record Knoten(BlockPos b, double preis) {
@@ -1029,16 +1032,19 @@ final class Grossbau {
 
 		/** Eingesperrt (zum Beispiel hinter der Wand)? Dann gräbt er sich in die Halle zurück. */
 		private boolean notausgang(ClientLevel level, Stash.Merk m, LocalPlayer p, Map<BlockPos, BlockPos> u) {
-			if (u.size() > 25 || notaus >= 4) {
+			if (u.keySet().stream().anyMatch(s -> drin(level, m, s))) {
+				notaus = 0;
+				notfall = false;
 				return false;
 			}
-			notaus++;
+			if (notaus >= 6) {
+				return false;
+			}
+			notfall = ++notaus > 2;
 			List<BlockPos> t = tunnel(level, m, p.blockPosition(), s -> {
-				BlockPos r = s.subtract(mitte(m));
-				BlockState b = plan(level).bloecke.get(r);
-				return b != null && b.isAir() && Math.abs(r.getX()) < 6 && !u.containsKey(s) && begehbar(level, s);
+				return drin(level, m, s) && !u.containsKey(s) && begehbar(level, s);
 			});
-			log("eingesperrt, Notausgang: {}", t == null ? null : t.size());
+			log("eingesperrt, Notausgang: {} (durch Fertiges {})", t == null ? null : t.size(), notfall);
 			if (t == null) {
 				return durchsGlas(level, p);
 			}
@@ -1046,6 +1052,12 @@ final class Grossbau {
 			tunnel = true;
 			steht = 0;
 			return true;
+		}
+
+		private boolean drin(ClientLevel level, Stash.Merk m, BlockPos s) {
+			BlockPos r = s.subtract(mitte(m));
+			BlockState b = plan(level).bloecke.get(r);
+			return b != null && b.isAir() && Math.abs(r.getX()) < 6 && r.getY() >= 1;
 		}
 
 		/** Hinter Glas gefangen: zwei Scheiben zur Mitte hin heraus, von draußen macht er sie wieder zu. */
@@ -1461,6 +1473,7 @@ final class Grossbau {
 			if (tunnelFehler < 6) {
 				Map<BlockPos, BlockState> r = offen(level, m, von(m), false);
 				long vor = System.nanoTime();
+				notfall = false;
 				List<BlockPos> t = r.isEmpty() ? null : tunnel(level, m, p.blockPosition(), s -> {
 					if (u.containsKey(s) || !begehbar(level, s)) {
 						return false;
@@ -1472,6 +1485,7 @@ final class Grossbau {
 				if (System.nanoTime() - vor > 100_000_000L) {
 					log("Suche nach einem Gang: {} ms", (System.nanoTime() - vor) / 1_000_000);
 				}
+				tunnelFehler += t == null ? 2 : 0; // nicht jeden Tick dasselbe suchen
 				if (t != null) {
 					log("Gang auf die andere Seite: {}", t.size());
 					weg = t;
@@ -1637,6 +1651,7 @@ final class Grossbau {
 				zielTicks = 0;
 				if (weg.isEmpty()) {
 					tunnel = false;
+					notfall = false;
 					wegFehler = 0;
 					HolBot.tastenLos(mc);
 					pause = 2;
