@@ -968,20 +968,71 @@ final class Stash {
 			HolBot.tastenLos(mc);
 			BlockPos hier = p.blockPosition();
 			if (p.isInWater()) {
-				return "Hier ist Wasser, erst an Land.";
+				BlockPos t = probiert < 14 ? trocken(level, hier) : null;
+				if (t == null) {
+					return "Hier ist Wasser, erst an Land.";
+				}
+				probiert++;
+				WAR.add(t);
+				Reise.zuXZ(t.getX(), t.getZ(), 2);
+				return null;
 			}
 			boolean nass = false;
 			for (BlockPos b : BlockPos.betweenClosed(hier.offset(-3, -3, -3), hier.offset(3, 1, 3))) {
 				nass |= !level.getFluidState(b).isEmpty();
 			}
 			if (nass && ++probiert < 14) {
-				Vec3 z = p.position().add(Vec3.directionFromRotation(0, (float) Mensch.zufall(0, 360)).scale(35));
-				Reise.zuXZ((int) z.x, (int) z.z, 4);
+				BlockPos t = trocken(level, hier);
+				Vec3 z = t != null ? Vec3.atBottomCenterOf(t) : p.position().add(Vec3.directionFromRotation(0, (float) Mensch.zufall(0, 360)).scale(50));
+				if (t != null) {
+					WAR.add(t);
+				}
+				Reise.zuXZ((int) Math.floor(z.x), (int) Math.floor(z.z), t != null ? 2 : 4);
 				return null;
 			}
 			m.platz = true;
 			speichern();
 			return "Platz gefunden. Hier grabe ich mich ein.";
+		}
+
+		private static final Set<BlockPos> WAR = new java.util.HashSet<>();
+
+		/** Das nächste Stück Land, um das herum kein Wasser zu sehen ist (oder null). */
+		private static BlockPos trocken(ClientLevel level, BlockPos hier) {
+			for (int r = 6; r <= 120; r += 6) {
+				BlockPos beste = null;
+				for (int x = -r; x <= r; x += 6) {
+					for (int z = -r; z <= r; z += Math.abs(x) == r ? 6 : 2 * r) {
+						BlockPos b = boden(level, hier.getX() + x, hier.getZ() + z);
+						if (b == null || WAR.stream().anyMatch(w -> Math.abs(w.getX() - b.getX()) < 8 && Math.abs(w.getZ() - b.getZ()) < 8)) {
+							continue;
+						}
+						boolean gut = true;
+						for (int dx = -5; dx <= 5 && gut; dx++) {
+							for (int dz = -5; dz <= 5 && gut; dz++) {
+								BlockPos n = boden(level, b.getX() + dx, b.getZ() + dz);
+								gut = n != null && Math.abs(n.getY() - b.getY()) < 6;
+							}
+						}
+						if (gut && (beste == null || b.distSqr(hier) < beste.distSqr(hier))) {
+							beste = b;
+						}
+					}
+				}
+				if (beste != null) {
+					return beste;
+				}
+			}
+			return null;
+		}
+
+		/** Die Oberfläche dort, null bei Wasser oder nicht geladen. */
+		private static BlockPos boden(ClientLevel level, int x, int z) {
+			if (!level.hasChunk(x >> 4, z >> 4)) {
+				return null;
+			}
+			BlockPos b = new BlockPos(x, level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
+			return level.getFluidState(b.below()).isEmpty() && level.getFluidState(b).isEmpty() ? b : null;
 		}
 
 		/** /rtp wie ein Spieler: Welt anklicken, wenn gefragt wird, und stillstehen, bis es losgeht. */
