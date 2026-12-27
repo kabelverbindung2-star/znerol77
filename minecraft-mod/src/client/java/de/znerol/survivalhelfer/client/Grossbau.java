@@ -1881,6 +1881,9 @@ final class Grossbau {
 			if (offenDa(level, p, b.below())) {
 				return true; // eine Treppe steht nicht auf einem Loch im Boden
 			}
+			if (offenDa(level, p, b.above())) {
+				return true; // Glas und Treppen an der Decke: erst der Block darüber, danach kommt er nicht mehr heran
+			}
 			boolean glas = Bauplan.voll(s) && !s.hasBlockEntity();
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				if (!hinten(b, d)) {
