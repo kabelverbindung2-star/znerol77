@@ -370,6 +370,9 @@ final class Grossbau {
 				return true;
 			}
 		}
+		if (Bauplan.voll(plan) && ERSATZ.getOrDefault(name(plan.getBlock().asItem()), List.of()).contains(name(level.getBlockState(b).getBlock().asItem()))) {
+			return true; // ein anderer Ersatz, den er früher genommen hat: den lässt er drin
+		}
 		return fertig(level, b, s) || !plan.isAir() && !(plan.getBlock() instanceof LiquidBlock) && !(plan.getBlock() instanceof SeagrassBlock) && s.getBlock() != plan.getBlock() && fertig(level, b, plan);
 	}
 
