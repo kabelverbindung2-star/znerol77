@@ -3043,6 +3043,9 @@ final class HolBot {
 		if (r[2].geschafft() > r[0].geschafft()) {
 			return besteSpitzhacke(p) >= 1 ? "stein" : "spitzhacke";
 		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HERSTELLEN geht nicht: {} aus {}", w, inv);
+		}
 		return "Ich weiß nicht, wie ich " + itemName(w.get(r[0].geschafft()).item()) + " herstellen soll. Mir fehlen Zutaten, "
 				+ "die ich nicht selbst holen kann.";
 	}
