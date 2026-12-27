@@ -114,6 +114,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.85.4: **Der Hol-Bot bleibt seltener hängen.**
+    - Lag Schnee, Gras oder eine Blume vor einem Block, stand er manchmal nur da. Das ist behoben.
+    - Beim Eingraben baut er Brücken über große Höhlen, statt aufzugeben, und er gräbt sich nicht mehr auf Eisbergen ein.
+    - Er rechnet aus, welche Spitzhacke sich für die Stash lohnt: viele billige oder eine mit Effizienz.
+    - Wird er in einem Menü angegriffen, macht er es zu und wehrt sich, auch gegen Eisbären und Wölfe.
+    - Kommen viele Monster, läuft er nicht mehr mitten hinein.
   - **Neu in 1.85.3: **Die große Stash baut er jetzt etwa doppelt so schnell** und läuft dabei weniger herum.
     - Er schaut sich erst die Preise im Auktionshaus an und nimmt dann überall dasselbe Material. Gibt es etwas nicht, kauft er gleich den Ersatz.
     - Kisten, Spitzhacken und die Technik gehen nicht mehr leer aus, wenn das Geld knapp wird.
