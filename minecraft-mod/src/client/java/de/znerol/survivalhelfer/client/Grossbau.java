@@ -604,7 +604,7 @@ final class Grossbau {
 		}
 		if (m.band >= BAND.length && !m.eingerichtet) {
 			// Zum Schluss Wasser, Falltüren, Tiere und Rüstungsständer
-			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 3 ? GrossEinrichten.braucht(level, p, m) : List.of();
+			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 6 ? GrossEinrichten.braucht(level, p, m) : List.of();
 			log("Einrichten braucht {}, Budget {}, Markt {}, Käufe {}, nicht da {}", l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList(), m.budget, Markt.da(mc), kaeufe, Einkauf.NICHT_DA);
 			if (!l.isEmpty() && !HolBot.gesperrt(mc, "Einkaufen")) {
 				if (platz(p) < 16 && ueberfluessig(p, 64) > 0 || platz(p) < 2 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) {

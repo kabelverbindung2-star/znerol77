@@ -97,7 +97,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			for (int z = -3; z <= 3; z++) {
 				sand += level.getBlockState(g.w(9, g.tief(level), z)).is(Blocks.SOUL_SAND) ? 0 : 1;
 			}
-			g.wunsch(l, p, m, Items.SOUL_SAND, sand, 0.02);
+			g.wunsch(l, p, m, Items.SOUL_SAND, sand == 0 ? 0 : sand + 3, 0.02); // liegt eine Höhle darunter, muss er manche zweimal setzen
 		}
 		if (perle || becken) {
 			// Leere Eimer zählen mit: die füllt er im Schacht
@@ -110,6 +110,9 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (becken) {
 			g.wunsch(l, p, m, Items.AXOLOTL_BUCKET, 3, 0.05);
 			g.wunsch(l, p, m, Items.GLASS, 9, 0.02);
+		}
+		if ((perle || becken) && zahl(p, Werkbank::bauBlock) < 32) {
+			g.wunsch(l, p, m, Items.COBBLED_DEEPSLATE, 64, 0.02); // für den Turm am Aquarium und zum Zumachen
 		}
 		int tueren = 0;
 		for (int z = -3; z <= 3; z++) {
@@ -393,6 +396,34 @@ final class GrossEinrichten implements HolBot.Schritt {
 		return z <= 2 ? f : Math.max(f, z - 5);
 	}
 
+	private int schlagIn, schlaege;
+
+	/** Steht vom letzten Versuch ein Rüstungsständer auf der Treppe zum Schacht (oder ist er hineingefallen)? Den nimmt er erst wieder mit. */
+	private boolean staenderWeg(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (schlaege > 40) {
+			return false;
+		}
+		ArmorStand s = level.getEntitiesOfClass(ArmorStand.class, new AABB(w(8, -4, -2)).minmax(new AABB(w(8, 1, 5)))).stream()
+				.min(java.util.Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+		if (s == null) {
+			return false;
+		}
+		was = "nimmt den Rüstungsständer wieder mit";
+		Vec3 mitte = s.position().add(0, 1.2, 0);
+		if (!stehen(mc, p, level, s.blockPosition(), e -> e.distanceTo(mitte) < 2.7 && level.clip(new net.minecraft.world.level.ClipContext(e, mitte, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+				net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS, x -> true)) {
+			schlaege += lassen.contains(s.blockPosition()) ? 50 : 0; // kommt nicht heran: dann bleibt er stehen
+			return true;
+		}
+		if (Mensch.schauen(p, mitte, 30F) && --schlagIn <= 0) {
+			mc.gameMode.attack(p, s); // zweimal kurz hintereinander, dann fällt er als Gegenstand herunter
+			p.swing(InteractionHand.MAIN_HAND);
+			schlagIn = 4;
+			schlaege++;
+		}
+		return true;
+	}
+
 	/** true = er ist noch dabei. {@code aus}: kein Wasser mehr, nur noch alles zumachen. */
 	private boolean perle(Minecraft mc, LocalPlayer p, ClientLevel level, boolean aus) {
 		if (zeit.getOrDefault("perle", 0) > 20 * 60 * 19) {
@@ -411,6 +442,9 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 		}
 		boolean fertig = reihe == 1;
+		if ((!fertig || leer(level, w(8, 0, 5))) && staenderWeg(mc, p, level)) {
+			return true;
+		}
 		if (!fertig && !aus) {
 			// Ohne Seelensand oder ohne Eimer fängt er gar nicht erst an
 			boolean wasser = hat(p, Items.WATER_BUCKET) || hat(p, Items.BUCKET) && schoepfStelle(level) != null;
