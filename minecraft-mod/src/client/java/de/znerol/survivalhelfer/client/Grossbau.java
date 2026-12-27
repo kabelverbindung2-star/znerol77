@@ -1187,7 +1187,14 @@ final class Grossbau {
 				return;
 			}
 			HolBot.tastenLos(mc);
+			mc.options.keyShift.setDown(false);
 			if (!HolBot.nimm(p, Werkbank::bauBlock)) {
+				return;
+			}
+			if (p.onGround() && hochTicks < 50 && Math.hypot(p.getX() - unter.getX() - 0.5, p.getZ() - unter.getZ() - 0.5) > 0.17) {
+				// Erst in die Mitte: am Rand stößt er sich beim Hüpfen am Block daneben den Kopf
+				HolBot.gehe(mc, p, Vec3.atBottomCenterOf(unter), false);
+				mc.options.keyShift.setDown(true);
 				return;
 			}
 			Mensch.schauen(p, p.getEyePosition().add(0.02, -3, 0), 40F);
