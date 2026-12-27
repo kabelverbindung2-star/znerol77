@@ -95,7 +95,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (perle) {
 			int sand = 0;
 			for (int z = -3; z <= 3; z++) {
-				sand += level.getBlockState(g.w(9, -6, z)).is(Blocks.SOUL_SAND) ? 0 : 1;
+				sand += level.getBlockState(g.w(9, g.tief(level), z)).is(Blocks.SOUL_SAND) ? 0 : 1;
 			}
 			g.wunsch(l, p, m, Items.SOUL_SAND, sand, 0.02);
 		}
@@ -192,7 +192,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 	}
 
 	private boolean alleQuellen(ClientLevel level) {
-		for (int h = -5; h <= 0; h++) {
+		for (int h = tief(level) + 1; h <= 0; h++) {
 			for (int z = -3; z <= 3; z++) {
 				if (!quelle(level, w(9, h, z))) {
 					return false;
@@ -400,10 +400,10 @@ final class GrossEinrichten implements HolBot.Schritt {
 		}
 		boolean sand = true;
 		for (int z = -3; z <= 3; z++) {
-			sand &= level.getBlockState(w(9, -6, z)).is(Blocks.SOUL_SAND);
+			sand &= level.getBlockState(w(9, tief(level), z)).is(Blocks.SOUL_SAND);
 		}
 		int reihe = 1;
-		for (int h = 0; h >= -5; h--) {
+		for (int h = 0; h > tief; h--) {
 			for (int z = -3; z <= 3; z++) {
 				if (!quelle(level, w(9, h, z))) {
 					reihe = h;
@@ -471,7 +471,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		}
 		if (!fertig) {
 			// Den Schacht selbst, oben zuerst (auch nach einer Pause: da war er oben zugemacht)
-			for (int h = 0; h >= -6; h--) {
+			for (int h = 0; h >= tief; h--) {
 				BlockPos b = null;
 				for (int z = -3; z <= 3; z++) {
 					BlockPos n = w(9, h, z);
@@ -490,17 +490,27 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 		}
 		if (f == -3) {
-			BlockPos auf = offeneWand(level);
+			BlockPos auf = offeneWand(level, false);
 			if (auf != null && ziel(auf)) {
 				boden(mc, p, level, auf, false);
 				return true;
 			}
-			for (int z = -3; z <= 3; z++) {
-				BlockPos b = w(9, -6, z);
-				if (!level.getBlockState(b).is(Blocks.SOUL_SAND) && ziel(b)) {
+			// Unter dem Schacht ist eine Höhle, und an die Löcher kommt er nicht heran: dann eben flacher
+			if (!sand && tief < -3 && offeneWand(level, true) != null) {
+				flacher();
+				return true;
+			}
+			for (int i = 0; i < 7; i++) {
+				BlockPos b = w(9, tief, i % 2 == 0 ? 3 - i / 2 : i / 2 - 3); // von beiden Enden zur Mitte, da ist am ehesten Halt
+				boolean halt = java.util.Arrays.stream(Direction.values()).anyMatch(d -> !leer(level, b.relative(d)));
+				if (halt && !level.getBlockState(b).is(Blocks.SOUL_SAND) && ziel(b)) {
 					setzen(mc, p, level, b, s -> s.is(Items.SOUL_SAND));
 					return true;
 				}
+			}
+			if (!sand && tief < -3) {
+				flacher();
+				return true;
 			}
 			if (!sand) { // eine Stelle ging nicht: dann lieber ganz lassen
 				perleAus = true;
@@ -556,10 +566,10 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	/** Aus dieser Stelle im Schacht läuft es nach dem Schöpfen von selbst wieder voll (oberste Reihe, die es gibt). */
 	private BlockPos schoepfStelle(ClientLevel level) {
-		for (int h = 0; h >= -5; h--) {
+		for (int h = 0; h > tief(level); h--) {
 			for (int z : new int[] {0, -2, 2, -1, 1}) {
 				BlockPos b = w(9, h, z);
-				if (quelle(level, b) && quelle(level, b.north()) && quelle(level, b.south()) && (h == -5 || quelle(level, b.below())) && !lassen.contains(b)
+				if (quelle(level, b) && quelle(level, b.north()) && quelle(level, b.south()) && (h == tief + 1 || quelle(level, b.below())) && !lassen.contains(b)
 						&& level.getFluidState(b.above()).isEmpty()) {
 					return b;
 				}
@@ -568,14 +578,35 @@ final class GrossEinrichten implements HolBot.Schritt {
 		return null;
 	}
 
-	private BlockPos offeneWand(ClientLevel level) {
-		for (int h = -7; h <= 0; h++) {
+	/** So tief liegt der Seelensand unter dem Boden; 0 = noch nicht nachgesehen. */
+	private int tief;
+
+	private int tief(ClientLevel level) {
+		if (tief == 0) {
+			tief = -6;
+			for (int h = -5; h <= -3; h++) {
+				for (int z = -3; z <= 3; z++) {
+					tief = level.getBlockState(w(9, h, z)).is(Blocks.SOUL_SAND) ? h : tief;
+				}
+			}
+		}
+		return tief;
+	}
+
+	private void flacher() {
+		tief++;
+		weg.clear();
+		log("Pearl-Schacht wird flacher: {}", tief);
+	}
+
+	private BlockPos offeneWand(ClientLevel level, boolean gelassen) {
+		for (int h = tief(level) + 1; h <= 0; h++) { // neben und unter dem Seelensand darf es offen sein, da ist kein Wasser
 			for (int z = -4; z <= 4; z++) {
 				for (int x = 8; x <= 10; x++) {
-					boolean neben = h == -7 ? x == 9 && Math.abs(z) <= 3 : (x == 9) != (Math.abs(z) <= 3);
+					boolean neben = (x == 9) != (Math.abs(z) <= 3);
 					BlockPos b = w(x, h, z);
 					boolean treppe = x == 8 && z >= -2 && z <= 5 && h >= -3;
-					if (neben && !treppe && leer(level, b) && !lassen.contains(b)) {
+					if (neben && !treppe && leer(level, b) && (gelassen ? lassen.contains(b) : !lassen.contains(b))) {
 						return b;
 					}
 				}
