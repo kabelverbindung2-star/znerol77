@@ -387,6 +387,12 @@ final class Grossbau {
 				return;
 			}
 		}
+		if (m.band < BAND.length) {
+			ausgebessert = false;
+		} else if (!ausgebessert && !HolBot.gesperrt(mc, "Oben ausbessern")) {
+			plan.add(new Object[] {"Oben ausbessern", (Runnable) () -> HolBot.schrittStarten("Oben ausbessern", new Ausbessern())});
+			return;
+		}
 		if (m.band >= BAND.length && !m.eingerichtet) {
 			// Zum Schluss Wasser, Falltüren, Tiere und Rüstungsständer
 			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 3 ? GrossEinrichten.braucht(level, p, m) : List.of();
@@ -977,6 +983,233 @@ final class Grossbau {
 			}
 		}
 		return null;
+	}
+
+	// ------------------------------------------------------------------ Oben ausbessern
+
+	private static boolean ausgebessert;
+
+	/**
+	 * Was oben noch falsch ist und man sieht (Löcher vom Zurückkommen, Notsteine), macht er zum Schluss von einem
+	 * kleinen Gerüst aus richtig. Danach gräbt er das Gerüst unter sich wieder weg.
+	 */
+	private static final class Ausbessern implements HolBot.Schritt {
+		private final Arbeit a = new Arbeit(false);
+		private final Set<BlockPos> geht_nicht = new HashSet<>(), hierNicht = new HashSet<>();
+		private BlockPos unten, dran;
+		private int hoehe, ticks, dauer, pause, fertig, fehler;
+		private boolean oben, runter;
+		private Map<BlockPos, BlockState> gemerkt;
+		private int neuIn;
+
+		Ausbessern() {
+			a.offen = new HashMap<>();
+		}
+
+		private static Map<BlockPos, BlockState> falsch(ClientLevel level, Stash.Merk m, LocalPlayer p) {
+			Map<BlockPos, BlockState> l = new HashMap<>(offen(level, m, 5, false));
+			l.putAll(tauschen(level, m, 5));
+			offen(level, m, 5, true).forEach((b, s) -> l.put(b, soll(m, plan(level).bloecke.get(b.subtract(mitte(m))))));
+			Map<BlockPos, BlockState> pl = plan(level).bloecke;
+			l.entrySet().removeIf(e -> {
+				BlockPos b = e.getKey().subtract(mitte(m));
+				return !e.getValue().isAir() && (stapel(p, e.getValue()) == null || java.util.Arrays.stream(Direction.values()).map(b::relative).noneMatch(x -> pl.containsKey(x) && pl.get(x).isAir()));
+			});
+			return l;
+		}
+
+		private boolean von(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, BlockState s) {
+			if (Vec3.atCenterOf(b).distanceTo(auge) > WEIT) {
+				return false;
+			}
+			return level.getBlockState(b).canBeReplaced() ? !s.isAir() && s.canSurvive(level, b) && wie(level, p, auge, b, s, stapel(p, s)) != null : a.frei(level, p, auge, b);
+		}
+
+		/** Ein Platz am Boden, über dem frei ist und von dem aus er oben an eine der Stellen kommt. */
+		private boolean suchen(ClientLevel level, Stash.Merk m, LocalPlayer p) {
+			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
+			Map<BlockPos, BlockState> pl = plan(level).bloecke;
+			for (Map.Entry<BlockPos, BlockState> e : falsch(level, m, p).entrySet()) {
+				BlockPos b = e.getKey();
+				if (geht_nicht.contains(b)) {
+					continue;
+				}
+				BlockPos beste = null;
+				int wie = 99;
+				for (BlockPos s : u.keySet()) {
+					int dx = Math.abs(s.getX() - b.getX()), dz = Math.abs(s.getZ() - b.getZ());
+					if (dx > 3 || dz > 3 || dx + dz == 0 || s.getY() > b.getY() || s.getY() <= mitte(m).getY()) {
+						continue;
+					}
+					for (int t = Math.max(0, b.getY() - s.getY() - 5); t <= b.getY() - s.getY() + 1 && t < wie && t <= 14; t++) {
+						boolean frei = true;
+						for (int k = 0; k <= t + 2 && frei; k++) {
+							BlockState soll = pl.get(s.above(k).subtract(mitte(m)));
+							frei = HolBot.frei(level, s.above(k)) && level.getFluidState(s.above(k)).isEmpty() && (k > t + 1 || soll != null && soll.isAir());
+						}
+						if (!frei) {
+							break;
+						}
+						if (von(level, p, Vec3.atBottomCenterOf(s).add(0, t + 1.62, 0), b, e.getValue())) {
+							beste = s;
+							wie = t;
+							break;
+						}
+					}
+				}
+				if (beste == null) {
+					geht_nicht.add(b);
+					return !falsch(level, m, p).keySet().stream().allMatch(geht_nicht::contains);
+				}
+				unten = beste;
+				hoehe = wie;
+				dran = b;
+				oben = runter = false;
+				fehler = 0;
+				dauer = 0;
+				hierNicht.clear();
+				a.weg = weg(u, beste);
+				log("Gerüst bei {}, {} hoch, für {}", beste.subtract(mitte(m)).toShortString(), wie, b.subtract(mitte(m)).toShortString());
+				return true;
+			}
+			return false;
+		}
+
+		@Override
+		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+			Stash.Merk m = Stash.merk(mc);
+			dauer++;
+			if (pause > 0 || a.pause > 0) {
+				pause--;
+				a.pause--;
+				HolBot.tastenLos(mc);
+				return null;
+			}
+			if (unten == null) {
+				HolBot.tastenLos(mc);
+				if (++ticks > 20 * 60 * 10 || !p.onGround()) {
+					return ticks > 20 * 60 * 10 ? ende(mc) : null;
+				}
+				return suchen(level, m, p) ? null : ende(mc);
+			}
+			ticks++;
+			if (!a.weg.isEmpty()) {
+				a.laufen(mc, p, level);
+				if (dauer > 20 * 40) {
+					aufgeben();
+				}
+				return null;
+			}
+			boolean saeule = p.getBlockX() == unten.getX() && p.getBlockZ() == unten.getZ();
+			if (!saeule) {
+				aufgeben();
+				return null;
+			}
+			if (runter) {
+				HolBot.tastenLos(mc);
+				if (p.onGround() && p.getBlockY() <= unten.getY() || dauer > 20 * 60 * 3) {
+					Sicht.loslassen(mc);
+					unten = null;
+					return null;
+				}
+				BlockPos b = p.blockPosition().below();
+				if (p.onGround() && !level.getBlockState(b).canBeReplaced()) {
+					Sicht.durch(mc, p, b, 50F, b::equals);
+				}
+				return null;
+			}
+			if (!oben) {
+				if (a.hoch != Integer.MIN_VALUE) {
+					int alt = a.hoch;
+					a.hoch(mc, p, level);
+					if (a.hoch == Integer.MIN_VALUE && p.getBlockY() <= alt && ++fehler > 3) {
+						geht_nicht.add(dran);
+						runter = true;
+						dauer = 0;
+					}
+					return null;
+				}
+				if (p.onGround()) {
+					if (p.getBlockY() >= unten.getY() + hoehe) {
+						oben = true;
+						gemerkt = null;
+						dauer = 0;
+					} else {
+						a.hoch = p.getBlockY();
+					}
+				}
+				return null;
+			}
+			if (a.ziel != null) {
+				a.setzen(mc, p, level);
+				if (a.ziel == null) {
+					fertig++;
+					gemerkt = null;
+				}
+				return null;
+			}
+			HolBot.tastenLos(mc);
+			Vec3 auge = p.getEyePosition();
+			if (gemerkt == null || --neuIn <= 0) { // die ganze Halle durchsehen kostet, das reicht ab und zu
+				gemerkt = falsch(level, m, p);
+				gemerkt.keySet().removeIf(b -> b.getX() == unten.getX() && b.getZ() == unten.getZ() && b.getY() < p.getY()); // sein Gerüst
+				neuIn = 10;
+			}
+			Map<BlockPos, BlockState> l = gemerkt;
+			if (dran == null || !l.containsKey(dran) || hierNicht.contains(dran) || !von(level, p, auge, dran, l.get(dran))) {
+				dran = l.keySet().stream().filter(b -> !hierNicht.contains(b) && von(level, p, auge, b, l.get(b))).min(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(auge))).orElse(null);
+				dauer = 0;
+			}
+			if (dran == null) {
+				Sicht.loslassen(mc);
+				runter = true;
+				dauer = 0;
+				return null;
+			}
+			if (dauer > 20 * 8) { // geht von hier wohl doch nicht
+				hierNicht.add(dran);
+				geht_nicht.add(dran);
+				return null;
+			}
+			if (level.getBlockState(dran).canBeReplaced()) {
+				Sicht.loslassen(mc);
+				a.ziel = wie(level, p, auge, dran, l.get(dran), stapel(p, l.get(dran)));
+				a.zielTicks = 0;
+				a.ruhig = 0;
+			} else {
+				Sicht.durch(mc, p, dran, 40F, dran::equals);
+			}
+			return null;
+		}
+
+		private void aufgeben() {
+			if (dran != null) {
+				geht_nicht.add(dran);
+			}
+			a.weg.clear();
+			unten = null;
+		}
+
+		private String ende(Minecraft mc) {
+			ausgebessert = true;
+			Sicht.loslassen(mc);
+			HolBot.tastenLos(mc);
+			mc.options.keyShift.setDown(false);
+			log("Ausbessern fertig nach {} s: {} gesetzt, geht nicht {}", ticks / 20, fertig, geht_nicht.stream().map(b -> b.subtract(mitte(Stash.merk(mc))).toShortString()).toList());
+			return "Oben ist ausgebessert.";
+		}
+
+		@Override
+		public void unterbrochen() {
+			a.unterbrochen();
+			a.hoch = Integer.MIN_VALUE;
+			unten = null; // danach sucht er neu (eine Säule, die noch steht, ist dann eine falsche Stelle)
+		}
+
+		@Override
+		public String was() {
+			return "bessert oben aus";
+		}
 	}
 
 	// ------------------------------------------------------------------ Graben und Bauen
