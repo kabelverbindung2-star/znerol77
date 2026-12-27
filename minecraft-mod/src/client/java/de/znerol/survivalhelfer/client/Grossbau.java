@@ -855,9 +855,9 @@ final class Grossbau {
 	private static void spitzhacke(LocalPlayer p, Stash.Merk m, List<Einkauf.Wunsch> l) {
 		boolean eisen = m.budget < 3_000_000 && !Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE) || Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE);
 		if (!eisen) {
-			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, m.budget * 0.1));
+			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, Math.max(m.budget * 0.1, Math.min(m.budget * 0.5, 60_000))));
 		} else if (!Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE)) {
-			l.add(new Einkauf.Wunsch(Items.IRON_PICKAXE, zahl(p, "iron_pickaxe") + 3, m.budget * 0.05));
+			l.add(new Einkauf.Wunsch(Items.IRON_PICKAXE, zahl(p, "iron_pickaxe") + 3, Math.max(m.budget * 0.05, Math.min(m.budget * 0.5, 20_000)))); // ohne Werkzeug geht gar nichts, auch wenn das Geld knapp wird
 		}
 	}
 
