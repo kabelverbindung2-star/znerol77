@@ -242,6 +242,60 @@ final class Lage {
 		return bester;
 	}
 
+	/** Weg (höchstens {@code weit} Schritte) zur nächsten Stelle, an der ihn kein Schütze mehr sieht, nicht an einem Monster vorbei; sonst null. */
+	static List<BlockPos> versteck(LocalPlayer p, int weit) {
+		ClientLevel level = (ClientLevel) p.level();
+		if (!p.onGround() || p.isInWater()) {
+			return null;
+		}
+		List<Entity> feinde = level.getEntities(p, p.getBoundingBox().inflate(18, 9, 18), e -> e instanceof Enemy && e.isAlive() && p.hasLineOfSight(e)
+				&& !(e instanceof net.minecraft.world.entity.monster.EnderMan) && !(e instanceof net.minecraft.world.entity.monster.zombie.ZombifiedPiglin));
+		BlockPos start = p.blockPosition();
+		Map<BlockPos, BlockPos> wege = wege(level, start, 9, 260);
+		List<BlockPos> bester = null;
+		double beste = 1e9;
+		for (BlockPos b : wege.keySet()) {
+			if (b.equals(start) || level.getFluidState(b).is(FluidTags.WATER) || !fest(level, b.below())) {
+				continue;
+			}
+			List<BlockPos> weg = new ArrayList<>();
+			for (BlockPos x = b; x != null; x = wege.get(x)) {
+				weg.addFirst(x);
+			}
+			double note = weg.size();
+			if (weg.size() - 1 > weit || note >= beste) {
+				continue;
+			}
+			boolean schlecht = false;
+			for (Entity e : feinde) {
+				double eng = e instanceof net.minecraft.world.entity.monster.Creeper ? 9 : 3.5;
+				for (int i = 1; i < weg.size() && !schlecht; i++) {
+					schlecht = e.distanceToSqr(Vec3.atBottomCenterOf(weg.get(i))) < eng;
+				}
+				if (schlecht || HolBot.schiesst(e) && gesehen(level, e, b)) {
+					schlecht = true;
+					break;
+				}
+				note += e.distanceToSqr(Vec3.atBottomCenterOf(b)) < e.distanceToSqr(p) ? 2 : 0; // lieber von ihnen weg
+			}
+			if (!schlecht && note < beste) {
+				beste = note;
+				bester = weg;
+			}
+		}
+		return bester;
+	}
+
+	private static boolean gesehen(ClientLevel level, Entity e, BlockPos b) {
+		for (double h : new double[] {1.6, 0.5}) {
+			if (level.clip(new net.minecraft.world.level.ClipContext(e.getEyePosition(), Vec3.atBottomCenterOf(b).add(0, h, 0), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+					net.minecraft.world.level.ClipContext.Fluid.NONE, e)).getType() == net.minecraft.world.phys.HitResult.Type.MISS) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** Wie viele Blöcke muss er hier noch nach unten, bis er mit einem Deckel ganz zu ist? -1 = geht nicht. */
 	static int tiefe(LocalPlayer p) {
 		ClientLevel level = (ClientLevel) p.level();

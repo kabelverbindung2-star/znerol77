@@ -14,6 +14,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -36,20 +37,21 @@ final class Hoehlen {
 		private final BlockPos start;
 		private final Predicate<BlockState> erz;
 		private final int hoehe;
-		private final Set<BlockPos> war;
+		private final Set<BlockPos> war, weg;
 		final List<Fund> funde = new ArrayList<>();
 		/** Der nächste Aussichtspunkt in der Höhle, wo er noch nicht war (null = keine Höhle zu sehen). */
 		BlockPos tief;
 		private final Vec3 auge;
 		private volatile boolean fertig;
 
-		Plan(LocalPlayer p, BlockPos start, Predicate<BlockState> erz, int hoehe, Set<BlockPos> war) {
+		Plan(LocalPlayer p, BlockPos start, Predicate<BlockState> erz, int hoehe, Set<BlockPos> war, Set<BlockPos> weg) {
 			level = (ClientLevel) p.level();
 			auge = p.getEyePosition();
 			this.start = start;
 			this.erz = erz;
 			this.hoehe = hoehe;
 			this.war = new HashSet<>(war);
+			this.weg = new HashSet<>(weg);
 			Thread t = new Thread(this, "Survival-Helfer Höhlen");
 			t.setDaemon(true);
 			t.setPriority(Thread.MIN_PRIORITY);
@@ -104,13 +106,15 @@ final class Hoehlen {
 					if (unten(b)) {
 						erzAnDerWand(b, n, gesehen);
 						// So weit, wie er sehen kann, am liebsten in Richtung der Erz-Höhe. Sonst zurück zu einer Abzweigung, die er schon gesehen hat
-						if (n > 5 && (b.getX() + b.getZ() & 1) == 0) {
+						// Im Hellen ist es nur ein Felsvorsprung, keine Höhle: Dafür läuft er höchstens ein paar Schritte, nicht den halben Berg wieder zurück
+						if (n > 5 && (b.getX() + b.getZ() & 1) == 0 && (n <= 16 || level.getBrightness(LightLayer.SKY, b) <= 7)) {
 							boolean sieht = sicht(b), bekannt = !sieht && OFFEN.contains(b);
 							double war0 = 40; // weg von da, wo er schon war: weiter hinein statt im Kreis
 							for (BlockPos x : war) {
 								war0 = Math.min(war0, Math.sqrt(x.distSqr(b)));
 							}
-							double w = Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 - war0 + (sieht ? -Math.min(n, 30) : 40 + n);
+							double w = Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 - war0 + (sieht ? -Math.min(n, 30) : 40 + n)
+									+ (weg.stream().anyMatch(x -> x.closerThan(b, 8)) ? 40 : 0); // da ist er schon vorbeigekommen: erst das Neue
 							if ((sieht || bekannt) && w < beste + 60 && war.stream().noneMatch(x -> x.closerThan(b, 13)) && geraeumig(b)) {
 								if (sieht && (b.getX() & 3) == 0 && OFFEN.size() < 4000) {
 									OFFEN.add(b);

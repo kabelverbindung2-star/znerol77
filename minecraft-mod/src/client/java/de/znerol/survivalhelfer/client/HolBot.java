@@ -121,6 +121,10 @@ final class HolBot {
 	private static int stecken;
 	private static Vec3 letztePos = Vec3.ZERO;
 	private static final List<BlockPos> UNERREICHBAR = new ArrayList<>();
+
+	static boolean unerreichbar(BlockPos b) {
+		return UNERREICHBAR.contains(b);
+	}
 	private static int hungerVorher;
 	private static Phase nachEssen = Phase.SUCHEN;
 	// Menschlich aussehen: Pausen, nicht genau die Mitte, leicht krumme Wege
@@ -1084,6 +1088,7 @@ final class HolBot {
 			hoehlenFuer = sammelName;
 			hoehlenSeit = System.currentTimeMillis();
 			HOEHLEN_WAR.clear();
+			HOEHLEN_WEG.clear();
 			hoehlenLauf = 0;
 			laufRichtung = null;
 			flacheHoehlen = 0;
@@ -1867,7 +1872,8 @@ final class HolBot {
 		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
 				&& !fortSchritt.startsWith("Essen") && !fortSchritt.equals("Brot backen") // ist schon dabei
 				&& (p.getFoodData().getFoodLevel() <= 6 || art == Art.ERZ && !Durchspielen.nurNoetig() && p.getHealth() <= 10 && p.getFoodData().getFoodLevel() < 18) // ohne Essen heilt er nicht mehr: so nicht weiter in die Höhle
-				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
+				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")
+				&& monster == null && p.hurtTime == 0 && !flieht()) { // nie mitten im Kampf: er stünde eine Sekunde still, da sprengte ihn der Creeper
 			melden(p.getFoodData().getFoodLevel() <= 6 ? "Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen." : "Ich habe wenig Leben und nichts zu essen. Ich hole zuerst Essen, dann geht es weiter.", false);
 			stoppen(mc, null);
 			weiterIn = 20;
@@ -1887,7 +1893,7 @@ final class HolBot {
 		// Eingegraben (zu viele Monster draußen): nur das, bis es Morgen ist
 		if (Schutz.laeuft()) {
 			Entity nahe = naechstesMonster(p, 3);
-			if (Schutz.nochOffen(p) && naechsterSchlaeger(p) < 3) {
+			if (Schutz.nochOffen(p) && (naechsterSchlaeger(p) < 3 || nahe != null && schiesst(nahe) && !(nahe instanceof net.minecraft.world.entity.monster.Witch) && p.hasLineOfSight(nahe))) {
 				// Sie sind schneller da, als er gräbt: aufhören und richtig kämpfen (Turm, Schild), statt halb im Loch zu stehen
 				Schutz.abbrechen(mc);
 				turmPause = 0;
@@ -1896,6 +1902,14 @@ final class HolBot {
 			}
 			if (nahe != null && p.hurtTime > 0 && p.hasLineOfSight(nahe)) {
 				kaempfen(mc, p, nahe); // eins ist mit reingekommen (nicht eins, das oben auf dem Deckel steht: Gift tut auch so weh)
+				return;
+			}
+			if (nahe != null && Math.abs(nahe.getY() - p.getY()) < 1.3 && nahe.position().subtract(p.position()).horizontalDistance() < 1 && p.hasLineOfSight(nahe)) {
+				kaempfen(mc, p, nahe); // sitzt mit im Loch: nicht erst wieder graben oder essen, bis es das nächste Mal zuschlägt
+				return;
+			}
+			if (!basenLauf && schuetzeDa(p) && Schutz.schild(mc, p)) {
+				oben(p, "hält den Schild hoch", ChatFormatting.AQUA); // noch nicht zu: beim Graben trifft ihn sonst jeder Pfeil
 				return;
 			}
 			oben(p, "hat sich eingegraben und wartet", ChatFormatting.AQUA);
@@ -1961,9 +1975,18 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		// Fast um die Ecke: durchlaufen. Wer für jeden Pfeil stehen bleibt, kommt nie aus der Schusslinie
+		if (ecke != null && ecke.size() - eckeIndex <= 5 && umDieEcke(mc, p, false)) {
+			unterbrochen = true;
+			return;
+		}
 		// Anfliegende Feuerbälle und Pfeile mit dem Schild abfangen
 		if (!basenLauf && !Stellung.eilig(p) && !Stellung.rennt(p) && Schutz.schild(mc, p)) {
 			oben(p, "hält den Schild hoch", ChatFormatting.AQUA);
+			return;
+		}
+		if (ecke != null && umDieEcke(mc, p, false)) {
+			unterbrochen = true;
 			return;
 		}
 		if (art == Art.SCHRITT && schritt != null && schritt.vorrang(mc, p)) {
@@ -2045,7 +2068,10 @@ final class HolBot {
 		schwach |= starke >= 2 || wuerfel >= 3 || wuerfel == 2 && p.getHealth() <= 13;
 		// Vor Lohen kann man nicht weglaufen, sie schießen hinterher und das Feuer brennt nach: früher in Deckung gehen
 		boolean hexe = monster instanceof net.minecraft.world.entity.monster.Witch;
-		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= 11 && schuetzeDa(p);
+		boolean hoehle = level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !level.canSeeSky(p.blockPosition());
+		// Ohne Schild und Rüstung kostet jeder Pfeil vier Leben: in der Höhle nicht mit 12 Leben auf einen entfernten Schützen zulaufen
+		boolean nackt = hoehle && nah > 6 && p.getArmorValue() < 10 && !p.getOffhandItem().is(Items.SHIELD);
+		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= (nackt ? 14 : 11) && schuetzeDa(p);
 		schwach |= beschuss;
 		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
 		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
@@ -2101,6 +2127,32 @@ final class HolBot {
 				}
 				return;
 			}
+			// Schützen in der Höhle: ins Blaue laufen bringt nur Pfeile in den Rücken, und jede Sekunde anders ist am schlimmsten. Also um die
+			// nächste Ecke, sonst einen Block dazwischen, sonst stehen bleiben und mit dem Schild kämpfen
+			boolean steht = p.tickCount < stellenBis && stellenBis - p.tickCount <= 30;
+			if (allein && hoehle && !creeper && !hexe && !Lage.gefangen(p) && (steht || schuetzeDa(p))) {
+				if (umDieEcke(mc, p, true)) {
+					unterbrochen = true;
+					return;
+				}
+				if (nah > 3 && Mauer.schussfang(mc, p, schuetze(p))) {
+					if (fliehTicks == 1) {
+						Reise.meiden(monster.blockPosition(), 8, 20 * 60 * 2);
+					}
+					oben(p, "setzt einen Block gegen die Pfeile", ChatFormatting.RED);
+					unterbrochen = true;
+					return;
+				}
+				if (bewaffnet && nah < 5 && starke < 2 && wuerfel < 2) {
+					if (!steht) {
+						stellenBis = p.tickCount + 30;
+					}
+					oben(p, "kämpft gegen " + monster.getName().getString(), ChatFormatting.RED);
+					unterbrochen = true;
+					kaempfen(mc, p, monster);
+					return;
+				}
+			}
 			if (allein && !creeper && (fliehTicks % 5 == 1) && verschanzen(mc, p)) {
 				return;
 			}
@@ -2110,10 +2162,10 @@ final class HolBot {
 			}
 			// Im Loch und ein Schütze (Lohe), an den er nicht herankommt: nicht im Feuer stehen bleiben, sondern tiefer graben und Deckel drauf
 			if (Lage.gefangen(p) && schwach && schiesst(monster) && p.onGround() && BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) == null
-					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
+					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p) && Lage.tiefe(p) >= 0) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
-				Schutz.startenKurz(p);
+				Schutz.startenKurz(p, Lage.tiefe(p));
 				return;
 			}
 			if (Lage.gefangen(p)) {
@@ -2128,12 +2180,14 @@ final class HolBot {
 				oben(p, "mauert den Gang zu", ChatFormatting.RED);
 				return;
 			}
-			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen
+			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen. Nur, wo die Wände ringsum dicht sind (am Rand
+			// einer Kante schießen sie ihn auch im Loch), und unter Beschuss nur mit Schild oder genug Leben: das Graben dauert zwei Pfeile lang
 			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && naechsterSchlaeger(p) > 4.5 && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
-					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p)) {
+					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p) && Lage.tiefe(p) >= 0
+					&& (!beschuss || hexe || nah > 4 && (p.getHealth() > 9 || p.getOffhandItem().is(Items.SHIELD)))) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
-				Schutz.startenKurz(p);
+				Schutz.startenKurz(p, Lage.tiefe(p));
 				return;
 			}
 			// Weglaufen hilft nicht: hochbauen
@@ -2149,6 +2203,9 @@ final class HolBot {
 			fliehTicks = 0;
 			unterbrochen = true;
 			phase = schwach ? Phase.ERHOLEN : Phase.SUCHEN;
+			if (modus == 3 && !monsterJagd && !spielerJagd && !basenLauf && monster == null && p.getHealth() <= 12 && zumachen(mc, p)) {
+				return; // sonst liefe er angeschlagen gleich wieder hinein
+			}
 		}
 		// Monster-Jagd: ein Monster in der Nähe wird gleich das Ziel (dann zählt es auch)
 		if (monsterJagd && monster != null && phase != Phase.JAGEN && phase != Phase.ERHOLEN && !schwach && nah < 12
@@ -2209,7 +2266,8 @@ final class HolBot {
 				|| fortschritt && p.getHealth() < 18 && essen < 18 && p.level().dimension() == net.minecraft.world.level.Level.NETHER && Durchspielen.essen(p) > 3 || (phase == Phase.ERHOLEN && essen < 20);
 		// Im Modus "Immer besser werden": Hauptsache überleben – im Notfall auch Verrottetes Fleisch, Spinnenaugen, Goldäpfel
 		essbar = Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen
-				: fortschritt && (essen <= 6 || p.getHealth() <= 6) ? HolBot::notEssen : HolBot::istEssen;
+				: fortschritt && essen <= 6 ? HolBot::notEssen
+				: fortschritt && p.getHealth() <= 6 ? s -> notEssen(s) && !s.is(Items.SPIDER_EYE) : heilEssen(p); // das Gift nähme ihm die letzten Herzen
 		// Unter Beschuss wird das Essen nie fertig (der Schild muss immer wieder hoch): erst aus der Schusslinie
 		if ((hunger || phase == Phase.ESSEN) && ausDerSchusslinie(mc, p)) {
 			if (phase == Phase.ESSEN) {
@@ -2249,6 +2307,14 @@ final class HolBot {
 			tastenLos(mc);
 			phase = Phase.ERHOLEN;
 			ticks = 0;
+		}
+		// In der Höhle ohne gute Rüstung genauso: mit halbem Leben nicht weitersuchen, sondern kurz zumachen und heilen
+		if (fortschritt && art == Art.ERZ && phase == Phase.SUCHEN && monster == null && p.hurtTime == 0 && p.getHealth() <= 10 && p.getArmorValue() < 12
+				&& p.getFoodData().getFoodLevel() >= 18 && Math.abs(p.tickCount - letzteErholung) > 20 * 60 && unterErde(p)) {
+			letzteErholung = p.tickCount;
+			if (zumachen(mc, p)) {
+				return;
+			}
 		}
 		if (phase == Phase.ERHOLEN) {
 			erholen(mc, p, monster);
@@ -2723,7 +2789,7 @@ final class HolBot {
 		}
 		// Vordenken: Kohle braucht er später fürs Schmelzen. Sieht er welche, baut er sie gleich ab.
 		if (picke >= 1 && zaehlen(p, s -> s.is(Items.COAL)) < 6 && !sichtbareKohle(p).isEmpty()) {
-			plan.add(new Object[] {KOHLE_NEBENBEI, "kohle 6"});
+			plan.add(new Object[] {KOHLE_NEBENBEI, "kohle " + (6 - zaehlen(p, s -> s.is(Items.COAL)))});
 		}
 		// Schafe zu sehen und noch kein Bett: Wolle gleich mitnehmen. Mit Bett sind die Nächte ungefährlich, und es kommen keine Phantome
 		if (Durchspielen.an && stufe(p, "_sword") >= 1 && Nachtlager.schafe(p)) {
@@ -3536,6 +3602,9 @@ final class HolBot {
 		if (nachOben && phase != Phase.REISEN) {
 			nachOben = false;
 		}
+		if (ticks % 10 == 0) {
+			wegMerken(p);
+		}
 		if (erkunden && !(nachOben && unterErde(p)) && ticks % 20 == 0 && (jagt() ? sichtbaresTier(p) != null
 				: sammelBlock != null && !sichtbareZiele(level, p, 16, 1).isEmpty())) {
 			erkundet = Math.max(0, erkundet - 1);
@@ -3710,6 +3779,7 @@ final class HolBot {
 	 */
 	private static Hoehlen.Plan hoehlenPlan;
 	private static int hoehlenIndex;
+	private static BlockPos erzGesagt;
 	private static int hoehlenLeer;
 	private static BlockPos hoehlenOrt;
 
@@ -3722,6 +3792,16 @@ final class HolBot {
 		return luft > 50;
 	}
 	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
+	/** Wo er bei der Suche nach Erz schon vorbeigekommen ist: Dort hat er sich im Gehen umgesehen, also schaut er zuerst woanders. */
+	private static final Set<BlockPos> HOEHLEN_WEG = new HashSet<>();
+
+	private static void wegMerken(LocalPlayer p) {
+		BlockPos hier = p.blockPosition();
+		if (art == Art.ERZ && HOEHLEN_WEG.size() < 300 && HOEHLEN_WEG.stream().noneMatch(w -> w.closerThan(hier, 4))) {
+			HOEHLEN_WEG.add(hier);
+		}
+	}
+
 	/** Die Suche nach einem Höhleneingang an der Oberfläche: wie viele Strecken er schon gelaufen ist, wohin, und wo er überall schon geschaut hat. */
 	private static int hoehlenLauf;
 	private static Vec3 laufRichtung;
@@ -3938,7 +4018,10 @@ final class HolBot {
 		erzWo = "Höhle";
 		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
 		if (erz != null && !UNERREICHBAR.contains(erz) && !Reise.gemieden(erz)) {
-			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
+			if (!erz.equals(erzGesagt)) { // nach einer kurzen Unterbrechung nicht noch einmal dasselbe sagen
+				erzGesagt = erz;
+				melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
+			}
 			Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
 			Reise.zu(erz, 2.5);
 			Reise.hoechstens(220);
@@ -3954,7 +4037,8 @@ final class HolBot {
 		}
 		// Nach jedem Erz von hier aus neu rechnen: sonst läuft er quer durch die Höhle und wieder zurück
 		if (hoehlenPlan == null || hoehlenIndex > 0) {
-			hoehlenPlan = new Hoehlen.Plan(p, stehPlatz(level, p), sammelBlock, grabHoehe, HOEHLEN_WAR);
+			wegMerken(p);
+			hoehlenPlan = new Hoehlen.Plan(p, stehPlatz(level, p), sammelBlock, grabHoehe, HOEHLEN_WAR, HOEHLEN_WEG);
 			hoehlenIndex = 0;
 		}
 		if (!hoehlenPlan.fertig()) {
@@ -4468,6 +4552,84 @@ final class HolBot {
 		tastenLos(mc);
 		verschanzt = p.tickCount;
 		Schutz.startenEcke(p, weg);
+		return true;
+	}
+
+	private static List<BlockPos> ecke;
+	private static int eckeIndex, eckeUm, eckeSeit, eckeVorher = -9999;
+	/** Bis dahin kämpft er weiter, statt schon wieder wegzulaufen. */
+	private static int stellenBis;
+
+	/** Der nächste Schütze, der ihn sieht. */
+	private static Entity schuetze(LocalPlayer p) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).stream()
+				.min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+	}
+
+	/**
+	 * Dorthin laufen, wo ihn kein Schütze mehr sieht, und dort zumachen. Einmal entschieden, läuft er auch hin. {@code neu}: darf er eine
+	 * neue Ecke suchen? true = läuft gerade.
+	 */
+	private static boolean umDieEcke(Minecraft mc, LocalPlayer p, boolean neu) {
+		if (ecke != null && Math.abs(p.tickCount - eckeUm) > 40) {
+			ecke = null; // dazwischen war lange etwas anderes
+		}
+		if (ecke == null) {
+			if (!neu || Math.abs(p.tickCount - eckeVorher) < 40) {
+				return false;
+			}
+			eckeVorher = p.tickCount;
+			Entity s = schuetze(p);
+			ecke = s == null ? null : Lage.versteck(p, p.getFoodData().getFoodLevel() > 6 ? 11 : 5);
+			if (ecke == null) {
+				return false;
+			}
+			Reise.meiden(s.blockPosition(), 8, 20 * 60 * 2); // sonst geht er danach denselben Weg zurück
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			eckeIndex = 0;
+			eckeSeit = p.tickCount;
+		}
+		eckeUm = p.tickCount;
+		for (int k = ecke.size() - 1; k > eckeIndex; k--) {
+			if (Vec3.atBottomCenterOf(ecke.get(k)).subtract(p.position()).horizontalDistance() < 0.6 && Math.abs(ecke.get(k).getY() - p.getY()) < 1.2) {
+				eckeIndex = k;
+			}
+		}
+		boolean da = eckeIndex == ecke.size() - 1 && Vec3.atBottomCenterOf(ecke.getLast()).subtract(p.position()).horizontalDistance() < 0.35;
+		boolean zischt = !p.level().getEntitiesOfClass(Creeper.class, p.getBoundingBox().inflate(4.5), c -> c.isAlive() && c.getSwelling(1F) > 0.2F).isEmpty();
+		if (da || zischt || p.isInWater() || p.tickCount - eckeSeit > 100) {
+			ecke = null;
+			tastenLos(mc);
+			return da && zumachen(mc, p);
+		}
+		// Auf geraden Stücken weiter voraus zielen, sonst sprintet er nicht
+		int k = Math.min(eckeIndex + 1, ecke.size() - 1);
+		BlockPos a = ecke.get(eckeIndex), b = ecke.get(k);
+		while (k + 1 < ecke.size() && ecke.get(k + 1).equals(ecke.get(k).offset(b.getX() - a.getX(), 0, b.getZ() - a.getZ())) && a.getY() == b.getY()) {
+			k++;
+		}
+		oben(p, "läuft aus der Schusslinie", ChatFormatting.RED);
+		renne(mc, p, Vec3.atBottomCenterOf(ecke.get(k)), p.horizontalCollision);
+		return true;
+	}
+
+	/** Angeschlagen in der Höhle, und gerade schießt keiner: ringsum zumachen, drinnen essen und erholen. true = hat damit angefangen. */
+	private static boolean zumachen(Minecraft mc, LocalPlayer p) {
+		if (p.getHealth() > 14 || !p.onGround() || p.isInWater() || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || p.level().canSeeSky(p.blockPosition())
+				|| p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, heilEssen(p))) { // hungrig und ohne Essen heilt er auch drinnen nicht
+			return false;
+		}
+		if (verschanzen(mc, p)) {
+			return true;
+		}
+		int t = schuetzeDa(p) || naechsterSchlaeger(p) < 4.5 || !Werkbank.hat(p, Werkbank::bauBlock) || !Schutz.lochMoeglich(p) ? -1 : Lage.tiefe(p);
+		if (t < 0) {
+			return false;
+		}
+		Sicht.loslassen(mc);
+		tastenLos(mc);
+		Schutz.startenKurz(p, t);
 		return true;
 	}
 
@@ -5120,12 +5282,17 @@ final class HolBot {
 
 	private static int grubeBis;
 
+	/** Warten unter ihm mehrere Monster? Dann springt er auch im Kampf nicht hinunter (wird er getroffen, zählt der Schütze da unten als Gegner). */
+	static boolean ueberGrube(LocalPlayer p) {
+		return p.tickCount < grubeBis && grubeBis - p.tickCount <= 100;
+	}
+
 	/** Unter ihm warten mehrere Monster (Höhle, Schlucht) und er hat kaum Rüstung: nicht hinunter, sondern außen herum und woanders suchen. */
 	private static void grube(Minecraft mc, LocalPlayer p) {
 		if (grubeBis > p.tickCount + 200) {
 			grubeBis = 0; // neue Welt, neue Zeitrechnung
 		}
-		if (p.tickCount % 5 != 0 || art != Art.ERZ || !p.onGround() || p.getArmorValue() >= 12 || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
+		if (p.tickCount % 5 != 0 || monsterJagd || spielerJagd || basenLauf || !p.onGround() || p.getArmorValue() >= 12 || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD) {
 			return;
 		}
 		Vec3 summe = Vec3.ZERO;
@@ -5141,6 +5308,9 @@ final class HolBot {
 		}
 		boolean neu = p.tickCount >= grubeBis;
 		grubeBis = p.tickCount + 100;
+		if (art != Art.ERZ) {
+			return; // bei anderer Arbeit nur nicht im Kampf hineinspringen
+		}
 		BlockPos mitte = BlockPos.containing(summe.scale(1.0 / n));
 		if (neu && !Reise.gemieden(mitte)) {
 			Reise.meiden(mitte, 10, 20 * 60 * 3);
@@ -6430,6 +6600,11 @@ final class HolBot {
 	/** Notfall-Essen im Fortschritt-Modus: alles Essbare außer Kugelfisch und giftigen Kartoffeln. */
 	private static boolean notEssen(ItemStack s) {
 		return !s.isEmpty() && s.has(DataComponents.FOOD) && !s.is(Items.PUFFERFISH) && !s.is(Items.POISONOUS_POTATO);
+	}
+
+	/** Womit er sich gesund isst. Ist nichts Richtiges da und das Leben knapp, auch verrottetes Fleisch: es macht satt, und nur satt heilt er. */
+	static Predicate<ItemStack> heilEssen(LocalPlayer p) {
+		return !fortschritt || p.getHealth() > 14 || p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen) ? HolBot::istEssen : s -> s.is(Items.ROTTEN_FLESH);
 	}
 
 	static boolean istEssen(ItemStack s) {

@@ -115,20 +115,34 @@ final class Schutz {
 
 	private static int schildHalten;
 
-	/** Der Schütze, der gleich losschießt (Bogen fast ganz gespannt). Nicht, wenn gerade jemand direkt vor ihm steht. */
+	/**
+	 * Der Schütze, der gleich losschießt (Bogen fast ganz gespannt). Steht schon jemand direkt vor ihm, hebt er den Schild trotzdem kurz: ohne
+	 * Rüstung kostet jeder Pfeil von hinten in der Gruppe drei Leben. Mit guter Rüstung schlägt er lieber weiter.
+	 */
 	private static Entity schuetzeZielt(LocalPlayer p) {
-		Entity bester = null;
+		net.minecraft.world.entity.LivingEntity bester = null;
+		boolean dran = false;
 		for (net.minecraft.world.entity.LivingEntity e : p.level().getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, p.getBoundingBox().inflate(17), x -> x instanceof Enemy && x.isAlive())) {
 			double d = e.distanceTo(p);
 			if (d < 3.6) {
-				return null;
+				dran = true;
+				continue;
 			}
 			if (e.isUsingItem() && e.getUseItem().is(net.minecraft.world.item.Items.BOW) && e.getTicksUsingItem() >= 14 && e.getTicksUsingItem() < 34
 					&& (bester == null || d < bester.distanceTo(p)) && p.hasLineOfSight(e)) {
 				bester = e;
 			}
 		}
-		return bester;
+		return dran && bester != null && (p.getArmorValue() >= 12 || bester.getTicksUsingItem() > 26) ? null : bester;
+	}
+
+	/** Wohin mit dem Schild? Er deckt die ganze vordere Hälfte: steht einer direkt vor ihm, zwischen den und den Schützen schauen. */
+	private static Vec3 schildMitte(LocalPlayer p, Entity schuetze) {
+		Vec3 a = schuetze.position().subtract(p.position()).multiply(1, 0, 1).normalize();
+		Entity dran = p.level().getEntities(p, p.getBoundingBox().inflate(3), x -> x instanceof Enemy && x.isAlive() && x != schuetze && x.distanceTo(p) < 3.6 && p.hasLineOfSight(x)).stream()
+				.min(java.util.Comparator.comparingDouble(x -> x.distanceToSqr(p))).orElse(null);
+		Vec3 b = dran == null ? Vec3.ZERO : dran.position().subtract(p.position()).multiply(1, 0, 1).normalize();
+		return dran == null || a.dot(b) < -0.2 ? schuetze.position().add(0, 1, 0) : p.getEyePosition().add(a.add(b).normalize().scale(4));
 	}
 
 	private static Vec3 schildBlick;
@@ -204,7 +218,7 @@ final class Schutz {
 		} else if (naechstes == null && da && schuetzeZielt(p) instanceof Entity s) {
 			// Der Pfeil ist schneller da, als der Schild oben ist: schon heben, wenn das Skelett den Bogen fast gespannt hat
 			schildHalten = 5;
-			schildBlick = s.position().add(0, 1, 0);
+			schildBlick = schildMitte(p, s);
 			if (Boolean.getBoolean("holbot.debug") && p.tickCount % 5 == 0) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHILD vorher {} d={} blockt={}", s.getType().toShortString(), String.format("%.1f", s.distanceTo(p)), p.isBlocking());
 			}
@@ -549,8 +563,8 @@ final class Schutz {
 		long zeit = p.level().getOverworldClockTime() % 24000;
 		boolean tag = zeit > 23500 || zeit < 12000;
 		if (!lang && p.getFoodData().needsFood() && (p.getHealth() < p.getMaxHealth() || p.getFoodData().getFoodLevel() < 14)
-				&& Werkbank.hat(p, HolBot::istEssen)) {
-			if (HolBot.nimm(p, HolBot::istEssen)) {
+				&& Werkbank.hat(p, HolBot.heilEssen(p))) {
+			if (HolBot.nimm(p, HolBot.heilEssen(p))) {
 				Sicht.essen(mc, p); // die Pause zum Essen nutzen
 			}
 			return null;
@@ -562,7 +576,7 @@ final class Schutz {
 		if (kurz) {
 			// Erst aufmachen, wenn oben keiner mehr wartet (sonst springt der Creeper mit ins Loch)
 			boolean fit = p.getHealth() >= p.getMaxHealth() - 2;
-			boolean heilt = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen);
+			boolean heilt = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot.heilEssen(p));
 			fitSeit = fit ? fitSeit + 1 : 0;
 			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
 			// Oben warten mehrere: nicht zu ihnen hinaus, sondern unter der Erde von ihnen weg graben

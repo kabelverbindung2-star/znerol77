@@ -294,6 +294,9 @@ final class BotKampf {
 		}
 		if (reaktion > 0) {
 			reaktion--;
+			if (d < 7) {
+				waffeNehmen(p, ziel); // schon beim Hinschauen, sonst steht er mit Erde in der Hand da und der erste Schlag ist nicht geladen
+			}
 			Mensch.schauen(p, punkt, d < 7 ? 20F : 6F);
 			return;
 		}
@@ -306,13 +309,16 @@ final class BotKampf {
 			spannt = false;
 			mc.options.keyUse.setDown(false);
 		}
-		// Fliegt zu hoch zum Schlagen (Lohe): Schild hoch und warten, bis es herunterkommt
-		if (ziel.getY() - p.getEyeY() > 1.6 && d > p.entityInteractionRange()) {
+		// Fliegt zu hoch zum Schlagen (Lohe): Schild hoch und warten, bis es herunterkommt. Nicht ohne Schild vor einem Skelett, das oben steht:
+		// das kommt nicht herunter, es schießt nur
+		if (ziel.getY() - p.getEyeY() > 1.6 && d > p.entityInteractionRange()
+				&& (p.getOffhandItem().is(Items.SHIELD) || !HolBot.schiesst(ziel) || ziel instanceof net.minecraft.world.entity.monster.Blaze)) {
+			waffeNehmen(p, ziel);
 			mc.options.keyUp.setDown(false);
 			mc.options.keySprint.setDown(false);
 			mc.options.keyJump.setDown(false);
 			Mensch.schauen(p, punkt, 14F);
-			mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD));
+			mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD) && !HolBot.handBenutzbar(p)); // mit Erde in der Hand setzte er nur einen Block
 			schildFrei = 2;
 			return;
 		}
@@ -557,6 +563,9 @@ final class BotKampf {
 
 	/** So viele Blöcke springt er im Kampf hinunter: einem Schützen direkt unter ihm auf den Kopf, solange er genug Leben hat. */
 	private static int sprungTiefe(LocalPlayer p, Entity ziel, double d) {
+		if (HolBot.ueberGrube(p)) {
+			return 2; // da unten warten mehrere: höchstens eine Stufe
+		}
 		if (ziel.getY() > p.getY() - 2.5 || d > 9 || p.getHealth() < 9) {
 			return 4;
 		}

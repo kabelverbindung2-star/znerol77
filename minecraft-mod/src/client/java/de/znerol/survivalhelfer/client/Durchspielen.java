@@ -149,6 +149,8 @@ final class Durchspielen {
 
 	private static final Map<Long, Integer> ERZ_VERSUCH = new HashMap<>();
 	private static final Map<Long, Double> ERZ_WEIT = new HashMap<>();
+	private static long erzOrt;
+	private static int erzZeit;
 
 	static void erzGesehen(BlockPos b) {
 		Minecraft mc = Minecraft.getInstance();
@@ -194,7 +196,13 @@ final class Durchspielen {
 		if (vorher != null && weit < vorher - 3) {
 			ERZ_VERSUCH.remove(ort(beste).asLong()); // er kommt voran
 		}
-		if (ERZ_VERSUCH.merge(ort(beste).asLong(), 1, Integer::sum) >= 4) {
+		// Im Kampf entscheidet er jede Sekunde neu: Das ist derselbe Versuch, sonst hat er das Erz nach vier Sekunden vergessen
+		boolean derselbe = erzOrt == ort(beste).asLong() && Math.abs(p.tickCount - erzZeit) < 20 * 5 && !HolBot.unerreichbar(ort(beste)) && !Reise.gemieden(ort(beste));
+		if (!derselbe) {
+			erzOrt = ort(beste).asLong();
+			erzZeit = p.tickCount;
+		}
+		if (!derselbe && ERZ_VERSUCH.merge(ort(beste).asLong(), 1, Integer::sum) >= 4) {
 			ERZ_VERSUCH.remove(ort(beste).asLong());
 			m.erze.remove(beste);
 			speichern();

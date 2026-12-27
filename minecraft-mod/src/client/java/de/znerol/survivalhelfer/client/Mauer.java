@@ -110,6 +110,44 @@ final class Mauer {
 		return r;
 	}
 
+	private static int fangPause;
+
+	/**
+	 * Einen Block zwischen sich und den Schützen setzen, in Augenhöhe (geht das noch nicht, erst den darunter): sieht der ihn nicht mehr, schießt
+	 * er nicht. true = setzt gerade.
+	 */
+	static boolean schussfang(Minecraft mc, LocalPlayer p, Entity schuetze) {
+		if (schuetze == null || p.tickCount < fangPause && fangPause - p.tickCount <= 100 || !p.onGround() || p.isInWater() || !Werkbank.hat(p, Werkbank::bauBlock)) {
+			return false;
+		}
+		ClientLevel level = (ClientLevel) p.level();
+		BlockPos f = p.blockPosition(), c = null;
+		Vec3 auge = p.getEyePosition(), hin = schuetze.getEyePosition().subtract(auge).normalize();
+		for (double t = 0.2; t < 2.2 && c == null; t += 0.1) {
+			BlockPos b = BlockPos.containing(auge.add(hin.scale(t)));
+			boolean anMir = b.getX() == f.getX() && b.getZ() == f.getZ() || new net.minecraft.world.phys.AABB(b).intersects(p.getBoundingBox());
+			c = anMir ? null : b;
+		}
+		if (c == null || besetzt(p, c) || !level.getFluidState(c).isEmpty()) {
+			return false;
+		}
+		if (!Griff.setzbar(level, p, auge, c)) {
+			c = c.below();
+			if (!level.getBlockState(c).canBeReplaced() || !level.getFluidState(c).isEmpty() || besetzt(p, c) || !Griff.setzbar(level, p, auge, c)) {
+				return false; // nichts zum Anklicken (Kante)
+			}
+		}
+		int r = setzen(mc, p, c);
+		if (r == Griff.GEKLICKT) {
+			Graben.mauer(c);
+		}
+		if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
+			fangPause = p.tickCount + 100;
+			return false;
+		}
+		return true;
+	}
+
 	private static boolean besetzt(LocalPlayer p, BlockPos b) {
 		return !p.level().getEntities(p, new net.minecraft.world.phys.AABB(b), e -> e instanceof net.minecraft.world.entity.LivingEntity).isEmpty();
 	}
