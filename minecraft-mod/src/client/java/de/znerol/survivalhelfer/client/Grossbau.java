@@ -339,6 +339,7 @@ final class Grossbau {
 	private static final Set<BlockPos> see = new HashSet<>();
 
 	private static boolean amSee(LocalPlayer p, ClientLevel level, Stash.Merk m) {
+		see.removeIf(b -> !plan(level).bloecke.containsKey(b.subtract(mitte(m)))); // der See vom letzten Platz zählt hier nicht
 		Vec3 a = p.getEyePosition();
 		for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-8, -4, -8), p.blockPosition().offset(8, 5, 8))) {
 			if (level.getFluidState(b).isSource() && !see.contains(b) && plan(level).bloecke.containsKey(b.subtract(mitte(m)))) {
