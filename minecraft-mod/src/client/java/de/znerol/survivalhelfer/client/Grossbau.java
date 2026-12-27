@@ -1333,6 +1333,7 @@ final class Grossbau {
 	private static final class Ausbessern implements HolBot.Schritt {
 		private final Arbeit a = new Arbeit(false);
 		private final Set<BlockPos> geht_nicht = new HashSet<>(), hierNicht = new HashSet<>();
+		private final Map<BlockPos, Integer> mal = new HashMap<>();
 		private BlockPos unten, dran;
 		private int hoehe, ticks, dauer, pause, fertig, fehler, zuletztFertig;
 		private boolean oben, runter;
@@ -1402,6 +1403,9 @@ final class Grossbau {
 				if (beste == null) {
 					geht_nicht.add(b);
 					return !falsch(level, m, p).keySet().stream().allMatch(geht_nicht::contains);
+				}
+				if (mal.merge(b, 1, Integer::sum) >= 2) {
+					geht_nicht.add(b); // noch dieser Versuch, dann reicht es: sonst baut er immer wieder dasselbe Gerüst
 				}
 				unten = beste;
 				hoehe = wie;
