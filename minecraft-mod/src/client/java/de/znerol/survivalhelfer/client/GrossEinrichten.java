@@ -204,7 +204,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	/** Erste Spalte (von links), in der oben noch Glas fehlt; -99 = alles zu. */
 	private int glasFehlt(ClientLevel level) {
-		for (int x = -4; x <= 4; x++) {
+		for (int x : new int[] {-4, -2, -3, -1, 1, 0, 2, 4, 3}) { // die Mitte vor jedem Turm zuletzt: durch sie schaut er schräg zu den Nachbarn
 			if ((leer(level, w(x, 6, -17)) || !beckenAus && trocken(level, x)) && !lassen.contains(w(x, 6, -17))) {
 				return x;
 			}
@@ -649,7 +649,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 			return turmWeg(mc, p, level);
 		}
-		int x0 = x <= -2 ? TURM[0] : x <= 1 ? TURM[1] : TURM[2];
+		int t = mitte(x), x0 = leer(level, w(t, 6, -17)) || trocken(level, t) ? t : x; // ist die Mitte schon fertig, stellt er sich genau davor
 		BlockPos hinten = w(x, 6, -19), vorn = w(x, 6, -18), scheibe = w(x, 6, -17);
 		BlockPos fehlt = aus ? null : !quelle(level, hinten) && !lassen.contains(hinten) ? hinten : !quelle(level, vorn) && !lassen.contains(vorn) ? vorn : null;
 		boolean fisch = hat(p, Items.AXOLOTL_BUCKET) && level.getEntitiesOfClass(Axolotl.class, new AABB(o).inflate(8, 8, 24)).size() < 3;
@@ -699,7 +699,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		basis = Integer.MIN_VALUE;
 		if (fehlt != null) {
 			// Alle trockenen Spalten vor diesem Turm müssen offen sein, sonst sieht er nicht schräg hinein
-			for (int i = x; i <= 4 && (i <= -2 ? TURM[0] : i <= 1 ? TURM[1] : TURM[2]) == x0; i++) {
+			for (int i : new int[] {x, x0}) {
 				BlockPos auf = w(i, 6, -17);
 				if (leer(level, auf) || !trocken(level, i) || lassen.contains(auf)) {
 					continue;
@@ -750,9 +750,14 @@ final class GrossEinrichten implements HolBot.Schritt {
 		return s.is(Items.GLASS) || BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith("stained_glass");
 	}
 
+	/** Der Turm, von dem aus er diese Spalte erreicht. */
+	private static int mitte(int x) {
+		return x <= -2 ? TURM[0] : x <= 1 ? TURM[1] : TURM[2];
+	}
+
 	private boolean aufTurm(LocalPlayer p) {
 		BlockPos b = p.blockPosition().subtract(o);
-		return b.getZ() == TURM_Z && b.getY() > 1 && b.getY() <= TURM_HOCH + 1 && (b.getX() == TURM[0] || b.getX() == TURM[1] || b.getX() == TURM[2]);
+		return b.getZ() == TURM_Z && b.getY() > 1 && b.getY() <= TURM_HOCH + 1 && Math.abs(b.getX()) <= 4;
 	}
 
 	/** Hüpfen und einen Stein unter sich setzen, bis er oben ist. */
@@ -837,7 +842,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 			return true;
 		}
-		for (int x : TURM) {
+		for (int x = -4; x <= 4; x++) {
 			for (int h = 4; h >= 1; h--) {
 				BlockPos b = w(x, h, TURM_Z);
 				if (!leer(level, b) && ziel(b)) {
