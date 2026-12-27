@@ -1248,13 +1248,33 @@ final class Grossbau {
 			if (s.canOcclude()) {
 				return false;
 			}
+			if (offenDa(level, p, b.below())) {
+				return true; // eine Treppe steht nicht auf einem Loch im Boden
+			}
+			boolean glas = Bauplan.voll(s) && !s.hasBlockEntity();
 			for (Direction d : Direction.Plane.HORIZONTAL) {
-				BlockPos n = b.relative(d);
-				if (hinten(b, d) && level.getBlockState(n).canBeReplaced() && !aufgegeben.contains(n) && offenBei(level, n) != null && stapel(p, offenBei(level, n)) != null) {
-					return true;
+				if (!hinten(b, d)) {
+					continue;
+				}
+				// Beim Aquarium sind es zwei Scheiben: auch durch das Becken bis zur Rückwand schauen
+				for (int i = 1; i <= (glas ? 4 : 1); i++) {
+					BlockPos n = b.relative(d, i);
+					if (offenDa(level, p, n)) {
+						return true;
+					}
+					BlockState w = plan(level).bloecke.get(n.subtract(mitte(Stash.merk(Minecraft.getInstance()))));
+					if (w == null || w.canOcclude()) {
+						break;
+					}
 				}
 			}
 			return false;
+		}
+
+		/** Fehlt dort noch ein voller Block, den er dabei hat? */
+		private boolean offenDa(ClientLevel level, LocalPlayer p, BlockPos n) {
+			BlockState s = level.getBlockState(n).canBeReplaced() && !aufgegeben.contains(n) ? offenBei(level, n) : null;
+			return s != null && stapel(p, s) != null;
 		}
 
 		private boolean hinten(BlockPos b, Direction d) {
@@ -1275,11 +1295,16 @@ final class Grossbau {
 			boolean neu = false;
 			for (BlockPos b : offen(level, m, von(m), false).keySet()) {
 				for (Direction d : Direction.Plane.HORIZONTAL) {
-					BlockPos f = b.relative(d.getOpposite());
-					BlockState s = level.getBlockState(f), soll = plan(level).bloecke.get(f.subtract(mitte(m)));
-					if (hinten(f, d) && soll != null && !soll.isAir() && Bauplan.voll(s) && !s.canOcclude() && !s.hasBlockEntity() && glasWar.add(f)) {
-						glas.add(f);
-						neu = true;
+					for (int i = 1; i <= 4; i++) {
+						BlockPos f = b.relative(d.getOpposite(), i);
+						BlockState s = level.getBlockState(f), soll = plan(level).bloecke.get(f.subtract(mitte(m)));
+						if (!hinten(f, d) || soll == null || soll.canOcclude() || s.canOcclude()) {
+							break;
+						}
+						if (!soll.isAir() && Bauplan.voll(s) && !s.hasBlockEntity() && glasWar.add(f)) {
+							glas.add(f);
+							neu = true;
+						}
 					}
 				}
 			}

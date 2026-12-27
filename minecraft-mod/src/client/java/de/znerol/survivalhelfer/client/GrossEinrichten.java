@@ -54,7 +54,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private final BlockPos o;
 	private final Bauplan plan;
-	private int ticks, pause, zielTicks, steht, holen, wasserWeg, sandWeg, glasWeg, stabil;
+	private int ticks, pause, zielTicks, steht, holen, wasserWeg, sandWeg, glasWeg, leerWeg, daneben, stabil;
 	private boolean perleAus, beckenAus;
 	private String was = "richtet die Stash ein";
 	private BlockPos ziel;
@@ -419,6 +419,10 @@ final class GrossEinrichten implements HolBot.Schritt {
 					if (!leer(level, n) && !level.getBlockState(n).is(Blocks.SOUL_SAND) && !lassen.contains(n) && (b == null || n.distSqr(p.blockPosition()) < b.distSqr(p.blockPosition()))) {
 						b = n;
 					}
+					if (n.equals(ziel) && !leer(level, n) && !lassen.contains(n)) {
+						b = n; // dabei bleiben, sonst überlegt er es sich auf der Kante jeden Tick anders
+						break;
+					}
 				}
 				if (b != null && ziel(b)) {
 					graben(mc, p, level, b);
@@ -623,7 +627,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return true;
 		}
 		BlockPos fuss = w(x0, TURM_HOCH, TURM_Z);
-		if (!p.blockPosition().equals(fuss)) {
+		if (!p.blockPosition().equals(fuss) || !p.onGround() && leer(level, fuss.below())) { // im Sprung ist er noch nicht oben
 			return hinauf(mc, p, level, x0);
 		}
 		if (!p.onGround()) {
@@ -935,6 +939,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return false;
 		}
 		if (!suchen(level, p, s -> !nicht.contains(s) && wo.test(s) && geht.test(auge(s)))) {
+			log("{}: kein Platz mehr", b.subtract(o).toShortString());
 			nichtVon.remove(b);
 			fehl(b);
 			pause = 5;
@@ -947,7 +952,12 @@ final class GrossEinrichten implements HolBot.Schritt {
 	private void graben(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos b) {
 		boolean unten = b.equals(p.blockPosition().below());
 		if (stehen(mc, p, level, b, e -> sieht(level, p, e, b) != null, s -> !s.equals(b.above()) || unten && b.getX() == o.getX() + 8)) {
-			if (Sicht.durch(mc, p, b, 45F, b::equals) == Sicht.NICHT_ZU_SEHEN) {
+			int r = Sicht.durch(mc, p, b, 45F, b::equals);
+			BlockHitResult h = Sicht.fadenkreuz(p);
+			daneben = h != null && h.getBlockPos().equals(b) ? 0 : daneben + 1;
+			if (r == Sicht.NICHT_ZU_SEHEN || daneben > 30) { // er zielt immer knapp daneben: von woanders
+				log("{} geht von {} nicht ({})", b.subtract(o).toShortString(), p.blockPosition().subtract(o).toShortString(), h == null ? "-" : h.getBlockPos().subtract(o).toShortString());
+				daneben = 0;
 				nichtVonHier(p, b);
 			}
 		}
@@ -962,10 +972,14 @@ final class GrossEinrichten implements HolBot.Schritt {
 		int r = Griff.setzen(mc, p, b, was);
 		Griff.eilig = false;
 		if (r == Griff.GEHT_NICHT) {
+			log("{} setzen geht von {} nicht", b.subtract(o).toShortString(), p.blockPosition().subtract(o).toShortString());
 			nichtVonHier(p, b);
-		} else if (r == Griff.FEHLT) {
+		} else if (r == Griff.FEHLT && ++leerWeg > 60) { // beim Umräumen hängt der Stapel kurz am Mauszeiger
+			leerWeg = 0;
 			lassen.add(b);
 			probleme.add("kein Block für " + b.subtract(o).toShortString());
+		} else if (r != Griff.FEHLT) {
+			leerWeg = 0;
 		}
 	}
 

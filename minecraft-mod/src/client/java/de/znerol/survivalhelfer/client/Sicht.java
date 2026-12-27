@@ -175,6 +175,7 @@ final class Sicht {
 		}
 		if (zielPunkt == null) {
 			Vec3 sp = sichtPunkt(p.level(), p, pos);
+			sp = sp == null ? rand(p.level(), p, pos) : sp;
 			if (sp == null) {
 				// Von hier sieht man ihn nicht: was ist im Weg?
 				BlockHitResult h = strahl(p.level(), p, p.getEyePosition(), Vec3.atCenterOf(pos), pos);
@@ -187,6 +188,13 @@ final class Sicht {
 			if (treffer(p, pos, zielPunkt) < 5) {
 				// Knapp an einem Nachbarblock vorbei: lieber eine Stelle, die er auch trifft, wenn die Hand etwas wackelt
 				int best = treffer(p, pos, zielPunkt);
+				for (double w : new double[] {0.07, 0}) { // die gesehene Stelle selbst
+					int n = treffer(p, pos, sp.lerp(mitte, w));
+					if (n > best) {
+						best = n;
+						zielPunkt = sp.lerp(mitte, w);
+					}
+				}
 				for (Direction d : Direction.values()) {
 					Vec3 seite = Vec3.atCenterOf(pos).add(d.getStepX() * 0.48, d.getStepY() * 0.48, d.getStepZ() * 0.48);
 					int n = treffer(p, pos, seite);
@@ -226,6 +234,32 @@ final class Sicht {
 		Gemerkt.geschlagen(p, pos);
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
+	}
+
+	/** Von der Mitte und den Seitenmitten sieht man nichts: vielleicht noch einen Rand (ein Block tief unten im Schacht). */
+	private static Vec3 rand(Level level, LocalPlayer p, BlockPos pos) {
+		Vec3 auge = p.getEyePosition(), beste = null;
+		int wert = 0;
+		for (Direction d : Direction.values()) {
+			Vec3 n = new Vec3(d.getStepX(), d.getStepY(), d.getStepZ()), seite = Vec3.atCenterOf(pos).add(n.scale(0.49));
+			if (seite.subtract(auge).dot(n) > 0) {
+				continue; // Rückseite
+			}
+			for (double u : new double[] {0, 0.4, -0.4, 0.2, -0.2}) {
+				for (double v : new double[] {0, 0.4, -0.4}) {
+					Vec3 q = seite.add(d.getAxis() == Direction.Axis.X ? 0 : u, d.getAxis() == Direction.Axis.Y ? 0 : d.getAxis() == Direction.Axis.X ? u : v, d.getAxis() == Direction.Axis.Z ? 0 : v);
+					if (auge.distanceTo(q) > p.blockInteractionRange() - 0.05) {
+						continue;
+					}
+					int t = treffer(p, pos, q);
+					if (t > wert) {
+						wert = t;
+						beste = q;
+					}
+				}
+			}
+		}
+		return beste;
 	}
 
 	/** Wie viele von 5 Blicken auf und knapp neben diesen Punkt treffen den Block? */
