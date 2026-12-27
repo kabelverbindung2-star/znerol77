@@ -16,8 +16,13 @@ final class Mauer {
 
 	/** Mehrere Monster unter der Erde, die ihn sehen. */
 	static boolean pulk(LocalPlayer p) {
-		if (p.level().canSeeSky(p.blockPosition()) || p.getArmorValue() >= 15) {
+		if (p.level().canSeeSky(p.blockPosition())) {
 			return false;
+		}
+		if (p.getArmorValue() >= 15) {
+			// Mit guter Rüstung hält er im Gang viele aus. Im Freien umringen sie ihn: dann rechtzeitig weg, nicht erst mit drei Herzen
+			return p.getHealth() <= 14 && !eng(p) && p.level().getEntities(p, p.getBoundingBox().inflate(6, 3, 6), e -> e instanceof Enemy && e.isAlive()
+					&& !(e instanceof net.minecraft.world.entity.monster.EnderMan) && !HolBot.schiesst(e)).size() >= 4;
 		}
 		int n = p.level().getEntities(p, p.getBoundingBox().inflate(9, 5, 9), e -> e instanceof Enemy && e.isAlive()
 				&& !(e instanceof net.minecraft.world.entity.monster.EnderMan) && p.hasLineOfSight(e)).size();
@@ -38,7 +43,7 @@ final class Mauer {
 	}
 
 	/** Steht er in einem Gang, der nur einen Block breit ist? */
-	private static boolean eng(LocalPlayer p) {
+	static boolean eng(LocalPlayer p) {
 		for (Direction.Axis a : new Direction.Axis[] {Direction.Axis.X, Direction.Axis.Z}) {
 			if (engQuer(p, a)) {
 				return true;

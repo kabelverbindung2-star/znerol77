@@ -482,6 +482,11 @@ final class BotKampf {
 		if (zuendet) {
 			vor = false;
 		}
+		// Eine ganze Gruppe: nicht hineinlaufen, sie kommt von selbst. Im engen Gang stehen bleiben, da kann immer nur einer heran
+		if (!creeper && p.level().getEntities(p, p.getBoundingBox().inflate(8, 3, 8), x -> x.isAlive() && nahkaempfer(x)).size() >= 3) {
+			vor = false;
+			zurueck = Mauer.eng(p) ? arm < 1.6 && rest > 3 : arm < 3.6;
+		}
 		// Zweiter Gegner von der Seite: von ihm weg
 		boolean l = false, r = false;
 		Vec3 rechts = new Vec3(-hin.z, 0, hin.x);
