@@ -356,6 +356,12 @@ final class Grossbau {
 		return s.canOcclude() && s.isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, seite);
 	}
 
+	/** Ist da laut Plan Luft oder Wasser? Dann sieht man, was daneben steht. */
+	private static boolean offenZu(Map<BlockPos, BlockState> pl, BlockPos x) {
+		BlockState s = pl.get(x);
+		return s != null && (s.isAir() || s.getBlock() instanceof LiquidBlock);
+	}
+
 	/** Alles, was bis zu dieser Höhe noch nicht stimmt. {@code graben}: was weg muss, sonst: was hin muss. */
 	private static Map<BlockPos, BlockState> offen(ClientLevel level, Stash.Merk m, int von, boolean graben) {
 		Map<BlockPos, BlockState> l = new HashMap<>();
@@ -624,7 +630,7 @@ final class Grossbau {
 			int n = falsch.size();
 			Map<BlockPos, BlockState> pl = plan(level).bloecke;
 			// Wo gar keine Luft daneben ist, steckt die Stelle hinter Kisten und Treppen
-			int zuSehen = (int) falsch.stream().map(b -> b.subtract(mitte(m))).filter(b -> java.util.Arrays.stream(Direction.values()).map(b::relative).anyMatch(x -> pl.containsKey(x) && pl.get(x).isAir())).count();
+			int zuSehen = (int) falsch.stream().map(b -> b.subtract(mitte(m))).filter(b -> java.util.Arrays.stream(Direction.values()).map(b::relative).anyMatch(x -> offenZu(pl, x))).count();
 			log("fertig, falsch oder offen: {}, davon zu sehen {}, aufgegeben {}", n, zuSehen, aufgegeben.size());
 			plan.add(new Object[] {"Fertig", (Runnable) () -> HolBot.schrittStarten("Fertig", Stash.fertig(n + aufgegeben.size(), zuSehen + aufgegeben.size()))});
 			return;
@@ -706,7 +712,7 @@ final class Grossbau {
 				BlockPos r = b.subtract(mitte(m));
 				BlockState s = plan(level).bloecke.get(r);
 				if (s != null && !s.isAir() && !s.is(Blocks.REDSTONE_WIRE) && level.getBlockState(b).canBeReplaced() && !soll(m, s).isAir()
-						&& java.util.Arrays.stream(Direction.values()).map(r::relative).anyMatch(x -> plan(level).bloecke.containsKey(x) && plan(level).bloecke.get(x).isAir())) {
+						&& java.util.Arrays.stream(Direction.values()).map(r::relative).anyMatch(x -> offenZu(plan(level).bloecke, x))) {
 					braucht.merge(name(soll(m, s).getBlock().asItem()), 1, Integer::sum);
 				}
 			}
@@ -1355,7 +1361,7 @@ final class Grossbau {
 			Map<BlockPos, BlockState> pl = plan(level).bloecke;
 			l.entrySet().removeIf(e -> {
 				BlockPos b = e.getKey().subtract(mitte(m));
-				return !e.getValue().isAir() && (stapel(p, e.getValue()) == null || java.util.Arrays.stream(Direction.values()).map(b::relative).noneMatch(x -> pl.containsKey(x) && pl.get(x).isAir()));
+				return !e.getValue().isAir() && (stapel(p, e.getValue()) == null || java.util.Arrays.stream(Direction.values()).map(b::relative).noneMatch(x -> offenZu(pl, x)));
 			});
 			return l;
 		}
