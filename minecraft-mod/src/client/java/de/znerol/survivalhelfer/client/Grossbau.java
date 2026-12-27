@@ -2151,7 +2151,25 @@ final class Grossbau {
 			u.keySet().forEach(s -> nr.put(s, nr.size()));
 			int oben = bis(m) == Integer.MAX_VALUE ? bis(m) : mitte(m).getY() + bis(m);
 			List<BlockPos> l = offen.entrySet().stream().filter(e -> geht(level, p, e.getKey(), e.getValue())).map(Map.Entry::getKey)
-					.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a) - b.getY() * 1.5 + (b.getY() >= oben ? 200 : 0))).toList(); // Reste ganz oben zuletzt, dafür läuft er sonst quer durch die Halle
+					.toList();
+			// Der Weg zählt, nicht die Luftlinie: hinter dem Geländer ist es oft gleich nebenan und trotzdem 50 Schritte weit
+			Map<BlockPos, Integer> tiefe = new HashMap<>();
+			u.forEach((s, von) -> tiefe.put(s, s.equals(von) ? 0 : tiefe.getOrDefault(von, 0) + 1));
+			Map<BlockPos, Double> weit = new HashMap<>();
+			for (BlockPos b : l) {
+				int nahe = 400;
+				for (int x = -3; x <= 3; x++) {
+					for (int z = -3; z <= 3; z++) {
+						for (BlockPos s : spalten.getOrDefault(new BlockPos(b.getX() + x, 0, b.getZ() + z), List.of())) {
+							if (Math.abs(s.getY() + 1.6 - b.getY() - 0.5) < 3.5 && tiefe.get(s) < nahe && !nichtVon.getOrDefault(b, Set.of()).contains(s)) {
+								nahe = tiefe.get(s);
+							}
+						}
+					}
+				}
+				weit.put(b, nahe + Vec3.atCenterOf(b).distanceTo(a) * 0.3 - b.getY() * 1.2 + (b.getY() >= oben ? 200 : 0)); // Reste ganz oben zuletzt
+			}
+			l = l.stream().sorted(Comparator.comparingDouble(weit::get)).toList();
 			int probiert = 0;
 			long start = System.nanoTime();
 			for (BlockPos b : l) {
