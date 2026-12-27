@@ -701,6 +701,16 @@ final class Grossbau {
 				braucht.merge(s.is(Blocks.REDSTONE_WIRE) ? "redstone" : name(s.getBlock().asItem()), 1, Integer::sum);
 			}
 		});
+		if (m.band == BAND.length - 1) { // was er oben gelassen hat, macht er gleich danach: das Material dafür mitbringen
+			for (BlockPos b : obenLassen) {
+				BlockPos r = b.subtract(mitte(m));
+				BlockState s = plan(level).bloecke.get(r);
+				if (s != null && !s.isAir() && !s.is(Blocks.REDSTONE_WIRE) && level.getBlockState(b).canBeReplaced() && !soll(m, s).isAir()
+						&& java.util.Arrays.stream(Direction.values()).map(r::relative).anyMatch(x -> plan(level).bloecke.containsKey(x) && plan(level).bloecke.get(x).isAir())) {
+					braucht.merge(name(soll(m, s).getBlock().asItem()), 1, Integer::sum);
+				}
+			}
+		}
 		List<CraftPlan.Wunsch> machen = new ArrayList<>();
 		Map<String, Integer> nehmen = new LinkedHashMap<>(braucht);
 		for (Map.Entry<String, Rezept> e : MACHEN.entrySet()) {
@@ -1324,7 +1334,7 @@ final class Grossbau {
 		private final Arbeit a = new Arbeit(false);
 		private final Set<BlockPos> geht_nicht = new HashSet<>(), hierNicht = new HashSet<>();
 		private BlockPos unten, dran;
-		private int hoehe, ticks, dauer, pause, fertig, fehler;
+		private int hoehe, ticks, dauer, pause, fertig, fehler, zuletztFertig;
 		private boolean oben, runter;
 		private Map<BlockPos, BlockState> gemerkt;
 		private int neuIn;
@@ -1356,7 +1366,10 @@ final class Grossbau {
 		private boolean suchen(ClientLevel level, Stash.Merk m, LocalPlayer p) {
 			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
 			Map<BlockPos, BlockState> pl = plan(level).bloecke;
-			for (Map.Entry<BlockPos, BlockState> e : falsch(level, m, p).entrySet()) {
+			// Das Nächste zuerst, nicht kreuz und quer
+			List<Map.Entry<BlockPos, BlockState>> der = new ArrayList<>(falsch(level, m, p).entrySet());
+			der.sort(Comparator.comparingDouble(e -> Math.hypot(e.getKey().getX() + 0.5 - p.getX(), e.getKey().getZ() + 0.5 - p.getZ())));
+			for (Map.Entry<BlockPos, BlockState> e : der) {
 				BlockPos b = e.getKey();
 				if (geht_nicht.contains(b)) {
 					continue;
@@ -1414,8 +1427,10 @@ final class Grossbau {
 			}
 			if (unten == null) {
 				HolBot.tastenLos(mc);
-				if (++ticks > 20 * 60 * 10 || !p.onGround()) {
-					return ticks > 20 * 60 * 10 ? ende(mc) : null;
+				// Solange es vorangeht, macht er weiter
+				boolean schluss = ++ticks > 20 * 60 * 45 || ticks - zuletztFertig > 20 * 60 * 4;
+				if (schluss || !p.onGround()) {
+					return schluss ? ende(mc) : null;
 				}
 				return suchen(level, m, p) ? null : ende(mc);
 			}
@@ -1471,6 +1486,7 @@ final class Grossbau {
 				a.setzen(mc, p, level);
 				if (a.ziel == null) {
 					fertig++;
+					zuletztFertig = ticks;
 					gemerkt = null;
 				}
 				return null;
