@@ -1620,6 +1620,7 @@ final class HolBot {
 		if (Reise.springt(mc, p)) {
 			return; // mitten im Sprung über eine Lücke
 		}
+		merkeAngreifer(p);
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
 		// Fällt er tief: Fenster zu, damit er Wasser setzen kann (AutoMlg), Sortieren später nachholen
@@ -1762,6 +1763,11 @@ final class HolBot {
 				}
 				return;
 			}
+		}
+		if (behaelterOffen(mc) && !deinFenster(mc) && angegriffen(p)) {
+			p.closeContainer(); // im Menü stehen bleiben, während einen etwas beißt, macht kein Mensch
+			tastenLos(mc);
+			return;
 		}
 		if (mc.gui.screen() != null) {
 			if (Zaubern.fenster(mc, p) || Handel.fenster(mc, p) || serverMenue(mc, p)) {
@@ -4909,9 +4915,32 @@ final class HolBot {
 		return d;
 	}
 
+	private static int tierId = -1;
+	private static long tierBis;
+
+	/** Eisbär, Wolf, Biene, Lama: greifen nur an, wenn sie wütend sind. Wer ihn eben gebissen hat, zählt eine Weile als Gegner. */
+	private static void merkeAngreifer(LocalPlayer p) {
+		var q = p.hurtTime > 0 ? p.getLastDamageSource() : null;
+		if (q != null && q.getEntity() instanceof net.minecraft.world.entity.LivingEntity e && !(e instanceof Enemy)
+				&& !(e instanceof net.minecraft.world.entity.player.Player)) {
+			tierId = e.getId();
+			tierBis = p.level().getGameTime() + 20 * 12;
+		}
+	}
+
+	private static boolean boesesTier(LocalPlayer p, Entity e) {
+		return e.getId() == tierId && p.level().getGameTime() < tierBis;
+	}
+
+	/** Hat ihn gerade etwas getroffen, das noch in der Nähe ist? */
+	private static boolean angegriffen(LocalPlayer p) {
+		var q = p.hurtTime > 0 ? p.getLastDamageSource() : null;
+		return q != null && q.getEntity() != null && q.getEntity() != p && q.getEntity().isAlive() && q.getEntity().distanceTo(p) < 16;
+	}
+
 	private static Entity naechstesMonster(LocalPlayer p, double abstand) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(abstand),
-						e -> e instanceof Enemy && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
+						e -> (e instanceof Enemy || boesesTier(p, e)) && !(e instanceof net.minecraft.world.entity.player.Player) && e.isAlive()
 								&& !(p.hurtTime == 0 && (ignoriert(e) || tiefUnten(p, e)))
 								&& (kaempfbar(e) || e instanceof Creeper || e.distanceTo(p) < 3 && p.hurtTime > 0)
 								// Nur Monster, die ich sehe (oder die mich gerade schlagen). Durch Erde/Wände kommt keins zu mir.

@@ -165,7 +165,7 @@ final class Graben {
 				zubauOrt = null;
 				return null;
 			}
-			if (z == 2 && !strip && naechster != null && zubauOrt.equals(naechster.below()) && flach < 6) {
+			if (z == 2 && !strip && naechster != null && zubauOrt.equals(naechster.below()) && flach < 30) {
 				// Loch unter der nächsten Stufe, aber zu weit weg: diesen Schritt flach gehen und den Boden davor zubauen
 				flach++;
 				flachJetzt = true;
