@@ -1920,7 +1920,11 @@ final class Grossbau {
 		private boolean davor(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
 			if (s.canOcclude()) {
 				// Zwei Werfer übereinander: der untere zuerst, sonst verdeckt der obere die Fläche dahinter
-				return s.getBlock() instanceof net.minecraft.world.level.block.DispenserBlock && offenDa(level, p, b.below());
+				if (s.getBlock() instanceof net.minecraft.world.level.block.DispenserBlock) {
+					return offenDa(level, p, b.below());
+				}
+				// Ein Block, der später ringsum verbaut ist, geht nur von oben: erst den, dann den darüber
+				return nurVonOben(level, b.below()) && offenDa(level, p, b.below());
 			}
 			if (offenDa(level, p, b.below())) {
 				return true; // eine Treppe steht nicht auf einem Loch im Boden
@@ -1936,8 +1940,8 @@ final class Grossbau {
 				// Beim Aquarium sind es zwei Scheiben: auch durch das Becken bis zur Rückwand schauen
 				for (int i = 1; i <= (glas ? 4 : 1); i++) {
 					BlockPos n = b.relative(d, i);
-					if (offenDa(level, p, n)) {
-						return true;
+					if (offenDa(level, p, n) || offenDa(level, p, n.below()) && nurVonOben(level, n.below())) {
+						return true; // auch die Reihe darunter: über die obere Kiste hinweg sieht er sie nicht mehr
 					}
 					BlockState w = plan(level).bloecke.get(n.subtract(mitte(Stash.merk(Minecraft.getInstance()))));
 					if (w == null || w.canOcclude()) {
@@ -1946,6 +1950,13 @@ final class Grossbau {
 				}
 			}
 			return false;
+		}
+
+		private boolean nurVonOben(ClientLevel level, BlockPos b) {
+			Map<BlockPos, BlockState> pl = plan(level).bloecke;
+			BlockPos r = b.subtract(mitte(Stash.merk(Minecraft.getInstance())));
+			BlockState s = pl.get(r);
+			return s != null && s.canOcclude() && Direction.Plane.HORIZONTAL.stream().map(r::relative).noneMatch(n -> pl.containsKey(n) && pl.get(n).isAir());
 		}
 
 		/** Fehlt dort noch ein voller Block, den er dabei hat? */
