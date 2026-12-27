@@ -1381,7 +1381,9 @@ final class Grossbau {
 					if (dx > 3 || dz > 3 || dx + dz == 0 || s.getY() > b.getY() || s.getY() <= mitte(m).getY()) {
 						continue;
 					}
-					for (int t = Math.max(0, b.getY() - s.getY() - 5); t <= b.getY() - s.getY() + 1 && t < wie && t <= 14; t++) {
+					// Auf Scheiben und Zäunen findet das Gerüst keinen Halt
+					boolean fest = level.getBlockState(s.below()).isFaceSturdy(level, s.below(), Direction.UP);
+					for (int t = Math.max(0, b.getY() - s.getY() - 5); (fest || t == 0) && t <= b.getY() - s.getY() + 1 && t < wie && t <= 14; t++) {
 						boolean frei = true;
 						for (int k = 0; k <= t + 2 && frei; k++) {
 							BlockState soll = pl.get(s.above(k).subtract(mitte(m)));
@@ -1462,9 +1464,8 @@ final class Grossbau {
 			}
 			if (!oben) {
 				if (a.hoch != Integer.MIN_VALUE) {
-					int alt = a.hoch;
 					a.hoch(mc, p, level);
-					if (a.hoch == Integer.MIN_VALUE && p.getBlockY() <= alt && ++fehler > 3) {
+					if (a.hoch == Integer.MIN_VALUE && !a.hochGing && ++fehler > 1) {
 						geht_nicht.add(dran);
 						runter = true;
 						dauer = 0;
@@ -1733,6 +1734,7 @@ final class Grossbau {
 
 		/** Der letzte Schritt muss genau in die Mitte der Zelle. */
 		private boolean genau;
+		private boolean hochGing;
 
 		/** Kann er auf dem Weg schon mindestens zwei Stellen von hier aus setzen? */
 		private boolean unterwegs(LocalPlayer p, ClientLevel level) {
@@ -1836,7 +1838,9 @@ final class Grossbau {
 		private void hoch(Minecraft mc, LocalPlayer p, ClientLevel level) {
 			BlockPos unter = new BlockPos(p.getBlockX(), hoch, p.getBlockZ());
 			if (++hochTicks > 100 || p.onGround() && p.getBlockY() > hoch) {
-				log("hebt sich heraus: {}", p.getBlockY() > hoch);
+				boolean oben = p.onGround() && p.getBlockY() > hoch || !level.getBlockState(unter).canBeReplaced(); // mitten im Hüpfer zählt nicht
+				log("hebt sich heraus: {}", oben);
+				hochGing = oben;
 				hochMal.merge(unter, 1, Integer::sum);
 				hoch = Integer.MIN_VALUE;
 				hochTicks = 0;
