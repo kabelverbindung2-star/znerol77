@@ -1331,7 +1331,8 @@ final class Grossbau {
 				}
 			}
 			if (s.canOcclude()) {
-				return false;
+				// Zwei Werfer übereinander: der untere zuerst, sonst verdeckt der obere die Fläche dahinter
+				return s.getBlock() instanceof net.minecraft.world.level.block.DispenserBlock && offenDa(level, p, b.below());
 			}
 			if (offenDa(level, p, b.below())) {
 				return true; // eine Treppe steht nicht auf einem Loch im Boden

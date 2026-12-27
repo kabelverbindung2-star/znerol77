@@ -114,6 +114,9 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.85.0: **Große Stash im Überleben:** Der Bot baut die große Halle jetzt auch ohne Kreativmodus fertig: Auto-Regear, Gamble-Teil, Pearl-Platz, Aquarium und Rüstungsständer.
+Er wirft sein eigenes Baumaterial nicht mehr weg, kauft auch mit fast vollem Inventar nach und befreit sich, wenn er sich eingebaut hat.
+Einzelne Blöcke hinter Glas oder in der Wand können fehlen, er sagt am Ende, wie viele.
   - **Neu in 1.84.0: **Im Kreativ-Modus baut dir der Bot eine riesige Stash:** `!baue eine Stash`. Er fliegt, holt sich alles aus dem Kreativ-Inventar, höhlt tief unter dir den Raum aus und baut in etwa 7 Minuten eine zweistöckige Halle: 168 Doppelkisten, Galerie, große Treppe, Kuppel mit Kristall-Leuchter, Aquarium mit Axolotln.
     - Auto-Regear unter dem Balkon: Rüstung und Items in die 6 Werfer legen, hineinstellen, Notenblock rechts anklicken – schon bist du ausgerüstet.
     - Pearl-Platz: an den Rand stellen, gerade nach unten werfen, weggehen. Klappt jemand die Falltür zu, bist du wieder da.
