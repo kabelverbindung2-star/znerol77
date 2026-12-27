@@ -125,7 +125,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	private void wunsch(List<Einkauf.Wunsch> l, LocalPlayer p, Stash.Merk m, Item i, int n, double anteil) {
 		if (n > zahl(p, s -> s.is(i)) && !Einkauf.NICHT_DA.contains(i)) {
-			l.add(new Einkauf.Wunsch(i, n, m.budget * anteil));
+			l.add(new Einkauf.Wunsch(i, n, Math.min(m.budget * 0.6, (m.budget + m.ausgegeben) * anteil)));
 		}
 	}
 
@@ -830,7 +830,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 	/** Vom Turm herunter (er gräbt sich hinunter) und die Reste weg. false = nichts mehr da. */
 	private boolean turmWeg(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		basis = Integer.MIN_VALUE;
-		if (aufTurm(p)) {
+		// Steht er nur auf einer Kante daneben (unter ihm ist Luft), ist das nicht der Turm
+		if (aufTurm(p) && !(p.onGround() && leer(level, p.blockPosition().below()))) {
 			was = "baut das Gerüst wieder ab";
 			HolBot.tastenLos(mc);
 			BlockPos b = p.blockPosition().below();

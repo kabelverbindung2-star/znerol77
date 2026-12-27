@@ -890,7 +890,10 @@ final class Grossbau {
 	private static void kaufen(List<Object[]> plan, Stash.Merk m, List<Einkauf.Wunsch> l) {
 		plan.add(new Object[] {"Einkaufen", (Runnable) () -> {
 			kaeufe++;
-			HolBot.schrittStarten("Einkaufen", new Einkauf(l, m.budget, d -> {
+			// Für Wassereimer, Falltüren und Seelensand am Schluss bleibt etwas zurück; nur für Werkzeug geht er da heran
+			boolean werkzeug = l.stream().anyMatch(w -> w.item() == Items.IRON_PICKAXE || w.item() == Items.DIAMOND_PICKAXE);
+			double zurueck = m.band >= BAND.length || werkzeug ? 0 : Math.min(60_000, (m.budget + m.ausgegeben) * 0.08);
+			HolBot.schrittStarten("Einkaufen", new Einkauf(l, Math.max(0, m.budget - zurueck), d -> {
 				m.budget -= d;
 				m.ausgegeben += d;
 				Stash.speichern();
