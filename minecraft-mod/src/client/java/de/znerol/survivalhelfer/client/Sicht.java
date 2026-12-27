@@ -106,6 +106,7 @@ final class Sicht {
 
 	private static BlockPos aktuell;
 	private static boolean angefangen;
+	private static int daneben;
 	private static Vec3 zielPunkt;
 	/** Der Block, der im Weg ist, wenn {@link #abbauen} IM_WEG meldet. */
 	static BlockPos imWeg;
@@ -208,6 +209,13 @@ final class Sicht {
 		boolean drauf = Mensch.schauen(p, zielPunkt, tempo);
 		BlockHitResult h = fadenkreuz(p);
 		if (h == null || !h.getBlockPos().equals(pos)) {
+			// Beim Hindrehen kurz gestreift und angefangen, jetzt ist aber Schnee oder Gras davor: nicht ewig warten
+			daneben = drauf && h != null && angefangen ? daneben + 1 : 0;
+			if (daneben > 6) {
+				daneben = 0;
+				mc.gameMode.stopDestroyBlock();
+				angefangen = false;
+			}
 			if (drauf && h != null && !angefangen) {
 				imWeg = h.getBlockPos();
 				zielPunkt = null;
@@ -219,6 +227,7 @@ final class Sicht {
 			}
 			return LAEUFT;
 		}
+		daneben = 0;
 		HolBot.besteWerkzeug(p, p.level().getBlockState(pos));
 		Gemerkt.schlaegt(p, pos);
 		if (p.isInWater() && !p.isUnderWater() && !HolBot.frei(p.level(), p.blockPosition().below())

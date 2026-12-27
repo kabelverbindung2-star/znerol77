@@ -145,6 +145,10 @@ final class Graben {
 			zaehOrt = p.blockPosition();
 			zaehTicks = 0;
 		} else if (++zaehTicks > 20 * 30) {
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN kaum voran: naechster {} zellen {} zubau {} drehungen {} blick {}/{} ticks {}", naechster, zellen,
+						zubauOrt, drehungen, p.getYRot(), p.getXRot(), ticks);
+			}
 			zaehOrt = null;
 			return "Hier komme ich kaum voran.";
 		}

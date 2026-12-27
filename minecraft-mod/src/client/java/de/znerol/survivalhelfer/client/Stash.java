@@ -643,7 +643,7 @@ final class Stash {
 			}
 			if (m.weit && p.isInWater() && !HolBot.unterErde(p) && !HolBot.gesperrt(mc, "An Land gehen")) {
 				plan.add(new Object[] {"An Land gehen", (Runnable) () -> HolBot.schrittStarten("An Land gehen", new EndSchritte.AnLand())});
-			} else if (!m.platz) {
+			} else if (!m.platz || !HolBot.unterErde(p) && Versteck.seeOderEis((ClientLevel) p.level(), p.blockPosition())) { // beim Umziehen aufs Eis geraten
 				plan.add(new Object[] {"Versteck suchen", (Runnable) () -> HolBot.schrittStarten("Versteck suchen", new Versteck())});
 			} else if (m.gross && m.wegVon != null && wegGeht(m, p)) {
 				BlockPos hin = Grossbau.wegVomSee(p, m);
