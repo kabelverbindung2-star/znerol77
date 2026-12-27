@@ -64,6 +64,7 @@ final class Grossbau {
 	private static final Map<BlockPos, Integer> versucht = new HashMap<>();
 
 	static void neu() {
+		geldGesagt = false;
 		wartet = 0;
 		grabFehler = 0;
 		kaeufe = 0;
@@ -219,6 +220,104 @@ final class Grossbau {
 			}
 		});
 		return menge;
+	}
+
+	/** So viel hält er für die Technik und die Tiere am Schluss zurück. */
+	private static double zurueck(Stash.Merk m) {
+		return Math.min(60_000, (m.budget + m.ausgegeben) * 0.08);
+	}
+
+	/**
+	 * Vor jedem Stück: Reicht das Geld noch für den Rest? Preise steigen, und einmal sterben kostet auch. Sonst nimmt er für das
+	 * Teuerste ab hier etwas Billigeres, damit am Schluss noch Geld für die Kisten da ist. Was schon steht, bleibt.
+	 */
+	private static void nachrechnen(ClientLevel level, Stash.Merk m) {
+		Map<String, Integer> menge = new HashMap<>();
+		plan(level).bloecke.forEach((b, s) -> {
+			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b)
+					&& !hinterKiste.contains(b) && !steht(level, m, mitte(m).offset(b), s)) {
+				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
+			}
+		});
+		double eisen = Einkauf.mittel(Items.IRON_PICKAXE, 12), hacken = GRABEN * (BAND.length - m.band) / (double) BAND.length / 250 * (eisen > 0 ? eisen : 3000);
+		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + hacken;
+		double darf = (m.budget - zurueck(m)) * 0.9;
+		log("Rest kostet etwa {}, dafür da {}, das Teuerste {}", (long) summe.getAsDouble(), (long) darf, menge.entrySet().stream()
+				.sorted(Comparator.comparingDouble(e -> -kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue()))).limit(6)
+				.map(e -> m.wahl.getOrDefault(e.getKey(), e.getKey()) + " " + e.getValue() + " = " + (long) kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).toList());
+		if (m.wahlVorher == null) {
+			m.wahlVorher = new HashMap<>(m.wahl);
+		}
+		for (int mal = 0; mal < 12 && summe.getAsDouble() > darf; mal++) {
+			// Immer das, was gerade am meisten spart
+			String was = null, statt = null;
+			double spart = 500;
+			for (String n : menge.keySet()) {
+				double jetzt = kosten(m.wahl.getOrDefault(n, n), menge.get(n));
+				for (String e : ERSATZ.getOrDefault(n, List.of())) {
+					double k = kosten(e, menge.get(n));
+					if (Block.byItem(item(n)).defaultBlockState().getLightEmission() > 0 && Block.byItem(item(e)).defaultBlockState().getLightEmission() == 0) {
+						break; // am Licht spart er nicht: im Dunkeln spawnen Monster in der Halle
+					}
+					if (k < jetzt * 0.6 && zuBekommen(e)) {
+						if (jetzt - k > spart) {
+							was = n;
+							statt = e;
+							spart = jetzt - k;
+						}
+						break; // der erste, der deutlich billiger ist: die weiter hinten sehen schlechter aus
+					}
+				}
+			}
+			if (was == null) {
+				break;
+			}
+			m.wahl.put(was, statt);
+			log("spart ab hier: statt {} nimmt er {} ({})", was, statt, (long) spart);
+		}
+		Stash.speichern();
+	}
+
+	/** Für die letzten paar Stück keinen ganzen teuren Stapel kaufen, wenn er etwas Ähnliches schon dabei hat. */
+	private static boolean kleinkram(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<String, Integer> nehmen) {
+		Map<String, Integer> rest = null;
+		for (Map.Entry<String, Integer> x : nehmen.entrySet()) {
+			String n = x.getKey();
+			int fehlt = x.getValue() - zahl(p, n);
+			if (fehlt <= 0 || fehlt > 12 || !ERSATZ.containsKey(n) || kosten(n, 64) < m.budget * 0.02) {
+				continue;
+			}
+			rest = rest == null ? rest(p) : rest;
+			int alle = rest.getOrDefault(n, 0);
+			if (alle > 16) {
+				continue; // später braucht er noch viel mehr davon
+			}
+			for (String e : ERSATZ.get(n)) {
+				if (zahl(p, e) < alle + nehmen.getOrDefault(e, 0) || !zuBekommen(e)) {
+					continue;
+				}
+				for (String q : menge(level).keySet()) {
+					if (m.wahl.getOrDefault(q, q).equals(n)) {
+						m.wahl.put(q, e);
+					}
+				}
+				log("nur noch {} {}: nimmt dafür {}, das hat er schon", alle, n, e);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean geldGesagt;
+
+	/** Das Geld ist alle, und ohne geht es nicht weiter: sagen, was fehlt und wie er mehr bekommt. */
+	private static void geldAlle(Stash.Merk m, List<Einkauf.Wunsch> l) {
+		if (geldGesagt) {
+			return;
+		}
+		geldGesagt = true;
+		HolBot.melden("Von deinem Geld für die Stash sind nur noch " + Markt.kurz(m.budget) + " übrig. Es fehlt: " + l.stream().sorted(Comparator.comparingInt(w -> -w.anzahl())).limit(3)
+				.map(w -> w.anzahl() + "x " + w.item().getDefaultInstance().getHoverName().getString()).collect(java.util.stream.Collectors.joining(", ")) + ". Gib mir mehr mit: !baue die Stash mit 200 Tausend weiter", true);
 	}
 
 	/** Was er sich vor dem Einteilen noch im Auktionshaus ansehen muss: alles in größerer Menge und den Ersatz dafür. */
@@ -603,6 +702,9 @@ final class Grossbau {
 			festgesessen = false;
 			versucht.clear();
 			obenLassen.clear();
+			if (band > 0 && band < BAND.length && m.budget > 0 && Markt.da(mc)) {
+				nachrechnen(level, m);
+			}
 		}
 		if (!m.eingerichtet && (draussen(level, m, p.blockPosition()) || m.band >= BAND.length && abgeschnitten(level, m, p)) && !HolBot.gesperrt(mc, ZURUECK)) {
 			// Beim Kämpfen oder Weglaufen in eine Höhle nebenan geraten
@@ -769,13 +871,23 @@ final class Grossbau {
 		int steine = nehmen.getOrDefault("cobbled_deepslate", 0);
 		List<Einkauf.Wunsch> l = new ArrayList<>();
 		if (kaufen && kaeufe < 12) {
+			if (kleinkram(level, p, m, nehmen)) {
+				planen(mc, p, m, plan);
+				return;
+			}
+			// Nur noch das Zurückgelegte übrig: dann höchstens noch Kisten, Stein gräbt er selbst
+			boolean arm = m.band < BAND.length && m.budget - zurueck(m) < 2000;
+			if (arm && nehmen.keySet().stream().anyMatch(n -> !n.equals("cobbled_deepslate") && !MACHEN.containsKey(n) && zahl(p, n) < nehmen.get(n))) {
+				geldAlle(m, nehmen.entrySet().stream().filter(e -> !e.getKey().equals("cobbled_deepslate") && !MACHEN.containsKey(e.getKey()) && zahl(p, e.getKey()) < e.getValue())
+						.map(e -> new Einkauf.Wunsch(item(e.getKey()), e.getValue() - zahl(p, e.getKey()), 0)).toList());
+			}
 			nehmen.forEach((n, k) -> {
-				if (!n.equals("cobbled_deepslate") && !MACHEN.containsKey(n) && zahl(p, n) < k && !Einkauf.NICHT_DA.contains(item(n))) {
+				if (!n.equals("cobbled_deepslate") && !MACHEN.containsKey(n) && zahl(p, n) < k && !Einkauf.NICHT_DA.contains(item(n)) && (!arm || n.equals("chest") && m.budget > 8000)) {
 					// Ein Viertel vom Rest, aber mindestens, was die Menge nach den Preisen kostet, die er gesehen hat (sonst fehlen am Ende die Kisten)
 					l.add(new Einkauf.Wunsch(item(n), k, Math.max(m.budget * 0.25, Math.min(m.budget * 0.8, kosten(n, k) * 1.5))));
 				}
 			});
-			if (zahl(p, "cobbled_deepslate") < steine && !Einkauf.NICHT_DA.contains(Items.COBBLED_DEEPSLATE)) {
+			if (!arm && zahl(p, "cobbled_deepslate") < steine && !Einkauf.NICHT_DA.contains(Items.COBBLED_DEEPSLATE)) {
 				l.add(new Einkauf.Wunsch(Items.COBBLED_DEEPSLATE, steine, m.budget * 0.05));
 			}
 		} else if (!kaufen) {
@@ -939,12 +1051,16 @@ final class Grossbau {
 		}
 	}
 
-	private static void kaufen(List<Object[]> plan, Stash.Merk m, List<Einkauf.Wunsch> l) {
+	private static void kaufen(List<Object[]> plan, Stash.Merk m, List<Einkauf.Wunsch> liste) {
+		double frei = m.budget - zurueck(m);
+		boolean kisten = m.band < BAND.length && frei < m.budget * 0.3 && liste.stream().anyMatch(w -> w.item() == Items.CHEST);
+		// Wird das Geld knapp, sind die Kisten das Wichtigste: dafür geht er auch an das Zurückgelegte
+		List<Einkauf.Wunsch> l = kisten ? liste.stream().filter(w -> w.item() == Items.CHEST).map(w -> new Einkauf.Wunsch(w.item(), w.anzahl(), m.budget * 0.8)).toList() : liste;
 		plan.add(new Object[] {"Einkaufen", (Runnable) () -> {
 			kaeufe++;
 			// Für Wassereimer, Falltüren und Seelensand am Schluss bleibt etwas zurück; nur für Werkzeug geht er da heran
 			boolean werkzeug = l.stream().anyMatch(w -> w.item() == Items.IRON_PICKAXE || w.item() == Items.DIAMOND_PICKAXE);
-			double zurueck = m.band >= BAND.length || werkzeug ? 0 : Math.min(60_000, (m.budget + m.ausgegeben) * 0.08);
+			double zurueck = m.band >= BAND.length || werkzeug ? 0 : kisten ? m.budget * 0.2 : zurueck(m);
 			HolBot.schrittStarten("Einkaufen", new Einkauf(l, Math.max(0, m.budget - zurueck), d -> {
 				m.budget -= d;
 				m.ausgegeben += d;

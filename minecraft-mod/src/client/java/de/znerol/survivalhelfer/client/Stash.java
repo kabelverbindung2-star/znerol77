@@ -72,6 +72,8 @@ final class Stash {
 		int band;
 		/** Welches Material für welchen Teil (bleibt, damit es nicht bunt wird). */
 		Map<String, String> wahl = new HashMap<>();
+		/** Große Stash: die Auswahl, bevor er wegen des Geldes sparen musste. Bekommt er mehr, gilt die wieder. */
+		Map<String, String> wahlVorher;
 		/** Hier war eine Höhle oder Wasser im Weg: so oft ist er schon ein Stück weitergezogen, und von wo. */
 		int umzuege;
 		int[] wegVon;
@@ -200,6 +202,10 @@ final class Stash {
 		String ohneZeit = s.replaceAll(ZEIT, " ");
 		if (Markt.zahl(ohneZeit) >= 0) {
 			m.budget = Markt.zahl(ohneZeit);
+			if (m.unten && m.wahlVorher != null) {
+				m.wahl = new HashMap<>(m.wahlVorher);
+				m.wahlVorher = null;
+			}
 		}
 		if (!m.unten && !(weiter && m.weit)) {
 			// Wo es Shop oder Auktionshaus gibt, die große; sonst eine einfache, die er selbst machen kann
