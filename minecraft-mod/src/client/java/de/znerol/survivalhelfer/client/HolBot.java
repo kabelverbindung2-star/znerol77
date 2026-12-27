@@ -2513,6 +2513,11 @@ final class HolBot {
 		return bis != null && mc.level.getGameTime() < bis;
 	}
 
+	/** Der Schritt hat jetzt eine andere Aufgabe als die, die eben nicht ging: gleich noch einmal erlauben. */
+	static void entsperren(String name) {
+		GESPERRT.remove(name);
+	}
+
 	/** Schaut, was fehlt, und startet den nächsten sinnvollen Schritt. */
 	private static void fortschrittWeiter(Minecraft mc, LocalPlayer p) {
 		anziehen(mc, p);
