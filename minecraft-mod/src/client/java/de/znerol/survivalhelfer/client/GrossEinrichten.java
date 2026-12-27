@@ -205,11 +205,16 @@ final class GrossEinrichten implements HolBot.Schritt {
 	/** Erste Spalte (von links), in der oben noch Glas fehlt; -99 = alles zu. */
 	private int glasFehlt(ClientLevel level) {
 		for (int x = -4; x <= 4; x++) {
-			if (leer(level, w(x, 6, -17)) && !lassen.contains(w(x, 6, -17))) {
+			if ((leer(level, w(x, 6, -17)) || !beckenAus && trocken(level, x)) && !lassen.contains(w(x, 6, -17))) {
 				return x;
 			}
 		}
 		return -99;
+	}
+
+	/** Das Glas ist schon zu, aber dahinter fehlt Wasser (beim ersten Mal hatte er zu wenig). */
+	private boolean trocken(ClientLevel level, int x) {
+		return !quelle(level, w(x, 6, -19)) && !lassen.contains(w(x, 6, -19)) || !quelle(level, w(x, 6, -18)) && !lassen.contains(w(x, 6, -18));
 	}
 
 	private boolean stehtDa(ClientLevel level, BlockPos b) {
@@ -332,6 +337,13 @@ final class GrossEinrichten implements HolBot.Schritt {
 		HolBot.tastenLos(mc);
 		mc.options.keyShift.setDown(false);
 		Sicht.loslassen(mc);
+		int leereSpalten = 0;
+		for (int x = -4; x <= 4; x++) {
+			leereSpalten += quelle((ClientLevel) mc.level, w(x, 6, -18)) && quelle((ClientLevel) mc.level, w(x, 6, -19)) ? 0 : 1;
+		}
+		if (leereSpalten > 0) {
+			probleme.add("Aquarium: nicht überall Wasser");
+		}
 		if (!probleme.isEmpty() && nochmal++ < 2) {
 			log("Einrichten nach {} s, noch einmal wegen: {}", ticks / 20, probleme);
 			return "Ein paar Sachen fehlen noch, ich versuche es noch einmal.";
@@ -685,7 +697,18 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return true;
 		}
 		basis = Integer.MIN_VALUE;
+		if (fehlt != null && !leer(level, scheibe)) {
+			if (ziel(scheibe)) {
+				was = "macht das Aquarium noch einmal auf";
+				if (Sicht.durch(mc, p, scheibe, 50F, scheibe::equals) == Sicht.NICHT_ZU_SEHEN && ++zu > 20) {
+					zu = 0;
+					fehl(scheibe);
+				}
+			}
+			return true;
+		}
 		if (fehlt != null) {
+			Sicht.loslassen(mc);
 			if (ziel(fehlt)) {
 				// Die Axolotl kommen in die Mitte der hinteren Reihe, sonst normales Wasser
 				boolean hierFisch = fisch && (fehlt.equals(hinten) && x % 2 == 0 || !hat(p, Items.WATER_BUCKET));
@@ -714,6 +737,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 	}
 
 	private boolean nachfuellen;
+	private int zu;
 
 	private static boolean glas(ItemStack s) {
 		return s.is(Items.GLASS) || BuiltInRegistries.ITEM.getKey(s.getItem()).getPath().endsWith("stained_glass");

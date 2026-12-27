@@ -1771,21 +1771,31 @@ final class Grossbau {
 		}
 
 		private boolean geht(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
-			return level.getBlockState(b).canBeReplaced() && !versucht(b) && stapel(p, s) != null && s.canSurvive(level, b) && (runde > 1 || !davor(level, p, b, s));
+			return level.getBlockState(b).canBeReplaced() && !versucht(b) && stapel(p, s) != null && s.canSurvive(level, b) && (runde > 1 || !davor(level, p, b, s)) && (runde > 2 || !drahtFehlt(level, p, b, s));
+		}
+
+		/** Redstone, das er damit zubauen würde, kommt zuerst (nur worauf es liegen muss, darf vorher hin). */
+		private boolean drahtFehlt(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
+			if (s.is(Blocks.REDSTONE_WIRE)) {
+				return false;
+			}
+			BlockPos o = mitte(Stash.merk(Minecraft.getInstance()));
+			for (Direction d : Direction.values()) {
+				BlockPos n = b.relative(d);
+				BlockState w = d == Direction.UP || !level.getBlockState(n).canBeReplaced() || aufgegeben.contains(n) ? null : plan(level).bloecke.get(n.subtract(o));
+				if (w == null || !w.is(Blocks.REDSTONE_WIRE) || stapel(p, w) == null) {
+					continue;
+				}
+				BlockState unten = plan(level).bloecke.get(n.below().subtract(o));
+				if (w.canSurvive(level, n) || unten != null && stapel(p, unten) != null) {
+					return true;
+				}
+			}
+			return false;
 		}
 
 		/** Glas vor einem Licht: erst das Licht dahinter, sonst kommt er da nie mehr hin. */
 		private boolean davor(ClientLevel level, LocalPlayer p, BlockPos b, BlockState s) {
-			if (!s.is(Blocks.REDSTONE_WIRE)) {
-				// Redstone, das er damit zubauen würde, kommt zuerst (aber nicht, wenn es erst darauf liegen muss)
-				for (Direction d : Direction.values()) {
-					BlockPos n = b.relative(d);
-					BlockState w = d == Direction.UP || !level.getBlockState(n).canBeReplaced() || aufgegeben.contains(n) ? null : plan(level).bloecke.get(n.subtract(mitte(Stash.merk(Minecraft.getInstance()))));
-					if (w != null && w.is(Blocks.REDSTONE_WIRE) && w.canSurvive(level, n) && stapel(p, w) != null) {
-						return true;
-					}
-				}
-			}
 			if (s.canOcclude()) {
 				// Zwei Werfer übereinander: der untere zuerst, sonst verdeckt der obere die Fläche dahinter
 				return s.getBlock() instanceof net.minecraft.world.level.block.DispenserBlock && offenDa(level, p, b.below());
@@ -1832,10 +1842,42 @@ final class Grossbau {
 			return s == null || !Bauplan.voll(s) || versteckt(level).contains(r) || GrossEinrichten.spaeter(r) ? null : soll(m, s);
 		}
 
+		/** Hier fehlt Redstone, und er kommt nicht mehr heran: was davor sitzt, noch einmal weg. */
+		private boolean drahtFrei(ClientLevel level, Stash.Merk m, BlockPos draht) {
+			Map<BlockPos, BlockState> pl = plan(level).bloecke;
+			ArrayDeque<BlockPos> q = new ArrayDeque<>(List.of(draht));
+			Set<BlockPos> war = new HashSet<>(q);
+			boolean neu = false;
+			while (!q.isEmpty()) {
+				BlockPos b = q.poll();
+				for (Direction d : Direction.Plane.HORIZONTAL) {
+					BlockPos n = b.relative(d);
+					BlockState s = pl.get(n.subtract(mitte(m)));
+					if (s == null || !war.add(n)) {
+						continue;
+					}
+					if (s.is(Blocks.REDSTONE_WIRE)) {
+						q.add(n);
+					} else if (Bauplan.voll(s) && !s.hasBlockEntity() && !s.is(Blocks.NOTE_BLOCK) && !(s.getBlock() instanceof ObserverBlock) && !level.getBlockState(n).canBeReplaced()
+							&& java.util.Arrays.stream(Direction.values()).anyMatch(k -> pl.getOrDefault(n.relative(k).subtract(mitte(m)), Blocks.STONE.defaultBlockState()).isAir()) && glasWar.add(n)) {
+						glas.add(n);
+						log("macht {} noch einmal auf, dahinter fehlt Redstone bei {}", n.subtract(mitte(m)).toShortString(), draht.subtract(mitte(m)).toShortString());
+						neu = true;
+					}
+				}
+			}
+			return neu;
+		}
+
 		/** Stellen hinter schon gesetztem Glas: das Glas muss noch einmal heraus. true = da ist etwas zu tun. */
 		private boolean glasWeg(ClientLevel level, Stash.Merk m) {
 			boolean neu = false;
-			for (BlockPos b : offen(level, m, von(m), false).keySet()) {
+			for (Map.Entry<BlockPos, BlockState> x : offen(level, m, von(m), false).entrySet()) {
+				BlockPos b = x.getKey();
+				if (x.getValue().is(Blocks.REDSTONE_WIRE)) {
+					neu |= drahtFrei(level, m, b);
+					continue;
+				}
 				// Loch im Boden unter einer Treppe: die Treppe noch einmal weg
 				BlockState auf = level.getBlockState(b.above()), oben = plan(level).bloecke.get(b.above().subtract(mitte(m)));
 				if (oben != null && !oben.isAir() && !oben.canOcclude() && !auf.canBeReplaced() && !auf.canOcclude() && !auf.hasBlockEntity() && glasWar.add(b.above())) {
