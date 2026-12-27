@@ -1002,7 +1002,7 @@ final class Stash {
 			// Auf See oder auf einem Eisberg: da ist unten nur Wasser. Land in Sicht? Sonst noch einmal teleportieren, zur Not immer in eine Richtung weiter
 			if (seeOderEis(level, hier) && trocken(level, hier) == null && ++seeMal < 40) {
 				String rtp = Markt.befehl(mc, "rtp", "wild", "randomtp");
-				if (rtp != null && nochmal < 2) {
+				if (rtp != null && nochmal < 4) {
 					nochmal++;
 					m.weit = false;
 					gesendet = false;
