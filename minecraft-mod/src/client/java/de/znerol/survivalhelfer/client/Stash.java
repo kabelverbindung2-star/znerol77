@@ -46,6 +46,8 @@ final class Stash {
 	static boolean an;
 	/** Wartet er gerade auf die Antwort, wie viel er ausgeben darf? */
 	private static boolean fragt;
+	/** Hat er sich die Preise für die große schon angesehen? */
+	private static boolean umgesehen;
 	private static int einkaeufe, abstiege, bestellungen, runden;
 	private static long nachgesehen;
 	private static boolean vorabFertig;
@@ -206,6 +208,7 @@ final class Stash {
 		}
 		speichern();
 		Grossbau.neu();
+		umgesehen = false;
 		einkaeufe = 0;
 		abstiege = 0;
 		bestellungen = 0;
@@ -601,6 +604,14 @@ final class Stash {
 			}
 		}
 		if (m.gross && !m.unten && !m.eingeteilt && m.budget > 0 && Markt.da(mc) && einkaeufe > 0) {
+			List<Item> sehen = Markt.auktion(mc) == null ? List.of() : Grossbau.nachsehen((ClientLevel) p.level());
+			if (!sehen.isEmpty() && !umgesehen) {
+				plan.add(new Object[] {"Preise ansehen", (Runnable) () -> {
+					umgesehen = true;
+					HolBot.schrittStarten("Preise ansehen", Einkauf.umsehen(sehen));
+				}});
+				return true;
+			}
 			m.eingeteilt = true; // die Preise hat er beim ersten Einkauf gesehen
 			String s = Grossbau.einteilen((ClientLevel) p.level(), m);
 			speichern();

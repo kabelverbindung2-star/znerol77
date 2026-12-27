@@ -193,8 +193,47 @@ final class Grossbau {
 		if (n.equals("cobbled_deepslate")) {
 			return 0;
 		}
-		double p = Einkauf.preis(item(n));
+		double p = Einkauf.mittel(item(n), menge);
 		return menge * (p >= 0 ? p : n.contains("froglight") || n.contains("amethyst") ? 1500 : 250); // nicht im Shop: geraten
+	}
+
+	/** Woraus er das macht (bis zu dem, was er kaufen muss) und wie viel er davon braucht. */
+	private static boolean genug(String n, double menge) {
+		while (MACHEN.containsKey(n)) {
+			Rezept r = MACHEN.get(n);
+			menge = Math.ceil(menge / r.gibt) * r.nimmt;
+			n = r.aus;
+		}
+		return n.equals("cobbled_deepslate") || Einkauf.genug(item(n), menge);
+	}
+
+	/** Alle Blöcke, die er für die Halle setzen muss. */
+	private static Map<String, Integer> menge(ClientLevel level) {
+		Map<String, Integer> menge = new HashMap<>();
+		plan(level).bloecke.forEach((b, s) -> {
+			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b) && !hinterKiste.contains(b)) {
+				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
+			}
+		});
+		return menge;
+	}
+
+	/** Was er sich vor dem Einteilen noch im Auktionshaus ansehen muss: alles in größerer Menge und den Ersatz dafür. */
+	static List<Item> nachsehen(ClientLevel level) {
+		Set<Item> l = new java.util.LinkedHashSet<>();
+		menge(level).entrySet().stream().filter(e -> e.getValue() >= 16).sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).forEach(e -> {
+			List<String> namen = new ArrayList<>(List.of(e.getKey()));
+			namen.addAll(ERSATZ.getOrDefault(e.getKey(), List.of()));
+			for (String n : namen) {
+				while (MACHEN.containsKey(n)) {
+					n = MACHEN.get(n).aus;
+				}
+				if (!n.equals("cobbled_deepslate") && Einkauf.unbekannt(item(n))) {
+					l.add(item(n));
+				}
+			}
+		});
+		return List.copyOf(l);
 	}
 
 	/**
@@ -202,10 +241,14 @@ final class Grossbau {
 	 * sie nicht halb so und halb so aussieht. Reicht auch das nicht, wird es die kleine. Gibt zurück, was er dazu sagt.
 	 */
 	static String einteilen(ClientLevel level, Stash.Merk m) {
-		Map<String, Integer> menge = new HashMap<>();
-		plan(level).bloecke.forEach((b, s) -> {
-			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b) && !hinterKiste.contains(b)) {
-				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
+		Map<String, Integer> menge = menge(level);
+		// Wovon es zu wenig gibt, das nimmt er gleich nirgends: sonst wechselt mitten in der Halle das Material
+		menge.forEach((n, k) -> {
+			if (k >= 16 && !(zuBekommen(n) && genug(n, k))) {
+				ERSATZ.getOrDefault(n, List.of()).stream().filter(e -> zuBekommen(e) && genug(e, k)).findFirst().ifPresent(e -> {
+					m.wahl.put(n, e);
+					log("zu wenig {} ({} nötig), nimmt überall {}", n, k, e);
+				});
 			}
 		});
 		// Beim ersten Einkauf war fast alles für die Spitzhacke; davon braucht er etwa sechs, jede höchstens ein Zehntel vom Rest.
@@ -224,8 +267,8 @@ final class Grossbau {
 			if (summe.getAsDouble() <= m.budget * 0.85) {
 				break;
 			}
-			double jetzt = kosten(n, menge.get(n));
-			ERSATZ.getOrDefault(n, List.of()).stream().filter(e -> zuBekommen(e) && kosten(e, menge.get(n)) < jetzt * 0.5).findFirst().ifPresent(e -> {
+			double jetzt = kosten(m.wahl.getOrDefault(n, n), menge.get(n));
+			ERSATZ.getOrDefault(n, List.of()).stream().filter(e -> zuBekommen(e) && genug(e, menge.get(n)) && kosten(e, menge.get(n)) < jetzt * 0.5).findFirst().ifPresent(e -> {
 				m.wahl.put(n, e);
 				log("spart: statt {} nimmt er {}", n, e);
 			});

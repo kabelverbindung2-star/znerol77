@@ -59,6 +59,41 @@ final class Einkauf implements HolBot.Schritt {
 		return a != null ? a.einzeln() : g != null ? g : -1;
 	}
 
+	/** Beim Umsehen im Auktionshaus: wie viel es davon gab und was alles zusammen kostet. */
+	private record Lage(int stueck, double summe, boolean mehr) {
+	}
+
+	private static final Map<Item, Lage> LAGE = new HashMap<>();
+
+	/** Was ein Stück im Schnitt kostet, wenn er {@code n} davon braucht, sonst -1. Das billigste Angebot allein täuscht. */
+	static double mittel(Item i, double n) {
+		Angebot a = SHOP.get(i);
+		Lage l = LAGE.get(i);
+		double ah = l != null && l.stueck > 0 ? l.summe / l.stueck : GESEHEN.getOrDefault(i, -1.0);
+		return a == null ? ah : ah < 0 ? a.einzeln() : Math.min(a.einzeln(), ah);
+	}
+
+	/** Gibt es davon ungefähr genug? Was er sich noch nicht angesehen hat, gilt als genug. */
+	static boolean genug(Item i, double n) {
+		Lage l = LAGE.get(i);
+		return SHOP.containsKey(i) || l == null || l.mehr || l.stueck >= n * 0.7;
+	}
+
+	/** Muss er sich dafür noch im Auktionshaus umsehen? */
+	static boolean unbekannt(Item i) {
+		return !SHOP.containsKey(i) && !LAGE.containsKey(i) && !NICHT_DA.contains(i);
+	}
+
+	/** Nur umsehen, nichts kaufen. */
+	private boolean nurSchauen;
+
+	static Einkauf umsehen(List<Item> l) {
+		Einkauf e = new Einkauf(l.stream().map(i -> new Wunsch(i, 100_000, 0)).toList(), 1, d -> {
+		});
+		e.nurSchauen = true;
+		return e;
+	}
+
 	private final List<Wunsch> liste;
 	private final List<String> gekauft = new ArrayList<>();
 	private double rest, ausgegeben;
@@ -100,6 +135,7 @@ final class Einkauf implements HolBot.Schritt {
 			shopWelt = w;
 			shopGelesen = false;
 			SHOP.clear();
+			LAGE.clear();
 		}
 		if (++ticks > 20 * 60 * 15) {
 			Markt.zu(mc, p);
@@ -145,6 +181,9 @@ final class Einkauf implements HolBot.Schritt {
 	}
 
 	private String ergebnis() {
+		if (nurSchauen) {
+			return "Preise angesehen.";
+		}
 		return gekauft.isEmpty() ? "!Ich habe nichts Passendes zum Kaufen gefunden." : "Eingekauft: " + String.join(", ", gekauft) + " (für " + Markt.kurz(ausgegeben) + ").";
 	}
 
@@ -208,7 +247,7 @@ final class Einkauf implements HolBot.Schritt {
 			abhaken(n > 0 && Griff.zaehlen(p, s -> s.is(jetzt.item)) == 0); // ein Teil ist da: dann gibt es das ja
 			return;
 		}
-		if (p.getInventory().getFreeSlot() < 0 && p.getInventory().getSlotWithRemainingSpace(jetzt.item.getDefaultInstance()) < 0) {
+		if (!nurSchauen && p.getInventory().getFreeSlot() < 0 && p.getInventory().getSlotWithRemainingSpace(jetzt.item.getDefaultInstance()) < 0) {
 			log("kein Platz mehr für {}", jetzt.item); // sonst bezahlt er und bekommt nichts
 			liste.remove(jetzt);
 			jetzt = null;
@@ -340,6 +379,22 @@ final class Einkauf implements HolBot.Schritt {
 		if (!Markt.offen(mc, p)) {
 			log("Auktionshaus geht nicht auf");
 			andererWeg();
+			return;
+		}
+		int da = 0, angebote = 0;
+		double summe = 0;
+		for (Slot s : Markt.plaetze(p)) {
+			double preis = Markt.preis(s.getItem());
+			if (s.getItem().is(jetzt.item) && preis > 0) {
+				da += s.getItem().getCount();
+				summe += preis;
+				angebote++;
+			}
+		}
+		LAGE.put(jetzt.item, new Lage(da, summe, angebote >= 40)); // volle Seite: dahinter gibt es noch mehr
+		if (nurSchauen) {
+			log("umgesehen: {} mal {}, im Schnitt {}", da, jetzt.item, da == 0 ? -1 : Math.round(summe / da));
+			abhaken(da == 0);
 			return;
 		}
 		int n = fehlt(p, jetzt);
