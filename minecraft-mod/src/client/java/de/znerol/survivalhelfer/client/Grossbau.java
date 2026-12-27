@@ -714,7 +714,7 @@ final class Grossbau {
 		if (teil != null && (l.isEmpty() || frei > 0)) {
 			l.add(teil); // wenigstens so viel, wie noch hineinpasst
 		}
-		if (!l.isEmpty() && !HolBot.gesperrt(mc, "Einkaufen")) {
+		if (!l.isEmpty()) { // auch wenn es eben etwas nicht gab: der Ersatz dafür ist ein neuer Versuch (kaeufe begrenzt das)
 			log("Band {}: kauft {}", m.band, l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList());
 			kaufen(plan, m, l);
 			return;
