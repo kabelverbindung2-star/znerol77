@@ -563,6 +563,21 @@ final class Grossbau {
 		return l;
 	}
 
+	private static Set<String> stoffe;
+
+	/** Gehört das zur großen Halle? Dann wirft das normale Aufräumen es nicht weg, was zu viel ist, weiß nur {@link #uebrig}. */
+	static boolean material(ItemStack s) {
+		if (stoffe == null && Minecraft.getInstance().level != null) {
+			Set<String> l = new HashSet<>(List.of("redstone", "soul_sand", "bucket", "water_bucket", "axolotl_bucket", "armor_stand"));
+			plan(Minecraft.getInstance().level).bloecke.values().forEach(b -> l.add(name(b.getBlock().asItem())));
+			ERSATZ.values().forEach(l::addAll);
+			MACHEN.forEach((n, r) -> l.addAll(List.of(n, r.aus)));
+			l.remove("air");
+			stoffe = l;
+		}
+		return stoffe != null && (stoffe.contains(name(s.getItem())) || s.is(ItemTags.WOODEN_TRAPDOORS));
+	}
+
 	/** Baumaterial, von dem er auch ohne diesen Stapel genug hat ({@code da} = was er bis hier gezählt hat). */
 	private static boolean uebrig(Map<String, Integer> rest, Map<String, Integer> da, ItemStack s) {
 		String n = name(s.getItem());
@@ -1362,6 +1377,12 @@ final class Grossbau {
 		private boolean glasWeg(ClientLevel level, Stash.Merk m) {
 			boolean neu = false;
 			for (BlockPos b : offen(level, m, von(m), false).keySet()) {
+				// Loch im Boden unter einer Treppe: die Treppe noch einmal weg
+				BlockState auf = level.getBlockState(b.above()), oben = plan(level).bloecke.get(b.above().subtract(mitte(m)));
+				if (oben != null && !oben.isAir() && !oben.canOcclude() && !auf.canBeReplaced() && !auf.canOcclude() && !auf.hasBlockEntity() && glasWar.add(b.above())) {
+					glas.add(b.above());
+					neu = true;
+				}
 				for (Direction d : Direction.Plane.HORIZONTAL) {
 					for (int i = 1; i <= 4; i++) {
 						BlockPos f = b.relative(d.getOpposite(), i);

@@ -528,7 +528,7 @@ final class Stash {
 			return false;
 		}
 		Merk m = merk(Minecraft.getInstance());
-		if (s.is(Items.COBBLED_DEEPSLATE)) {
+		if (s.is(Items.COBBLED_DEEPSLATE) || m.gross && !m.fertig && Grossbau.material(s)) {
 			return true;
 		}
 		for (Teil t : Teil.values()) {
