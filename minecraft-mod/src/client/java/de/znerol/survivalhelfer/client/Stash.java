@@ -535,6 +535,11 @@ final class Stash {
 		return m.gross && m.unten && !m.fertig;
 	}
 
+	/** In der großen Halle kauft er Spitzhacken, und zum Schluss braucht er gar keine mehr. */
+	static boolean ohneSteinpicken(Minecraft mc) {
+		return mittendrin(mc) && (merk(mc).band >= 7 || merk(mc).budget > 0 && Markt.da(mc));
+	}
+
 	/** Behält er das für die Base (wirft es nicht weg)? */
 	static boolean behalten(ItemStack s) {
 		if (!an || Minecraft.getInstance().level == null) {

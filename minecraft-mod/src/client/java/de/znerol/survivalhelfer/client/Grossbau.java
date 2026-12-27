@@ -727,7 +727,8 @@ final class Grossbau {
 		if (kaufen && kaeufe < 12) {
 			nehmen.forEach((n, k) -> {
 				if (!n.equals("cobbled_deepslate") && !MACHEN.containsKey(n) && zahl(p, n) < k && !Einkauf.NICHT_DA.contains(item(n))) {
-					l.add(new Einkauf.Wunsch(item(n), k, m.budget * 0.25));
+					// Ein Viertel vom Rest, aber mindestens, was die Menge nach den Preisen kostet, die er gesehen hat (sonst fehlen am Ende die Kisten)
+					l.add(new Einkauf.Wunsch(item(n), k, Math.max(m.budget * 0.25, Math.min(m.budget * 0.8, kosten(n, k) * 1.5))));
 				}
 			});
 			if (zahl(p, "cobbled_deepslate") < steine && !Einkauf.NICHT_DA.contains(Items.COBBLED_DEEPSLATE)) {
@@ -1350,7 +1351,7 @@ final class Grossbau {
 		private static Map<BlockPos, BlockState> falsch(ClientLevel level, Stash.Merk m, LocalPlayer p) {
 			Map<BlockPos, BlockState> l = new HashMap<>(offen(level, m, 5, false));
 			l.putAll(tauschen(level, m, 5));
-			offen(level, m, 5, true).forEach((b, s) -> l.put(b, soll(m, plan(level).bloecke.get(b.subtract(mitte(m))))));
+			offen(level, m, 1, true).forEach((b, s) -> l.put(b, soll(m, plan(level).bloecke.get(b.subtract(mitte(m))))));
 			Map<BlockPos, BlockState> pl = plan(level).bloecke;
 			l.entrySet().removeIf(e -> {
 				BlockPos b = e.getKey().subtract(mitte(m));

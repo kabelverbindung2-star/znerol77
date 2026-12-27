@@ -3426,8 +3426,8 @@ final class HolBot {
 		if (phase != Phase.GRABEN) {
 			ausgraben = false; // beim Hochgraben unterbrochen (gegessen, gekämpft): wieder damit anfangen
 		}
-		if (!unterErde(p) || ausgraben) {
-			return false;
+		if (!unterErde(p) || ausgraben || Stash.mittendrin(mc) && besteSpitzhacke(p) >= 1) {
+			return false; // aus der großen Halle klettert er nicht durch die eigene Decke hinaus
 		}
 		// Zuerst mit der Wegfindung (durch Höhlen, graben, hochbauen), das geht auch ohne Spitzhacke
 		if (nachObenVersuche < 3 && ++nachObenStarts < 15) {
@@ -4387,6 +4387,9 @@ final class HolBot {
 	}
 
 	static boolean steinpickenNoetig(LocalPlayer p) {
+		if (Stash.ohneSteinpicken(Minecraft.getInstance())) {
+			return false;
+		}
 		int stufe = stufe(p, "_pickaxe");
 		return (stufe == 3 || stufe < 2 && Durchspielen.an && Durchspielen.zuenden(p) || stufe == 2 && Durchspielen.an && Durchspielen.ohneEisenpicke())
 				&& zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < (stufe == 2 ? 2 : 1)
