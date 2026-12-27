@@ -615,6 +615,9 @@ final class Stash {
 		}
 		BlockPos o = Haus.ort(m.mitte);
 		if (!p.blockPosition().closerThan(o, m.gross ? 34 : 24) || !p.level().isLoaded(o)) {
+			if (m.gross && Grossbau.neuAusruesten(mc, p, m, plan)) {
+				return true;
+			}
 			BlockPos hin = o.above(m.gross ? Grossbau.hoehe(m) : 1);
 			plan.add(new Object[] {"Zurück zur Base", (Runnable) () -> HolBot.geheZu(hin, 1.5, "zur Base")});
 			return true;

@@ -514,6 +514,28 @@ final class Grossbau {
 		planen(mc, p, m, plan);
 	}
 
+	/** Gestorben und alles weg: erst eine neue Spitzhacke, ein Schwert und Essen kaufen, dann zurück zur Baustelle. */
+	static boolean neuAusruesten(Minecraft mc, LocalPlayer p, Stash.Merk m, List<Object[]> plan) {
+		if (m.budget <= 0 || !Markt.da(mc) || HolBot.gesperrt(mc, "Einkaufen")) {
+			return false;
+		}
+		List<Einkauf.Wunsch> l = new ArrayList<>();
+		if (hackt(p) < 300 && !Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE)) {
+			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, m.budget * 0.1));
+		}
+		if (HolBot.stufe(p, "_sword") < 3 && HolBot.stufe(p, "_axe") < 3 && !Einkauf.NICHT_DA.contains(Items.IRON_SWORD)) {
+			l.add(new Einkauf.Wunsch(Items.IRON_SWORD, 1, m.budget * 0.02));
+		}
+		if (Griff.zaehlen(p, HolBot::istEssen) < 6 && !Einkauf.NICHT_DA.contains(Items.COOKED_BEEF)) {
+			l.add(new Einkauf.Wunsch(Items.COOKED_BEEF, 16, m.budget * 0.03));
+		}
+		if (l.isEmpty()) {
+			return false;
+		}
+		kaufen(plan, m, l);
+		return true;
+	}
+
 	private static void kaufen(List<Object[]> plan, Stash.Merk m, List<Einkauf.Wunsch> l) {
 		plan.add(new Object[] {"Einkaufen", (Runnable) () -> {
 			kaeufe++;
