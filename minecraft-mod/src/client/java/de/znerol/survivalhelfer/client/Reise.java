@@ -126,7 +126,7 @@ final class Reise {
 			Lernen.wege(gelernt);
 			gelernt.forEach((k, v) -> sperren.merge(k, v, Integer::sum));
 			GELERNT = gelernt.keySet();
-			this.lavaKosten = 2.5 * (1 + Lernen.gefahr("lava"));
+			this.lavaKosten = (level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? 6 : 2.5) * (1 + Lernen.gefahr("lava")); // ein Schritt daneben kostet dort fast immer das Leben
 			this.oberwelt = level.dimension() == net.minecraft.world.level.Level.OVERWORLD;
 			this.nether = level.dimension() == net.minecraft.world.level.Level.NETHER;
 		}

@@ -1781,6 +1781,12 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		if ((art == Art.ERZ || art == Art.SAMMELN || art == Art.HERSTELLEN || art == Art.SCHMELZEN) && phase != Phase.REISEN && phase != Phase.FLIEHEN && kampfTicks == 0
+				&& !behaelterOffen(mc) && !Reise.unterwegs() && LavaNot.abdichten(mc, p, level)) {
+			oben(p, "macht die Lava neben sich zu", ChatFormatting.AQUA);
+			unterbrochen = true;
+			return;
+		}
 		// In Lava: sofort heraus, alles andere ist egal
 		boolean imFeuer = imFeuer(p) && !Stellung.steht(p); // in der Deckung löscht er es
 		if (lavaRaus != null && !imFeuer && !p.isInLava() && (p.onGround() || --lavaZeit < 0)) {

@@ -103,6 +103,76 @@ final class LavaNot {
 		return beste;
 	}
 
+	private static BlockPos dicht;
+	private static int dichtZeit, dichtPause;
+
+	/** Lava direkt neben ihm (Fuß- oder Kopfhöhe): einen Block davor, bevor er dort steht und arbeitet. Eine Berührung kostet fast das ganze Leben. */
+	static boolean abdichten(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (dichtPause > 0) {
+			dichtPause--;
+			return false;
+		}
+		if (!p.onGround() || p.isInWater() || p.isInLava() || !Werkbank.hat(p, Werkbank::bauBlock)) {
+			return false;
+		}
+		BlockPos fuss = p.blockPosition();
+		if (dicht == null || !lava(level, dicht) || dicht.distManhattan(fuss) > 3) {
+			dicht = null;
+			dichtZeit = 0;
+			double b0 = 1.3; // nur, was er mit einem falschen Schritt berührt
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				for (int h = 0; h < 2; h++) {
+					BlockPos b = fuss.relative(d).above(h);
+					double weit = Math.abs(d.getStepX() != 0 ? b.getX() + 0.5 - p.getX() : b.getZ() + 0.5 - p.getZ()) + h * 0.1;
+					if (lava(level, b) && weit < b0) {
+						b0 = weit;
+						dicht = b;
+					}
+				}
+			}
+		}
+		if (dicht == null) {
+			return false;
+		}
+		Griff.eilig = true;
+		int r = Griff.setzen(mc, p, dicht, Werkbank::bauBlock);
+		Griff.eilig = false;
+		if (r == Griff.GEHT_NICHT || r == Griff.FEHLT || ++dichtZeit > 50) {
+			dicht = null;
+			dichtPause = 60;
+			return false;
+		}
+		return true;
+	}
+
+	/** Er brennt noch lange und hat kein Wasser dabei: Ist welches ganz nah, rennt er hin. */
+	private static boolean insWasser(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (nass == null) {
+			if (!p.isOnFire() || warLava < 20 * 6 || !p.onGround() || Werkbank.hat(p, s -> s.is(Items.WATER_BUCKET)) || level.dimension() == net.minecraft.world.level.Level.NETHER || warLava % 10 != 0) {
+				return false;
+			}
+			BlockPos f = p.blockPosition();
+			double b0 = 81;
+			for (BlockPos b : BlockPos.betweenClosed(f.offset(-8, -4, -8), f.offset(8, 3, 8))) {
+				if (level.getFluidState(b).is(FluidTags.WATER) && b.distSqr(f) < b0 && Sicht.sichtbar(level, p, b.below())) {
+					b0 = b.distSqr(f);
+					nass = b.immutable();
+				}
+			}
+			if (nass == null) {
+				return false;
+			}
+			Reise.zu(nass, 0.9);
+		}
+		if (!p.isOnFire() || p.isInWater() || warLava <= 0 || Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+			Reise.stopp();
+			nass = null;
+			return false;
+		}
+		return true;
+	}
+
+	private static BlockPos nass;
 	private static int loescht, warLava;
 	private static BlockPos wasser;
 
@@ -115,6 +185,9 @@ final class LavaNot {
 			return false;
 		}
 		warLava--;
+		if (wasser == null && insWasser(mc, p, level)) {
+			return true;
+		}
 		if (wasser == null) {
 			if (!p.isOnFire() || warLava <= 0 && p.getHealth() > 10 || !p.onGround() || p.isInWaterOrRain() || level.dimension() == net.minecraft.world.level.Level.NETHER
 					|| !Werkbank.hat(p, s -> s.is(Items.WATER_BUCKET)) || loescht > 60) {
