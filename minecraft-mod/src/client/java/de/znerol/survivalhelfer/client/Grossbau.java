@@ -1595,7 +1595,7 @@ final class Grossbau {
 
 	private static final class Arbeit implements HolBot.Schritt {
 		private final boolean graben;
-		private int ticks, pause, zielTicks, ruhig, steht, leer, seit, getan, wegFehler;
+		private int ticks, pause, zielTicks, ruhig, steht, leer, seit, getan, wegFehler, blind;
 		private Map<BlockPos, BlockState> offen = Map.of(), loch = Map.of();
 		private BlockPos grab, zuerst, fuer, hin;
 		private Ziel ziel;
@@ -1995,6 +1995,7 @@ final class Grossbau {
 			}
 			if (grab == null) {
 				zielTicks = 0;
+				blind = 0;
 				Vec3 a = p.getEyePosition();
 				Vec3 blick = p.getViewVector(1F); // was ungefähr vor ihm liegt, zuerst: das spart das Umdrehen
 				BlockPos notfalls = null;
@@ -2014,8 +2015,13 @@ final class Grossbau {
 				leer = 0;
 				HolBot.tastenLos(mc);
 				var fk = Sicht.fadenkreuz(p);
-				zeit[fk != null && fk.getBlockPos().equals(grab) ? 0 : fk != null && l.containsKey(fk.getBlockPos()) ? 1 : 2]++;
-				if (++zielTicks > 160 || Sicht.durch(mc, p, grab, 60F, l::containsKey) == Sicht.NICHT_ZU_SEHEN) {
+				int was = fk != null && fk.getBlockPos().equals(grab) ? 0 : fk != null && l.containsKey(fk.getBlockPos()) ? 1 : 2;
+				zeit[was]++;
+				blind = was == 2 ? blind + 1 : 0;
+				if (blind > 25) {
+					log("trifft {} nicht, davor {}", grab.subtract(mitte(m)).toShortString(), fk == null ? null : fk.getBlockPos().subtract(mitte(m)).toShortString());
+				}
+				if (++zielTicks > 160 || blind > 25 || Sicht.durch(mc, p, grab, 60F, l::containsKey) == Sicht.NICHT_ZU_SEHEN) {
 					nichtVon.computeIfAbsent(grab, x -> new HashSet<>()).add(stand(p));
 					grab = null;
 				}
