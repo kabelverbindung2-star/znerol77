@@ -59,24 +59,41 @@ final class Einkauf implements HolBot.Schritt {
 		return a != null ? a.einzeln() : g != null ? g : -1;
 	}
 
-	/** Beim Umsehen im Auktionshaus: wie viel es davon gab und was alles zusammen kostet. */
-	private record Lage(int stueck, double summe, boolean mehr) {
+	/** Beim Umsehen im Auktionshaus: alle Angebote {Stück, Preis je Stück}, das billigste zuerst. {@code mehr}: die Seite war voll. */
+	private record Lage(List<double[]> angebote, boolean mehr) {
+		/** Wucher zählt nicht als Angebot. */
+		int stueck() {
+			return (int) angebote.stream().filter(a -> a[1] <= angebote.get(0)[1] * 3).mapToDouble(a -> a[0]).sum();
+		}
+
+		/** Was ein Stück im Schnitt kostet, wenn er die billigsten nimmt, bis er {@code n} hat. */
+		double einzeln(double n) {
+			double hat = 0, summe = 0;
+			for (double[] a : angebote) {
+				if (hat >= n || a[1] > angebote.get(0)[1] * 3) {
+					break;
+				}
+				hat += a[0];
+				summe += a[0] * a[1];
+			}
+			return summe / hat;
+		}
 	}
 
 	private static final Map<Item, Lage> LAGE = new HashMap<>();
 
-	/** Was ein Stück im Schnitt kostet, wenn er {@code n} davon braucht, sonst -1. Das billigste Angebot allein täuscht. */
+	/** Was ein Stück im Schnitt kostet, wenn er {@code n} davon braucht, unbekannt = -1. Das billigste Angebot allein täuscht. */
 	static double mittel(Item i, double n) {
 		Angebot a = SHOP.get(i);
 		Lage l = LAGE.get(i);
-		double ah = l != null && l.stueck > 0 ? l.summe / l.stueck : GESEHEN.getOrDefault(i, -1.0);
+		double ah = l != null && !l.angebote.isEmpty() ? l.einzeln(Math.max(1, n)) : GESEHEN.getOrDefault(i, -1.0);
 		return a == null ? ah : ah < 0 ? a.einzeln() : Math.min(a.einzeln(), ah);
 	}
 
 	/** Gibt es davon ungefähr genug? Was er sich noch nicht angesehen hat, gilt als genug. */
 	static boolean genug(Item i, double n) {
 		Lage l = LAGE.get(i);
-		return SHOP.containsKey(i) || l == null || l.mehr || l.stueck >= n * 0.7;
+		return SHOP.containsKey(i) || l == null || l.mehr || l.stueck() >= n * 0.7;
 	}
 
 	/** Muss er sich dafür noch im Auktionshaus umsehen? */
@@ -381,20 +398,19 @@ final class Einkauf implements HolBot.Schritt {
 			andererWeg();
 			return;
 		}
-		int da = 0, angebote = 0;
-		double summe = 0;
+		List<double[]> angebote = new ArrayList<>();
 		for (Slot s : Markt.plaetze(p)) {
 			double preis = Markt.preis(s.getItem());
 			if (s.getItem().is(jetzt.item) && preis > 0) {
-				da += s.getItem().getCount();
-				summe += preis;
-				angebote++;
+				angebote.add(new double[] {s.getItem().getCount(), preis / s.getItem().getCount()});
 			}
 		}
-		LAGE.put(jetzt.item, new Lage(da, summe, angebote >= 40)); // volle Seite: dahinter gibt es noch mehr
+		angebote.sort(java.util.Comparator.comparingDouble(a -> a[1]));
+		Lage lage = new Lage(angebote, angebote.size() >= 40); // volle Seite: dahinter gibt es noch mehr
+		LAGE.put(jetzt.item, lage);
 		if (nurSchauen) {
-			log("umgesehen: {} mal {}, im Schnitt {}", da, jetzt.item, da == 0 ? -1 : Math.round(summe / da));
-			abhaken(da == 0);
+			log("umgesehen: {} mal {}, im Schnitt {}", lage.stueck(), jetzt.item, angebote.isEmpty() ? -1 : Math.round(lage.einzeln(500)));
+			abhaken(angebote.isEmpty());
 			return;
 		}
 		int n = fehlt(p, jetzt);
