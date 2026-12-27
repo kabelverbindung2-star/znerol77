@@ -61,6 +61,8 @@ final class Haus {
 	static final class Merk {
 		/** Mitte vom Boden (der Block, auf dem man steht). */
 		int[] mitte;
+		/** Wann er zuletzt den Auftrag bekam, hier zu bauen (für "baue weiter"). */
+		long zuletzt;
 		/** Wohin die Tür zeigt (0–3 wie {@link Direction#from2DDataValue}). */
 		int tuer;
 		int[] feld;
@@ -296,6 +298,12 @@ final class Haus {
 	private static BlockPos welt(Merk m, int x, int h, int z) {
 		Direction vor = tuer(m), rechts = vor.getCounterClockWise();
 		return ort(m.mitte).relative(rechts, x).relative(vor, z).above(h);
+	}
+
+	/** Gehört an diese Stelle im Haus ein Möbel (dann bleibt es stehen)? */
+	static boolean moebelPlatz(LocalPlayer p, BlockPos b) {
+		Merk m = merk(Minecraft.getInstance());
+		return m.mitte != null && MOEBEL.stream().anyMatch(t -> welt(m, t.x, t.h, t.z).equals(b) && t.da.test(p.level().getBlockState(b)));
 	}
 
 	private static boolean stein(BlockState s) {
@@ -886,6 +894,18 @@ final class Haus {
 		}
 	}
 
+	/** Wie viel Wolle fehlt noch? Für ein Bett braucht er drei von derselben Farbe. */
+	static int wolleFehlt(LocalPlayer p) {
+		int beste = 0;
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (s.is(ItemTags.WOOL)) {
+				beste = Math.max(beste, hat(p, x -> x.is(s.getItem())));
+			}
+		}
+		return Math.max(0, 3 - beste);
+	}
+
 	static boolean wolleNoetig() {
 		Merk m = merk(Minecraft.getInstance());
 		return m == null || !m.start;
@@ -990,7 +1010,17 @@ final class Haus {
 				HolBot.tastenLos(mc);
 				return "Bücherregale: " + regale(m, p) + " von " + REGALE.size() + ".";
 			}
-			if (!hin(mc, p, welt(m, sx, 1, sz), 0.45)) {
+			BlockPos stand = welt(m, sx, 1, sz);
+			if (!HolBot.frei(level, stand)) {
+				// Da steht etwas im Weg (z. B. ein Ofen): von der nächsten freien Stelle im Zimmer aus
+				for (int[] a : new int[][] {{sx, -1}, {sx, 1}, {0, 0}, {0, -1}, {0, 1}, {sx, -2}}) {
+					if (!(was == BODEN && a[0] == jetzt[0] && a[1] == jetzt[2]) && HolBot.frei(level, welt(m, a[0], 1, a[1]))) {
+						stand = welt(m, a[0], 1, a[1]);
+						break;
+					}
+				}
+			}
+			if (!hin(mc, p, stand, 0.45)) {
 				return null;
 			}
 			BlockState s = level.getBlockState(ziel);
@@ -1689,7 +1719,7 @@ final class Haus {
 
 	/** Nachts im eigenen Bett schlafen. Klappt es nicht (Monster, andere Spieler wach), geht es nach einer Weile weiter. */
 	private static final class Schlafen implements HolBot.Schritt {
-		private int ticks, versuche;
+		private int ticks, versuche, lag;
 		private long zuletzt;
 
 		@Override
@@ -1697,12 +1727,13 @@ final class Haus {
 			Merk m = merk(mc);
 			// Solange er im Bett liegt (das Schlaf-Fenster ist offen), ruht der Bot: daran merkt er, dass er geschlafen hat
 			long jetzt = p.tickCount;
-			boolean geruht = versuche > 0 && jetzt - zuletzt > 60;
+			boolean geruht = versuche > 0 && jetzt - zuletzt > 60 || lag > 60;
 			zuletzt = jetzt;
 			if (p.isSleeping()) {
+				lag++;
 				return null;
 			}
-			if (geruht) {
+			if (geruht || lag > 0 && !schlafenszeit(p)) {
 				return schlafenszeit(p) ? "!Die Nacht ging nicht vorbei." : "Ausgeschlafen.";
 			}
 			if (++ticks > 20 * 90 || versuche > 6) {
@@ -2050,7 +2081,14 @@ final class Haus {
 	}
 
 	/** Zur Mitte einer Zelle gehen und genau dort stehen bleiben. true = da. */
-	static boolean hin(Minecraft mc, LocalPlayer p, BlockPos zelle, double genau) {
+	static boolean hin(Minecraft mc, LocalPlayer p, BlockPos wohin, double genau) {
+		BlockPos zelle = wohin;
+		if (!wohin.equals(p.blockPosition()) && wohin.closerThan(p.blockPosition(), 12) && !HolBot.frei(p.level(), wohin)) {
+			// Genau da steht etwas (Ofen, Kiste, Werkbank): dann eben direkt daneben
+			zelle = java.util.stream.Stream.of(wohin.north(), wohin.south(), wohin.west(), wohin.east(), wohin.north().west(), wohin.north().east(), wohin.south().west(), wohin.south().east())
+					.filter(b -> HolBot.frei(p.level(), b) && !HolBot.frei(p.level(), b.below())).findFirst().orElse(wohin);
+		}
+		BlockPos ziel = zelle;
 		Vec3 z = Vec3.atBottomCenterOf(zelle);
 		double weg = z.subtract(p.position()).horizontalDistance(), hoch = Math.abs(p.getY() - zelle.getY());
 		if (weg < genau && hoch < 0.6) {
@@ -2075,7 +2113,7 @@ final class Haus {
 		if (p.onGround() && !Reise.unterwegs() && !HolBot.frei(p.level(), p.blockPosition())) {
 			// Er steht auf einem Möbel (Zaubertisch, Bett, Kiste): von da findet die Wegsuche nichts, also erst herunter
 			for (net.minecraft.core.Direction d : java.util.Arrays.stream(net.minecraft.core.Direction.Plane.HORIZONTAL.stream().toArray(net.minecraft.core.Direction[]::new))
-					.sorted(java.util.Comparator.comparingDouble(d -> p.blockPosition().relative(d).distSqr(zelle))).toList()) {
+					.sorted(java.util.Comparator.comparingDouble(d -> p.blockPosition().relative(d).distSqr(ziel))).toList()) {
 				BlockPos n = p.blockPosition().relative(d);
 				if (HolBot.frei(p.level(), n) && HolBot.frei(p.level(), n.above())) {
 					HolBot.gehe(mc, p, Vec3.atBottomCenterOf(n), false);

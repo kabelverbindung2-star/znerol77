@@ -100,6 +100,14 @@ final class Notizen {
 		neu = true;
 	}
 
+	/** Ein Dorf merken, wenn in der Nähe noch keins gemerkt ist (die Glocke ist genauer als ein Bewohner). */
+	static void dorf(Minecraft mc, BlockPos b) {
+		String welt = mc.level.dimension().identifier().toString();
+		if (orte(mc).stream().noneMatch(o -> o.was.equals(DORF) && o.welt.equals(welt) && o.pos().closerThan(b, 110))) {
+			merken(mc, DORF, b);
+		}
+	}
+
 	/** Läuft mit, solange der Bot arbeitet. */
 	static void tick(Minecraft mc, LocalPlayer p) {
 		if (p.tickCount % (p.isFallFlying() ? 40 : 100) != 37 || mc.level == null) {
@@ -112,6 +120,11 @@ final class Notizen {
 		List<Entity> tiere = level.getEntities(p, p.getBoundingBox().inflate(56, 24, 56), e -> HolBot.schlachtbar(e) && Gesehen.wesen(p, e));
 		if (tiere.size() >= 2) {
 			merken(mc, TIERE, tiere.get(0).blockPosition());
+		}
+		// Dorfbewohner gesehen: da ist ein Dorf, auch wenn er die Glocke nicht sieht
+		List<Entity> leute = level.getEntities(p, p.getBoundingBox().inflate(64, 24, 64), e -> e instanceof net.minecraft.world.entity.npc.villager.Villager && e.isAlive() && Gesehen.wesen(p, e));
+		if (leute.size() >= 2) {
+			dorf(mc, leute.get(0).blockPosition());
 		}
 		// Stimmt nicht mehr: streichen
 		String welt = level.dimension().identifier().toString();
@@ -137,12 +150,17 @@ final class Notizen {
 
 	/** Der nächste gemerkte Ort dieser Arten, höchstens so weit weg (oder null). */
 	static Ort naechster(Minecraft mc, LocalPlayer p, double weit, java.util.function.Predicate<String> was) {
+		return naechster(mc, p, weit, was, false);
+	}
+
+	/** {@code nah}: auch, wenn er schon fast davor steht. */
+	static Ort naechster(Minecraft mc, LocalPlayer p, double weit, java.util.function.Predicate<String> was, boolean nah) {
 		Ort beste = null;
 		double d = weit * weit;
 		String welt = mc.level.dimension().identifier().toString();
 		for (Ort o : orte(mc)) {
 			double e = o.pos().distSqr(p.blockPosition());
-			if (o.welt.equals(welt) && was.test(o.was) && e < d && e > 40 * 40) {
+			if (o.welt.equals(welt) && was.test(o.was) && e < d && (e > 40 * 40 || nah)) {
 				d = e;
 				beste = o;
 			}

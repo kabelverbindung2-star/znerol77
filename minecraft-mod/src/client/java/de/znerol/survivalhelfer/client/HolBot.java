@@ -392,6 +392,8 @@ final class HolBot {
 			}
 			fortschritt = true;
 			Haus.an = true;
+			Haus.merk(mc).zuletzt = System.currentTimeMillis();
+			Haus.speichern();
 			Haus.feldLaeufe = 0;
 			Haus.beetLaeufe = 0;
 			hausFehler = 0;
@@ -931,6 +933,11 @@ final class HolBot {
 		beginnen();
 	}
 
+	/** So viel Kohle reicht: sechs Stück schmelzen 48 Eisen. Fürs Haus und Durchspielen mehr, wegen der Fackeln. */
+	private static int kohleGenug() {
+		return Haus.an || Stash.an ? 32 : Durchspielen.an && !Durchspielen.nurNoetig() ? 16 : 6;
+	}
+
 	/** Kohle nimmt er beim Graben nebenbei mit (zählt nicht zum Ziel), im Durchspielen-Modus auch Eisen auf Vorrat. */
 	private static boolean nebenbeiErz(BlockState s) {
 		LocalPlayer p = Minecraft.getInstance().player;
@@ -945,7 +952,7 @@ final class HolBot {
 				&& zaehlen(p, x -> x.is(Items.RAW_GOLD) || x.is(Items.GOLD_INGOT)) < 4 && !Werkbank.hat(p, x -> x.is(Items.GOLDEN_BOOTS))) {
 			return true;
 		}
-		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) < 32;
+		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) + serie < kohleGenug();
 	}
 
 	/** Kohle zum Schmelzen, wenn er schon unten ist. */
@@ -1857,8 +1864,9 @@ final class HolBot {
 		// Großer Hunger und nichts zu essen dabei: Arbeit unterbrechen und zuerst Essen holen (ohne Sprint ist es gefährlich)
 		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
 				&& !fortSchritt.startsWith("Essen") && !fortSchritt.equals("Brot backen") // ist schon dabei
-				&& p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
-			melden("Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen.", false);
+				&& (p.getFoodData().getFoodLevel() <= 6 || art == Art.ERZ && !Durchspielen.nurNoetig() && p.getHealth() <= 10 && p.getFoodData().getFoodLevel() < 18) // ohne Essen heilt er nicht mehr: so nicht weiter in die Höhle
+				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
+			melden(p.getFoodData().getFoodLevel() <= 6 ? "Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen." : "Ich habe wenig Leben und nichts zu essen. Ich hole zuerst Essen, dann geht es weiter.", false);
 			stoppen(mc, null);
 			weiterIn = 20;
 			return;
@@ -2039,6 +2047,11 @@ final class HolBot {
 		schwach |= beschuss;
 		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
 		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
+		// Schützen direkt vor ihm: Weglaufen bringt nur Pfeile in den Rücken. Zu Ende schlagen, sie halten vier Hiebe aus
+		if (schwach && starke < 2 && wuerfel < 2 && modus == 3 && bewaffnet && !hexe && monster != null && nah < 3.2 && p.getHealth() > 4 && level.dimension() != net.minecraft.world.level.Level.NETHER
+				&& monster instanceof net.minecraft.world.entity.monster.RangedAttackMob && schiesst(monster) && BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) != null) {
+			schwach = false;
+		}
 		boolean pulk = modus == 3 && !basenLauf && monster != null && nah < 10 && !monsterJagd && !spielerJagd && Mauer.pulk(p);
 		schwach |= pulk;
 		// Vergiftet: das Gift nimmt noch viele Herzen, da darf kein Monster dazukommen. Früh eingraben und auskurieren
@@ -2267,6 +2280,10 @@ final class HolBot {
 			Durchspielen.jagdReicht = true;
 			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
 			return;
+		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && schildZuerst(p) && unterErde(p) && !monsterNah(p)) {
+			fertig(mc, "Das erste Eisen. Damit baue ich mir einen Schild, dann geht es weiter.");
+		} else if (art == Art.JAGEN && Haus.an && Haus.nurSchafe && erlegt >= jagdZiel && jagdZiel < 10 && phase == Phase.SUCHEN && Haus.wolleFehlt(p) > 0) {
+			jagdZiel = Math.min(10, erlegt + Haus.wolleFehlt(p)); // verschiedene Farben: gleich hier weiter, nicht erst heim und noch einmal los
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
 			fertig(mc, spielerJagd ? "Fertig: " + erlegt + "x gegen Spieler gewonnen." : monsterJagd ? "Fertig: " + erlegt + " Monster getötet." : "Fertig: " + tiere(erlegt) + " gejagt und das Essen eingesammelt.");
 			return;
@@ -2936,7 +2953,7 @@ final class HolBot {
 		if (!eisen && Durchspielen.an && fehlt.stream().anyMatch(t -> t.item() == Items.DIAMOND_PICKAXE)) {
 			fehlt.removeIf(t -> t.item() != Items.DIAMOND_PICKAXE);
 		}
-		if (eisen && Ziel.brauche(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
+		if (eisen && (Ziel.brauche(Items.SHIELD) || schildZuerst(p)) && !Werkbank.hat(p, s -> s.is(Items.SHIELD)) && !p.getOffhandItem().is(Items.SHIELD)) {
 			fehlt.add(schildZuerst(p) ? 0 : Math.min(fehlt.size(), 1), new Teil(Items.SHIELD, 1));
 		}
 		if (eisen && Ziel.brauche(Items.BUCKET) && !Werkbank.hat(p, s -> s.is(Items.BUCKET) || s.is(Items.WATER_BUCKET))) {
@@ -3016,6 +3033,9 @@ final class HolBot {
 			stein = soll; // hier ist überall Stein: acht Stück abbauen dauert fünf Sekunden, ein zweiter Ofen spart eine Minute
 		}
 		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
+		if (Haus.an && da > 0 && zaehlen(p, Ofen::schmelzbar) < 14) {
+			mehr = 0; // für die paar Sachen reicht der Ofen im Haus, ein zweiter steht nur im Weg
+		}
 		CraftPlan.Wunsch bretter = Ofen.bretter(p);
 		if (mehr <= 0 && bretter == null) {
 			schmelzenStarten();
@@ -3790,7 +3810,8 @@ final class HolBot {
 	private static boolean hoehleDran;
 
 	private static boolean schildZuerst(LocalPlayer p) {
-		return Durchspielen.an && !Durchspielen.nurNoetig() && pech > Tempo.geduld(sammelName, 20 * 60 * 2) && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
+		// Ohne Rüstung hält er in einer Höhle zwei Skelette nicht aus: der Schild kostet eine halbe Minute und ein Eisen
+		return !Durchspielen.nurNoetig() && !Stufen.voll() && !Haus.an && !Stash.an && !p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))
 				&& zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT)) > 0 && Werkbank.hat(p, Ofen::brennstoff)
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 8;
 	}
@@ -4712,7 +4733,7 @@ final class HolBot {
 			hoehleDran = false;
 		} else if (++pech > Tempo.geduld(sammelName, 20 * 60 * 3) && !hoehleDran && art == Art.ERZ && hoehlenBereit(p)) {
 			hoehleDran = true;
-			melden("Hier ist kaum Eisen. Mit Schild und Schwert traue ich mich jetzt in eine Höhle.", false);
+			melden("Hier ist kaum Eisen. Ich gehe jetzt in eine Höhle.", false);
 			hoehlenLeer = 0;
 			hoehlenPlan = null;
 			Sicht.loslassen(mc);
@@ -4724,7 +4745,7 @@ final class HolBot {
 		if (ohne && art == Art.ERZ && pech % 60 == 0 && schildZuerst(p)) {
 			Sicht.loslassen(mc);
 			tastenLos(mc);
-			fertig(mc, "Hier ist kaum Eisen. Ich baue mir zuerst einen Schild, dann schaue ich in die Höhlen.");
+			fertig(mc, "Ich baue mir zuerst einen Schild, dann schaue ich in die Höhlen.");
 			return;
 		}
 		Graben.vorsichtig = ohne && !hoehlenBereit(p);

@@ -261,7 +261,7 @@ final class Ofen {
 			Werkbank.SCHLECHT.clear();
 			OEFEN.put(ort, 0);
 			KENNT.add(ort);
-			if (!Haus.an && !Stash.an) {
+			if (Haus.an ? !Haus.moebelPlatz(p, ort) : !Stash.an) {
 				SEINE.add(ort);
 			}
 			unten = null;

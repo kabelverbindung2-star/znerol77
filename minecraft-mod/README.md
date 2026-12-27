@@ -114,6 +114,8 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.86.1: **Neu in 1.86.1:** Der Hol-Bot kommt mit ganzen Monstergruppen klar: Er weicht zurück, bis der Schlag geladen ist, und haut dann alle zusammen weg. Direkt vor Skeletten kämpft er zu Ende. Ohne Cheats baut er sich aus dem ersten Eisen einen Schild.
+Er merkt sich Dörfer und baut die Base oben gleich daneben. `!baue weiter` geht da weiter, wo er zuletzt gebaut hat. Schlafen, Tür, Fenster und Bett gehen jetzt auch, wenn etwas im Weg steht, und er stellt keinen zweiten Ofen mehr ins Zimmer.
   - **Neu in 1.86.0: **Der Hol-Bot merkt sich Sachen.** Er vergisst seinen Ofen nicht mehr, holt alles heraus und nimmt den Ofen wieder mit. Bewegst du die Maus oder klickst du, hält er an.
     - Holz, Stein und Erz baut er am Stück ab und sammelt danach alles ein. Er macht nur noch das Werkzeug, das er braucht, und bleibt unten, wenn er unten ist.
     - "Voll Cheats" macht ihn nicht mehr schneller. Er weiß nur, wo Eisen und Diamanten liegen, und gräbt sich auf dem kürzesten Weg hin.

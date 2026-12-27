@@ -482,10 +482,22 @@ final class BotKampf {
 		if (zuendet) {
 			vor = false;
 		}
+		boolean gruppe = false;
 		// Eine ganze Gruppe: nicht hineinlaufen, sie kommt von selbst. Im engen Gang stehen bleiben, da kann immer nur einer heran
 		if (!creeper && p.level().getEntities(p, p.getBoundingBox().inflate(8, 3, 8), x -> x.isAlive() && nahkaempfer(x)).size() >= 3) {
-			vor = false;
-			zurueck = Mauer.eng(p) ? arm < 1.6 && rest > 3 : arm < 3.6;
+			if (Mauer.eng(p)) {
+				vor = false;
+				zurueck = arm < 1.6 && rest > 3;
+			} else {
+				// Im Takt: zurück, bis der Schlag geladen ist, dann stehen und zuhauen. Ohne Sprint gibt es den Rundumschlag, der alle wegstößt
+				double engste = arm;
+				for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(4), x -> x.isAlive() && nahkaempfer(x))) {
+					engste = Math.min(engste, Math.sqrt(e.getBoundingBox().distanceToSqr(p.getEyePosition())));
+				}
+				zurueck = engste < 3.2 && rest > 3 || engste < 1.4;
+				vor = !zurueck && arm > 2.9 && rest < 3;
+				gruppe = true;
+			}
 		}
 		// Zweiter Gegner von der Seite: von ihm weg
 		boolean l = false, r = false;
@@ -530,7 +542,7 @@ final class BotKampf {
 			mc.options.keyLeft.setDown(l && !r);
 			mc.options.keyRight.setDown(r && !l);
 		}
-		mc.options.keySprint.setDown(vor && p.getFoodData().getFoodLevel() > 6);
+		mc.options.keySprint.setDown(vor && !gruppe && p.getFoodData().getFoodLevel() > 6);
 		mc.options.keyJump.setDown(p.isInWater() || p.onGround() && p.horizontalCollision && (vor || zurueck) && Lage.stufeVor(p, vor ? hin : hin.scale(-1)));
 		Rand.weg(mc, p, ziel, d);
 	}

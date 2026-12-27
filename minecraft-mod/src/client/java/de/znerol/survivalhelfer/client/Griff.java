@@ -224,7 +224,9 @@ final class Griff {
 			return ticks > 30 ? GEHT_NICHT : LAEUFT;
 		}
 		if (d == null) {
-			wo = wo.lerp(Vec3.atCenterOf(b), 0.15);
+			// Zur Mitte von dem, was man sieht: Eine offene Tür ist nur ein dünnes Blatt am Rand, zur Blockmitte hin zielte er daneben
+			var form = p.level().getBlockState(b).getShape(p.level(), b);
+			wo = wo.lerp(form.isEmpty() ? Vec3.atCenterOf(b) : form.bounds().getCenter().add(b.getX(), b.getY(), b.getZ()), 0.15);
 		}
 		Mensch.schauen(p, wo, 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);

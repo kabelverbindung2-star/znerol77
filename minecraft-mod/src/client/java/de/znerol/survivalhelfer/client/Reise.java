@@ -246,9 +246,12 @@ final class Reise {
 			grabMal = Reise.grabMal * grabenTeurer;
 			schluessel.clear();
 			suchen();
-			if (!ganz && !weg1.isEmpty() && (weg.isEmpty() || kostet1 + rest(weg1) * 3 <= kostet + rest(weg) * 3)) {
+			// Auch wenn der neue Weg ganz ankommt: hundert Blöcke Tunnel dauern viel länger, als erst ein Stück oben zu laufen
+			boolean tunnel = ganz && !weg1.isEmpty() && ziel.rest(start.getX(), start.getY(), start.getZ()) - rest(weg1) > 12 && kostet1 + rest(weg1) * 5 < kostet;
+			if (tunnel || !ganz && !weg1.isEmpty() && (weg.isEmpty() || kostet1 + rest(weg1) * 3 <= kostet + rest(weg) * 3)) {
 				weg = weg1;
 				kostet = kostet1;
+				ganz = false;
 			}
 			grabMal = vorher;
 			knoten += knoten1;
@@ -285,8 +288,8 @@ final class Reise {
 			schluessel.add(s);
 			double startRest = ziel.rest(start.getX(), start.getY(), start.getZ());
 			offen.add(new double[] {startRest, 0, 0});
-			long bester = s;
-			double besterWert = Double.MAX_VALUE;
+			long bester = s, naechster = s;
+			double besterWert = Double.MAX_VALUE, nah = Double.MAX_VALUE;
 			long ende = System.currentTimeMillis() + (gewicht == 1 ? 3000 : 2000);
 			while (!offen.isEmpty() && knoten < GRENZE && !abbrechen) {
 				double[] kopf = offen.poll();
@@ -312,7 +315,15 @@ final class Reise {
 					besterWert = wert;
 					bester = jetzt;
 				}
+				wert = ziel.rest(x, y, z) + g * 0.005 + (art(x, y + 1, z).typ == WASSER ? 40 : 0);
+				if (wert < nah) {
+					nah = wert;
+					naechster = jetzt;
+				}
 				nachbarn(jetzt, g, x, y, z);
+			}
+			if (!ganz && startRest - ziel.rest(BlockPos.getX(bester), BlockPos.getY(bester), BlockPos.getZ(bester)) < 4) {
+				bester = naechster; // hartes Gestein ringsum: jeder Schritt kostet mehr, als er näher bringt. Trotzdem hin, sonst steht er hier für immer
 			}
 			if (abbrechen || !ganz && startRest - ziel.rest(BlockPos.getX(bester), BlockPos.getY(bester), BlockPos.getZ(bester)) < 4) {
 				return;

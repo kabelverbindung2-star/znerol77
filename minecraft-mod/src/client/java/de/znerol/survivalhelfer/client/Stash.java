@@ -61,6 +61,8 @@ final class Stash {
 		String art = "einfach";
 		/** Bodenblock in der Mitte. */
 		int[] mitte;
+		/** Wann er zuletzt den Auftrag bekam, hier zu bauen (für "baue weiter"). */
+		long zuletzt;
 		/** So viel darf er noch ausgeben, -1 = weiß er noch nicht. */
 		double budget = -1;
 		boolean eingeteilt;
@@ -168,8 +170,14 @@ final class Stash {
 			BlockPos o = Haus.ort(merk(mc).mitte);
 			return o == null ? "Ich habe hier noch keine Base gebaut." : "Die Base ist bei " + o.getX() + " / " + (o.getY() + 1) + " / " + o.getZ() + (merk(mc).fertig ? "." : " (noch nicht fertig).");
 		}
-		boolean weiter = s.matches("(bau|baue|bitte|die|base|mach|mache|am|an|der|jetzt|weiter ?)*\\b(weiterbauen|weiterbaun)|(jetzt |bitte )?(bau|baue|mach|mache)( bitte| jetzt)? weiter( bauen| damit)?")
-				&& merk(mc).weit && !merk(mc).fertig;
+		boolean weiter = s.matches("(bau|baue|bitte|die|base|mach|mache|am|an|der|jetzt|weiter ?)*\\b(weiterbauen|weiterbaun)|(jetzt |bitte )?(bau|baue|mach|mache)( bitte| jetzt)? weiter( bauen| damit)?");
+		if (weiter && mc.player != null && !mc.player.isCreative() && Haus.merk(mc).mitte != null && Erlaubt.hier(mc)
+				&& (Haus.merk(mc).zuletzt > merk(mc).zuletzt || !merk(mc).weit || merk(mc).fertig)) {
+			// Zuletzt am Haus oben gebaut: da geht es weiter, nicht an der alten Base unter der Erde
+			String a = HolBot.starten(mc, "haus besser");
+			return a.startsWith("Modus") ? "Ich baue an deiner Base oben auf dem Land weiter. Stoppen: !hol stop" : a;
+		}
+		weiter &= merk(mc).weit && !merk(mc).fertig;
 		if (!weiter && (!s.matches(".*\\b(bau|baue|bauen|bau'|mach|mache|errichte|bastel|bastle)\\b.*") && !s.matches("(base|stash|versteck|bunker) .*") || !s.matches(".*\\b(base|basis|stash|versteck|bunker|geheimbase|geheimversteck)\\b.*")
 				|| s.matches(".*\\b(such|suche|suchen|finde|finden|plündern)\\b.*"))) {
 			return null;
@@ -186,6 +194,18 @@ final class Stash {
 		}
 		Merk m = merk(mc);
 		if (oben && !weiter && !(m.weit && !m.fertig && !s.matches(OBEN))) {
+			if (Haus.merk(mc).mitte == null && (s.matches(".*\\b(d[oö]rf\\w*|villages?)\\b.*") || dorfHier(mc))) {
+				// Neben einem Dorf ist das Essen geregelt (Felder, Heu) und es gibt Händler
+				for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+					if (e instanceof net.minecraft.world.entity.npc.villager.Villager && e.isAlive() && e.distanceTo(mc.player) < 80) {
+						Notizen.dorf(mc, e.blockPosition()); // gleich merken: bis er das Werkzeug hat, ist er längst woanders
+						break;
+					}
+				}
+				String a = HolBot.starten(mc, "haus dorf");
+				return a.startsWith("Modus") ? "Ich baue deine Base oben neben das Dorf, da gibt es immer etwas zu essen. Die Häuser der Dorfbewohner lasse ich ganz. Danach sag \"baue weiter\", dann mache ich sie "
+						+ "größer und schöner. Stoppen: !hol stop" : a;
+			}
 			String a = HolBot.starten(mc, "haus besser");
 			return a.startsWith("Modus") ? "Ich baue deine Base oben auf dem Land: ein Haus mit Kisten, Öfen und Feld, danach mache ich es Stück für Stück größer und schöner. "
 					+ "Lieber versteckt? Sag: !baue eine Base unter der Erde. Stoppen: !hol stop" : a;
@@ -218,6 +238,7 @@ final class Stash {
 			boolean klein = s.matches(".*\\b(klein\\w*|einfach\\w*|schnell\\w*)\\b.*") || stunden > 0 && stunden < 2;
 			m.gross = !klein && (Markt.da(mc) && s.matches(".*\\bstash\\b.*") || s.matches(".*\\b(groß\\w*|riesig\\w*|riesen\\w*|mega\\w*|teuer\\w*|teure\\w*)\\b.*") || stunden >= 2);
 		}
+		m.zuletzt = System.currentTimeMillis();
 		speichern();
 		Grossbau.neu();
 		umgesehen = false;
@@ -253,6 +274,18 @@ final class Stash {
 	private static final String UNTEN = ".*\\b(unter|unterirdisch\\w*|tief\\w*|in der erde|versteckt\\w*|geheim\\w*|bunker|versteck)\\b.*";
 
 	/** Oben auf dem Land oder versteckt unter der Erde? Was du sagst, gilt. Sagst du nichts: in deiner eigenen Welt oben, auf Servern unten. */
+	/** Sieht er hier gerade ein Dorf (mindestens zwei Dorfbewohner) oder hat er sich in der Nähe eins gemerkt? */
+	private static boolean dorfHier(Minecraft mc) {
+		if (mc.level.dimension() == net.minecraft.world.level.Level.OVERWORLD && Notizen.naechster(mc, mc.player, 250, Notizen.DORF::equals, true) != null) {
+			return true;
+		}
+		int n = 0;
+		for (net.minecraft.world.entity.Entity e : mc.level.entitiesForRendering()) {
+			n += e instanceof net.minecraft.world.entity.npc.villager.Villager && e.isAlive() && e.distanceTo(mc.player) < 80 ? 1 : 0;
+		}
+		return n >= 2;
+	}
+
 	static boolean oben(Minecraft mc, String s) {
 		return s.matches(OBEN) || !s.matches(UNTEN) && Erlaubt.eigeneWelt(mc);
 	}

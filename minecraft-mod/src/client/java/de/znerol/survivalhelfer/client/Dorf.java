@@ -123,6 +123,8 @@ final class Dorf {
 	/** Umherlaufen, bis irgendwo eine Glocke steht. */
 	static final class Suchen extends Durchspielen.Basis {
 		private BlockPos ziel;
+		private Notizen.Ort bekannt;
+		private boolean gefragt;
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
@@ -130,6 +132,14 @@ final class Dorf {
 			if (ticks > 20 * 60 * 25) {
 				Reise.stopp();
 				return "!Ich finde hier kein Dorf.";
+			}
+			if (!gefragt) {
+				gefragt = true;
+				bekannt = Notizen.naechster(mc, p, 1500, Notizen.DORF::equals, true);
+				if (bekannt != null) {
+					ziel = bekannt.pos();
+					HolBot.melden("Ich kenne hier ein Dorf, " + (int) Math.sqrt(ziel.distToCenterSqr(p.position())) + " Blöcke entfernt. Da gehe ich hin.", false);
+				}
 			}
 			if (ziel != null) {
 				was = "geht zum Dorf";
@@ -144,6 +154,18 @@ final class Dorf {
 				if (r == Reise.Stand.KEIN_WEG && !p.blockPosition().closerThan(ziel, 50)) {
 					ziel = null; // hier kommt er nicht hin, weitersuchen
 					return null;
+				}
+				if (bekannt != null) {
+					// Steht das gemerkte Dorf noch? Die Glocke ist die Mitte, sonst da, wo er die Bewohner gesehen hat
+					BlockPos glocke = Griff.sofort(p, 5, 1, s -> s.is(Blocks.BELL), (w, b) -> true).stream().findFirst().orElse(null);
+					if (glocke != null && glocke.closerThan(ziel, 110)) {
+						ziel = glocke;
+					} else if (bewohner(level, ziel) == 0) {
+						Notizen.streichen(mc, bekannt);
+						bekannt = null;
+						ziel = null;
+						return null; // da ist nichts mehr, weitersuchen
+					}
 				}
 				Haus.Merk m = Haus.merk(mc);
 				m.dorf = new int[] {ziel.getX(), ziel.getY(), ziel.getZ()};
