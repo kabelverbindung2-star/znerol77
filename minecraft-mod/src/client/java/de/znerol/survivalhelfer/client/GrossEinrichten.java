@@ -263,6 +263,17 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (imSchacht(p) && rausAusSchacht(mc, p, level)) {
 			return null;
 		}
+		if (ticks % 20 == 0) {
+			// Unter der Treppe kann eine Höhle sein: Liegt er da unten, kommt er an nichts mehr heran
+			unten = !imSchacht(p) && Grossbau.abgeschnitten(level, Stash.merk(mc), p) ? unten + 1 : 0;
+			if (unten >= 4) {
+				HolBot.tastenLos(mc);
+				mc.options.keyShift.setDown(false);
+				Sicht.loslassen(mc);
+				log("in eine Höhle gefallen bei {}", p.blockPosition().subtract(o).toShortString());
+				return "Ich bin in eine Höhle gefallen, ich gehe zurück.";
+			}
+		}
 		if (dran("perle", 15)) {
 			if (perle(mc, p, level, perleAus |= um("perle", 15))) {
 				return null;
@@ -291,6 +302,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 	}
 
 	private final Set<String> erledigt = new HashSet<>();
+	private int unten;
+	private static int nochmal;
 
 	private final Map<String, Integer> zeit = new HashMap<>();
 
@@ -319,6 +332,11 @@ final class GrossEinrichten implements HolBot.Schritt {
 		HolBot.tastenLos(mc);
 		mc.options.keyShift.setDown(false);
 		Sicht.loslassen(mc);
+		if (!probleme.isEmpty() && nochmal++ < 2) {
+			log("Einrichten nach {} s, noch einmal wegen: {}", ticks / 20, probleme);
+			return "Ein paar Sachen fehlen noch, ich versuche es noch einmal.";
+		}
+		nochmal = 0;
 		Stash.merk(mc).eingerichtet = true;
 		// Ehrlich sagen, was fehlt (einzelne Stellen nur als Zahl)
 		List<String> namen = new ArrayList<>(probleme.stream().filter(s -> !Character.isDigit(s.charAt(0)) && s.charAt(0) != '-').toList());
@@ -397,7 +415,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		for (int z = -2; z <= 5; z++) {
 			for (int h = -4; h <= 0; h++) {
 				BlockPos b = w(8, h, z);
-				if (h < stufe(z, f) && h >= (z <= 2 ? -4 : z - 6) && leer(level, b) && ziel(b)) {
+				if (h < stufe(z, f) && h >= (z <= 2 ? -4 : z - 6) && leer(level, b) && leer(level, b.above()) && ziel(b)) { // ist es darüber zu, kommt er noch nicht hin
 					boden(mc, p, level, b, h == 0);
 					return true;
 				}

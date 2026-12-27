@@ -305,6 +305,18 @@ final class Grossbau {
 	}
 
 	private static final String ZURUECK = "Zurück in die Halle";
+	private static int rettungen;
+
+	/** Steht er unter dem Hallenboden, ohne Weg hinauf (in einer Höhle, in einem Loch)? */
+	static boolean abgeschnitten(ClientLevel level, Stash.Merk m, LocalPlayer p) {
+		if (!p.onGround() || p.getY() > mitte(m).getY() + 0.9) {
+			return false;
+		}
+		return umgebung(level, m, p.blockPosition()).keySet().stream().noneMatch(s -> {
+			BlockPos r = s.subtract(mitte(m));
+			return r.getY() >= 1 && Math.abs(r.getX()) < 6;
+		});
+	}
 
 	private static boolean draussen(ClientLevel level, Stash.Merk m, BlockPos b) {
 		BlockPos r = b.subtract(mitte(m));
@@ -362,11 +374,15 @@ final class Grossbau {
 			grabFehler = 0;
 			versucht.clear();
 		}
-		if (!m.eingerichtet && draussen(level, m, p.blockPosition()) && !HolBot.gesperrt(mc, ZURUECK)) {
+		if (!m.eingerichtet && (draussen(level, m, p.blockPosition()) || m.band >= BAND.length && abgeschnitten(level, m, p)) && !HolBot.gesperrt(mc, ZURUECK)) {
 			// Beim Kämpfen oder Weglaufen in eine Höhle nebenan geraten
 			BlockPos hin = standplatz(level, m, p.blockPosition());
 			if (hin != null) {
 				log("ist draußen bei {}, geht zurück nach {}", p.blockPosition().subtract(mitte(m)).toShortString(), hin.subtract(mitte(m)).toShortString());
+				if (m.band >= BAND.length && rettungen++ < 3) {
+					m.band = BAND.length - 1; // auf dem Weg hinauf geht etwas kaputt: danach noch einmal nachsehen
+					Stash.speichern();
+				}
 				plan.add(new Object[] {ZURUECK, (Runnable) () -> HolBot.geheZu(hin, 1.2, "zurück in die Halle")});
 				return;
 			}
