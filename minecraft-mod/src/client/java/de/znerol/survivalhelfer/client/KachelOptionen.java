@@ -296,9 +296,10 @@ public final class KachelOptionen {
 			}
 			case "holbot" -> {
 				l.add(regler(Einstellungen.BOT_STUFE, "Cheats", "Ohne: Er weiß nur, was er selbst sieht. Etwas: Er weiß, was in der Nähe hinter Wänden ist, läuft und kämpft aber normal. "
-						+ "Voll: Er weiß weit durch Wände Bescheid, läuft schneller, kein Fallschaden, kein Rückstoß. Geht nur in deiner Welt und auf deinen Mod-Servern.", b -> Stufen.NAMEN[b]));
+						+ "Voll: Er weiß, wo das nächste Erz liegt, und gräbt sich direkt hin. Laufen und Kämpfen bleiben auch hier normal. Geht nur in deiner Welt und auf deinen Mod-Servern.", b -> Stufen.NAMEN[b]));
 				l.add(schalter(Einstellungen.BOT_RUHE, "Ruhige Anzeige", "Solange der Hol-Bot arbeitet, siehst du nur Basen: keine Wege, "
 						+ "Pfeile, Bauwerke, Items und Mobs."));
+				l.add(schalter(Einstellungen.BOT_BERICHT, "Fehlerbericht", "Verlässt du die Welt, zeigt ein Fenster alles, was beim Hol-Bot schiefging, mit einem Knopf zum Kopieren. Jederzeit öffnen: !hol bericht"));
 				l.add(schalter(Einstellungen.BOT_LERNT, "Lernt aus Fehlern", "Merkt sich je Welt, woran er gestorben ist, wo er hängen blieb und was zu lange gedauert hat, und macht es "
 						+ "danach anders. Ansehen: !hol was hast du gelernt. Löschen: !hol vergiss was du gelernt hast."));
 				l.add(schalter(Einstellungen.BOT_ANZEIGE, "Sagt, was er macht", "Zeigt oben, was der Hol-Bot gerade macht, und schreibt Zwischenmeldungen in den Chat (nur für dich). "

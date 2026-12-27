@@ -252,6 +252,7 @@ public class SurvivalHelferClient implements ClientModInitializer {
 	private static void tick(Minecraft mc) {
 		LocalPlayer player = mc.player;
 		Stufen.tick(mc);
+		Bericht.tick(mc);
 		boolean eigeneWelt = Erlaubt.hier(mc);
 
 		Skripte.tick(mc, eigeneWelt);
@@ -285,6 +286,9 @@ public class SurvivalHelferClient implements ClientModInitializer {
 		// Freecam: Kamera bewegen. Ist die Kamera verloren gegangen (z. B. nach dem Sterben), Freecam beenden.
 		hacksPause(mc);
 		Freelook.tick(mc, tasteFreelook.isDown());
+		while (!HelferState.freecam && tasteDrohne.consumeClick()) {
+			// ohne Freecam gedrückt: nicht für später merken
+		}
 		if (HelferState.freecam) {
 			if (!Freecam.aktiv() || mc.player == null) {
 				Freecam.beenden(mc);

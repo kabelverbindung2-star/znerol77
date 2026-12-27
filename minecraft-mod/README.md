@@ -114,6 +114,12 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.86.0: **Der Hol-Bot merkt sich Sachen.** Er vergisst seinen Ofen nicht mehr, holt alles heraus und nimmt den Ofen wieder mit. Bewegst du die Maus oder klickst du, hält er an.
+    - Holz, Stein und Erz baut er am Stück ab und sammelt danach alles ein. Er macht nur noch das Werkzeug, das er braucht, und bleibt unten, wenn er unten ist.
+    - "Voll Cheats" macht ihn nicht mehr schneller. Er weiß nur, wo Eisen und Diamanten liegen, und gräbt sich auf dem kürzesten Weg hin.
+    - Verlässt du die Welt, zeigt ein Fenster alles, was schiefging, mit einem Knopf zum Kopieren. Jederzeit: `!hol bericht`.
+    - In der Freecam bleiben die Fenster vom Bot unsichtbar.
+    - In der eigenen Welt baut er die Base oben auf dem Land, auf Servern unter der Erde. Oder du sagst es ihm: `!baue eine Base unter der Erde`.
   - **Neu in 1.85.5: **Die große Stash wird fertig, und die Technik geht:** Perlenplatz, Auto-Regear und Dropper sind im Spiel nachgeprüft.
     - Gibt es keine Spitzhacke zu kaufen, macht er sich welche aus Eisenbarren oder wartet auf neue Angebote, statt aufzuhören
     - Er rechnet vor jedem Stück nach, ob das Geld reicht, und spart an den Blöcken statt an den Kisten

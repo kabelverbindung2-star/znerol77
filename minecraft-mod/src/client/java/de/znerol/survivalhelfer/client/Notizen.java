@@ -102,7 +102,7 @@ final class Notizen {
 
 	/** Läuft mit, solange der Bot arbeitet. */
 	static void tick(Minecraft mc, LocalPlayer p) {
-		if (p.tickCount % (p.isFallFlying() ? 40 : 200) != 37 || mc.level == null) {
+		if (p.tickCount % (p.isFallFlying() ? 40 : 100) != 37 || mc.level == null) {
 			return;
 		}
 		ClientLevel level = mc.level;
@@ -148,6 +148,14 @@ final class Notizen {
 			}
 		}
 		return beste;
+	}
+
+	/** Was er sich beim Holzholen angeschaut hat und was er damit vorhat. */
+	static String plan(Minecraft mc, LocalPlayer p) {
+		Ort e = naechster(mc, p, 250, w -> !w.equals(BAMBUS));
+		BlockPos h = Durchspielen.naechsteHoehle(mc, p, 16, false);
+		return "Ich habe mich umgeschaut. Essen: " + (e == null ? "noch nichts gesehen, ich nehme mit, was am Weg liegt" : e.was + ", " + (int) Math.sqrt(e.pos().distSqr(p.blockPosition())) + " Blöcke weg")
+				+ ". Höhle: " + (h == null ? "noch keine gesehen, ich grabe mich hin" : (int) Math.sqrt(h.distSqr(p.blockPosition())) + " Blöcke weg") + ".";
 	}
 
 	static void streichen(Minecraft mc, Ort o) {

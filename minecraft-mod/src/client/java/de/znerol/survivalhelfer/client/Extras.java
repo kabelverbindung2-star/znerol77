@@ -63,6 +63,11 @@ public final class Extras {
 		return (float) zoomJetzt;
 	}
 
+	/** Du bewegst die Maus selbst: der Hol-Bot hört dann auf zu arbeiten. */
+	public static void mausBewegt(double dx, double dy) {
+		HolBot.mausBewegt(dx, dy);
+	}
+
 	/** Beim Zoomen dreht die Maus langsamer, damit man genau zielen kann. */
 	public static double mausFaktor() {
 		return 1.0 / Math.max(1.0, zoomJetzt);

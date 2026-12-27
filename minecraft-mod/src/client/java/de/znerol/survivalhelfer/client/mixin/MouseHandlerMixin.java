@@ -28,6 +28,7 @@ public abstract class MouseHandlerMixin {
 		} else {
 			double f = Extras.mausFaktor();
 			original.call(player, dx * f, dy * f);
+			Extras.mausBewegt(dx, dy); // du schaust selbst: der Bot hört auf
 			de.znerol.survivalhelfer.client.Zielhilfe.bild(player);
 		}
 	}
@@ -38,6 +39,12 @@ public abstract class MouseHandlerMixin {
 			Extras.zoomScrollen(y);
 			ci.cancel(); // sonst wechselt das Mausrad den Slot
 		}
+	}
+
+	/** Verstecktes Fenster vom Bot (Freecam): Tasten und Maus gehen an die Kamera, nicht an das Fenster. */
+	@WrapOperation(method = {"onButton", "onScroll", "handleAccumulatedMovement"}, at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/Gui;screen()Lnet/minecraft/client/gui/screens/Screen;"))
+	private net.minecraft.client.gui.screens.Screen survivalhelfer$fensterVomBot(net.minecraft.client.gui.Gui gui, Operation<net.minecraft.client.gui.screens.Screen> original) {
+		return Freecam.verborgen(net.minecraft.client.Minecraft.getInstance()) ? null : original.call(gui);
 	}
 
 	/** Klicks zählen (Tasten-Anzeige, CPS). */

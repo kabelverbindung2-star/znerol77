@@ -90,6 +90,30 @@ public final class Freecam {
 			vorherPerspektive = null;
 		}
 		mc.smartCull = smartCullVorher;
+		if (fenster != null && fenster == mc.gui.screen()) {
+			mc.mouseHandler.releaseMouse(); // jetzt ist sein Fenster wieder zu sehen
+		}
+		fenster = null;
+	}
+
+	private static net.minecraft.client.gui.screens.Screen fenster;
+	private static long selbstAuf;
+
+	/** Du hast gerade selbst auf "Inventar" gedrückt: das willst du auch sehen. */
+	public static void inventarTaste() {
+		selbstAuf = System.currentTimeMillis();
+	}
+
+	/** Ein Fenster geht auf. Ist es vom Bot, während du in der Freecam bist? Dann bleibt es unsichtbar und die Maus bei der Kamera. */
+	public static boolean verstecken(net.minecraft.client.gui.screens.Screen s) {
+		fenster = aktiv && !figur && HolBot.aktiv() && s instanceof net.minecraft.client.gui.screens.inventory.AbstractContainerScreen<?>
+				&& System.currentTimeMillis() - selbstAuf > 700 ? s : null;
+		return fenster != null;
+	}
+
+	/** Ist gerade nur ein verstecktes Fenster vom Bot offen? */
+	public static boolean verborgen(Minecraft mc) {
+		return aktiv && fenster != null && mc.gui.screen() == fenster;
 	}
 
 	/** Steuerst du gerade deine Figur, während die Kamera wie eine Drohne mitfliegt? */
@@ -185,7 +209,7 @@ public final class Freecam {
 		if (p != null) {
 			angriffPruefen(mc, p);
 		}
-		if (mc.gui.screen() != null) {
+		if (mc.gui.screen() != null && !verborgen(mc)) {
 			tempoJetzt = Vec3.ZERO;
 			return;
 		}
@@ -238,6 +262,9 @@ public final class Freecam {
 
 	/** Warnung beim Angriff: leuchtender Rand und Text oben. */
 	public static void zeichnen(GuiGraphicsExtractor g, Minecraft mc, Font font) {
+		if (verborgen(mc)) {
+			Stil.mitte(g, "Bot: " + fenster.getTitle().getString(), g.guiWidth() / 2F, g.guiHeight() - 58, 6.5F, false, 0x90FFFFFF);
+		}
 		if (!aktiv || warnung <= 0 || !Einstellungen.FREECAM_WARNUNG.an() || mc.player == null) {
 			return;
 		}

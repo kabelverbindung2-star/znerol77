@@ -71,7 +71,7 @@ final class KreativBau {
 		return plan != null;
 	}
 
-	static String starten(Minecraft mc, String satz) {
+	static String starten(Minecraft mc, String satz, boolean oben) {
 		LocalPlayer p = mc.player;
 		if (!p.getAbilities().mayfly) {
 			return "Dafür muss ich fliegen können (Kreativ-Modus).";
@@ -79,7 +79,7 @@ final class KreativBau {
 		plan = Bauplan.laden(mc.level, "stash");
 		welt = mc.level;
 		int boden = mc.level.getMinY();
-		boolean hier = satz.matches(".*\\b(hier|oben|draußen)\\b.*") || p.getBlockY() - boden < 45 && p.getBlockY() > boden + 2;
+		boolean hier = oben || satz.matches(".*\\b(hier|oben|draußen)\\b.*") || p.getBlockY() - boden < 45 && p.getBlockY() > boden + 2;
 		// Flache Welt: ganz unten ist Grundgestein, der Pearl-Schacht braucht Platz darüber. Und oben ist auch einmal Schluss
 		int tief = plan.bloecke.keySet().stream().mapToInt(BlockPos::getY).min().orElse(0), hoch = plan.bloecke.keySet().stream().mapToInt(BlockPos::getY).max().orElse(0);
 		int h = Math.min(Math.max(hier ? p.getBlockY() - 1 : boden + 20, boden + 1 - tief), mc.level.getMaxY() - hoch);

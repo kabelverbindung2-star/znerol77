@@ -18,6 +18,10 @@ final class Reden {
 		if (s.matches("(zeig )?(deine )?(notizen|gemerkt|merkliste)|was hast du dir gemerkt.*")) {
 			return Notizen.liste(mc, mc.player);
 		}
+		if (s.matches("(zeig )?(den |deinen )?(fehler ?)?bericht|(zeig )?(deine |die )?fehler|was hast du falsch gemacht.*")) {
+			mc.execute(() -> Bericht.oeffnen(mc));
+			return "Hier ist mein Bericht.";
+		}
 		if (s.matches("(zeig )?gelernt(es)?|was hast du( alles| schon)* gelernt.*")) {
 			return Lernen.liste(mc) + Tempo.liste();
 		}

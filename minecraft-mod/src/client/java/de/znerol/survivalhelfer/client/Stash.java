@@ -177,13 +177,19 @@ final class Stash {
 		if (!Erlaubt.hier(mc)) {
 			return Erlaubt.warumNicht(mc);
 		}
+		boolean oben = oben(mc, s);
 		if (mc.player.isCreative()) {
-			return KreativBau.starten(mc, s);
+			return KreativBau.starten(mc, s, oben);
 		}
 		if (mc.player.isSpectator()) {
 			return "Der Hol-Bot geht nur im Überleben-Modus.";
 		}
 		Merk m = merk(mc);
+		if (oben && !weiter && !(m.weit && !m.fertig && !s.matches(OBEN))) {
+			String a = HolBot.starten(mc, "haus besser");
+			return a.startsWith("Modus") ? "Ich baue deine Base oben auf dem Land: ein Haus mit Kisten, Öfen und Feld, danach mache ich es Stück für Stück größer und schöner. "
+					+ "Lieber versteckt? Sag: !baue eine Base unter der Erde. Stoppen: !hol stop" : a;
+		}
 		boolean neu = s.matches(".*\\b(neu|neue|noch eine|noch eins|noch ein)\\b.*");
 		String art = (s.matches(".*\\b(schön\\w*|hübsch\\w*|cool\\w*|krass\\w*|groß\\w*)\\b.*") ? "schoen" : "") + (s.matches(".*\\b(sicher\\w*|bunker|obsidian)\\b.*") ? "sicher" : "");
 		if (m.fertig && !neu) {
@@ -241,6 +247,14 @@ final class Stash {
 			default -> "einfache";
 		} + " versteckte Base tief unter der Erde" + (laden && m.budget > 0 ? " und gebe höchstens " + Markt.kurz(m.budget) + " aus" : "") + ". "
 				+ (laden ? "Erst einkaufen" : "Einen Shop gibt es hier nicht, also mache ich das Material selbst") + ", dann weit weg gehen, eingraben und bauen. Stoppen: !hol stop";
+	}
+
+	private static final String OBEN = ".*(\\bnicht\\b[a-zäöü ]{0,20}\\b(unter|tief|unterirdisch|in der erde|in die erde)\\b|\\bkeine?\\b[a-zäöü ]{0,12}unterirdisch|\\b(auf|über) (dem |der |den |die )?(land|erde|boden|oberfläche|wiese|gras)\\b|\\büberirdisch|\\b(oben|draußen|drausen|im freien|an der oberfläche)\\b).*";
+	private static final String UNTEN = ".*\\b(unter|unterirdisch\\w*|tief\\w*|in der erde|versteckt\\w*|geheim\\w*|bunker|versteck)\\b.*";
+
+	/** Oben auf dem Land oder versteckt unter der Erde? Was du sagst, gilt. Sagst du nichts: in deiner eigenen Welt oben, auf Servern unten. */
+	static boolean oben(Minecraft mc, String s) {
+		return s.matches(OBEN) || !s.matches(UNTEN) && Erlaubt.eigeneWelt(mc);
 	}
 
 	private static final String ZEIT = "\\b(\\d+(?:[.,]\\d+)?|ein(?:e|er)?|zwei|drei|vier|fünf|sechs|acht|zehn) ?(?:std|stunden?|h)\\b";

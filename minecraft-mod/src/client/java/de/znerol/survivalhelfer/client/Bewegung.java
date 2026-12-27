@@ -42,9 +42,6 @@ public final class Bewegung {
 
 	/** Kein Rückstoß: wie viel vom Stoß übrig bleibt (1 = normal). */
 	public static double stoss() {
-		if (HelferState.botVoll && Erlaubt.hier(Minecraft.getInstance())) {
-			return 0;
-		}
 		return HelferState.keinRueckstoss && Erlaubt.hier(Minecraft.getInstance()) ? RUECKSTOSS.wert() / 100.0 : 1;
 	}
 
@@ -121,9 +118,9 @@ public final class Bewegung {
 			v = p.getDeltaMovement();
 		}
 		// Speed: am Boden schneller laufen
-		if ((HelferState.speed || HelferState.botVoll && !Reise.brueckt(p) && !HolBot.haengtUeber(p)) && p.onGround() && laeuft && !p.isInWater() && !p.isInLava() && !o.keyShift.isDown()) {
+		if (HelferState.speed && p.onGround() && laeuft && !p.isInWater() && !p.isInLava() && !o.keyShift.isDown()) {
 			double h = v.horizontalDistance();
-			double ziel = HelferState.botVoll && p.isSprinting() ? 0.55 : p.isSprinting() ? 0.42 : 0.32;
+			double ziel = p.isSprinting() ? 0.42 : 0.32;
 			if (h > 0.01 && h < ziel) {
 				double f = ziel / h;
 				p.setDeltaMovement(v.x * f, v.y, v.z * f);

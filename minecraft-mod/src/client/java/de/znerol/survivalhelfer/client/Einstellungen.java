@@ -192,6 +192,8 @@ public final class Einstellungen {
 	/** Hol-Bot: so viele Essen-Items will er dabeihaben; hat er weniger, jagt er nebenbei ein Tier. */
 	public static final Zahl BOT_ESSEN = new Zahl("bot_essen", 0, 32, 10);
 	/** Hol-Bot: aus Fehlern lernen ({@link Lernen}). */
+	/** Fehlerbericht zeigen, wenn du die Welt verlässt. */
+	public static final Zahl BOT_BERICHT = new Zahl("bot_bericht", 0, 1, 1);
 	public static final Zahl BOT_LERNT = new Zahl("bot_lernt", 0, 1, 1);
 	/** Hol-Bot: wie viel er schummeln darf ({@link Stufen}). */
 	public static final Zahl BOT_STUFE = new Zahl("bot_stufe", 0, 2, 0);

@@ -238,6 +238,7 @@ final class Lernen {
 
 	/** Hier blieb er auf dem Weg hängen. */
 	static void hing(BlockPos b) {
+		Bericht.stelle("Blieb hängen", b);
 		Minecraft mc = Minecraft.getInstance();
 		if (Einstellungen.BOT_LERNT.an() && mc.level != null) {
 			stelle(mc, FEST, b, null);
@@ -246,6 +247,7 @@ final class Lernen {
 
 	/** Diesen Block hat er nicht erreicht. */
 	static void unerreicht(BlockPos b) {
+		Bericht.stelle("Kam nicht an einen Block heran", b);
 		Minecraft mc = Minecraft.getInstance();
 		if (Einstellungen.BOT_LERNT.an() && mc.level != null) {
 			stelle(mc, ZIEL, b, null);

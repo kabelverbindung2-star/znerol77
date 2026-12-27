@@ -1,0 +1,238 @@
+package de.znerol.survivalhelfer.client;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+
+import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.TitleScreen;
+import net.minecraft.client.gui.screens.multiplayer.JoinMultiplayerScreen;
+import net.minecraft.client.gui.screens.worldselection.SelectWorldScreen;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+
+/**
+ * Der Fehlerbericht vom Hol-Bot: Er schreibt mit, was er gemacht hat und was dabei schiefging. Verlässt du die Welt, geht ein Fenster damit
+ * auf, und du kannst alles kopieren. Es wird nichts verschickt. Server-Adressen und Namen stehen nicht darin.
+ */
+final class Bericht {
+	private static final DateTimeFormatter UHR = DateTimeFormatter.ofPattern("HH:mm:ss");
+	private static final int MAX = 200;
+
+	private static final class Zeile {
+		final String text;
+		String zeit = LocalTime.now().format(UHR), zuletzt = zeit;
+		int mal = 1;
+
+		Zeile(String text) {
+			this.text = text;
+		}
+
+		@Override
+		public String toString() {
+			return zeit + (mal > 1 ? "–" + zuletzt + " (" + mal + "x)" : "") + "  " + text;
+		}
+	}
+
+	private static final List<Zeile> FEHLER = new ArrayList<>(), ABLAUF = new ArrayList<>();
+	private static String art = "";
+	private static boolean warDrin;
+
+	private Bericht() {
+	}
+
+	private static void dazu(List<Zeile> l, String text) {
+		for (int i = l.size() - 1; i >= Math.max(0, l.size() - (l == FEHLER ? 12 : 1)); i--) {
+			if (l.get(i).text.equals(text)) {
+				l.get(i).mal++;
+				l.get(i).zuletzt = LocalTime.now().format(UHR);
+				return;
+			}
+		}
+		l.add(new Zeile(text));
+		if (l.size() > MAX) {
+			l.remove(0);
+		}
+	}
+
+	private static String wo() {
+		var p = Minecraft.getInstance().player;
+		return p == null ? "" : " [" + ort(p.blockPosition()) + ", " + p.level().dimension().identifier().getPath() + ", " + (int) p.getHealth() + " Leben, " + p.getFoodData().getFoodLevel() + " Hunger]";
+	}
+
+	private static String ort(BlockPos b) {
+		return b.getX() + "/" + b.getY() + "/" + b.getZ();
+	}
+
+	/** Etwas ging schief. */
+	static void fehler(String schritt, String was) {
+		dazu(FEHLER, (schritt == null || schritt.isEmpty() ? "" : schritt + ": ") + was + (was.contains("gestorben") ? wo() : ""));
+		ABLAUF.add(new Zeile("FEHLER " + (schritt == null ? "" : schritt) + " " + was + wo()));
+	}
+
+	/** An diese Stelle kam er nicht oder er blieb dort hängen. */
+	static void stelle(String was, BlockPos b) {
+		dazu(FEHLER, was + " (" + HolBot.wasMachtEr() + ")");
+		dazu(ABLAUF, was + " bei " + ort(b));
+	}
+
+	/** Der nächste Schritt vom Plan. */
+	static void schritt(String name) {
+		dazu(ABLAUF, name + wo());
+	}
+
+	/** Du hast etwas geschrieben oder selbst übernommen. */
+	static void du(String was) {
+		dazu(ABLAUF, was);
+	}
+
+	static String text() {
+		StringBuilder s = new StringBuilder("Hol-Bot Fehlerbericht, " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")));
+		s.append("\nVersion ").append(FabricLoader.getInstance().getModContainer("survivalhelfer").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?"));
+		s.append(", ").append(art).append(", Cheats: ").append(Stufen.NAMEN[Einstellungen.BOT_STUFE.wert()]);
+		s.append("\n\nWAS SCHIEFGING (").append(FEHLER.size()).append(")");
+		if (FEHLER.isEmpty()) {
+			s.append("\nNichts.");
+		}
+		FEHLER.forEach(z -> s.append('\n').append(z));
+		s.append("\n\nABLAUF");
+		ABLAUF.forEach(z -> s.append('\n').append(z));
+		return s.toString();
+	}
+
+	/** Jeden Tick: Bist du aus der Welt gegangen, das Fenster zeigen. */
+	static void tick(Minecraft mc) {
+		if (mc.level != null && mc.player != null) {
+			if (!warDrin) {
+				warDrin = true;
+				art = Erlaubt.eigeneWelt(mc) ? "eigene Welt" : "Server";
+				FEHLER.clear();
+				ABLAUF.clear();
+			}
+			return;
+		}
+		Screen s = mc.gui.screen();
+		if (!warDrin || !(s instanceof TitleScreen || s instanceof JoinMultiplayerScreen || s instanceof SelectWorldScreen)) {
+			return;
+		}
+		warDrin = false;
+		if (FEHLER.isEmpty() || !Einstellungen.BOT_BERICHT.an()) {
+			return;
+		}
+		String text = text();
+		Path datei = FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-bericht.txt");
+		try {
+			Files.writeString(datei, text);
+		} catch (IOException e) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht speichern", e);
+		}
+		mc.gui.setScreen(new Fenster(s, text));
+	}
+
+	static void oeffnen(Minecraft mc) {
+		mc.gui.setScreen(new Fenster(null, text()));
+	}
+
+	private static final class Fenster extends SaskiaScreen {
+		private final Screen danach;
+		private final String text;
+		private List<String> zeilen = List.of();
+		private double scroll;
+		private int px, py, pb, ph;
+		private long kopiert;
+
+		Fenster(Screen danach, String text) {
+			super(Component.literal("Fehlerbericht"));
+			this.danach = danach;
+			this.text = text;
+		}
+
+		@Override
+		protected void aufbau() {
+			pb = Math.min(this.width - 16, 720);
+			ph = Math.min(this.height - 16, 460);
+			px = (this.width - pb) / 2;
+			py = (this.height - ph) / 2;
+			int breit = pb / 5;
+			List<String> l = new ArrayList<>();
+			for (String z : text.split("\n")) {
+				while (z.length() > breit) { // lange Zeilen umbrechen
+					int i = z.lastIndexOf(' ', breit);
+					i = i < breit / 2 ? breit : i;
+					l.add(z.substring(0, i));
+					z = "      " + z.substring(i).strip();
+				}
+				l.add(z);
+			}
+			zeilen = l;
+		}
+
+		private int unten() {
+			return py + ph - 46;
+		}
+
+		private void knopf(GuiGraphicsExtractor g, int x, int b, String s, int mx, int my, boolean stark) {
+			boolean drauf = mx >= x && mx < x + b && my >= unten() + 10 && my < unten() + 36;
+			Stil.rund(g, x, unten() + 10, x + b, unten() + 36, 7, stark ? drauf ? 0xFF5B8CFF : 0xFF3F6FE0 : drauf ? 0x40FFFFFF : 0x24FFFFFF);
+			Stil.mitte(g, s, x + b / 2F, unten() + 18, 9F, stark, 0xFFFFFFFF);
+		}
+
+		@Override
+		protected void zeichne(GuiGraphicsExtractor g, int mx, int my, float delta) {
+			super.zeichne(g, mx, my, delta);
+			fenster(g, px, py, pb, ph);
+			Stil.text(g, "Was der Hol-Bot falsch gemacht hat", px + 18, py + 14, 13F, true, 0xFFFFFFFF);
+			Stil.text(g, "Drück auf Kopieren und schick es Claude. Es wird nichts von selbst verschickt.", px + 18, py + 32, 8F, false, 0xB0FFFFFF);
+			int oben = py + 50;
+			int zeile = 11, max = Math.max(0, zeilen.size() * zeile - (unten() - oben));
+			scroll = Math.max(0, Math.min(max, scroll));
+			g.enableScissor(px, oben, px + pb, unten());
+			for (int i = 0; i < zeilen.size(); i++) {
+				int y = oben + i * zeile - (int) scroll;
+				if (y > oben - zeile && y < unten()) {
+					String z = zeilen.get(i);
+					Stil.text(g, z, px + 18, y, 7.5F, false, z.contains("FEHLER") ? 0xFFFF9C9C : z.startsWith("WAS ") || z.equals("ABLAUF") ? 0xFFFFDD55 : 0xE0FFFFFF);
+				}
+			}
+			g.disableScissor();
+			knopf(g, px + 18, 130, System.currentTimeMillis() - kopiert < 2500 ? "Kopiert!" : "Kopieren", mx, my, true);
+			knopf(g, px + 158, 100, "Schließen", mx, my, false);
+		}
+
+		@Override
+		protected boolean klick(MouseButtonEvent e, boolean doppelt) {
+			if (e.y() >= unten() + 10 && e.y() < unten() + 36) {
+				if (e.x() >= px + 18 && e.x() < px + 148) {
+					this.minecraft.keyboardHandler.setClipboard(text);
+					kopiert = System.currentTimeMillis();
+					return true;
+				}
+				if (e.x() >= px + 158 && e.x() < px + 258) {
+					onClose();
+					return true;
+				}
+			}
+			return super.klick(e, doppelt);
+		}
+
+		@Override
+		protected boolean rad(double x, double y, double dx, double dy) {
+			scroll -= dy * 33;
+			return true;
+		}
+
+		@Override
+		public void onClose() {
+			this.minecraft.gui.setScreen(danach);
+		}
+	}
+}

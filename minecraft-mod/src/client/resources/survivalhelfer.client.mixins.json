@@ -15,6 +15,7 @@
 		"FontTextureMixin",
 		"GameRendererMixin",
 		"GlyphRenderStateMixin",
+		"GuiFensterMixin",
 		"ItemInHandRendererMixin",
 		"KeyboardHandlerMixin",
 		"KeyboardInputMixin",

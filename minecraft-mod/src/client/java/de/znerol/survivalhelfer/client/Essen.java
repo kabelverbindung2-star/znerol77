@@ -105,6 +105,26 @@ final class Essen {
 		OHNE_WEG.clear();
 	}
 
+	/**
+	 * Nebenbei Essen besorgen, auf dem kürzesten Weg: Brot aus dem Weizen, den er hat, Felder und Heu hier, Tiere in Sicht, ein gemerkter Ort
+	 * (Dorf, Feld, Tiere). null = er weiß nichts, was sich lohnt.
+	 */
+	static Object[] nebenbei(Minecraft mc, LocalPlayer p, int weit, boolean jagen) {
+		int brot = weizen(p) / 3;
+		if (brot >= 1) {
+			return new Object[] {"Brot backen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BREAD,
+					Griff.zaehlen(p, s -> s.is(Items.BREAD)) + Math.min(16, brot))), "Brot")};
+		}
+		if (!pflanzen(p).isEmpty()) {
+			return new Object[] {"Essen ernten", (Runnable) () -> HolBot.schrittStarten("Essen", new Ernten())};
+		}
+		if (jagen) {
+			return new Object[] {"Essen", "jagen 2"}; // das reicht für lange, der Rest ergibt sich unterwegs
+		}
+		Notizen.Ort o = Notizen.naechster(mc, p, weit, w -> w.equals(Notizen.DORF) || passt(w));
+		return o == null ? null : new Object[] {"Essen holen (" + o.was + ")", (Runnable) () -> HolBot.schrittStarten("Essen", new Suchen())};
+	}
+
 	static boolean planen(Minecraft mc, LocalPlayer p, List<Object[]> plan) {
 		boolean nurNoch = ziel > 0 && hat(p) >= ziel;
 		int weizen = weizen(p), brot = weizen / 3;
@@ -262,7 +282,8 @@ final class Essen {
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
-			if (++ticks > 20 * 240) {
+			if (++ticks > 20 * 240 || !an && ziel == null && acker == null && liegt == 0 && hat(p) + weizen(p) / 3 >= 12) {
+				Reise.stopp(); // nur nebenbei für unterwegs: das reicht
 				return "";
 			}
 			if (acker != null) {

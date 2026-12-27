@@ -268,6 +268,7 @@ final class HolBot {
 			return true;
 		}
 		String rest = n.substring(4).strip();
+		Bericht.du("Du: !hol " + rest);
 		if (rest.equalsIgnoreCase("nein")) {
 			antworten(BasenSuche.nein() ? "Okay, ich ziehe die Ersatz-Rüstung nicht an." : "Gerade gibt es nichts, wozu ich nein sagen könnte.");
 			return false;
@@ -933,7 +934,7 @@ final class HolBot {
 	/** Kohle nimmt er beim Graben nebenbei mit (zählt nicht zum Ziel), im Durchspielen-Modus auch Eisen auf Vorrat. */
 	private static boolean nebenbeiErz(BlockState s) {
 		LocalPlayer p = Minecraft.getInstance().player;
-		if (p == null || !fortschritt) {
+		if (p == null || !fortschritt || "Kohleerz".equals(sammelName)) {
 			return false;
 		}
 		if (Haus.an && Haus.zaubern && (s.is(Blocks.LAPIS_ORE) || s.is(Blocks.DEEPSLATE_LAPIS_ORE)) && zaehlen(p, x -> x.is(Items.LAPIS_LAZULI)) < 16) {
@@ -945,6 +946,17 @@ final class HolBot {
 			return true;
 		}
 		return (s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE)) && zaehlen(p, x -> x.is(Items.COAL)) < 32;
+	}
+
+	/** Kohle zum Schmelzen, wenn er schon unten ist. */
+	static void kohleErz(int anzahl) {
+		art = Art.ERZ;
+		sammelBlock = s -> s.is(Blocks.COAL_ORE) || s.is(Blocks.DEEPSLATE_COAL_ORE);
+		sammelName = "Kohleerz";
+		sammelZiel = Math.max(1, anzahl);
+		grabHoehe = Math.max(8, Minecraft.getInstance().player.getBlockY());
+		zielName = sammelZiel + "x " + sammelName;
+		beginnen();
 	}
 
 	/** Golderz: in der Oberwelt am häufigsten bei Höhe -16. */
@@ -1181,6 +1193,9 @@ final class HolBot {
 		if (aktiv && grund != null && grund.startsWith("Gestoppt: ") && dranbleiben(grund)) {
 			return;
 		}
+		if (grund != null && grund.startsWith("Gestoppt")) {
+			Bericht.fehler(fortschritt ? fortSchritt : zielName, grund.replaceFirst("^Gestoppt: ", ""));
+		}
 		aktiv = false;
 		basenLauf = false;
 		Boot.abbrechen(mc);
@@ -1264,11 +1279,19 @@ final class HolBot {
 				&& InputConstants.isKeyDown(mc.getWindow(), key.getValue());
 	}
 
+	/** So weit (Grad) hast du die Maus gerade bewegt; klingt jeden Tick ab, damit ein Wackler am Tisch nicht zählt. */
+	private static double maus;
+
+	/** Deine eigene Mausbewegung (die vom Bot kommt hier nicht vorbei). */
+	public static void mausBewegt(double dx, double dy) {
+		maus = Math.min(40, maus + (Math.abs(dx) + Math.abs(dy)) * 0.15);
+	}
+
 	private static boolean duDrueckst(Minecraft mc) {
 		if (Freecam.aktiv() && !Freecam.steuertFigur()) {
 			return false; // mit Freecam steuerst du die Kamera, nicht die Figur
 		}
-		return physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft)
+		return mc.gui.screen() == null && (maus > 4 || physisch(mc, mc.options.keyAttack)) || physisch(mc, mc.options.keyUp) || physisch(mc, mc.options.keyDown) || physisch(mc, mc.options.keyLeft)
 				|| physisch(mc, mc.options.keyRight) || physisch(mc, mc.options.keyJump) || physisch(mc, mc.options.keyShift)
 				|| (mc.gui.screen() == null && physisch(mc, mc.options.keyUse)); // du isst oder benutzt selbst etwas
 	}
@@ -1280,6 +1303,9 @@ final class HolBot {
 			k.setDown(physisch(mc, k));
 		}
 		mc.options.keyUse.setDown(physisch(mc, mc.options.keyUse));
+		if (mc.gui.screen() == null) {
+			mc.options.keyAttack.setDown(physisch(mc, mc.options.keyAttack));
+		}
 	}
 
 	// ------------------------------------------------------------------ Jeden Tick
@@ -1423,6 +1449,7 @@ final class HolBot {
 	}
 
 	static void tick(Minecraft mc) {
+		maus *= 0.7;
 		// Vor dem Tick loslassen, nicht danach: sonst ginge auch das Schleichen verloren, das der nächste Weg gerade selbst will
 		if (kante) {
 			kante = false;
@@ -1592,12 +1619,14 @@ final class HolBot {
 		if (mc.gui.screen() == null && duDrueckst(mc)) {
 			if (!uebernommen) {
 				uebernommen = true;
+				Bericht.du("Du hast selbst gesteuert, während ich: " + wasMachtEr());
 				Sicht.loslassen(mc);
 				Werkbank.abbrechen(mc);
+				Reise.stopp(); // danach plant er von da aus, wo du ihn hinstellst
 				sortiertNur = false;
 			}
 			tastenWieDu(mc);
-			uebernahme = 20;
+			uebernahme = 60; // erst weitermachen, wenn du 3 Sekunden nichts mehr machst
 			oben(p, "du steuerst, ich warte", ChatFormatting.AQUA);
 			return;
 		}
@@ -1827,6 +1856,7 @@ final class HolBot {
 		}
 		// Großer Hunger und nichts zu essen dabei: Arbeit unterbrechen und zuerst Essen holen (ohne Sprint ist es gefährlich)
 		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
+				&& !fortSchritt.startsWith("Essen") && !fortSchritt.equals("Brot backen") // ist schon dabei
 				&& p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")) {
 			melden("Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen.", false);
 			stoppen(mc, null);
@@ -2572,6 +2602,14 @@ final class HolBot {
 			plan.add(new Object[] {"Kiste der Portal-Ruine", (Runnable) () -> schrittStarten("Kiste der Portal-Ruine", new Beute(ruine))});
 		}
 		boolean nurDurchspielen = Durchspielen.an && Durchspielen.planen(mc, p, plan) || Haus.an && Haus.planen(mc, p, plan) || Stash.an && Stash.planen(mc, p, plan) || Essen.an && Essen.planen(mc, p, plan) || Ziel.an && Ziel.planen(mc, p, plan);
+		// Erst holen, was noch in seinem Ofen liegt, sonst sucht er dasselbe Eisen noch einmal
+		if (Ofen.etwasDrin(p) && !rueckwegOffen) {
+			if (gesperrt(mc, OFEN_LEEREN)) {
+				Ofen.vergessen(); // kam nicht hin
+			} else {
+				plan.add(0, new Object[] {OFEN_LEEREN, (Runnable) HolBot::schmelzenStarten});
+			}
+		}
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
 			normalerPlan(mc, p, plan, picke);
@@ -2581,7 +2619,26 @@ final class HolBot {
 		ausfuehren(mc, plan);
 	}
 
+	private static int diaGesucht = -10000;
+	private static boolean diaNah;
+
+	/** Nur mit "Voll Cheats": Liegt in der Nähe Diamanterz? */
+	private static boolean diaInDerNaehe(LocalPlayer p) {
+		if (Math.abs(p.tickCount - diaGesucht) > 100) {
+			diaGesucht = p.tickCount;
+			diaNah = !Griff.sofort(p, 4, 1, s -> s.is(Blocks.DIAMOND_ORE) || s.is(Blocks.DEEPSLATE_DIAMOND_ORE), (w, x) -> !UNERREICHBAR.contains(x)).isEmpty();
+		}
+		return diaNah;
+	}
+
+	private static final String OFEN_LEEREN = "Ofen ausräumen";
+
 	/** Der Plan von "Immer besser werden": Werkzeug, Essen, Eisen, Diamanten, dann Vorräte. */
+	private static Object[] essenHolen(Minecraft mc, LocalPlayer p) {
+		Object[] o = Essen.nebenbei(mc, p, 250, tierZuSehen(p));
+		return o == null ? new Object[] {"Essen", "jagen 3"} : o;
+	}
+
 	private static void normalerPlan(Minecraft mc, LocalPlayer p, List<Object[]> plan, int picke) {
 		int essen = zaehlen(p, HolBot::istEssen);
 		int roh = zaehlen(p, s -> s.is(Items.BEEF) || s.is(Items.PORKCHOP) || s.is(Items.CHICKEN) || s.is(Items.MUTTON)
@@ -2600,10 +2657,17 @@ final class HolBot {
 				metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 			}
 			// Zum schnellen Durchspielen nur die Spitzhacke, der Rest wird gleich aus Stein
-			plan.add(new Object[] {"Holzwerkzeug", Durchspielen.nurNoetig() ? (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzspitzhacke") : "starter"});
+			// Gleich genug Holz auf einmal, dann muss er nicht zweimal zum Baum: Werkbank, Spitzhacken, Stöcke und etwas zum Schmelzen
+			int holzZiel = Durchspielen.nurNoetig() ? 28 : 40;
+			if (bretter < 12) {
+				plan.add(new Object[] {"Holz", "holz " + (holzZiel - bretter + 3) / 4});
+			}
+			// Nur die Spitzhacke, der Rest wird gleich aus Stein oder Eisen
+			plan.add(new Object[] {"Holzspitzhacke", (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzspitzhacke")});
 		}
 		// Das Metall für ein bestimmtes Teil ist schon da: gleich schmelzen und bauen, ohne Umwege
-		if (Ziel.an && picke >= 1 && Ziel.metallDa(p, 3)) {
+		// (Ist nur die Steinspitzhacke hin und Stein und Holz da, zuerst schnell eine neue, dann ist er beim Schmelzen nicht ohne)
+		if (Ziel.an && (picke >= 2 || picke == 1 && (bruch < 3 || bretter < 1)) && Ziel.metallDa(p, 3)) {
 			metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 		}
 		if (Ziel.an && picke >= 1 && Ziel.metallDa(p, 4)) {
@@ -2618,17 +2682,17 @@ final class HolBot {
 		if (stufe(p, "_sword") < 2 && !Durchspielen.nurNoetig()) { // zum schnellen Durchspielen reicht die Axt, die haut sogar stärker zu
 			stein.add(new CraftPlan.Wunsch(Items.STONE_SWORD, 1));
 		}
-		if (stufe(p, "_axe") < 2) {
+		if (stufe(p, "_axe") < 2 && Durchspielen.nurNoetig()) { // sonst reicht das Schwert, die Axt macht er später aus Eisen
 			stein.add(new CraftPlan.Wunsch(Items.STONE_AXE, 1));
 		}
 		if (essenNoetig && p.getFoodData().getFoodLevel() <= 6) {
-			plan.add(new Object[] {"Essen", "jagen 3"}); // großer Hunger geht vor
+			plan.add(essenHolen(mc, p)); // großer Hunger geht vor
 		}
 		if ((picke >= 1 || gleichStein) && !stein.isEmpty()) {
 			plan.add(new Object[] {"Steinwerkzeug", (Runnable) () -> herstellen(stein, "Steinwerkzeug")});
 		}
 		if (essenNoetig) {
-			plan.add(new Object[] {"Essen", "jagen 3"});
+			plan.add(essenHolen(mc, p));
 			if (roh > 0 && brennstoff) {
 				plan.add(new Object[] {"Fleisch braten", (Runnable) () -> schmelzenMitOfen(p)});
 			}
@@ -2646,22 +2710,31 @@ final class HolBot {
 				&& p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() < 16
 				&& p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD) {
 			// Nicht planlos Tiere suchen: nur, wenn welche zu sehen sind; tagsüber ohne jedes Essen auch mal suchen
-			if (essen < 6 && (tierZuSehen(p) || !Durchspielen.nurNoetig() && essen < 2 && p.level().isBrightOutside())) {
-				plan.add(new Object[] {"Essen für unterwegs", essen < 2 ? "jagen 4" : "jagen 2"});
+			// (Unten lassen auch Zombies etwas fallen, und verhungern kann er erst nach langer Zeit.)
+			if (essen < 5) {
+				Object[] holen = Essen.nebenbei(mc, p, essen > 0 ? 0 : p.getFoodData().getFoodLevel() <= 14 ? 160 : 60, tierZuSehen(p));
+				if (holen != null) {
+					plan.add(holen);
+				}
 			}
-			if (zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) < (Durchspielen.nurNoetig() ? 16 : zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? 24 : 40)) {
+			int holzHat = zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS));
+			if (holzHat < (Durchspielen.nurNoetig() || zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? 12 : 16)) {
 				// Ohne Kohle auch gleich genug zum Schmelzen: von ganz unten wieder nach Holz hochlaufen kostet zehn Minuten
-				plan.add(new Object[] {"Holz für unterwegs", Durchspielen.nurNoetig() ? "holz 5" : zaehlen(p, s -> s.is(Items.COAL)) >= 4 ? "holz 8" : "holz 12"});
+				plan.add(new Object[] {"Holz für unterwegs", "holz " + (32 - holzHat + 3) / 4});
 			}
-			if (picke == 2 && !Durchspielen.nurNoetig() && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 3) {
+			// Eine zweite Spitzhacke nur, wenn er unterwegs keine machen könnte
+			if (picke == 2 && !Durchspielen.nurNoetig() && holzHat < 12 && zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < 2) {
 				plan.add(new Object[] {"Ersatz-Spitzhacken", (Runnable) () -> herstellen(
-						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 3)), "Ersatz-Spitzhacken")});
+						List.of(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 2)), "Ersatz-Spitzhacken")});
 			}
 		}
 		if (steinpickenNoetig(p)) {
 			plan.add(steinpicken());
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
+		if (picke >= 3 && !Durchspielen.an && Stufen.voll() && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 5 && diaInDerNaehe(p)) {
+			metallPlanen(mc, p, plan, DIAMANT, 4, Items.DIAMOND, "Diamant", false); // er weiß, wo welche liegen: gleich hin, solange er unten ist
+		}
 		if (picke >= 2) {
 			metallPlanen(mc, p, plan, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 		}
@@ -2717,6 +2790,12 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
+			Bericht.schritt(name);
+			if (name.equals("Steinwerkzeug")) {
+				String gesehen = Notizen.plan(mc, mc.player);
+				Bericht.du(gesehen);
+				melden(gesehen, false);
+			}
 			melden((Durchspielen.an ? "Durchspielen " + Durchspielen.stand(mc, mc.player) : Haus.an ? "Haus" : Stash.an ? "Base" : Essen.an ? "Essen" : Ziel.an ? Ziel.name() : "Immer besser werden") + " – nächster Schritt: " + name, false);
 			intern = true;
 			try {
@@ -2903,6 +2982,13 @@ final class HolBot {
 			holen = null;
 		}
 		if (eisen && zaehlen(p, s -> s.is(Items.RAW_IRON)) > 0) {
+			int rohEisen = zaehlen(p, s -> s.is(Items.RAW_IRON));
+			if (Ofen.feuer(p) < rohEisen * 0.75) { // reicht nicht für alles: zuerst Kohle (hier unten) oder Holz
+				if (stufe(p, "_pickaxe") >= 1 && unterErde(p)) {
+					plan.add(new Object[] {"Brennstoff", (Runnable) () -> kohleErz(rohEisen / 8 + 1)});
+				}
+				plan.add(new Object[] {"Brennstoff aus Holz", "holz 6"});
+			}
 			if (Werkbank.hat(p, Ofen::brennstoff)) {
 				plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> schmelzenMitOfen(p)});
 			} else {
@@ -2923,13 +3009,25 @@ final class HolBot {
 				da++;
 			}
 		}
+		da = Math.max(da, dabei + Ofen.bekannte(p)); // vorhin schon einen hingestellt: dahin zurück
 		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
 		int soll = Ofen.wieViele(zaehlen(p, Ofen::schmelzbar)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() ? 6 : 24)) / 8;
+		if (unterErde(p) && stufe(p, "_pickaxe") >= 1 && zaehlen(p, Ofen::schmelzbar) >= 12) {
+			stein = soll; // hier ist überall Stein: acht Stück abbauen dauert fünf Sekunden, ein zweiter Ofen spart eine Minute
+		}
 		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
-		if (mehr <= 0) {
+		CraftPlan.Wunsch bretter = Ofen.bretter(p);
+		if (mehr <= 0 && bretter == null) {
 			schmelzenStarten();
 		} else {
-			herstellen(List.of(new CraftPlan.Wunsch(Items.FURNACE, dabei + mehr)), mehr > 1 ? mehr + " Öfen" : "Ofen");
+			List<CraftPlan.Wunsch> l = new ArrayList<>();
+			if (mehr > 0) {
+				l.add(new CraftPlan.Wunsch(Items.FURNACE, dabei + mehr));
+			}
+			if (bretter != null) {
+				l.add(bretter);
+			}
+			herstellen(l, mehr <= 0 ? "Bretter zum Verbrennen" : mehr > 1 ? mehr + " Öfen" : "Ofen");
 			DANACH.add(HolBot::schmelzenStarten);
 		}
 	}
@@ -2939,6 +3037,8 @@ final class HolBot {
 	}
 
 	private static void neuSuchen() {
+		serie = 0;
+		serieOrt = null;
 		if (phase == Phase.REISEN) {
 			Reise.stopp();
 		}
@@ -2980,12 +3080,14 @@ final class HolBot {
 			}
 			case "fertig" -> fertig(mc, "Fertig: " + zielName + " ist im Inventar.");
 			case "holz" -> {
+				brauchtNoch = fehlend(mc, p, ItemTags.LOGS, Items.OAK_LOG);
 				sammelBlock = s -> s.is(BlockTags.LOGS);
 				sammelName = "Holz";
 				steinSuche = false;
 				suchen(mc, p, level);
 			}
 			case "stein" -> {
+				brauchtNoch = fehlend(mc, p, ItemTags.STONE_CRAFTING_MATERIALS, Items.COBBLESTONE);
 				sammelBlock = s -> s.is(Blocks.STONE) || s.is(Blocks.COBBLESTONE) || s.is(Blocks.DEEPSLATE)
 						|| s.is(Blocks.COBBLED_DEEPSLATE) || s.is(Blocks.BLACKSTONE);
 				sammelName = "Stein";
@@ -2999,6 +3101,45 @@ final class HolBot {
 			}
 			default -> stoppen(mc, "Gestoppt: " + was);
 		}
+	}
+
+	/** So viel Holz oder Stein fehlt ihm für seine Wünsche noch. */
+	private static int brauchtNoch;
+	private static int gerechnet, gerechnetHat;
+
+	private static int fehlend(Minecraft mc, LocalPlayer p, net.minecraft.tags.TagKey<Item> art, Item sorte) {
+		int hat = zaehlen(p, s -> s.is(art));
+		if (hat == gerechnetHat && Math.abs(p.tickCount - gerechnet) < 40) {
+			return brauchtNoch;
+		}
+		gerechnet = p.tickCount;
+		gerechnetHat = hat;
+		Map<Item, Integer> inv = new HashMap<>();
+		for (int i = 0; i < 36; i++) {
+			ItemStack s = p.getInventory().getItem(i);
+			if (!s.isEmpty()) {
+				inv.merge(s.getItem(), s.getCount(), Integer::sum);
+				if (s.is(art)) {
+					sorte = s.getItem();
+				}
+			}
+		}
+		if (sorte != Items.COBBLESTONE) {
+			inv.merge(Items.COBBLESTONE, 64, Integer::sum); // fehlender Stein kommt danach dran
+		}
+		var rez = rezepte(mc);
+		int viel = 0;
+		Map<Item, Integer> alles = new HashMap<>(inv);
+		alles.merge(sorte, 64, Integer::sum);
+		int geht = CraftPlan.planen(rez, alles, wuensche).geschafft();
+		for (viel = 1; viel < 24; viel++) {
+			Map<Item, Integer> m = new HashMap<>(inv);
+			m.merge(sorte, viel, Integer::sum);
+			if (CraftPlan.planen(rez, m, wuensche).geschafft() >= geht) {
+				break;
+			}
+		}
+		return viel;
 	}
 
 	/** Inventar fast voll? Dann Kram wegwerfen. true = hat damit angefangen. */
@@ -3041,6 +3182,10 @@ final class HolBot {
 		if (r[0].geschafft() < w.size() && r[1].geschafft() > r[0].geschafft()) {
 			return "holz";
 		}
+		// Erst den ganzen Stein holen, dann alles auf einmal craften: sonst stellt er die Werkbank zweimal hin
+		if (r[0].geschafft() < w.size() && r[2].geschafft() > r[0].geschafft() && besteSpitzhacke(p) >= 1 && r[1].geschafft() == r[0].geschafft()) {
+			return "stein";
+		}
 		if (!r[0].schritte().isEmpty()) {
 			if (starten && aufraeumen(mc, p)) {
 				return "craft"; // erst Platz schaffen, sonst fällt etwas herunter
@@ -3053,6 +3198,9 @@ final class HolBot {
 		}
 		if (r[2].geschafft() > r[0].geschafft()) {
 			return besteSpitzhacke(p) >= 1 ? "stein" : "spitzhacke";
+		}
+		if ("Brot".equals(zielName)) {
+			return "fertig"; // zwischendurch schon gegessen
 		}
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HERSTELLEN geht nicht: {} aus {}", w, inv);
@@ -3126,6 +3274,9 @@ final class HolBot {
 					&& (art == Art.VERSTAUEN || !anLava(level, pos) && !Lernen.meiden(pos))) {
 				kandidaten.add(pos.immutable());
 			}
+		}
+		if (steinSuche) {
+			kandidaten.removeIf(b -> nass(level, b)); // Stein gibt es überall: dafür nicht tauchen, lieber an Land eine Treppe graben
 		}
 		// Trockenes zuerst: unter Wasser gräbt man langsam und bekommt keine Luft
 		kandidaten.sort(Comparator.comparingDouble(b -> b.distSqr(mitte) + (nass(level, b) ? 900 : 0)));
@@ -3655,8 +3806,44 @@ final class HolBot {
 		if (Stufen.durchWaende() == 0 || sammelBlock == null) {
 			return null;
 		}
-		List<BlockPos> l = Griff.sofort(p, Stufen.durchWaende() / 16 + 1, 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (w, x) -> !UNERREICHBAR.contains(x));
-		return l.isEmpty() ? null : l.get(0);
+		List<BlockPos> l = Griff.sofort(p, Stufen.durchWaende() / 16 + 1, Stufen.voll() ? 80 : 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (w, x) -> !UNERREICHBAR.contains(x));
+		if (l.isEmpty()) {
+			return null;
+		}
+		// Nicht stur das nächste einzelne Stück: eine große Ader etwas weiter weg bringt mehr, als für jedes Stück neu zu graben
+		int brauche = art == Art.ERZ ? Math.max(1, sammelZiel - abgebaut) : 1;
+		BlockPos beste = l.get(0);
+		double best = Double.MAX_VALUE;
+		for (BlockPos b : l) {
+			int n = 0;
+			for (BlockPos c : l) {
+				n += c.closerThan(b, 3.2) ? 1 : 0;
+			}
+			double k = (6 + Math.sqrt(b.distSqr(p.blockPosition()))) / Math.min(n, brauche);
+			if (k < best) {
+				best = k;
+				beste = b;
+			}
+		}
+		return beste;
+	}
+
+	/** Nur mit Cheats: auf dem kürzesten Weg zum nächsten Erz, auch durch den Stein. false = keins bekannt. */
+	private static boolean direktHin(LocalPlayer p) {
+		BlockPos durch = erzDurchWand(p);
+		if (durch == null) {
+			return false;
+		}
+		Herkunft.merken(sammelName, "Mit Cheats: Ich weiß, welches Erz in der Nähe hinter der Wand liegt.");
+		// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
+		Reise.zu(durch, 2.5);
+		Reise.hoechstens(400);
+		block = durch;
+		grabenLaeuft = false;
+		erkunden = false;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
 	}
 
 	/**
@@ -3666,6 +3853,9 @@ final class HolBot {
 	private static boolean vordenken(LocalPlayer p, ClientLevel level) {
 		laufAn = false;
 		// Mit Cheats: zuerst die beste Höhle im Umkreis, dort liegt viel Erz auf einmal offen
+		if (Stufen.voll() && direktHin(p)) { // er weiß, wo das nächste liegt: auf dem kürzesten Weg hin
+			return true;
+		}
 		boolean besteDran = besteHoehle != null && besteGenommen && besteHoehle.ziel != null && besteFuer == sammelBlock && besteHoehle.in(level) && besteMal < 8;
 		if (besteDran && besteHoehle.ziel.closerThan(p.blockPosition(), 12)) {
 			besteMal = 99; // angekommen
@@ -3713,17 +3903,7 @@ final class HolBot {
 				return true;
 			}
 		}
-		BlockPos durch = erzDurchWand(p);
-		if (durch != null) {
-			Herkunft.merken(sammelName, "Mit Cheats: Ich weiß, welches Erz in der Nähe hinter der Wand liegt.");
-			// Mit Cheats weiß er, wo es liegt: auf dem kürzesten Weg hin
-			Reise.zu(durch, 2.5);
-			Reise.hoechstens(400);
-			block = durch;
-			grabenLaeuft = false;
-			erkunden = false;
-			phase = Phase.REISEN;
-			ticks = 0;
+		if (direktHin(p)) {
 			return true;
 		}
 		erzWo = "Höhle";
@@ -4397,7 +4577,7 @@ final class HolBot {
 			return false;
 		}
 		int stufe = stufe(p, "_pickaxe");
-		return (stufe == 3 || stufe < 2 && Durchspielen.an && Durchspielen.zuenden(p) || stufe == 2 && Durchspielen.an && Durchspielen.ohneEisenpicke())
+		return (stufe == 3 && (Durchspielen.an || !frischeEisenpicke(p)) || stufe < 2 && Durchspielen.an && Durchspielen.zuenden(p) || stufe == 2 && Durchspielen.an && Durchspielen.ohneEisenpicke())
 				&& zaehlen(p, s -> s.is(Items.STONE_PICKAXE)) < (stufe == 2 ? 2 : 1)
 				&& zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE)) >= 6
 				&& zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) >= 4;
@@ -5615,7 +5795,7 @@ final class HolBot {
 				case PFLANZEN -> "pflanzt neu";
 				case KISTE -> "räumt in die Kiste (" + verstaut + " Stapel)";
 				case GRABEN -> Graben.was + (art == Art.ERZ ? ", " + sammelName + " " + abgebaut + "/" + sammelZiel : "");
-				default -> art == Art.SCHMELZEN ? "schmilzt im Ofen" : art == Art.SCHRITT && schritt != null ? schritt.was() : art == Art.REISE ? Reise.was() + " (" + zielName + ")" : art == Art.HERSTELLEN ? "plant " + zielName : "sucht " + sammelName;
+				default -> art == Art.SCHMELZEN ? Ofen.was() : art == Art.SCHRITT && schritt != null ? schritt.was() : art == Art.REISE ? Reise.was() + " (" + zielName + ")" : art == Art.HERSTELLEN ? "plant " + zielName : "sucht " + sammelName;
 			};
 		}
 		String naechstes = art == Art.HERSTELLEN ? "Ziel: " + zielName : "";
@@ -5741,6 +5921,25 @@ final class HolBot {
 	// ------------------------------------------------------------------ Abbauen und Aufsammeln
 
 	private static BlockState zuletztAbgebaut;
+	/** So viele hat er gerade hintereinander abgebaut, ohne einzusammeln. */
+	private static int serie, serieWarten;
+	/** Hier hat er zuletzt alles abgebaut: überall dort liegt noch etwas. */
+	private static AABB serieOrt;
+
+	/** So viele darf er am Stück abbauen, ohne mehr zu holen, als er braucht. */
+	private static int serieZiel(LocalPlayer p) {
+		return art == Art.HERSTELLEN ? brauchtNoch : art == Art.SAMMELN || art == Art.ERZ ? serie + sammelZiel - abgebaut : 0;
+	}
+
+	/** Noch so ein Block, den er von hier aus sieht und erreicht (oder null). */
+	private static BlockPos inDerNaehe(ClientLevel level, LocalPlayer p) {
+		for (BlockPos b : sichtbareZiele(level, p, 5, 4)) {
+			if (inReichweite(p, b)) {
+				return b;
+			}
+		}
+		return null;
+	}
 
 	private static void abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		tastenLos(mc);
@@ -5751,7 +5950,21 @@ final class HolBot {
 			if (!(art == Art.ERZ && zuletztAbgebaut != null && nebenbeiErz(zuletztAbgebaut))) {
 				abgebaut++;
 			}
+			serie++;
+			serieOrt = serieOrt == null ? new AABB(block) : serieOrt.minmax(new AABB(block));
+			BlockPos naechster = art != Art.FARM && serie < serieZiel(p) ? inDerNaehe(level, p) : null;
+			if (naechster != null) { // erst alles abbauen, was er von hier erreicht, danach alles auf einmal einsammeln
+				block = naechster;
+				hindernis = null;
+				hindernisse = 0;
+				ticks = 0;
+				zielPunkt = null;
+				return;
+			}
+			boolean mehrere = serie > 1;
+			serie = 0;
 			phase = Phase.AUFSAMMELN;
+			serieWarten = mehrere ? 12 : 6;
 			ticks = 0;
 			zielPunkt = null;
 			pflanzOrt = art == Art.FARM ? block.below() : null;
@@ -5770,7 +5983,7 @@ final class HolBot {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
 			Lernen.unerreicht(block);
-			neuSuchen();
+			blockLassen();
 			return;
 		}
 		// Ist etwas im Weg (z. B. Laub vor dem Stamm), erst das wegmachen
@@ -5798,28 +6011,50 @@ final class HolBot {
 			} else if ((w.is(BlockTags.LEAVES) || w.is(BlockTags.MINEABLE_WITH_SHOVEL) || w.canBeReplaced())
 					&& w.getDestroySpeed(level, Sicht.imWeg) >= 0 && !anLava(level, Sicht.imWeg) && ++hindernisse <= 6) {
 				hindernis = Sicht.imWeg;
+			} else if (art == Art.ERZ && w.getDestroySpeed(level, Sicht.imWeg) >= 0 && w.getDestroySpeed(level, Sicht.imWeg) < 10 && !w.hasBlockEntity()
+					&& !anLava(level, Sicht.imWeg) && !Gemerkt.schutz(Sicht.imWeg) && ++hindernisse <= 5) {
+				hindernis = Sicht.imWeg; // nur ein Stein davor: wegmachen, nicht wegen einem Block ein anderes Erz suchen
 			} else {
 				Sicht.loslassen(mc);
 				UNERREICHBAR.add(block);
 				Lernen.unerreicht(block);
-				neuSuchen();
+				blockLassen();
 			}
 		} else if (r == Sicht.NICHT_ZU_SEHEN) {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
 			Lernen.unerreicht(block);
-			neuSuchen();
+			blockLassen();
 		}
 	}
 
+	/** An diesen Block kommt er nicht. Hat er davor schon etwas abgebaut, das zuerst einsammeln. */
+	private static void blockLassen() {
+		if (serie == 0) {
+			neuSuchen();
+			return;
+		}
+		serie = 0;
+		phase = Phase.AUFSAMMELN;
+		ticks = 0;
+		zielPunkt = null;
+		hindernis = null;
+		pflanzOrt = null;
+	}
+
 	private static void aufsammeln(Minecraft mc, LocalPlayer p, ClientLevel level) {
-		ItemEntity item = level.getEntitiesOfClass(ItemEntity.class, new AABB(block).inflate(art == Art.RUECKWEG ? 8 : 4), e -> e.isAlive())
+		AABB wo = serieOrt == null || jagt() ? new AABB(block) : serieOrt.minmax(new AABB(block));
+		ItemEntity item = level.getEntitiesOfClass(ItemEntity.class, wo.inflate(art == Art.RUECKWEG ? 8 : 4), e -> e.isAlive())
 				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
 		if (item == null || ticks > (jagt() ? 80 : art == Art.RUECKWEG ? 400 : art == Art.FARM ? 60 : 260)) {
 			tastenLos(mc);
 			if (jagt() && item == null && ticks < 25) {
 				return; // Beim Jagen fallen die Sachen erst kurz nach dem Tod
 			}
+			if (item == null && ticks < serieWarten) {
+				return; // das Letzte ist noch nicht heruntergefallen
+			}
+			serieOrt = null;
 			BlockPos acker = pflanzOrt;
 			neuSuchen();
 			nebenJagd = false;
