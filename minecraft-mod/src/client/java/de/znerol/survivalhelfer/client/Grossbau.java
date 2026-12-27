@@ -1341,6 +1341,7 @@ final class Grossbau {
 		private List<BlockPos> weg = new ArrayList<>();
 		private final Map<BlockPos, Set<BlockPos>> nichtVon = new HashMap<>();
 		private final Set<BlockPos> nirgends = new HashSet<>();
+		private int klickAb;
 		private final Map<BlockPos, Integer> grabNicht = new HashMap<>();
 		private final Map<BlockPos, Integer> dichtMal = new HashMap<>();
 		private int standAlt = -1, standSeit, standMal;
@@ -1871,15 +1872,17 @@ final class Grossbau {
 			Vec3 a = p.getEyePosition();
 			AABB ich = p.getBoundingBox().inflate(0.02);
 			ItemStack hand = p.getInventory().getSelectedItem();
+			Vec3 blick = p.getViewVector(1F); // was in Blickrichtung liegt, zuerst: das spart das Umdrehen
 			List<BlockPos> nah = offen.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT + 0.3 && !ich.intersects(new AABB(b)) && geht(level, p, b, offen.get(b))
 					&& !nichtVon.getOrDefault(b, Set.of()).contains(p.blockPosition()))
-					.sorted(Comparator.comparingDouble(b -> (hand.is(offen.get(b).getBlock().asItem()) ? 0 : Werkbank.leisteMit(p, x -> x.is(offen.get(b).getBlock().asItem())) >= 0 ? 3 : 5) + Vec3.atCenterOf(b).distanceTo(a) * 0.6 - b.getY() * 0.8 - (partner(level, b, offen.get(b)) ? 9 : 0))).toList();
+					.sorted(Comparator.comparingDouble(b -> (hand.is(offen.get(b).getBlock().asItem()) ? 0 : Werkbank.leisteMit(p, x -> x.is(offen.get(b).getBlock().asItem())) >= 0 ? 3 : 5) + Vec3.atCenterOf(b).distanceTo(a) * 0.6 - b.getY() * 0.8 + 2.5 * (1 - blick.dot(Vec3.atCenterOf(b).subtract(a).normalize())) - (partner(level, b, offen.get(b)) ? 9 : 0))).toList();
 			for (BlockPos b : nah) {
 				ziel = wie(level, p, a, b, offen.get(b), stapel(p, offen.get(b)));
 				if (ziel != null) {
 					zielTicks = 0;
 					ruhig = 0;
 					leer = 0;
+					setzen(mc, p, level); // gleich hinschauen
 					return null;
 				}
 			}
@@ -2051,6 +2054,9 @@ final class Grossbau {
 			if (++ruhig < (block instanceof ObserverBlock || block instanceof DispenserBlock ? 5 : dreht ? 3 : 1)) {
 				return;
 			}
+			if (ticks < klickAb) {
+				return; // so schnell klickt niemand
+			}
 			HolBot.gesetztUm = System.currentTimeMillis();
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
@@ -2058,7 +2064,7 @@ final class Grossbau {
 			getan++;
 			offen.remove(b);
 			ziel = null;
-			pause = Mensch.ticks(1, 3);
+			klickAb = ticks + Mensch.ticks(3, 6); // beim Warten schaut er schon zum nächsten
 			if (seit > 3 && dreht) {
 				seit = 3;
 			}
