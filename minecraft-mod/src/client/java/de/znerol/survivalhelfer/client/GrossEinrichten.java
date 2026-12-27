@@ -744,7 +744,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		if (luecke != null) {
 			was = "macht die Scheibe vom Aquarium zu";
 			int hoch = luecke.getY() - o.getY();
-			if (hoch <= 2) {
+			if (hoch <= 2 || !leer(level, luecke.above())) { // ist die Scheibe darüber schon da, sieht er das Loch nur von unten
 				if (turmWeg(mc, p, level)) {
 					return true;
 				}
