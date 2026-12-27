@@ -1337,7 +1337,7 @@ final class Grossbau {
 	private static final class Ausbessern implements HolBot.Schritt {
 		private final Arbeit a = new Arbeit(false);
 		private final Set<BlockPos> geht_nicht = new HashSet<>(), hierNicht = new HashSet<>();
-		private final Map<BlockPos, Integer> mal = new HashMap<>();
+		private final Map<BlockPos, Integer> mal = new HashMap<>(), mindestens = new HashMap<>();
 		private BlockPos unten, dran;
 		private int hoehe, ticks, dauer, pause, fertig, fehler, zuletztFertig;
 		private boolean oben, runter;
@@ -1388,7 +1388,7 @@ final class Grossbau {
 					}
 					// Auf Scheiben und Zäunen findet das Gerüst keinen Halt
 					boolean fest = level.getBlockState(s.below()).isFaceSturdy(level, s.below(), Direction.UP);
-					for (int t = Math.max(0, b.getY() - s.getY() - 5); (fest || t == 0) && t <= b.getY() - s.getY() + 1 && t < wie && t <= 14; t++) {
+					for (int t = Math.max(mindestens.getOrDefault(b, 0), b.getY() - s.getY() - 5); (fest || t == 0) && t <= b.getY() - s.getY() + 1 && t < wie && t <= 14; t++) {
 						boolean frei = true;
 						for (int k = 0; k <= t + 2 && frei; k++) {
 							BlockState soll = pl.get(s.above(k).subtract(mitte(m)));
@@ -1408,7 +1408,8 @@ final class Grossbau {
 					geht_nicht.add(b);
 					return !falsch(level, m, p).keySet().stream().allMatch(geht_nicht::contains);
 				}
-				if (mal.merge(b, 1, Integer::sum) >= 2) {
+				mindestens.put(b, wie + 1); // klappt es so nicht, versucht er es beim nächsten Mal von weiter oben
+				if (mal.merge(b, 1, Integer::sum) >= 3) {
 					geht_nicht.add(b); // noch dieser Versuch, dann reicht es: sonst baut er immer wieder dasselbe Gerüst
 				}
 				unten = beste;

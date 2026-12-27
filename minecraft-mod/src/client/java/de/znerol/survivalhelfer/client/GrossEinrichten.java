@@ -91,7 +91,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 	static List<Einkauf.Wunsch> braucht(ClientLevel level, LocalPlayer p, Stash.Merk m) {
 		GrossEinrichten g = new GrossEinrichten(level, m);
 		List<Einkauf.Wunsch> l = new ArrayList<>();
-		boolean perle = !g.alleQuellen(level), becken = g.glasFehlt(level) >= -4;
+		boolean perle = !g.alleQuellen(level), becken = g.glasFehlt(level) >= -4 || g.luecke(level, false) != null;
 		if (perle) {
 			int sand = 0;
 			for (int z = -3; z <= 3; z++) {
@@ -109,7 +109,13 @@ final class GrossEinrichten implements HolBot.Schritt {
 		}
 		if (becken) {
 			g.wunsch(l, p, m, Items.AXOLOTL_BUCKET, 3, 0.05);
-			g.wunsch(l, p, m, Items.GLASS, 9, 0.02);
+			int glas = 0;
+			for (int h = 1; h <= 6; h++) {
+				for (int x = -4; x <= 4; x++) {
+					glas += leer(level, g.w(x, h, -17)) ? 1 : 0;
+				}
+			}
+			g.wunsch(l, p, m, Items.GLASS, glas + 2, 0.04); // eine zerbricht beim Nachfüllen
 		}
 		if ((perle || becken) && zahl(p, Werkbank::bauBlock) < 32) {
 			g.wunsch(l, p, m, Items.COBBLED_DEEPSLATE, 64, 0.02); // für den Turm am Aquarium und zum Zumachen
@@ -213,6 +219,19 @@ final class GrossEinrichten implements HolBot.Schritt {
 			}
 		}
 		return -99;
+	}
+
+	/** Die unterste Scheibe unter der letzten Reihe, die noch fehlt. {@code gelassen}: nur, was er nicht hinbekommt. */
+	private BlockPos luecke(ClientLevel level, boolean gelassen) {
+		for (int h = 1; h <= 5; h++) {
+			for (int x = -4; x <= 4; x++) {
+				BlockPos b = w(x, h, -17);
+				if (leer(level, b) && lassen.contains(b) == gelassen) {
+					return b;
+				}
+			}
+		}
+		return null;
 	}
 
 	/** Das Glas ist schon zu, aber dahinter fehlt Wasser (beim ersten Mal hatte er zu wenig). */
@@ -700,7 +719,14 @@ final class GrossEinrichten implements HolBot.Schritt {
 		}
 		int x = glasFehlt(level);
 		was = "füllt das Aquarium";
-		if (x == -99) {
+		// Erst die Scheiben darunter: durch ein Loch läuft das Wasser in die Halle
+		BlockPos luecke = luecke(level, false);
+		if (luecke == null && luecke(level, true) != null) {
+			beckenAus = true;
+			aus = true;
+			probleme.add("Aquarium: Loch in der Scheibe");
+		}
+		if (x == -99 && luecke == null) {
 			return turmWeg(mc, p, level);
 		}
 		boolean glas = Werkbank.hat(p, GrossEinrichten::glas);
@@ -714,6 +740,42 @@ final class GrossEinrichten implements HolBot.Schritt {
 				log("Aquarium geht nicht: Glas {}", glas);
 			}
 			return turmWeg(mc, p, level);
+		}
+		if (luecke != null) {
+			was = "macht die Scheibe vom Aquarium zu";
+			int hoch = luecke.getY() - o.getY();
+			if (hoch <= 2) {
+				if (turmWeg(mc, p, level)) {
+					return true;
+				}
+				if (ziel(luecke)) {
+					setzen(mc, p, level, luecke, GrossEinrichten::glas);
+				}
+				return true;
+			}
+			int turm = mitte(luecke.getX() - o.getX());
+			if (!p.blockPosition().equals(w(turm, TURM_HOCH, TURM_Z)) || !p.onGround() && leer(level, w(turm, TURM_HOCH - 1, TURM_Z))) {
+				if (lassen.contains(w(turm, 1, TURM_Z)) || lassen.contains(w(turm, TURM_HOCH, TURM_Z))) {
+					lassen.add(luecke);
+					return true;
+				}
+				return hinauf(mc, p, level, turm);
+			}
+			if (!p.onGround()) {
+				HolBot.tastenLos(mc);
+				return true;
+			}
+			basis = Integer.MIN_VALUE;
+			if (ziel(luecke)) {
+				mc.options.keyShift.setDown(false);
+				Griff.eilig = true;
+				int r = Griff.setzen(mc, p, luecke, GrossEinrichten::glas);
+				Griff.eilig = false;
+				if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
+					fehl(luecke);
+				}
+			}
+			return true;
 		}
 		int x0 = mitte(x);
 		BlockPos hinten = w(x, 6, -19), vorn = w(x, 6, -18), scheibe = w(x, 6, -17);
