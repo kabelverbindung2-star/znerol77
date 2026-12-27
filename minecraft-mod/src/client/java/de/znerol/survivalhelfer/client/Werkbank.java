@@ -73,6 +73,7 @@ final class Werkbank {
 	static void craften(List<CraftPlan.Schritt> s) {
 		schritte = new ArrayList<>(s);
 		index = 0;
+		genommen = 0;
 		tisch = null;
 		starten();
 	}
