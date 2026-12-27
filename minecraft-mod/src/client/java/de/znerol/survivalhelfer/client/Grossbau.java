@@ -1066,7 +1066,7 @@ final class Grossbau {
 			for (Direction d : Direction.Plane.HORIZONTAL) {
 				for (int dy = -1; dy <= 1; dy++) {
 					BlockPos n = b.relative(d).above(dy);
-					if (Math.abs(n.getX() - o.getX()) > pl.bisX + rand || Math.abs(n.getZ() - o.getZ()) > pl.bisZ + rand || Graben.offen(level, n.below())) {
+					if (Math.abs(n.getX() - o.getX()) > pl.bisX + rand || Math.abs(n.getZ() - o.getZ()) > pl.bisZ + rand || Graben.offen(level, n.below()) || selbstWeg(her, b, n.below())) {
 						continue;
 					}
 					double w = 1;
@@ -1084,6 +1084,26 @@ final class Grossbau {
 			}
 		}
 		return null;
+	}
+
+	/** Hat er den Boden {@code u} auf dem Weg bis {@code b} selbst schon weggegraben (als Platz für den Kopf)? */
+	private static boolean selbstWeg(Map<BlockPos, BlockPos> her, BlockPos b, BlockPos u) {
+		for (int i = 0; i < 12; i++) {
+			if (u.getX() == b.getX() && u.getZ() == b.getZ() && u.getY() >= b.getY() && u.getY() <= b.getY() + 2) {
+				return true;
+			}
+			BlockPos v = her.get(b);
+			if (v == null || v.equals(b)) {
+				return false;
+			}
+			b = v;
+		}
+		return false;
+	}
+
+	/** Die Zelle, in der seine Füße stehen; auf einer Kiste ist das die darüber, nicht die Kiste selbst. */
+	private static BlockPos stand(LocalPlayer p) {
+		return BlockPos.containing(p.getX(), p.getY() + 0.2, p.getZ());
 	}
 
 	private static List<BlockPos> weg(Map<BlockPos, BlockPos> von, BlockPos ziel) {
@@ -1583,7 +1603,9 @@ final class Grossbau {
 		}
 
 		private int hoch = Integer.MIN_VALUE, hochTicks, festMal, rausTicks;
-		private BlockPos festBei, raus;
+		private BlockPos festBei, raus, dahinter;
+		/** So viele Ticks läuft er schon auf dieselbe Stelle zu. */
+		private int dahin;
 
 		private int notaus;
 
@@ -1598,7 +1620,7 @@ final class Grossbau {
 				return false;
 			}
 			notfall = ++notaus > 2;
-			List<BlockPos> t = tunnel(level, m, p.blockPosition(), s -> {
+			List<BlockPos> t = tunnel(level, m, stand(p), s -> {
 				return drin(level, m, s) && !u.containsKey(s) && begehbar(level, s);
 			});
 			log("eingesperrt, Notausgang: {} (durch Fertiges {})", t == null ? null : t.size(), notfall);
@@ -1647,7 +1669,7 @@ final class Grossbau {
 		/** Hat er sich selbst eingebaut? Dann hebt er sich mit einem Stein unter den Füßen heraus. */
 		private boolean eingebaut(ClientLevel level, LocalPlayer p, Stash.Merk m, Map<BlockPos, BlockPos> u) {
 			BlockPos b = p.blockPosition();
-			if (u.size() > 8 || !p.onGround() && !p.isInWater() || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
+			if (u.size() > 8 || !p.onGround() && !p.isInWater() || !b.equals(stand(p)) || !HolBot.frei(level, b.above(2)) || !Werkbank.hat(p, Werkbank::bauBlock)) {
 				return false;
 			}
 			// Nur wenn er von dort oben wirklich weiter kommt (ein Block höher, dann noch einen hüpfen)
@@ -1700,6 +1722,10 @@ final class Grossbau {
 			Sicht.loslassen(mc);
 			mc.options.keyShift.setDown(false);
 			HolBot.tastenLos(mc);
+			if (!graben && Boolean.getBoolean("holbot.debug")) {
+				Stash.Merk m = Stash.merk(mc);
+				log("noch offen: {}", offen(mc.level, m, von(m), false).entrySet().stream().limit(150).map(e -> e.getKey().subtract(mitte(m)).toShortString().replace(" ", "") + " " + name(e.getValue().getBlock().asItem())).toList());
+			}
 			log("{} fertig nach {} s: {} gesetzt, {} offen ({}), nebenbei {}", graben ? "Graben" : "Bauen", ticks / 20, getan, offen.size(), text, dazu);
 			return text;
 		}
@@ -1776,7 +1802,7 @@ final class Grossbau {
 				Vec3 a = p.getEyePosition();
 				Vec3 blick = p.getViewVector(1F); // was ungefähr vor ihm liegt, zuerst: das spart das Umdrehen
 				BlockPos notfalls = null;
-				for (BlockPos b : l.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT && !nichtVon.getOrDefault(b, Set.of()).contains(p.blockPosition()))
+				for (BlockPos b : l.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT && !nichtVon.getOrDefault(b, Set.of()).contains(stand(p)))
 						.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a) - (b.getY() - p.getBlockY()) * 0.5 - 3 * blick.dot(Vec3.atCenterOf(b).subtract(a).normalize()))).toList()) {
 					if (Sicht.sichtPunkt(level, p, b) != null) {
 						if (!unter(p, b)) {
@@ -1794,7 +1820,7 @@ final class Grossbau {
 				var fk = Sicht.fadenkreuz(p);
 				zeit[fk != null && fk.getBlockPos().equals(grab) ? 0 : fk != null && l.containsKey(fk.getBlockPos()) ? 1 : 2]++;
 				if (++zielTicks > 160 || Sicht.durch(mc, p, grab, 60F, l::containsKey) == Sicht.NICHT_ZU_SEHEN) {
-					nichtVon.computeIfAbsent(grab, x -> new HashSet<>()).add(p.blockPosition());
+					nichtVon.computeIfAbsent(grab, x -> new HashSet<>()).add(stand(p));
 					grab = null;
 				}
 				return null;
@@ -1809,7 +1835,7 @@ final class Grossbau {
 			if (!p.onGround() && !p.isInWater()) {
 				return null; // im Sprung rechnet er sonst von zu weit oben
 			}
-			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
+			Map<BlockPos, BlockPos> u = umgebung(level, m, stand(p));
 			if (eingebaut(level, p, m, u)) {
 				hoch = p.getBlockY();
 				return null;
@@ -1817,7 +1843,7 @@ final class Grossbau {
 			for (BlockPos s : u.keySet()) {
 				Vec3 a = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
 				for (BlockPos b : l.keySet()) {
-					if (Vec3.atCenterOf(b).distanceTo(a) < WEIT - 0.5 && !nichtVon.getOrDefault(b, Set.of()).contains(s) && !s.equals(p.blockPosition()) && frei(level, p, a, b)) {
+					if (Vec3.atCenterOf(b).distanceTo(a) < WEIT - 0.5 && !nichtVon.getOrDefault(b, Set.of()).contains(s) && !s.equals(stand(p)) && frei(level, p, a, b)) {
 						weg = weg(u, s);
 						tunnel = false;
 						fuer = b;
@@ -1832,7 +1858,7 @@ final class Grossbau {
 				return null;
 			}
 			if (tunnelFehler < 6) {
-				List<BlockPos> t = tunnel(level, m, p.blockPosition(), s -> !gewesen.contains(s) && java.util.stream.Stream.of(s, s.above(), s.north(), s.south(), s.east(), s.west(), s.above().north(), s.above().south(), s.above().east(), s.above().west(), s.above(2))
+				List<BlockPos> t = tunnel(level, m, stand(p), s -> !gewesen.contains(s) && java.util.stream.Stream.of(s, s.above(), s.north(), s.south(), s.east(), s.west(), s.above().north(), s.above().south(), s.above().east(), s.above().west(), s.above(2))
 						.anyMatch(l::containsKey));
 				log("Gang zum nächsten Stück: {}", t == null ? null : t.size());
 				if (t != null) {
@@ -2015,7 +2041,7 @@ final class Grossbau {
 			ItemStack hand = p.getInventory().getSelectedItem();
 			Vec3 blick = p.getViewVector(1F); // was in Blickrichtung liegt, zuerst: das spart das Umdrehen
 			List<BlockPos> nah = offen.keySet().stream().filter(b -> Vec3.atCenterOf(b).distanceTo(a) < WEIT + 0.3 && !ich.intersects(new AABB(b)) && geht(level, p, b, offen.get(b))
-					&& !nichtVon.getOrDefault(b, Set.of()).contains(p.blockPosition()))
+					&& !nichtVon.getOrDefault(b, Set.of()).contains(stand(p)))
 					.sorted(Comparator.comparingDouble(b -> (hand.is(offen.get(b).getBlock().asItem()) ? 0 : Werkbank.leisteMit(p, x -> x.is(offen.get(b).getBlock().asItem())) >= 0 ? 3 : 5) + Vec3.atCenterOf(b).distanceTo(a) * 0.6 - b.getY() * 0.8 + 3 * Math.acos(Math.clamp(blick.dot(Vec3.atCenterOf(b).subtract(a).normalize()), -1, 1)) - (partner(level, b, offen.get(b)) ? 9 : 0))).toList();
 			for (BlockPos b : nah) {
 				ziel = wie(level, p, a, b, offen.get(b), stapel(p, offen.get(b)));
@@ -2031,7 +2057,7 @@ final class Grossbau {
 			if (!p.onGround() && !p.isInWater()) {
 				return null; // im Sprung rechnet er sonst von zu weit oben
 			}
-			Map<BlockPos, BlockPos> u = umgebung(level, m, p.blockPosition());
+			Map<BlockPos, BlockPos> u = umgebung(level, m, stand(p));
 			if (eingebaut(level, p, m, u)) {
 				hoch = p.getBlockY();
 				return null;
@@ -2063,7 +2089,7 @@ final class Grossbau {
 				st.sort(Comparator.comparingInt(nr::get));
 				for (BlockPos s : st) {
 					if (wie(level, p, Vec3.atBottomCenterOf(s).add(0, 1.62, 0), b, offen.get(b), stapel(p, offen.get(b))) != null) {
-						if (s.equals(p.blockPosition())) {
+						if (s.equals(stand(p))) {
 							// Er steht schon da, nur nicht genau in der Mitte
 							if (Math.hypot(p.getX() - s.getX() - 0.5, p.getZ() - s.getZ() - 0.5) < 0.3) {
 								nichtVon.computeIfAbsent(b, x -> new HashSet<>()).add(s);
@@ -2097,7 +2123,7 @@ final class Grossbau {
 				Map<BlockPos, BlockState> r = offen(level, m, von(m), false);
 				long vor = System.nanoTime();
 				notfall = false;
-				List<BlockPos> t = r.isEmpty() ? null : tunnel(level, m, p.blockPosition(), s -> {
+				List<BlockPos> t = r.isEmpty() ? null : tunnel(level, m, stand(p), s -> {
 					if (u.containsKey(s) || !begehbar(level, s)) {
 						return false;
 					}
@@ -2129,7 +2155,7 @@ final class Grossbau {
 				// Zum nächsten Stück Boden, das noch heraus muss
 				for (BlockPos s : u.keySet()) {
 					Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
-					if (!s.equals(p.blockPosition()) && loch.keySet().stream().anyMatch(b -> !b.equals(s.below()) && grabNicht.getOrDefault(b, 0) < ticks && Vec3.atCenterOf(b).distanceTo(e) < WEIT - 0.7 && frei(level, p, e, b))) {
+					if (!s.equals(stand(p)) && loch.keySet().stream().anyMatch(b -> !b.equals(s.below()) && grabNicht.getOrDefault(b, 0) < ticks && Vec3.atCenterOf(b).distanceTo(e) < WEIT - 0.7 && frei(level, p, e, b))) {
 						weg = weg(u, s);
 						steht = 0;
 						return null;
@@ -2192,7 +2218,7 @@ final class Grossbau {
 			Item i = ziel.stapel.isEmpty() ? null : ziel.stapel.getItem();
 			if (i == null || !level.getBlockState(b).canBeReplaced() || ++zielTicks > 45) {
 				if (zielTicks > 45) {
-					nichtVon.computeIfAbsent(b, x -> new HashSet<>()).add(p.blockPosition());
+					nichtVon.computeIfAbsent(b, x -> new HashSet<>()).add(stand(p));
 				}
 				ziel = null;
 				return;
@@ -2306,6 +2332,7 @@ final class Grossbau {
 			if (d < (letzter ? 0.25 : 0.4) && Math.abs(p.getY() - n.getY()) < 0.6 && p.onGround()) {
 				weg.remove(0);
 				steht = 0;
+				dahin = 0;
 				zielTicks = 0;
 				if (weg.isEmpty()) {
 					tunnel = false;
@@ -2318,12 +2345,15 @@ final class Grossbau {
 			}
 			steht = letzte.distanceToSqr(p.position()) < 0.0009 ? steht + 1 : Math.max(0, steht - 1);
 			letzte = p.position();
-			if (steht > 30 || !tunnel && !begehbar(level, n) && Math.abs(n.getY() - p.getY()) < 1.5 && HolBot.frei(level, n.below())) {
+			dahin = n.equals(dahinter) ? dahin + 1 : 0;
+			dahinter = n;
+			if (steht > 30 || dahin > 140 || !tunnel && !begehbar(level, n) && Math.abs(n.getY() - p.getY()) < 1.5 && HolBot.frei(level, n.below())) {
 				BlockPos o = mitte(Stash.merk(mc));
 				log("hängt bei {} auf dem Weg nach {} ({} Schritte, Gang {}), frei {} {} {}, Boden {}", p.position().subtract(Vec3.atLowerCornerOf(o)), n.subtract(o).toShortString(), weg.size(), tunnel, HolBot.frei(level, n),
 						HolBot.frei(level, n.above()), HolBot.frei(level, p.blockPosition().above(2)), level.getBlockState(n.below()).getBlock());
 				weg.clear();
 				steht = 0;
+				dahin = 0;
 				HolBot.tastenLos(mc);
 				// Dreimal an derselben Stelle: Da steht etwas Dünnes im Weg (Leuchtstab, Kette), das muss kurz heraus
 				festMal = p.blockPosition().equals(festBei) ? festMal + 1 : 1;
