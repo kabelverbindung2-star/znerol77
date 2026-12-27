@@ -470,8 +470,8 @@ final class Grossbau {
 			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 3 ? GrossEinrichten.braucht(level, p, m) : List.of();
 			log("Einrichten braucht {}, Budget {}, Markt {}, Käufe {}, nicht da {}", l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList(), m.budget, Markt.da(mc), kaeufe, Einkauf.NICHT_DA);
 			if (!l.isEmpty() && !HolBot.gesperrt(mc, "Einkaufen")) {
-				if (platz(p) < 16 && ueberfluessig(p, 64) > 0) {
-					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64))});
+				if (platz(p) < 16 && ueberfluessig(p, 64) > 0 || platz(p) < 2 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) {
+					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64, 2))});
 					return;
 				}
 				kaufen(plan, m, l);
@@ -512,8 +512,8 @@ final class Grossbau {
 				l.add(new Einkauf.Wunsch(Items.CRAFTING_TABLE, 1, m.budget * 0.01));
 			}
 			if (!l.isEmpty()) {
-				if (platz(p) < 3) {
-					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64))});
+				if (platz(p) < 3 && !HolBot.gesperrt(mc, "Schutt wegwerfen")) {
+					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64, 3))});
 					return;
 				}
 				kaufen(plan, m, l);
@@ -797,13 +797,19 @@ final class Grossbau {
 	// ------------------------------------------------------------------ Schutt wegwerfen
 
 	private static final class Wegwerfen implements HolBot.Schritt {
-		private final int behalten;
+		private final int behalten, mindestens;
 		private int pause = 6, ticks;
 		private Map<String, Integer> rest;
 		private Float yaw;
 
 		Wegwerfen(int behalten) {
+			this(behalten, 0);
+		}
+
+		/** So viele Plätze müssen danach mindestens frei sein, notfalls geht auch billiges Baumaterial weg. */
+		Wegwerfen(int behalten, int mindestens) {
 			this.behalten = behalten;
+			this.mindestens = mindestens;
 		}
 
 		@Override
@@ -845,6 +851,26 @@ final class Grossbau {
 					pause = Mensch.ticks(2, 4);
 					return null;
 				}
+			}
+			if (platz(p) < mindestens) {
+				int billig = -1;
+				double preis = 0;
+				for (int i = 0; i < 36; i++) {
+					ItemStack s = p.getInventory().getItem(i);
+					String n = name(s.getItem());
+					double k = kosten(n, s.getCount()) + s.getCount(); // was gleich viel kostet: der kleinere Stapel
+					if (!s.isEmpty() && (s.is(Items.COBBLED_DEEPSLATE) || s.getItem() instanceof BlockItem && rest.containsKey(n) && !n.equals("crafting_table")) && (billig < 0 || k < preis)) {
+						billig = i;
+						preis = k;
+					}
+				}
+				if (billig < 0) {
+					return "!Mein Inventar ist voll, und ich brauche alles davon.";
+				}
+				log("kein Platz, wirft weg: {}", p.getInventory().getItem(billig));
+				mc.gameMode.handleContainerInput(p.inventoryMenu.containerId, billig < 9 ? 36 + billig : billig, 1, ContainerInput.THROW, p);
+				pause = Mensch.ticks(3, 5);
+				return null;
 			}
 			return "Der Schutt ist weg.";
 		}
