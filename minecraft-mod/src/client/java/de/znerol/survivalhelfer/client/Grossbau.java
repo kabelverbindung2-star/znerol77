@@ -919,8 +919,8 @@ final class Grossbau {
 		return false;
 	}
 
-	private static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, BlockState soll, ItemStack stapel) {
-		if (sperrtEin(level, auge, b, soll)) {
+	private static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 oben, BlockPos b, BlockState soll, ItemStack stapel) {
+		if (sperrtEin(level, oben, b, soll)) {
 			return null;
 		}
 		float yaw = p.getYRot(), pitch = p.getXRot(), kopf = p.getYHeadRot();
@@ -932,6 +932,8 @@ final class Grossbau {
 					continue;
 				}
 				Direction seite = d.getOpposite();
+				// Am Notenblock setzt er im Schleichen, da sind die Augen tiefer
+				Vec3 auge = level.getBlockState(n).is(Blocks.NOTE_BLOCK) && !p.isShiftKeyDown() ? oben.subtract(0, 0.35, 0) : oben;
 				for (double u : new double[] {0, 0.32, -0.32}) {
 					for (double v : new double[] {0, 0.32, -0.32}) {
 						if (d.getAxis() != Direction.Axis.Y && richtung && u == 0) {
@@ -1638,7 +1640,7 @@ final class Grossbau {
 				return null;
 			}
 			if (!material || getan == 0) {
-				runde++;
+				runde += getan == 0 && runde > 0 ? 2 : 1; // zweimal nichts gegangen: dann nicht noch einmal alles ablaufen
 			}
 			if (material) {
 				Map<String, Integer> f = new java.util.TreeMap<>();
