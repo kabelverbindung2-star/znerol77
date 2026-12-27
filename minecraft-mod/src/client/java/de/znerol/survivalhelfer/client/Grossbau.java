@@ -200,12 +200,14 @@ final class Grossbau {
 	static String einteilen(ClientLevel level, Stash.Merk m) {
 		Map<String, Integer> menge = new HashMap<>();
 		plan(level).bloecke.forEach((b, s) -> {
-			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b)) {
+			if (!s.isAir() && !(s.getBlock() instanceof LiquidBlock) && !(s.getBlock() instanceof SeagrassBlock) && !s.is(Blocks.REDSTONE_WIRE) && !versteckt(level).contains(b) && !hinterKiste.contains(b)) {
 				menge.merge(name(s.getBlock().asItem()), 1, Integer::sum);
 			}
 		});
-		// Beim ersten Einkauf war fast alles für die Spitzhacke; davon braucht er etwa sechs, jede höchstens ein Zehntel vom Rest
-		double werkzeug = 6 * Math.clamp(Math.max(m.ausgegeben, Einkauf.preis(Items.DIAMOND_PICKAXE)), 2000, Math.max(2000, m.budget * 0.1));
+		// Beim ersten Einkauf war fast alles für die Spitzhacke; davon braucht er etwa sechs, jede höchstens ein Zehntel vom Rest.
+		// Mit wenig Geld gräbt er mit Eisen (siehe spitzhacke), davon gehen rund 45 Stück drauf
+		double eisen = Einkauf.preis(Items.IRON_PICKAXE);
+		double werkzeug = m.budget < 3_000_000 && eisen > 0 && eisen * 45 < m.budget * 0.5 ? eisen * 45 : 6 * Math.clamp(Math.max(m.ausgegeben, Einkauf.preis(Items.DIAMOND_PICKAXE)), 2000, Math.max(2000, m.budget * 0.1));
 		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + werkzeug;
 		double voll = summe.getAsDouble();
 		log("Halle kostet etwa {} (Werkzeug {}), Budget {}, das Teuerste {}", (long) voll, (long) werkzeug, (long) m.budget, menge.entrySet().stream()
@@ -276,24 +278,35 @@ final class Grossbau {
 	}
 
 	private static Set<BlockPos> versteckt;
+	/** Die Wand hinter den Kisten: da genügt der dunkle Fels, der schon da ist, nur Löcher macht er zu. */
+	private static final Set<BlockPos> hinterKiste = new HashSet<>();
 
 	/** Blöcke mitten in der Wand, die man von innen nie sieht: da darf der Fels bleiben. */
 	private static Set<BlockPos> versteckt(ClientLevel level) {
 		if (versteckt == null) {
 			Map<BlockPos, BlockState> l = plan(level).bloecke;
 			versteckt = new HashSet<>();
+			hinterKiste.clear();
 			l.forEach((b, s) -> {
-				if (dicht(s) && java.util.Arrays.stream(Direction.values()).allMatch(d -> !l.containsKey(b.relative(d)) || dicht(l.get(b.relative(d))))) {
+				if (dicht(s) && java.util.Arrays.stream(Direction.values()).allMatch(d -> !l.containsKey(b.relative(d)) || verdeckt(l.get(b.relative(d)), d.getOpposite()))) {
 					versteckt.add(b);
+				} else if (dicht(s) && s.getLightEmission() == 0 && java.util.Arrays.stream(Direction.values()).allMatch(d -> !l.containsKey(b.relative(d)) || verdeckt(l.get(b.relative(d)), d.getOpposite())
+						|| d.getAxis().isHorizontal() && l.get(b.relative(d)).getBlock() instanceof ChestBlock)) {
+					hinterKiste.add(b);
 				}
 			});
-			log("{} von {} Blöcken sieht man nie", versteckt.size(), l.size());
+			log("{} von {} Blöcken sieht man nie, {} sind hinter Kisten", versteckt.size(), l.size(), hinterKiste.size());
 		}
 		return versteckt;
 	}
 
 	private static boolean dicht(BlockState s) {
 		return Bauplan.voll(s) && s.canOcclude();
+	}
+
+	/** Verdeckt dieser Nachbar die Seite ganz? Das kann auch die flache Seite einer Treppe oder Stufe, Glas nicht. */
+	private static boolean verdeckt(BlockState s, Direction seite) {
+		return s.canOcclude() && s.isFaceSturdy(net.minecraft.world.level.EmptyBlockGetter.INSTANCE, BlockPos.ZERO, seite);
 	}
 
 	/** Alles, was bis zu dieser Höhe noch nicht stimmt. {@code graben}: was weg muss, sonst: was hin muss. */
@@ -330,6 +343,12 @@ final class Grossbau {
 	/** Richtig verbaut? Wo er inzwischen Ersatz nimmt, zählt das Original auch (sonst risse er es wieder heraus). */
 	private static boolean steht(ClientLevel level, Stash.Merk m, BlockPos b, BlockState plan) {
 		BlockState s = soll(m, plan);
+		if (hinterKiste.contains(b.subtract(mitte(m)))) {
+			BlockState da = level.getBlockState(b);
+			if (da.is(Blocks.DEEPSLATE) || da.is(Blocks.TUFF) || da.is(Blocks.COBBLED_DEEPSLATE)) {
+				return true;
+			}
+		}
 		return fertig(level, b, s) || !plan.isAir() && !(plan.getBlock() instanceof LiquidBlock) && !(plan.getBlock() instanceof SeagrassBlock) && s.getBlock() != plan.getBlock() && fertig(level, b, plan);
 	}
 
