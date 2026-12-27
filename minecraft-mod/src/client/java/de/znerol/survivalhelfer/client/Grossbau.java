@@ -1628,6 +1628,12 @@ final class Grossbau {
 				setzen(mc, p, level);
 				return null;
 			}
+			if (!weg.isEmpty() && !tunnel && !genau && weg.size() > 1 && p.onGround() && ticks % 3 == 0 && unterwegs(p, level)) {
+				weg.clear(); // von hier aus geht schon etwas: gleich setzen statt erst vorbeizulaufen
+				steht = 0;
+				dahin = 0;
+				HolBot.tastenLos(mc);
+			}
 			if (!weg.isEmpty()) {
 				zeit[1]++;
 				laufen(mc, p, level);
@@ -1664,6 +1670,29 @@ final class Grossbau {
 			Sicht.loslassen(mc);
 			zeit[2]++;
 			return bauen(mc, p, level, m);
+		}
+
+		/** Der letzte Schritt muss genau in die Mitte der Zelle. */
+		private boolean genau;
+
+		/** Kann er auf dem Weg schon mindestens zwei Stellen von hier aus setzen? */
+		private boolean unterwegs(LocalPlayer p, ClientLevel level) {
+			Vec3 a = p.getEyePosition();
+			AABB ich = p.getBoundingBox().inflate(0.3);
+			int geprueft = 0, gut = 0;
+			for (Map.Entry<BlockPos, BlockState> e : offen.entrySet()) {
+				BlockPos b = e.getKey();
+				if (Vec3.atCenterOf(b).distanceTo(a) > WEIT - 0.2 || ich.intersects(new AABB(b)) || !geht(level, p, b, e.getValue()) || nichtVon.getOrDefault(b, Set.of()).contains(stand(p))) {
+					continue;
+				}
+				if (wie(level, p, a, b, e.getValue(), stapel(p, e.getValue())) != null && ++gut >= 2) {
+					return true;
+				}
+				if (++geprueft >= 8) {
+					return false;
+				}
+			}
+			return false;
 		}
 
 		private int hoch = Integer.MIN_VALUE, hochTicks, festMal, rausTicks;
@@ -2222,7 +2251,8 @@ final class Grossbau {
 					if (Boolean.getBoolean("holbot.debug") && weg(u, beste).size() > 14) {
 						log("läuft weit ({}) für {} {}, offen {}, geprüft {}", weg(u, beste).size(), b.subtract(mitte(m)).toShortString(), name(offen.get(b).getBlock().asItem()), l.size(), probiert);
 					}
-					weg = beste.equals(stand(p)) ? new ArrayList<>(List.of(beste)) : weg(u, beste);
+					genau = beste.equals(stand(p)); // von irgendwo in der Zelle ging es nicht, also genau in die Mitte
+					weg = genau ? new ArrayList<>(List.of(beste)) : weg(u, beste);
 					steht = 0;
 					leer = 0;
 					fuer = b;
@@ -2453,13 +2483,14 @@ final class Grossbau {
 			Vec3 z = Vec3.atBottomCenterOf(n);
 			double d = Math.hypot(p.getX() - z.x, p.getZ() - z.z);
 			boolean letzter = weg.size() == 1;
-			if (d < (letzter ? 0.25 : 0.4) && Math.abs(p.getY() - n.getY()) < 0.6 && p.onGround()) {
+			if (d < (letzter && (graben || tunnel || genau) ? 0.25 : letzter ? 0.5 : 0.4) && Math.abs(p.getY() - n.getY()) < 0.6 && p.onGround()) {
 				weg.remove(0);
 				steht = 0;
 				dahin = 0;
 				zielTicks = 0;
 				if (weg.isEmpty()) {
 					tunnel = false;
+					genau = false;
 					notfall = false;
 					wegFehler = 0;
 					HolBot.tastenLos(mc);
