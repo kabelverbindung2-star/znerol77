@@ -214,7 +214,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 
 	/** Das Glas ist schon zu, aber dahinter fehlt Wasser (beim ersten Mal hatte er zu wenig). */
 	private boolean trocken(ClientLevel level, int x) {
-		return !quelle(level, w(x, 6, -19)) && !lassen.contains(w(x, 6, -19)) || !quelle(level, w(x, 6, -18)) && !lassen.contains(w(x, 6, -18));
+		// Fließt es von nebenan herein, sieht man keinen Unterschied; aufmachen würde nur die Halle fluten
+		return level.getFluidState(w(x, 6, -19)).isEmpty() && level.getFluidState(w(x, 6, -18)).isEmpty() && !lassen.contains(w(x, 6, -19));
 	}
 
 	private boolean stehtDa(ClientLevel level, BlockPos b) {
@@ -339,7 +340,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 		Sicht.loslassen(mc);
 		int leereSpalten = 0;
 		for (int x = -4; x <= 4; x++) {
-			leereSpalten += quelle((ClientLevel) mc.level, w(x, 6, -18)) && quelle((ClientLevel) mc.level, w(x, 6, -19)) ? 0 : 1;
+			leereSpalten += mc.level.getFluidState(w(x, 6, -18)).isEmpty() || mc.level.getFluidState(w(x, 6, -19)).isEmpty() ? 1 : 0;
 		}
 		if (leereSpalten > 0) {
 			probleme.add("Aquarium: nicht überall Wasser");
