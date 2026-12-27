@@ -697,15 +697,22 @@ final class GrossEinrichten implements HolBot.Schritt {
 			return true;
 		}
 		basis = Integer.MIN_VALUE;
-		if (fehlt != null && !leer(level, scheibe)) {
-			if (ziel(scheibe)) {
-				was = "macht das Aquarium noch einmal auf";
-				if (Sicht.durch(mc, p, scheibe, 50F, scheibe::equals) == Sicht.NICHT_ZU_SEHEN && ++zu > 20) {
-					zu = 0;
-					fehl(scheibe);
+		if (fehlt != null) {
+			// Alle trockenen Spalten vor diesem Turm müssen offen sein, sonst sieht er nicht schräg hinein
+			for (int i = x; i <= 4 && (i <= -2 ? TURM[0] : i <= 1 ? TURM[1] : TURM[2]) == x0; i++) {
+				BlockPos auf = w(i, 6, -17);
+				if (leer(level, auf) || !trocken(level, i) || lassen.contains(auf)) {
+					continue;
 				}
+				if (ziel(auf)) {
+					was = "macht das Aquarium noch einmal auf";
+					if (Sicht.durch(mc, p, auf, 50F, auf::equals) == Sicht.NICHT_ZU_SEHEN && ++zu > 20) {
+						zu = 0;
+						fehl(auf);
+					}
+				}
+				return true;
 			}
-			return true;
 		}
 		if (fehlt != null) {
 			Sicht.loslassen(mc);
