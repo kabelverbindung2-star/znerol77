@@ -427,14 +427,15 @@ final class Grossbau {
 	/** Richtig verbaut? Wo er inzwischen Ersatz nimmt, zählt das Original auch (sonst risse er es wieder heraus). */
 	private static boolean steht(ClientLevel level, Stash.Merk m, BlockPos b, BlockState plan) {
 		BlockState s = soll(m, plan);
+		BlockState da = level.getBlockState(b);
 		if (hinterKiste.contains(b.subtract(mitte(m)))) {
-			BlockState da = level.getBlockState(b);
 			if (da.is(Blocks.DEEPSLATE) || da.is(Blocks.TUFF) || da.is(Blocks.COBBLED_DEEPSLATE)) {
 				return true;
 			}
 		}
-		if (Bauplan.voll(plan) && ERSATZ.getOrDefault(name(plan.getBlock().asItem()), List.of()).contains(name(level.getBlockState(b).getBlock().asItem()))) {
-			return true; // ein anderer Ersatz, den er früher genommen hat: den lässt er drin
+		if (!plan.isAir() && !da.isAir() && ERSATZ.getOrDefault(name(plan.getBlock().asItem()), List.of()).contains(name(da.getBlock().asItem()))
+				&& (Bauplan.voll(plan) || fertig(level, b, da.getBlock().withPropertiesOf(plan)))) {
+			return true; // ein anderer Ersatz, den er früher genommen hat: den lässt er drin (auch Treppen und Scheiben)
 		}
 		return fertig(level, b, s) || !plan.isAir() && !(plan.getBlock() instanceof LiquidBlock) && !(plan.getBlock() instanceof SeagrassBlock) && s.getBlock() != plan.getBlock() && fertig(level, b, plan);
 	}

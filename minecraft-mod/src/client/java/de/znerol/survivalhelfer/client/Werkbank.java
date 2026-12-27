@@ -144,6 +144,10 @@ final class Werkbank {
 			return null; // du schreibst gerade im Chat
 		}
 		ticks++;
+		if (Boolean.getBoolean("holbot.debug") && ticks % 400 == 399) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("WERKBANK haengt? {} {}/{} {} Maus {} quelle {} genommen {} fehlt {} klemmt {} frei {} Raster {} schritte {}", stufe, index, schritte.size(), mc.gui.screen(), p.containerMenu.getCarried(), quelle, genommen,
+					fehltSeit, klemmt, Ballast.frei(p), p.containerMenu.slots.stream().limit(10).map(x -> x.getItem().toString()).toList(), schritte.stream().map(x -> name(x) + "x" + x.mal()).toList());
+		}
 		if (ticks > 20 * 90) {
 			return fertig(mc, false, "Craften hat zu lange gedauert.");
 		}

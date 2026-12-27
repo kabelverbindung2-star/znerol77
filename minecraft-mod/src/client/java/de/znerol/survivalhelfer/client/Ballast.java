@@ -57,7 +57,7 @@ final class Ballast {
 		return false;
 	}
 
-	private static int frei(LocalPlayer p) {
+	static int frei(LocalPlayer p) {
 		int n = 0;
 		for (int i = 0; i < 36; i++) {
 			if (p.getInventory().getItem(i).isEmpty()) {
