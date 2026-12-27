@@ -387,6 +387,22 @@ final class Werkbank {
 		return l;
 	}
 
+	/** Felder, über die er so einen Stapel gleichmäßig verteilen kann, ohne dass in einem zu viel liegt. Leer = lieber einzeln. */
+	private static List<Integer> verteilbar(AbstractContainerMenu menu, List<Object[]> ziele, CraftPlan.Schritt s, ItemStack stapel, int menge) {
+		List<Integer> l = new ArrayList<>();
+		int fehlt = Integer.MAX_VALUE;
+		for (Object[] z : ziele) {
+			ItemStack da = menu.getSlot((Integer) z[0]).getItem();
+			int f = s.mal() - da.getCount();
+			if (f > 0 && ((Ingredient) z[1]).test(stapel) && (da.isEmpty() || ItemStack.isSameItemSameComponents(stapel, da))) {
+				l.add((Integer) z[0]);
+				fehlt = Math.min(fehlt, f);
+			}
+		}
+		int je = l.isEmpty() ? 0 : menge / l.size();
+		return je >= 2 && je <= fehlt ? l : List.of();
+	}
+
 	private static Boolean legen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		if (rasterGroesse(menu) == 0) {
 			stufe = Stufe.START;
@@ -419,13 +435,33 @@ final class Werkbank {
 				}
 				fehltSeit = 0;
 				quelle = von;
-				mc.gameMode.handleContainerInput(menu.containerId, von, 0, ContainerInput.PICKUP, p);
+				// Wäre der ganze Stapel zu viel zum Verteilen, nimmt er mit Rechtsklick nur die Hälfte
+				ItemStack da = menu.getSlot(von).getItem();
+				int haelfte = da.getCount() - da.getCount() / 2;
+				boolean halb = verteilbar(menu, ziele, s, da, da.getCount()).isEmpty() && !verteilbar(menu, ziele, s, da, haelfte).isEmpty();
+				mc.gameMode.handleContainerInput(menu.containerId, von, halb ? 1 : 0, ContainerInput.PICKUP, p);
 				pause = takt(3, 8);
 				return null;
 			}
 			stufe = Stufe.NEHMEN;
 			pause = takt(3, 6);
 			ticks = Math.min(ticks, 20 * 60);
+			return null;
+		}
+		List<Integer> felder = verteilbar(menu, ziele, s, maus, maus.getCount());
+		if (felder.size() == 1) {
+			mc.gameMode.handleContainerInput(menu.containerId, felder.getFirst(), 0, ContainerInput.PICKUP, p);
+			pause = takt(3, 6);
+			return null;
+		}
+		if (!felder.isEmpty()) {
+			// Mit gedrückter Maustaste über alle Felder ziehen: verteilt den Stapel gleichmäßig
+			mc.gameMode.handleContainerInput(menu.containerId, AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(0, 0), ContainerInput.QUICK_CRAFT, p);
+			for (int f : felder) {
+				mc.gameMode.handleContainerInput(menu.containerId, f, AbstractContainerMenu.getQuickcraftMask(1, 0), ContainerInput.QUICK_CRAFT, p);
+			}
+			mc.gameMode.handleContainerInput(menu.containerId, AbstractContainerMenu.SLOT_CLICKED_OUTSIDE, AbstractContainerMenu.getQuickcraftMask(2, 0), ContainerInput.QUICK_CRAFT, p);
+			pause = takt(4 + felder.size(), 8 + felder.size() * 2);
 			return null;
 		}
 		for (Object[] z : ziele) {
