@@ -453,7 +453,7 @@ final class Grossbau {
 			return;
 		}
 		// Nur, was auch hineinpasst; den Rest holt er, wenn das verbaut ist
-		int frei = Math.max(Math.min(2, platz(p)), platz(p) - (machen.isEmpty() ? 1 : 4)); // auch fast voll noch das Nötigste
+		int frei = machen.isEmpty() ? platz(p) - 1 : Math.max(platz(p) > 2 ? 1 : 0, platz(p) - 4); // auch fast voll noch das Nötigste, aber zwei Plätze bleiben zum Craften
 		Einkauf.Wunsch teil = null;
 		for (java.util.Iterator<Einkauf.Wunsch> it = l.iterator(); it.hasNext();) {
 			Einkauf.Wunsch w = it.next();
@@ -473,7 +473,8 @@ final class Grossbau {
 			kaufen(plan, m, l);
 			return;
 		}
-		if (!machen.isEmpty() && bastelt < 30 && !HolBot.gesperrt(mc, "Material machen")) {
+		// Ohne freien Platz passt das Ergebnis nirgends hin: dann erst verbauen, was er schon hat
+		if (!machen.isEmpty() && platz(p) >= 2 && bastelt < 30 && !HolBot.gesperrt(mc, "Material machen")) {
 			// Nur, wofür die Zutaten reichen
 			Map<String, Integer> da = new HashMap<>();
 			List<CraftPlan.Wunsch> geht = new ArrayList<>();

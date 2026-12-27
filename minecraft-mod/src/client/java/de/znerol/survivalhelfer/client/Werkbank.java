@@ -499,6 +499,9 @@ final class Werkbank {
 					return null;
 				}
 			}
+			if (!Ballast.platzFuer(p, ergebnis)) {
+				return fertig(mc, false, "Mein Inventar ist voll, " + name(s) + " passt nicht mehr hinein."); // sonst fängt er endlos von vorn an
+			}
 			// Shift-Klick: nimmt alle auf einmal ins Inventar
 			mc.gameMode.handleContainerInput(menu.containerId, 0, 0, ContainerInput.QUICK_MOVE, p);
 			index++;
