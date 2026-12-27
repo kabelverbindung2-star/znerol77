@@ -737,7 +737,26 @@ final class Grossbau {
 		}
 		m.band++;
 		Stash.speichern();
+		dauer(level, m);
 		planen(mc, p, m, plan);
+	}
+
+	/** Nach jedem Stück sagen, wie weit er ist und wie lange es ungefähr noch dauert (gemessen: gut eine Sekunde je Block graben, knapp eine setzen). */
+	private static void dauer(ClientLevel level, Stash.Merk m) {
+		int graben = 0, setzen = 0;
+		for (Map.Entry<BlockPos, BlockState> e : plan(level).bloecke.entrySet()) {
+			BlockPos b = mitte(m).offset(e.getKey());
+			if (versteckt(level).contains(e.getKey()) || steht(level, m, b, e.getValue())) {
+				continue;
+			}
+			graben += level.getBlockState(b).canBeReplaced() ? 0 : 1;
+			setzen += e.getValue().isAir() || e.getValue().getBlock() instanceof LiquidBlock ? 0 : 1;
+		}
+		long minuten = Math.round((graben * 1.15 + setzen * 0.9) / 60);
+		log("Stück {} von {} fertig, noch {} graben, {} setzen, etwa {} min", m.band, BAND.length, graben, setzen, minuten);
+		if (m.band < BAND.length && minuten >= 5) {
+			HolBot.melden("Stück " + m.band + " von " + BAND.length + " ist fertig. Es dauert noch ungefähr " + (minuten < 90 ? Math.round(minuten / 5D) * 5 + " Minuten." : String.format(java.util.Locale.GERMAN, "%.1f Stunden.", minuten / 60D).replace(",0", "")), true);
+		}
 	}
 
 	/** Gestorben und alles weg: erst eine neue Spitzhacke, ein Schwert und Essen kaufen, dann zurück zur Baustelle. */
@@ -2117,7 +2136,13 @@ final class Grossbau {
 					}
 				}
 				st.sort(Comparator.comparingInt(nr::get));
+				BlockPos beste = null;
+				double wert = 0;
+				int gut = 0;
 				for (BlockPos s : st) {
+					if (gut >= 5 || beste != null && System.nanoTime() - start > 8_000_000L) {
+						break;
+					}
 					if (wie(level, p, Vec3.atBottomCenterOf(s).add(0, 1.62, 0), b, offen.get(b), stapel(p, offen.get(b))) != null) {
 						if (s.equals(stand(p))) {
 							// Er steht schon da, nur nicht genau in der Mitte
@@ -2125,16 +2150,27 @@ final class Grossbau {
 								nichtVon.computeIfAbsent(b, x -> new HashSet<>()).add(s);
 								continue;
 							}
-							weg = new ArrayList<>(List.of(s));
-						} else {
-							weg = weg(u, s);
+							beste = s;
+							break;
 						}
-						steht = 0;
-						leer = 0;
-						fuer = b;
-						hin = s;
-						return null;
+						// Lieber einen Schritt weiter, wenn er von dort gleich viel mehr setzen kann
+						gut++;
+						Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
+						long viele = l.stream().filter(x -> Vec3.atCenterOf(x).distanceTo(e) < WEIT - 0.3).count();
+						double w = Math.min(40, viele + 1) / (weg(u, s).size() + 5D);
+						if (w > wert) {
+							wert = w;
+							beste = s;
+						}
 					}
+				}
+				if (beste != null) {
+					weg = beste.equals(stand(p)) ? new ArrayList<>(List.of(beste)) : weg(u, beste);
+					steht = 0;
+					leer = 0;
+					fuer = b;
+					hin = beste;
+					return null;
 				}
 				nirgends.add(b);
 			}
