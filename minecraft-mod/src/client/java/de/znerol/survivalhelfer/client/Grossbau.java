@@ -68,6 +68,7 @@ final class Grossbau {
 		band = -1;
 		aufgegeben.clear();
 		nass.clear();
+		stopfen.clear();
 		glas.clear();
 		glasWar.clear();
 		versucht.clear();
@@ -314,7 +315,7 @@ final class Grossbau {
 				continue;
 			}
 			BlockState s = soll(m, e.getValue());
-			if (steht(level, m, b, e.getValue()) || graben && nass.contains(b)) {
+			if (steht(level, m, b, e.getValue()) || graben && (nass.contains(b) || gestopft(level, b))) {
 				continue;
 			}
 			boolean leer = level.getBlockState(b).canBeReplaced();
@@ -333,6 +334,21 @@ final class Grossbau {
 
 	/** Hier kam Wasser oder Lava aus dem Fels: Da steckt ein Stein drin, den tauscht er erst, wenn er den richtigen Block hat. */
 	private static final Set<BlockPos> nass = new HashSet<>();
+	/** Steine, mit denen er mitten in der Halle eine Quelle zugesetzt hat, und bis wann sie mindestens bleiben. */
+	private static final Map<BlockPos, Long> stopfen = new HashMap<>();
+
+	/** Nimmt er so einen Stein gleich wieder heraus, läuft die Stelle von nebenan sofort voll: erst rundherum alles trocken. */
+	private static boolean gestopft(ClientLevel level, BlockPos b) {
+		Long bis = stopfen.get(b);
+		if (bis == null) {
+			return false;
+		}
+		if (level.getBlockState(b).canBeReplaced()) {
+			stopfen.remove(b);
+			return false;
+		}
+		return level.getGameTime() < bis && java.util.Arrays.stream(Direction.values()).anyMatch(d -> !level.getFluidState(b.relative(d)).isEmpty());
+	}
 	/** Glas, das noch einmal heraus muss, und welches schon einmal heraus war. */
 	private static final Set<BlockPos> glas = new HashSet<>(), glasWar = new HashSet<>();
 
@@ -1657,6 +1673,9 @@ final class Grossbau {
 			}
 			int r = Griff.setzen(mc, p, zuerst, gut != null ? x -> x.is(gut.getItem()) : Werkbank::bauBlock);
 			Griff.eilig = false;
+			if (!wand) {
+				stopfen.put(zuerst, level.getGameTime() + 20 * 240);
+			}
 			if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
 				int mal = dichtMal.merge(zuerst, 1, Integer::sum);
 				dichtNicht.put(zuerst, ticks + (mal < 2 ? 200 : mal < 4 ? 1200 : 12000)); // immer seltener, sonst kommt er zu nichts anderem
