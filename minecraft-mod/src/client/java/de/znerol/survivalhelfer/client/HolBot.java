@@ -2167,6 +2167,22 @@ final class HolBot {
 				&& !(hexe && nah < 3.5 && p.getHealth() > 7);
 		// Weglaufen vor einer Hexe kostet nur Leben, sie wirft hinterher: hin und schnell erschlagen
 		schwach &= !(modus == 3 && hexeAngreifen(p, monster, nah));
+		// Lange vergiftet und gerade keiner dran: nicht weiterlaufen (Gift und der nächste Zombie zusammen waren tödlich), sondern eingraben und essen
+		if (gift != null && modus == 3 && !basenLauf && !monsterJagd && !spielerJagd && !Schutz.laeuft() && p.getHealth() < 15
+				&& p.getHealth() - gift.getDuration() / (double) Math.max(1, 25 >> gift.getAmplifier()) < 6 && gift.getDuration() > 60
+				&& naechsterSchlaeger(p) > 5 && !(hexe && nah < 9) && p.onGround() && !p.isInWater() && !Lage.gefangen(p)
+				&& level.getGameTime() >= giftPause && Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p) && Lage.tiefe(p) >= 0) {
+			giftPause = level.getGameTime() + 200;
+			if (behaelterOffen(mc)) {
+				p.closeContainer();
+			}
+			Werkbank.abbrechen(mc);
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			unterbrochen = true;
+			Schutz.startenKurz(p, Lage.tiefe(p));
+			return;
+		}
 		if (monster != null && modus == 1 && !creeper && !schwach && nah < 10) {
 			if (!wartetAufDich) {
 				wartetAufDich = true;
@@ -4412,6 +4428,8 @@ final class HolBot {
 	}
 
 	/** Eine einzelne Hexe in der Nähe und ein Schwert dabei: angreifen ist sicherer als weglaufen. */
+	private static long giftPause;
+
 	private static boolean hexeAngreifen(LocalPlayer p, Entity monster, double nah) {
 		if (monster instanceof net.minecraft.world.entity.monster.Witch && nah < 12 && p.hasLineOfSight(monster)
 				&& Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES)) && !Lage.gefangen(p)) {
