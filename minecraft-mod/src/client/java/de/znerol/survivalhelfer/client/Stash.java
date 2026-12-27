@@ -629,6 +629,9 @@ final class Stash {
 				plan.add(new Object[] {"An Land gehen", (Runnable) () -> HolBot.schrittStarten("An Land gehen", new EndSchritte.AnLand())});
 			} else if (!m.platz) {
 				plan.add(new Object[] {"Versteck suchen", (Runnable) () -> HolBot.schrittStarten("Versteck suchen", new Versteck())});
+			} else if (m.gross && m.wegVon != null && wegGeht(m, p)) {
+				BlockPos hin = Grossbau.wegVomSee(p, m);
+				plan.add(new Object[] {"Zum trockenen Platz graben", (Runnable) () -> HolBot.geheZu(hin, 6, "Zum trockenen Platz graben")});
 			} else {
 				plan.add(new Object[] {"Eingraben", (Runnable) () -> {
 					abstiege++;
@@ -1116,6 +1119,28 @@ final class Stash {
 	static HolBot.Schritt fertig(int offen, int zuSehen) {
 		return new Fertig(offen, zuSehen);
 	}
+
+	/** Ist er vom See noch nicht weit genug weg? Klappt der Weg dreimal nicht, sucht er sich oben einen neuen Platz. */
+	private static boolean wegGeht(Merk m, LocalPlayer p) {
+		int weit = Math.max(Math.abs(m.wegVon[0] - p.getBlockX()) - 45, Math.abs(m.wegVon[2] - p.getBlockZ()) - 55);
+		if (weit >= -7) {
+			m.wegVon = null;
+			wegVersuche = 0;
+			speichern();
+			return false;
+		}
+		if (++wegVersuche > 3) {
+			wegVersuche = 0;
+			m.wegVon = null;
+			m.platz = false;
+			m.zu = false;
+			speichern();
+			return false;
+		}
+		return true;
+	}
+
+	private static int wegVersuche;
 
 	private static final class Abstieg implements HolBot.Schritt {
 		private int ticks, ohneWeg, siegel, tunnel;

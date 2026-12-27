@@ -69,6 +69,7 @@ final class Grossbau {
 		aufgegeben.clear();
 		nass.clear();
 		stopfen.clear();
+		see.clear();
 		glas.clear();
 		glasWar.clear();
 		versucht.clear();
@@ -334,6 +335,34 @@ final class Grossbau {
 
 	/** Hier kam Wasser oder Lava aus dem Fels: Da steckt ein Stein drin, den tauscht er erst, wenn er den richtigen Block hat. */
 	private static final Set<BlockPos> nass = new HashSet<>();
+	/** Quellen, die er in der Halle und ihren Wänden schon gesehen hat: Sind es viele, liegt hier ein ganzer See. */
+	private static final Set<BlockPos> see = new HashSet<>();
+
+	private static boolean amSee(LocalPlayer p, ClientLevel level, Stash.Merk m) {
+		Vec3 a = p.getEyePosition();
+		for (BlockPos b : BlockPos.betweenClosed(p.blockPosition().offset(-8, -4, -8), p.blockPosition().offset(8, 5, 8))) {
+			if (level.getFluidState(b).isSource() && !see.contains(b) && plan(level).bloecke.containsKey(b.subtract(mitte(m)))) {
+				BlockHitResult h = level.clip(new ClipContext(a, Vec3.atCenterOf(b), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, p));
+				if (h.getType() == HitResult.Type.MISS) {
+					see.add(b.immutable());
+				}
+			}
+		}
+		return see.size() > 45;
+	}
+
+	/** Weg vom Wasser, so weit, dass die ganze Halle daneben passt. */
+	static BlockPos wegVomSee(LocalPlayer p, Stash.Merk m) {
+		double x = m.wegVon[0], z = m.wegVon[2];
+		if (!see.isEmpty()) {
+			x = see.stream().mapToInt(BlockPos::getX).average().orElse(x);
+			z = see.stream().mapToInt(BlockPos::getZ).average().orElse(z);
+		}
+		double dx = m.wegVon[0] - x, dz = m.wegVon[2] - z;
+		boolean quer = Math.abs(dx) > Math.abs(dz);
+		return new BlockPos(m.wegVon[0] + (quer ? dx < 0 ? -45 : 45 : 0), p.getBlockY(), m.wegVon[2] + (quer ? 0 : dz < 0 ? -55 : 55));
+	}
+
 	/** Steine, mit denen er mitten in der Halle eine Quelle zugesetzt hat, und bis wann sie mindestens bleiben. */
 	private static final Map<BlockPos, Long> stopfen = new HashMap<>();
 
@@ -1456,6 +1485,17 @@ final class Grossbau {
 			}
 			if (dicht(mc, p, level, m)) {
 				return null;
+			}
+			if (graben && m.band <= 2 && m.umzuege < 3 && ticks % 40 == 0 && amSee(p, level, m)) {
+				log("See: {} Quellen gesehen, zieht weiter", see.size());
+				m.umzuege++;
+				m.unten = false;
+				m.wegVon = m.mitte;
+				m.mitte = null;
+				m.band = 0;
+				Stash.speichern();
+				HolBot.melden("Hier unten ist ein ganzer See. Ich baue die Stash lieber ein Stück weiter weg, sonst läuft sie voll.", true);
+				return ende(mc, "Hier ist zu viel Wasser.");
 			}
 			if (graben) {
 				if (hackt(p) < 6 && offen.size() > 3) {
