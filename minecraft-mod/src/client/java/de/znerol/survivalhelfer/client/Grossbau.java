@@ -2146,8 +2146,9 @@ final class Grossbau {
 			u.keySet().forEach(s -> spalten.computeIfAbsent(new BlockPos(s.getX(), 0, s.getZ()), x -> new ArrayList<>()).add(s));
 			Map<BlockPos, Integer> nr = new HashMap<>();
 			u.keySet().forEach(s -> nr.put(s, nr.size()));
+			int oben = bis(m) == Integer.MAX_VALUE ? bis(m) : mitte(m).getY() + bis(m);
 			List<BlockPos> l = offen.entrySet().stream().filter(e -> geht(level, p, e.getKey(), e.getValue())).map(Map.Entry::getKey)
-					.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a) - b.getY() * 1.5)).toList();
+					.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a) - b.getY() * 1.5 + (b.getY() >= oben ? 200 : 0))).toList(); // Reste ganz oben zuletzt, dafür läuft er sonst quer durch die Halle
 			int probiert = 0;
 			long start = System.nanoTime();
 			for (BlockPos b : l) {
@@ -2196,6 +2197,9 @@ final class Grossbau {
 					}
 				}
 				if (beste != null) {
+					if (Boolean.getBoolean("holbot.debug") && weg(u, beste).size() > 14) {
+						log("läuft weit ({}) für {} {}, offen {}, geprüft {}", weg(u, beste).size(), b.subtract(mitte(m)).toShortString(), name(offen.get(b).getBlock().asItem()), l.size(), probiert);
+					}
 					weg = beste.equals(stand(p)) ? new ArrayList<>(List.of(beste)) : weg(u, beste);
 					steht = 0;
 					leer = 0;
