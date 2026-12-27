@@ -221,6 +221,9 @@ final class Grossbau {
 	/** Was er sich vor dem Einteilen noch im Auktionshaus ansehen muss: alles in größerer Menge und den Ersatz dafür. */
 	static List<Item> nachsehen(ClientLevel level) {
 		Set<Item> l = new java.util.LinkedHashSet<>();
+		if (Einkauf.unbekannt(Items.IRON_PICKAXE)) {
+			l.add(Items.IRON_PICKAXE); // davon braucht er mit wenig Geld die meisten
+		}
 		menge(level).entrySet().stream().filter(e -> e.getValue() >= 16).sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).forEach(e -> {
 			List<String> namen = new ArrayList<>(List.of(e.getKey()));
 			namen.addAll(ERSATZ.getOrDefault(e.getKey(), List.of()));
@@ -253,7 +256,7 @@ final class Grossbau {
 		});
 		// Beim ersten Einkauf war fast alles für die Spitzhacke; davon braucht er etwa sechs, jede höchstens ein Zehntel vom Rest.
 		// Mit wenig Geld gräbt er mit Eisen (siehe spitzhacke), davon gehen rund 45 Stück drauf
-		double eisen = Einkauf.preis(Items.IRON_PICKAXE);
+		double eisen = Einkauf.mittel(Items.IRON_PICKAXE, 24);
 		double werkzeug = m.budget < 3_000_000 && eisen > 0 && eisen * 45 < m.budget * 0.5 ? eisen * 45 : 6 * Math.clamp(Math.max(m.ausgegeben, Einkauf.preis(Items.DIAMOND_PICKAXE)), 2000, Math.max(2000, m.budget * 0.1));
 		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + werkzeug;
 		double voll = summe.getAsDouble();
