@@ -342,6 +342,7 @@ final class Grossbau {
 		if (m.band >= BAND.length && !m.eingerichtet) {
 			// Zum Schluss Wasser, Falltüren, Tiere und Rüstungsständer
 			List<Einkauf.Wunsch> l = m.budget > 0 && Markt.da(mc) && kaeufe < 3 ? GrossEinrichten.braucht(level, p, m) : List.of();
+			log("Einrichten braucht {}, Budget {}, Markt {}, Käufe {}, nicht da {}", l.stream().map(w -> name(w.item()) + " " + w.anzahl()).toList(), m.budget, Markt.da(mc), kaeufe, Einkauf.NICHT_DA);
 			if (!l.isEmpty()) {
 				if (platz(p) < 16 && ueberfluessig(p, 64) > 0) {
 					plan.add(new Object[] {"Schutt wegwerfen", (Runnable) () -> HolBot.schrittStarten("Schutt wegwerfen", new Wegwerfen(64))});
@@ -452,7 +453,7 @@ final class Grossbau {
 			return;
 		}
 		// Nur, was auch hineinpasst; den Rest holt er, wenn das verbaut ist
-		int frei = platz(p) - (machen.isEmpty() ? 1 : 4);
+		int frei = Math.max(Math.min(2, platz(p)), platz(p) - (machen.isEmpty() ? 1 : 4)); // auch fast voll noch das Nötigste
 		Einkauf.Wunsch teil = null;
 		for (java.util.Iterator<Einkauf.Wunsch> it = l.iterator(); it.hasNext();) {
 			Einkauf.Wunsch w = it.next();
@@ -560,6 +561,7 @@ final class Grossbau {
 			l.merge(n, 0, Integer::sum);
 		});
 		l.remove("cobbled_deepslate"); // das zählt er selbst
+		l.put("bucket", 6); // leere Eimer liegen einzeln herum, mehr braucht er zum Schöpfen nicht
 		return l;
 	}
 
