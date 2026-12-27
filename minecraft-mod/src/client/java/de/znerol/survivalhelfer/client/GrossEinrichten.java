@@ -438,8 +438,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 				}
 			}
 		}
-		if (f == -3) {
-			// Den Schacht selbst, oben zuerst
+		if (!fertig) {
+			// Den Schacht selbst, oben zuerst (auch nach einer Pause: da war er oben zugemacht)
 			for (int h = 0; h >= -6; h--) {
 				BlockPos b = null;
 				for (int z = -3; z <= 3; z++) {
@@ -447,7 +447,7 @@ final class GrossEinrichten implements HolBot.Schritt {
 					if (!leer(level, n) && !level.getBlockState(n).is(Blocks.SOUL_SAND) && !lassen.contains(n) && (b == null || n.distSqr(p.blockPosition()) < b.distSqr(p.blockPosition()))) {
 						b = n;
 					}
-					if (n.equals(ziel) && !leer(level, n) && !lassen.contains(n)) {
+					if (n.equals(ziel) && !leer(level, n) && !level.getBlockState(n).is(Blocks.SOUL_SAND) && !lassen.contains(n)) {
 						b = n; // dabei bleiben, sonst überlegt er es sich auf der Kante jeden Tick anders
 						break;
 					}
@@ -457,6 +457,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 					return true;
 				}
 			}
+		}
+		if (f == -3) {
 			BlockPos auf = offeneWand(level);
 			if (auf != null && ziel(auf)) {
 				boden(mc, p, level, auf, false);
@@ -508,6 +510,8 @@ final class GrossEinrichten implements HolBot.Schritt {
 		return true;
 	}
 
+	private BlockPos gegossen;
+	private int gegossenOft;
 	private BlockPos wartet;
 	private int wartetSeit;
 
@@ -1031,33 +1035,58 @@ final class GrossEinrichten implements HolBot.Schritt {
 		boolean ruhe = Mensch.schauen(p, v, 26F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		stabil = ruhe && h != null && h.getBlockPos().relative(h.getDirection()).equals(b) ? stabil + 1 : 0;
+		daneben = stabil > 0 ? 0 : daneben + 1;
+		if (daneben > 40) {
+			log("{} gießen geht von {} nicht ({}, Ziel {})", b.subtract(o).toShortString(), p.blockPosition().subtract(o).toShortString(), h == null ? "-" : h.getBlockPos().subtract(o).toShortString() + " " + h.getDirection(), v.subtract(Vec3.atLowerCornerOf(o)));
+			daneben = 0;
+			nichtVonHier(p, b);
+		}
 		if (stabil >= 2) {
 			mc.gameMode.useItem(p, InteractionHand.MAIN_HAND);
 			p.swing(InteractionHand.MAIN_HAND);
 			stabil = 0;
+			if (b.equals(gegossen) && ++gegossenOft > 4) {
+				log("{} gießen von {} bringt nichts", b.subtract(o).toShortString(), p.blockPosition().subtract(o).toShortString());
+				gegossenOft = 0;
+				nichtVonHier(p, b);
+			} else if (!b.equals(gegossen)) {
+				gegossen = b.immutable();
+				gegossenOft = 0;
+			}
 			pause = Mensch.ticks(8, 13);
 		}
 	}
 
-	private static boolean siehtWasser(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b) {
-		Vec3 v = Vec3.atCenterOf(b).add(0, 0.3, 0);
-		Vec3 d = v.subtract(auge);
-		if (d.length() > p.blockInteractionRange() - 0.2) {
-			return false;
+	/** Eine Stelle, an der er dieses Wasser sieht: von der Kante aus oft nur das hintere Stück. */
+	private static Vec3 wasserPunkt(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b) {
+		for (double u : new double[] {0, 0.25, -0.25, 0.42, -0.42}) {
+			for (double w : new double[] {0, 0.3, -0.3}) {
+				Vec3 v = Vec3.atCenterOf(b).add(u, 0.3, w);
+				Vec3 d = v.subtract(auge);
+				if (d.length() > p.blockInteractionRange() - 0.2) {
+					continue;
+				}
+				BlockHitResult h = level.clip(new ClipContext(auge, auge.add(d.scale(1.05)), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
+				if (h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(b)) {
+					return v;
+				}
+			}
 		}
-		BlockHitResult h = level.clip(new ClipContext(auge, auge.add(d.scale(1.05)), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
-		return h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(b);
+		return null;
 	}
 
 	private void schoepfen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos b) {
-		if (!stehen(mc, p, level, b, e -> siehtWasser(level, p, e, b), s -> true)) {
+		if (!stehen(mc, p, level, b, e -> wasserPunkt(level, p, e, b) != null, s -> true)) {
 			return;
 		}
 		if (!nimm(mc, p, s -> s.is(Items.BUCKET))) {
 			return;
 		}
-		boolean ruhe = Mensch.schauen(p, Vec3.atCenterOf(b).add(0, 0.3, 0), 26F);
-		Vec3 a = p.getEyePosition();
+		Vec3 a = p.getEyePosition(), punkt = wasserPunkt(level, p, a, b);
+		if (punkt == null) {
+			return;
+		}
+		boolean ruhe = Mensch.schauen(p, punkt, 26F);
 		BlockHitResult h = level.clip(new ClipContext(a, a.add(p.getViewVector(1F).scale(p.blockInteractionRange())), ClipContext.Block.OUTLINE, ClipContext.Fluid.SOURCE_ONLY, p));
 		stabil = ruhe && h.getType() == HitResult.Type.BLOCK && h.getBlockPos().equals(b) ? stabil + 1 : 0;
 		if (stabil >= 2) {
