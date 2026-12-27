@@ -199,7 +199,7 @@ final class Stash {
 		if (Markt.zahl(ohneZeit) >= 0) {
 			m.budget = Markt.zahl(ohneZeit);
 		}
-		if (!m.unten) {
+		if (!m.unten && !(weiter && m.weit)) {
 			// Wo es Shop oder Auktionshaus gibt, die große; sonst eine einfache, die er selbst machen kann
 			boolean klein = s.matches(".*\\b(klein\\w*|einfach\\w*|schnell\\w*)\\b.*") || stunden > 0 && stunden < 2;
 			m.gross = !klein && (Markt.da(mc) && s.matches(".*\\bstash\\b.*") || s.matches(".*\\b(groß\\w*|riesig\\w*|riesen\\w*|mega\\w*|teuer\\w*|teure\\w*)\\b.*") || stunden >= 2);
@@ -769,6 +769,7 @@ final class Stash {
 		}
 		if (m.gross) {
 			wunsch(l, p, m, Items.CRAFTING_TABLE, 1, 0.02);
+			Grossbau.ruestung(p, m, l);
 			return l;
 		}
 		Map<Teil, Integer> n = bedarf(m, p);

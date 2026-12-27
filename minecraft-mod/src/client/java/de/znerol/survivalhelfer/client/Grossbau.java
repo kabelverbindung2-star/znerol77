@@ -728,11 +728,28 @@ final class Grossbau {
 		if (Griff.zaehlen(p, HolBot::istEssen) < 6 && !Einkauf.NICHT_DA.contains(Items.COOKED_BEEF)) {
 			l.add(new Einkauf.Wunsch(Items.COOKED_BEEF, 16, m.budget * 0.03));
 		}
+		ruestung(p, m, l);
 		if (l.isEmpty()) {
 			return false;
 		}
 		kaufen(plan, m, l);
 		return true;
+	}
+
+	/** Unten ist es dunkel, und eine Rüstung kostet weniger als alles, was er beim Sterben verliert. */
+	static void ruestung(LocalPlayer p, Stash.Merk m, List<Einkauf.Wunsch> l) {
+		boolean reich = m.budget > 20_000_000;
+		Item[][] teile = {{Items.IRON_CHESTPLATE, Items.DIAMOND_CHESTPLATE}, {Items.IRON_LEGGINGS, Items.DIAMOND_LEGGINGS}, {Items.IRON_HELMET, Items.DIAMOND_HELMET}, {Items.IRON_BOOTS, Items.DIAMOND_BOOTS}};
+		String[] endungen = {"_chestplate", "_leggings", "_helmet", "_boots"};
+		for (int k = 0; k < 4; k++) {
+			Item i = teile[k][reich && !Einkauf.NICHT_DA.contains(teile[k][1]) ? 1 : 0];
+			if (HolBot.stufe(p, endungen[k]) < 3 && !Einkauf.NICHT_DA.contains(i)) {
+				l.add(new Einkauf.Wunsch(i, 1, m.budget * 0.02));
+			}
+		}
+		if (!p.getOffhandItem().is(Items.SHIELD) && zahl(p, "shield") == 0 && !Einkauf.NICHT_DA.contains(Items.SHIELD)) {
+			l.add(new Einkauf.Wunsch(Items.SHIELD, 1, m.budget * 0.02));
+		}
 	}
 
 	private static void kaufen(List<Object[]> plan, Stash.Merk m, List<Einkauf.Wunsch> l) {
