@@ -82,6 +82,62 @@ final class Einkauf implements HolBot.Schritt {
 
 	private static final Map<Item, Lage> LAGE = new HashMap<>();
 
+	/** Eine Spitzhacke im Auktionshaus. {@code bloecke}: so viele Blöcke hält sie (mit Haltbarkeit länger). */
+	record Hacke(Item item, double preis, int eff, double bloecke) {
+		/** Sekunden für einen Block Tiefenschiefer, mit der kleinen Pause danach. */
+		double sekunden() {
+			return (Math.ceil(90D / ((item == net.minecraft.world.item.Items.IRON_PICKAXE ? 6 : 8) + (eff > 0 ? eff * eff + 1 : 0))) + 6) / 20;
+		}
+	}
+
+	/** Was er sich ausgerechnet hat: diese Sorte, so viele davon, im Schnitt so teuer. */
+	record HackenWahl(Item item, int eff, int stueck, double jede) {
+	}
+
+	private static final Map<Item, List<Hacke>> HACKEN = new HashMap<>();
+
+	/**
+	 * Welche Spitzhacke lohnt sich für so viele Blöcke? Rechnet Geld und Zeit zusammen (eine Stunde ist ihm 5 % vom Budget wert):
+	 * Mit wenig Geld werden das viele billige, mit viel Geld eine mit Effizienz. null = hat er sich noch nicht angesehen.
+	 */
+	static HackenWahl hacke(double bloecke, double budget) {
+		HackenWahl beste = null;
+		double wert = 0;
+		for (List<Hacke> alle : HACKEN.values()) {
+			for (int eff = 0; eff <= 5; eff++) {
+				int stufe = eff;
+				double rest = Math.max(1, bloecke), geld = 0, zeit = 0;
+				int n = 0;
+				Hacke letzte = null;
+				for (Hacke h : alle.stream().filter(x -> x.eff == stufe).sorted(java.util.Comparator.comparingDouble(x -> x.preis / x.bloecke)).toList()) {
+					geld += h.preis;
+					zeit += Math.min(rest, h.bloecke) * h.sekunden();
+					rest -= h.bloecke;
+					n++;
+					letzte = h;
+					if (rest <= 0) {
+						break;
+					}
+				}
+				if (letzte == null) {
+					continue;
+				}
+				if (rest > 0) { // so viele gibt es gerade nicht: die nächsten werden teurer
+					int mehr = (int) Math.ceil(rest / letzte.bloecke);
+					geld += mehr * letzte.preis * 1.3;
+					zeit += rest * letzte.sekunden();
+					n += mehr;
+				}
+				double w = geld + zeit / 3600 * budget * 0.05 + Math.max(0, geld - budget * 0.4) * 3;
+				if (beste == null || w < wert) {
+					beste = new HackenWahl(letzte.item, eff, n, geld / n);
+					wert = w;
+				}
+			}
+		}
+		return beste;
+	}
+
 	/** Was ein Stück im Schnitt kostet, wenn er {@code n} davon braucht, unbekannt = -1. Das billigste Angebot allein täuscht. */
 	static double mittel(Item i, double n) {
 		Angebot a = SHOP.get(i);
@@ -408,6 +464,17 @@ final class Einkauf implements HolBot.Schritt {
 		angebote.sort(java.util.Comparator.comparingDouble(a -> a[1]));
 		Lage lage = new Lage(angebote, angebote.size() >= 40); // volle Seite: dahinter gibt es noch mehr
 		LAGE.put(jetzt.item, lage);
+		if (jetzt.item.getDefaultInstance().is(net.minecraft.tags.ItemTags.PICKAXES)) {
+			List<Hacke> l = new ArrayList<>();
+			for (Slot s : Markt.plaetze(p)) {
+				ItemStack i = s.getItem();
+				if (i.is(jetzt.item) && Markt.preis(i) > 0 && i.getDamageValue() * 4 <= i.getMaxDamage()) {
+					l.add(new Hacke(jetzt.item, Markt.preis(i), Math.min(5, Markt.effizienz(i)), (i.getMaxDamage() - i.getDamageValue())
+							* (1D + Markt.zauber(i, net.minecraft.world.item.enchantment.Enchantments.UNBREAKING))));
+				}
+			}
+			HACKEN.put(jetzt.item, l);
+		}
 		if (nurSchauen) {
 			log("umgesehen: {} mal {}, im Schnitt {}", lage.stueck(), jetzt.item, angebote.isEmpty() ? -1 : Math.round(lage.einzeln(500)));
 			abhaken(angebote.isEmpty());

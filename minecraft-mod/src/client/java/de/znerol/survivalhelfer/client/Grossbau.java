@@ -100,6 +100,8 @@ final class Grossbau {
 	// ------------------------------------------------------------------ Material
 
 	/** Was er nimmt, wenn es das Gewünschte hier nicht gibt (das Letzte macht er aus dem Schutt). */
+	/** So viele Blöcke gräbt er für die ganze Halle ungefähr. */
+	private static final int GRABEN = 11_000;
 	private static final Map<String, List<String>> ERSATZ = new HashMap<>();
 	/** Was er selbst macht: Ergebnis → Zutat, Zutaten je Mal, Ergebnis je Mal. */
 	private record Rezept(String aus, int nimmt, int gibt) {
@@ -221,8 +223,10 @@ final class Grossbau {
 	/** Was er sich vor dem Einteilen noch im Auktionshaus ansehen muss: alles in größerer Menge und den Ersatz dafür. */
 	static List<Item> nachsehen(ClientLevel level) {
 		Set<Item> l = new java.util.LinkedHashSet<>();
-		if (Einkauf.unbekannt(Items.IRON_PICKAXE)) {
-			l.add(Items.IRON_PICKAXE); // davon braucht er mit wenig Geld die meisten
+		for (Item i : List.of(Items.IRON_PICKAXE, Items.DIAMOND_PICKAXE)) { // welche lohnt sich?
+			if (Einkauf.unbekannt(i)) {
+				l.add(i);
+			}
 		}
 		menge(level).entrySet().stream().filter(e -> e.getValue() >= 16).sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).forEach(e -> {
 			List<String> namen = new ArrayList<>(List.of(e.getKey()));
@@ -258,7 +262,13 @@ final class Grossbau {
 		// Mit wenig Geld gräbt er mit Eisen (siehe spitzhacke), davon gehen rund 45 Stück drauf
 		double eisen = Einkauf.mittel(Items.IRON_PICKAXE, 24);
 		double werkzeug = m.budget < 3_000_000 && eisen > 0 && eisen * 45 < m.budget * 0.5 ? eisen * 45 : 6 * Math.clamp(Math.max(m.ausgegeben, Einkauf.preis(Items.DIAMOND_PICKAXE)), 2000, Math.max(2000, m.budget * 0.1));
-		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + werkzeug;
+		Einkauf.HackenWahl hacke = Einkauf.hacke(GRABEN, m.budget);
+		if (hacke != null) {
+			werkzeug = hacke.stueck() * hacke.jede();
+			log("Spitzhacken: {}", hacke);
+		}
+		double fuerHacken = werkzeug;
+		java.util.function.DoubleSupplier summe = () -> menge.entrySet().stream().mapToDouble(e -> kosten(m.wahl.getOrDefault(e.getKey(), e.getKey()), e.getValue())).sum() + fuerHacken;
 		double voll = summe.getAsDouble();
 		log("Halle kostet etwa {} (Werkzeug {}), Budget {}, das Teuerste {}", (long) voll, (long) werkzeug, (long) m.budget, menge.entrySet().stream()
 				.sorted(Comparator.comparingDouble(e -> -kosten(e.getKey(), e.getValue()))).limit(8).map(e -> e.getKey() + " " + e.getValue() + " = " + (long) kosten(e.getKey(), e.getValue())).toList());
@@ -873,6 +883,13 @@ final class Grossbau {
 
 	/** Mit wenig Geld lieber drei aus Eisen (die ganze Halle frisst rund zehn aus Diamant), sonst Diamant; gibt es die eine nicht, dann die andere. */
 	private static void spitzhacke(LocalPlayer p, Stash.Merk m, List<Einkauf.Wunsch> l) {
+		Einkauf.HackenWahl w = Einkauf.hacke(GRABEN * (BAND.length - Math.min(m.band, BAND.length - 1)) / (double) BAND.length, m.budget);
+		if (w != null && !Einkauf.NICHT_DA.contains(w.item())) {
+			boolean diamant = w.item() == Items.DIAMOND_PICKAXE;
+			int n = diamant ? 1 : Math.min(3, w.stueck());
+			l.add(new Einkauf.Wunsch(w.item(), zahl(p, diamant ? "diamond_pickaxe" : "iron_pickaxe") + n, Math.min(m.budget * 0.6, Math.max(n * w.jede() * 1.6, 20_000))));
+			return;
+		}
 		boolean eisen = m.budget < 3_000_000 && !Einkauf.NICHT_DA.contains(Items.IRON_PICKAXE) || Einkauf.NICHT_DA.contains(Items.DIAMOND_PICKAXE);
 		if (!eisen) {
 			l.add(new Einkauf.Wunsch(Items.DIAMOND_PICKAXE, zahl(p, "diamond_pickaxe") + 1, Math.max(m.budget * 0.1, Math.min(m.budget * 0.5, 60_000))));

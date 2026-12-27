@@ -270,8 +270,12 @@ final class Markt {
 	/** Der Preis aus der Beschreibung (für den ganzen Stapel), -1 = keiner. Shards und andere Währungen zählen nicht. */
 	/** Stufe von Effizienz auf dem Werkzeug (0 = keine). */
 	static int effizienz(ItemStack i) {
+		return zauber(i, net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY);
+	}
+
+	static int zauber(ItemStack i, net.minecraft.resources.ResourceKey<net.minecraft.world.item.enchantment.Enchantment> was) {
 		for (var e : i.getEnchantments().entrySet()) {
-			if (e.getKey().is(net.minecraft.world.item.enchantment.Enchantments.EFFICIENCY)) {
+			if (e.getKey().is(was)) {
 				return e.getIntValue();
 			}
 		}
