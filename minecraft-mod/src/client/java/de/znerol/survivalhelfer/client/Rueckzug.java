@@ -91,8 +91,8 @@ final class Rueckzug {
 			BlockPos b = SPUR.get(k);
 			double stueck = Math.sqrt(b.distSqr(vorher));
 			strecke += stueck;
-			if (stueck > 7) {
-				return weit;
+			if (stueck > 7 || b.getY() - vorher.getY() > 1 && b.getY() - vorher.getY() > Math.hypot(b.getX() - vorher.getX(), b.getZ() - vorher.getZ()) + 0.5) {
+				return weit; // hier ist er heruntergesprungen: da kommt er im Laufen nicht wieder hinauf
 			}
 			vorher = b;
 			Vec3 mitte = Vec3.atBottomCenterOf(b);

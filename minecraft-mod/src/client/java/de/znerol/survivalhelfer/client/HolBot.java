@@ -1115,6 +1115,8 @@ final class HolBot {
 		spielerJagd = naechsteSpielerJagd;
 		naechsteSpielerJagd = false;
 		abgebaut = 0;
+		nachgezaehlt = 0;
+		erzVorher = erzImRucksack(Minecraft.getInstance().player);
 		letzterFund = -1;
 		umgezogen = 0;
 		erlegt = 0;
@@ -1237,7 +1239,7 @@ final class HolBot {
 		Art a = art;
 		Predicate<BlockState> was = sammelBlock;
 		String name = sammelName, ziel = zielName;
-		int menge = sammelZiel, hoehe = grabHoehe, jagd = jagdZiel, hab = abgebaut, tot = erlegt, nr = umgezogen + 1;
+		int menge = sammelZiel, hoehe = grabHoehe, jagd = jagdZiel, hab = abgebaut, tot = erlegt, nr = umgezogen + 1, vorher = erzVorher;
 		boolean stein = steinSuche;
 		melden(grund.replace("Gestoppt: ", "") + " Ich gehe woanders hin und mache dort weiter.", false);
 		Reise.stopp();
@@ -1254,6 +1256,7 @@ final class HolBot {
 			steinSuche = stein;
 			beginnen();
 			abgebaut = hab;
+			erzVorher = vorher;
 			erlegt = tot;
 			umgezogen = nr;
 		});
@@ -1850,7 +1853,7 @@ final class HolBot {
 			}
 		}
 		if (Ballast.laeuft()) {
-			if (monster != null && nah < 6) {
+			if (stoert(p, monster, nah, 6)) {
 				Ballast.abbrechen(mc);
 			} else {
 				oben(p, "wirft Kram weg, das Inventar ist voll", ChatFormatting.YELLOW);
@@ -1862,7 +1865,7 @@ final class HolBot {
 		if (Werkbank.laeuft()) {
 			// Kommt ein Monster nah, Fenster zu und erst darum kümmern
 			boolean geschlagen = p.hurtTime > 0 && !p.level().getEntities(p, p.getBoundingBox().inflate(4), e -> e instanceof Enemy && e.isAlive()).isEmpty();
-			if ((monster != null && nah < 5 || geschlagen) && !Stellung.steht(p)) { // in der Deckung darf er kurz ins Inventar
+			if ((stoert(p, monster, nah, 5) || geschlagen) && !Stellung.steht(p)) { // in der Deckung darf er kurz ins Inventar
 				Werkbank.abbrechen(mc);
 				sortiertNur = false;
 			} else {
@@ -1889,7 +1892,7 @@ final class HolBot {
 			}
 		}
 		if (Ofen.laeuft()) {
-			if (monster != null && nah < 5) {
+			if (stoert(p, monster, nah, 5)) {
 				Ofen.abbrechen(mc); // erst um das Monster kümmern, danach neu anfangen
 			} else {
 				Boolean r = Ofen.tick(mc, p);
@@ -2071,6 +2074,15 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		// Von unten beschossen, und er steht an einer tiefen Kante: der nächste Pfeil stößt ihn hinunter, da hilft auch der Schild nicht
+		if (!basenLauf && fortschritt && ecke == null && !monsterJagd && !spielerJagd && phase != Phase.TURM && p.onGround()) {
+			BlockPos rand = kanteUnterBeschuss(p);
+			if (rand != null && umDieEcke(mc, p, true)) {
+				Reise.meiden(rand, 5, 20 * 60 * 2);
+				unterbrochen = true;
+				return;
+			}
+		}
 		// Fast um die Ecke: durchlaufen. Wer für jeden Pfeil stehen bleibt, kommt nie aus der Schusslinie
 		if (ecke != null && ecke.size() - eckeIndex <= 5 && umDieEcke(mc, p, false)) {
 			unterbrochen = true;
@@ -2174,7 +2186,7 @@ final class HolBot {
 		boolean hoehle = level.dimension() == net.minecraft.world.level.Level.OVERWORLD && !level.canSeeSky(p.blockPosition());
 		// Ohne Schild und Rüstung kostet jeder Pfeil vier Leben: in der Höhle nicht mit 12 Leben auf einen entfernten Schützen zulaufen
 		boolean nackt = hoehle && nah > 6 && p.getArmorValue() < 10 && !p.getOffhandItem().is(Items.SHIELD);
-		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= (nackt ? 14 : 11) && schuetzeDa(p);
+		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= (nackt ? schuetzen(p) >= 2 ? 18 : 14 : 11) && schuetzeDa(p);
 		schwach |= beschuss;
 		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
 		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
@@ -2234,6 +2246,7 @@ final class HolBot {
 				oben(p, monster.getName().getString() + "! Ich laufe weg.", ChatFormatting.RED);
 			}
 			fliehTicks++;
+			kampfUm = p.tickCount;
 			boolean allein = modus == 3 && !basenLauf && !monsterJagd && !spielerJagd;
 			// Eine ganze Gruppe im engen Gang: zwei Blöcke davor. Steht schon einer in der Lücke, erst zurückschlagen
 			if (allein && pulk && !creeper && Mauer.moeglich(p, monster)) {
@@ -2462,6 +2475,9 @@ final class HolBot {
 			return;
 		} else if (art == Art.ERZ && abgebaut >= sammelZiel && phase != Phase.AUFSAMMELN && phase != Phase.ABBAUEN) {
 			Sicht.loslassen(mc);
+			if (liegenGeblieben(p)) {
+				return;
+			}
 			fertig(mc, "Fertig: " + abgebaut + "x " + sammelName + " abgebaut. Ich stehe jetzt unten im Gang.");
 			return;
 		} else if (art == Art.FARM && abgebaut >= sammelZiel && phase == Phase.SUCHEN) {
@@ -2471,6 +2487,14 @@ final class HolBot {
 				&& Math.abs(p.tickCount - letzteBeute) > 20 * 25 && Durchspielen.genugGejagt(p)) {
 			Durchspielen.jagdReicht = true;
 			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
+			return;
+		} else if (art == Art.ERZ && nebenherLaeuft && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN || phase == Phase.GRABEN) && p.onGround() && !monsterNah(p)
+				&& (Ofen.zurueck(p) || !Ofen.etwasDrin(p))) {
+			nebenherLaeuft = false;
+			Reise.stopp();
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			fertig(mc, "Das Eisen in den Öfen ist gleich fertig. Ich gehe zurück.");
 			return;
 		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)
 				&& (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 || !hilfsPicke(p) || letzterFund < 0 || Math.abs(p.tickCount - letzterFund) > 20 * 15)) { // gleich noch drei für die Spitzhacke, wenn sie daneben liegen
@@ -2821,9 +2845,13 @@ final class HolBot {
 		if (Ofen.etwasDrin(p) && !rueckwegOffen) {
 			if (gesperrt(mc, OFEN_LEEREN)) {
 				Ofen.vergessen(); // kam nicht hin
+			} else if (Ofen.nebenher && !Ofen.zurueck(p) && nebenherGraben(mc, p)) {
+				nebenherLaeuft = true;
+				plan.add(0, new Object[] {EISEN_HOLEN, "eisen " + nebenherMenge});
 			} else {
 				plan.add(0, new Object[] {OFEN_LEEREN, (Runnable) HolBot::schmelzenStarten});
 			}
+			Ofen.nebenher = false; // nur einmal: kommt er früher zurück, wartet er am Ofen
 		}
 		int picke = nurDurchspielen ? 0 : stufe(p, "_pickaxe");
 		if (!nurDurchspielen) {
@@ -2847,6 +2875,26 @@ final class HolBot {
 	}
 
 	private static final String OFEN_LEEREN = "Ofen ausräumen";
+	private static final String EISEN_HOLEN = "Eisen holen";
+	private static int nebenherMenge;
+	private static boolean nebenherLaeuft;
+
+	/** Fehlt noch Eisen, obwohl die Öfen voll sind, und ist er schon unten? Dann gräbt er weiter, solange es schmilzt. */
+	static boolean nebenherGraben(Minecraft mc, LocalPlayer p) {
+		if (!fortschritt || !Ziel.an && !Durchspielen.an || Haus.an || Stash.an || !unterErde(p) || p.getHealth() < 12 || stufe(p, "_pickaxe") < 2
+				|| p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || gesperrt(mc, EISEN_HOLEN) || steinpickenNoetig(p)) {
+			return false;
+		}
+		List<Object[]> l = new ArrayList<>();
+		metallPlanen(mc, p, l, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
+		for (Object[] s : l) {
+			if (EISEN_HOLEN.equals(s[0]) && s[1] instanceof String t) {
+				nebenherMenge = Integer.parseInt(t.substring(6).trim());
+				return true;
+			}
+		}
+		return false;
+	}
 
 	/** Der Plan von "Immer besser werden": Werkzeug, Essen, Eisen, Diamanten, dann Vorräte. */
 	private static Object[] essenHolen(Minecraft mc, LocalPlayer p) {
@@ -3014,6 +3062,7 @@ final class HolBot {
 				continue;
 			}
 			fortSchritt = name;
+			nebenherLaeuft &= name.equals(EISEN_HOLEN);
 			Bericht.schritt(name);
 			if (name.equals("Steinwerkzeug")) {
 				String gesehen = Notizen.plan(mc, mc.player);
@@ -3193,7 +3242,7 @@ final class HolBot {
 		if (!bauen.isEmpty()) {
 			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
 		}
-		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) : 0);
+		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) + Ofen.imFeuer : 0);
 		if (eisen && Durchspielen.an && fehltMetall > 0) {
 			// Gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra. Aber nur, was er nicht schon hat
 			int schilde = zaehlen(p, x -> x.is(Items.SHIELD)) + (p.getOffhandItem().is(Items.SHIELD) ? 1 : 0);
@@ -4973,6 +5022,11 @@ final class HolBot {
 	 * Dorthin laufen, wo ihn kein Schütze mehr sieht, und dort zumachen. Einmal entschieden, läuft er auch hin. {@code neu}: darf er eine
 	 * neue Ecke suchen? true = läuft gerade.
 	 */
+	/** So viele Schützen sehen ihn gerade. */
+	private static int schuetzen(LocalPlayer p) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).size();
+	}
+
 	private static boolean umDieEcke(Minecraft mc, LocalPlayer p, boolean neu) {
 		if (ecke != null && Math.abs(p.tickCount - eckeUm) > 40) {
 			ecke = null; // dazwischen war lange etwas anderes
@@ -5698,6 +5752,7 @@ final class HolBot {
 	}
 
 	static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
+		kampfUm = p.tickCount;
 		if (Math.abs(p.tickCount - kampfZuletzt) > 60) {
 			ohneTreffer = 0; // ein neuer Kampf
 		}
@@ -6051,6 +6106,52 @@ final class HolBot {
 		rennt = true;
 		gehe(mc, p, p.position().add(r.scale(5)), p.horizontalCollision, true);
 		rennt = false;
+		return true;
+	}
+
+	/** Steht er an einer tiefen Kante, und unten ist ein Schütze, der ihn sieht? Dann die Stelle über dem Loch, sonst null. */
+	private static BlockPos kanteUnterBeschuss(LocalPlayer p) {
+		Entity s = p.tickCount % 2 == 0 ? schuetze(p) : null;
+		if (s == null || s.getY() > p.getY() - 3.5) {
+			return null;
+		}
+		for (int i = 0; i < 8; i++) {
+			Vec3 d = Vec3.directionFromRotation(0, i * 45);
+			if (abgrund(p, d, 5)) {
+				return BlockPos.containing(p.position().add(d.scale(2.5)));
+			}
+		}
+		return null;
+	}
+
+	private static int stoerUm = -1000, kampfUm = -1000, stoertNichtBis;
+
+	/**
+	 * Muss er dafür das Fenster zumachen? Hat er es wegen eines Monsters zugemacht und dann doch nicht gekämpft (es steht im Wasser, kommt nicht
+	 * her), stört es nicht: sonst finge er immer wieder von vorn an und stünde nur da.
+	 */
+	private static boolean stoert(LocalPlayer p, Entity monster, double nah, double weit) {
+		if (monster == null || nah >= weit) {
+			return false;
+		}
+		int jetzt = p.tickCount;
+		if (stoertNichtBis > jetzt + 400 || stoerUm > jetzt || kampfUm > jetzt) {
+			stoertNichtBis = 0; // neu geboren: die Zeit zählt wieder von vorn
+			stoerUm = kampfUm = -1000;
+		}
+		if (p.hurtTime > 0 || nah < 2.5) {
+			stoertNichtBis = 0;
+			stoerUm = jetzt;
+			return true;
+		}
+		if (jetzt < stoertNichtBis) {
+			return false;
+		}
+		if (jetzt - stoerUm < 100 && kampfUm < stoerUm) {
+			stoertNichtBis = jetzt + 400;
+			return false;
+		}
+		stoerUm = jetzt;
 		return true;
 	}
 
@@ -6696,6 +6797,47 @@ final class HolBot {
 	private static int letzterFund = -1;
 	/** Hier hat er zuletzt alles abgebaut: überall dort liegt noch etwas. */
 	private static AABB serieOrt;
+
+	private static int erzVorher, nachgezaehlt;
+
+	/** Was von diesem Erz hat er schon im Rucksack? (nur was genau ein Stück gibt) */
+	private static int erzImRucksack(LocalPlayer p) {
+		if (p == null || art != Art.ERZ || sammelBlock == null) {
+			return -1;
+		}
+		Item was = erzStueck();
+		return was == null ? -1 : zaehlen(p, s -> s.is(was));
+	}
+
+	private static Item erzStueck() {
+		return sammelBlock.test(Blocks.IRON_ORE.defaultBlockState()) ? Items.RAW_IRON : sammelBlock.test(Blocks.DIAMOND_ORE.defaultBlockState()) ? Items.DIAMOND : null;
+	}
+
+	/** Abgebaut ist nicht eingesammelt: fehlt im Rucksack etwas, erst aufheben, was noch daliegt, sonst noch eins holen. Sonst fehlt am Ende genau das eine. */
+	private static boolean liegenGeblieben(LocalPlayer p) {
+		int da = erzImRucksack(p), fehlt = sammelZiel - (da - erzVorher);
+		if (!fortschritt || da < 0 || erzVorher < 0 || fehlt <= 0 || fehlt > 4 || nachgezaehlt >= 3) {
+			return false;
+		}
+		nachgezaehlt++;
+		Item was = erzStueck();
+		ItemEntity liegt = p.level().getEntitiesOfClass(ItemEntity.class, p.getBoundingBox().inflate(12, 6, 12), e -> e.isAlive() && e.getItem().is(was))
+				.stream().min(Comparator.comparingDouble(e -> e.distanceToSqr(p))).orElse(null);
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("NACHZAEHLEN fehlt {} liegt {}", fehlt, liegt == null ? null : liegt.blockPosition());
+		}
+		if (liegt != null) {
+			serieOrt = new AABB(liegt.blockPosition());
+			block = liegt.blockPosition();
+			phase = Phase.AUFSAMMELN;
+			serieWarten = 6;
+			ticks = 0;
+			return true;
+		}
+		abgebaut = sammelZiel - fehlt;
+		neuSuchen();
+		return true;
+	}
 
 	/** So viele darf er am Stück abbauen, ohne mehr zu holen, als er braucht. */
 	private static int serieZiel(LocalPlayer p) {

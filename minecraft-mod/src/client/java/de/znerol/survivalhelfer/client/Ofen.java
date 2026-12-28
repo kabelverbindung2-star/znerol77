@@ -71,6 +71,25 @@ final class Ofen {
 		return OEFEN.entrySet().stream().anyMatch(e -> e.getValue() != 0 && e.getKey().closerThan(p.blockPosition(), 120) && nochDa(p, e.getKey()));
 	}
 
+	/** So lange (Ticks) muss es noch dauern, damit sich Weggehen lohnt. */
+	private static final int NEBENHER = 20 * 25;
+	/** So viele Sachen liegen noch in den Öfen, während er woanders gräbt (sonst 0): die muss er nicht noch einmal suchen. */
+	static int imFeuer;
+	private static int holUm;
+	/** Er ist gerade vom Ofen weg, um nebenher weiterzugraben. */
+	static boolean nebenher;
+
+	/** Muss er jetzt los, damit er ungefähr ankommt, wenn alles fertig ist? (Ein Block Weg dauert etwa sechs Ticks.) */
+	static boolean zurueck(LocalPlayer p) {
+		double weit = 0;
+		for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
+			if (e.getValue() != 0) {
+				weit = Math.max(weit, Math.sqrt(e.getKey().distSqr(p.blockPosition())));
+			}
+		}
+		return holUm - p.tickCount <= weit * 6 || holUm - p.tickCount > 20 * 60 * 12; // das Zweite: neu geboren, die Zeit gilt nicht mehr
+	}
+
 	/** Kennt er in der Nähe schon einen Ofen? */
 	static int bekannte(LocalPlayer p) {
 		weltPruefen(p);
@@ -81,6 +100,8 @@ final class Ofen {
 	/** Den Ofen, an den er nicht mehr herankommt, vergessen. */
 	static void vergessen() {
 		OEFEN.clear();
+		imFeuer = 0;
+		nebenher = false;
 		KENNT.clear();
 		SEINE.clear();
 	}
@@ -162,6 +183,8 @@ final class Ofen {
 	static void starten() {
 		laeuft = true;
 		ohneFeuer = false;
+		nebenher = false;
+		imFeuer = 0;
 		wiederAuf = 0;
 		stufe = Stufe.SUCHEN;
 		Werkbank.SCHLECHT.clear();
@@ -596,6 +619,20 @@ final class Ofen {
 			if (e != null || !hier.equals(ofen)) {
 				return e;
 			}
+		}
+		int um = OEFEN.values().stream().max(Integer::compare).orElse(0);
+		if (um - p.tickCount >= NEBENHER) {
+			imFeuer = 0;
+			for (int v : OEFEN.values()) {
+				imFeuer += Math.max(0, (v - p.tickCount + 199) / 200);
+			}
+			if (HolBot.nebenherGraben(mc, p)) {
+				// Eine Minute in den Ofen zu starren bringt nichts: weitergraben und zurückkommen, wenn alles fertig ist
+				holUm = um;
+				nebenher = true;
+				return ende(mc, true, "Die Öfen laufen.");
+			}
+			imFeuer = 0;
 		}
 		stufe = Stufe.WARTEN;
 		if (ticks > 20 * 60 * 12) {
