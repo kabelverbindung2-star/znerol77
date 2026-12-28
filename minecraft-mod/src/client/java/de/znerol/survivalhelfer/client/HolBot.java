@@ -3647,7 +3647,7 @@ final class HolBot {
 				continue; // beim Strip-Mining nur, was direkt am Gang liegt (nicht in Höhlen gehen)
 			}
 			// Kisten kennst du ja; alles andere nur, wenn man es wirklich sieht
-			if (art == Art.VERSTAUEN || Sicht.sichtbar(level, p, pos)) {
+			if (art == Art.VERSTAUEN || art == Art.ERZ && AUFGEDECKT.contains(pos) || Sicht.sichtbar(level, p, pos)) {
 				sichtbar.add(pos);
 			}
 		}
@@ -6999,6 +6999,23 @@ final class HolBot {
 		return art == Art.HERSTELLEN ? brauchtNoch : art == Art.SAMMELN || art == Art.ERZ ? serie + sammelZiel - abgebaut : 0;
 	}
 
+	/** Erz, das er selbst freigelegt hat: Es grenzt direkt an ein Loch, aus dem er eben Erz geholt hat. */
+	private static final java.util.Set<BlockPos> AUFGEDECKT = new java.util.HashSet<>();
+
+	/** Eine Ader hat meist mehrere Stück: Wer eins herausholt, schaut ins Loch und nimmt den Rest mit. Zählt nur, was direkt am Loch liegt. */
+	private static void aderAufdecken(ClientLevel level, BlockPos loch) {
+		if (AUFGEDECKT.size() > 200) {
+			AUFGEDECKT.clear();
+		}
+		AUFGEDECKT.remove(loch);
+		for (Direction d : Direction.values()) {
+			BlockPos b = loch.relative(d);
+			if (sammelBlock.test(level.getBlockState(b))) {
+				AUFGEDECKT.add(b);
+			}
+		}
+	}
+
 	/** Noch so ein Block, den er von hier aus sieht und erreicht (oder null). */
 	private static BlockPos inDerNaehe(ClientLevel level, LocalPlayer p) {
 		for (BlockPos b : sichtbareZiele(level, p, 5, 4)) {
@@ -7018,6 +7035,9 @@ final class HolBot {
 			if (!(art == Art.ERZ && zuletztAbgebaut != null && nebenbeiErz(zuletztAbgebaut))) {
 				letzterFund = p.tickCount;
 				abgebaut++;
+			}
+			if (art == Art.ERZ) {
+				aderAufdecken(level, block);
 			}
 			serie++;
 			serieOrt = serieOrt == null ? new AABB(block) : serieOrt.minmax(new AABB(block));
