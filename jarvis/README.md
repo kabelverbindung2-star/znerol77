@@ -22,6 +22,12 @@ es wieder unsichtbar. Braucht er eine Erlaubnis, erscheint er kurz von selbst.
 - **Stopp:** Knopf im Fenster, „Jarvis, stopp“ oder die Maus in eine Bildschirmecke schieben.
 - Fragen beantworten: Knopf oder „Ja, erlauben“ / „Nein“. Ohne Antwort gilt nach 90 Sekunden Nein.
 
+### Anleitungen erledigen lassen
+
+Chat oder Anleitung nach vorn holen und sagen: „Jarvis, ich verstehe nicht, was ich machen muss, mach du das“. Claude liest
+das Fenster und erledigt die Schritte. Passwörter, Geld und unklare Befehle lässt er aus. Nur sichtbarer Text zählt, also
+zur richtigen Stelle scrollen.
+
 ## Was er darf
 
 | Ohne Frage | Fragt einmal pro Auftrag | Fragt jedes Mal | Gesperrt |
