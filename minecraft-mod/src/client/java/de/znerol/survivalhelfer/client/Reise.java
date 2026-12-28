@@ -1656,11 +1656,14 @@ final class Reise {
 			genauBis = p.tickCount + 20;
 		}
 		boolean genau = p.tickCount < genauBis; // an einer engen Ecke: mit W, A und D allein rutscht er daran vorbei
+		Vec3 d = punkt.subtract(p.position());
+		double rest = d.horizontalDistance();
+		if (genau && !p.isInWater() && (!p.onGround() || rest < 0.5 && !p.horizontalCollision)) {
+			genau = false; // im Fallen oder fast schon da: dafür dreht sich niemand im Kreis
+		}
 		if (genau) {
 			blick = null;
 		}
-		Vec3 d = punkt.subtract(p.position());
-		double rest = d.horizontalDistance();
 		if (--blickWechsel <= 0) {
 			gehBlick = (float) Mensch.zufall(3, 20);
 			blickWechsel = Mensch.ticks(40, 120);
