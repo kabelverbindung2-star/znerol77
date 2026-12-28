@@ -170,6 +170,11 @@ final class Durchspielen {
 
 	/** Ein passendes Erz in der Nähe, das er früher gesehen hat. Ohne Brustpanzer nur, wenn es draußen liegt. Jedes nur einmal. null = keins. */
 	static BlockPos gemerktesErz(ClientLevel level, LocalPlayer p, java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> passt) {
+		return gemerktesErz(level, p, passt, 90);
+	}
+
+	/** {@code weit}: so weit (mit Aufschlag für die Höhe) darf es höchstens weg sein. */
+	static BlockPos gemerktesErz(ClientLevel level, LocalPlayer p, java.util.function.Predicate<net.minecraft.world.level.block.state.BlockState> passt, double weit0) {
 		Merk m = merk(Minecraft.getInstance());
 		if (m.erze == null || level.dimension() != Level.OVERWORLD) {
 			return null;
@@ -178,7 +183,7 @@ final class Durchspielen {
 		boolean sicher = HolBot.hoehlenBereit(p);
 		boolean graebt = HolBot.unterErde(p) && !Hoehlen.geraeumig(level, p.blockPosition()); // aus dem engen Gang müsste er sich hinbuddeln
 		int[] beste = null;
-		double best = 90;
+		double best = weit0;
 		for (int[] x : m.erze) {
 			BlockPos b = ort(x);
 			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) * (graebt ? 1.8 : 1) + (x[1] > p.getY() ? 2.5 : 1.5) * Math.abs(x[1] - p.getY());

@@ -4181,20 +4181,9 @@ final class HolBot {
 			return true;
 		}
 		erzWo = "Höhle";
-		BlockPos erz = hoehlenPlan == null ? Durchspielen.gemerktesErz(level, p, sammelBlock) : null;
-		if (erz != null && !UNERREICHBAR.contains(erz) && !Reise.gemieden(erz)) {
-			if (!erz.equals(erzGesagt)) { // nach einer kurzen Unterbrechung nicht noch einmal dasselbe sagen
-				erzGesagt = erz;
-				melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
-			}
-			Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
-			Reise.zu(erz, 2.5);
-			Reise.hoechstens(220);
-			block = erz; // oben an der Wand: dort gleich abbauen, nicht erst wieder suchen
-			grabenLaeuft = false;
-			erkunden = false;
-			phase = Phase.REISEN;
-			ticks = 0;
+		// In einer Höhle, die noch nicht abgesucht ist: erst hier weiter, nicht für ein einzelnes Erz quer durch den Berg graben
+		boolean hoehleOffen = unterErde(p) && hoehlenLeer < 14 && hoehlenErlaubt(p, level) && Hoehlen.geraeumig(level, p.blockPosition());
+		if (hoehlenPlan == null && zumGemerkten(p, level, hoehleOffen ? 35 : 90)) {
 			return true;
 		}
 		if (hoehlenLeer >= 14 || !hoehlenErlaubt(p, level)) {
@@ -4256,6 +4245,9 @@ final class HolBot {
 				Durchspielen.hoehleLeer(Minecraft.getInstance(), w);
 			}
 		}
+		if (ziel == null && hoehleOffen && zumGemerkten(p, level, 90)) {
+			return true;
+		}
 		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, false) : null;
 		if (gemerkt != null && (hoeheLohnt(gemerkt.getY()) || flacheHoehlen <= 5)) {
 			Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true);
@@ -4292,6 +4284,27 @@ final class HolBot {
 		Reise.nurLaufen();
 		grabenLaeuft = false;
 		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
+	/** Zu einem Erz, das er vorhin gesehen hat (höchstens so weit weg). false = keins. */
+	private static boolean zumGemerkten(LocalPlayer p, ClientLevel level, double weit) {
+		BlockPos erz = Durchspielen.gemerktesErz(level, p, sammelBlock, weit);
+		if (erz == null || UNERREICHBAR.contains(erz) || Reise.gemieden(erz)) {
+			return false;
+		}
+		if (!erz.equals(erzGesagt)) { // nach einer kurzen Unterbrechung nicht noch einmal dasselbe sagen
+			erzGesagt = erz;
+			melden("Ich habe vorhin " + sammelName + " gesehen. Das hole ich jetzt.", false);
+		}
+		Herkunft.merken(sammelName + " auf Höhe " + erz.getY(), "Das habe ich vorher im Vorbeigehen selbst gesehen und mir gemerkt.");
+		Reise.zu(erz, 2.5);
+		Reise.hoechstens(220);
+		block = erz; // oben an der Wand: dort gleich abbauen, nicht erst wieder suchen
+		grabenLaeuft = false;
+		erkunden = false;
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
