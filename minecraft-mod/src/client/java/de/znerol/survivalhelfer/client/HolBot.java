@@ -6235,7 +6235,13 @@ final class HolBot {
 	 * her), stört es nicht: sonst finge er immer wieder von vorn an und stünde nur da.
 	 */
 	private static boolean stoert(LocalPlayer p, Entity monster, double nah, double weit) {
-		if (monster == null || nah >= weit) {
+		boolean beschossen = angegriffen(p); // auch von weiter weg: am offenen Ofen steht er sonst still, bis das Skelett ihn erledigt hat
+		if (beschossen) {
+			stoertNichtBis = 0;
+			stoerUm = p.tickCount;
+			return true;
+		}
+		if (monster == null || nah >= (schiesst(monster) ? Math.max(weit, 12) : weit)) {
 			return false;
 		}
 		int jetzt = p.tickCount;
