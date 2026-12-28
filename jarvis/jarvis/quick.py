@@ -3,7 +3,7 @@ import re
 import time
 from urllib.parse import quote_plus
 
-from . import config, desktop
+from . import config, desktop, youtube
 from .tools import MEDIA
 
 MUSIC = [(r"(mach\w* )?(die |das |den )?(musik |ton |lautst\w+ )?lauter", "lauter"),
@@ -69,6 +69,12 @@ def quick(text: str, pc=desktop, timer=None):
             for _ in range(times):
                 pc.press([key])
             return "Okay."
+
+    if video := youtube.spoken(t):
+        try:
+            return youtube.play(pc, *video)
+        except desktop.DesktopError as e:
+            return str(e)
 
     # „such auf YouTube nach Katzen“, „google nach Katzen“, „such Katzen auf YouTube“
     m = (re.fullmatch(r"(?:suche?|schau)(?: mal)?(?: (?:auf|bei|in) (?P<s>\w+))? nach (?P<q>.+)", t)

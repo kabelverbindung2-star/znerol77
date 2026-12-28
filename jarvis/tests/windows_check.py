@@ -104,16 +104,38 @@ assert "Auftrag: !hol eisenrüstung" in log and said
 mc.watching.clear()
 game.kill()
 
-app = subprocess.Popen([str(pathlib.Path(sys.executable).with_name("pythonw.exe")), "start.pyw"])
-for _ in range(30):
-    time.sleep(1)
-    if any(w[1] == "Jarvis" for w in d.windows()):
+pythonw = str(pathlib.Path(sys.executable).with_name("pythonw.exe"))
+
+
+def visible():
+    return any(w[1] == "Jarvis" for w in d.windows())
+
+
+# Start wie mit Windows: läuft, aber kein Fenster. Ein zweiter Start holt es hervor.
+app = subprocess.Popen([pythonw, "start.pyw", "--versteckt"])
+time.sleep(12)
+print("versteckt gestartet, läuft:", app.poll() is None, "sichtbar:", visible())
+assert app.poll() is None and not visible()
+second = subprocess.Popen([pythonw, "start.pyw"])
+for _ in range(20):
+    time.sleep(0.5)
+    if visible():
         break
-print("Jarvis-Fenster:", [w for w in d.windows() if "arvis" in w[1]])
-assert any(w[1] == "Jarvis" for w in d.windows())
-time.sleep(5)
-assert app.poll() is None
+print("nach zweitem Start sichtbar:", visible(), "zweiter beendet:", second.poll())
+assert visible() and second.wait(10) == 0 and app.poll() is None
+hwnd, _ = d.find_window("Jarvis")
+d.close(hwnd)
+time.sleep(1)
+print("nach X sichtbar:", visible(), "läuft:", app.poll() is None)
+assert not visible() and app.poll() is None  # beweist auch das Symbol neben der Uhr
 subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)])
+
+from jarvis import youtube
+try:
+    videos = youtube.search("lustige Katzen")
+    print("YouTube:", len(videos), videos[:3])
+except OSError as e:
+    print("YouTube nicht erreichbar:", e)
 
 voice = Voice()
 s, rate = voice.generate("Hey Dscharvis, öffne Opera.")

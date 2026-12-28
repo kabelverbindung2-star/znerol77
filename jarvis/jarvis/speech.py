@@ -117,27 +117,41 @@ class Listener(threading.Thread):
         super().__init__(daemon=True)
         self.on_text, self.muted, self.on_error = on_text, muted, on_error
         self.enabled = threading.Event()
+        self.recognizer = None
 
     def run(self):
-        try:
-            import sounddevice as sd
-            recognizer, vad = Recognizer(), make_vad()
-            chunks = queue.Queue()
+        import sounddevice as sd
+        failed = 0
+        while True:
+            try:
+                self._listen(sd)
+            except Exception as e:  # z. B. kein Mikrofon: Tippen geht trotzdem weiter
+                failed += 1
+                if failed == 3:
+                    self.on_error(f"Mikrofon geht nicht, ich versuche es weiter: {e}")
+                time.sleep(5 if failed < 12 else 60)
+                if not self.muted():  # nie, während gerade gesprochen wird
+                    sd._terminate()  # Geräteliste neu lesen, sonst wird ein neues Mikrofon nie gefunden
+                    sd._initialize()
 
-            def callback(data, *_):
-                chunks.put(data[:, 0].copy())
+    def _listen(self, sd):
+        if not self.recognizer:
+            self.recognizer = Recognizer()
+        recognizer, vad = self.recognizer, make_vad()
+        chunks = queue.Queue()
 
-            with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback):
-                while True:
-                    chunk = chunks.get()
-                    if not self.enabled.is_set() or self.muted():
-                        vad.reset()
-                        continue
-                    vad.accept_waveform(chunk)
-                    while not vad.empty():
-                        samples = np.array(vad.front.samples, dtype=np.float32)
-                        vad.pop()
-                        if text := recognizer.text(samples):
-                            self.on_text(text)
-        except Exception as e:  # z. B. kein Mikrofon: Tippen geht trotzdem weiter
-            self.on_error(f"Mikrofon geht nicht: {e}")
+        def callback(data, *_):
+            chunks.put(data[:, 0].copy())
+
+        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback):
+            while True:
+                chunk = chunks.get(timeout=5)  # kein Ton mehr: Mikrofon wurde abgezogen
+                if not self.enabled.is_set() or self.muted():
+                    vad.reset()
+                    continue
+                vad.accept_waveform(chunk)
+                while not vad.empty():
+                    samples = np.array(vad.front.samples, dtype=np.float32)
+                    vad.pop()
+                    if text := recognizer.text(samples):
+                        self.on_text(text)

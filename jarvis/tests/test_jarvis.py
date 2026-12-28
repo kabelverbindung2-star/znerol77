@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from jarvis import config, desktop
+from jarvis import brain, config, desktop, youtube
 from jarvis.elements import Element
 from jarvis.mcp_server import serve
 from jarvis.minecraft import Minecraft, MinecraftError, clean, spoken
@@ -238,6 +238,43 @@ def test_quick_search(said, url):
     assert quick(said, pc) and pc.done == [("open_url", url, "")]
 
 
+@pytest.mark.parametrize("said,query,browser", [
+    ("Spiel irgendein YouTube-Video ab in Opera.", "", "opera"), ("Spiele irgendein YouTube Video in Opera ab", "", "opera"),
+    ("Spiel ein Video von Paluten ab", "paluten", ""), ("Spiel auf YouTube lustige Katzen", "lustige katzen", ""),
+    ("Mach mal ein Minecraft Video an in Chrome", "minecraft", "chrome")])
+def test_youtube_spoken(said, query, browser, monkeypatch):
+    got = []
+    monkeypatch.setattr(youtube, "play", lambda pc, *a: got.append(a) or "ok")
+    assert quick(said, FakePC()) == "ok" and got == [(query, browser)]
+
+
+def test_youtube_play():
+    html = ('{"videoRenderer":{"videoId":"abcdefghijk","thumbnail":{},"title":{"runs":[{"text":"Katze \\"Mia\\" \\u0026 Co"}]}}}'
+            '{"reelItemRenderer":{"videoId":"shortshorts"}}')
+    pc = FakePC()
+    assert youtube.play(pc, "katze", "opera", lambda q: youtube.parse(html)) == 'Ich spiele: Katze "Mia" & Co'
+    assert pc.done == [("open_url", "https://www.youtube.com/watch?v=abcdefghijk", "opera")]
+
+    def offline(_):
+        raise OSError
+    assert "Suche" in youtube.play(pc, "katze", "", offline) and "results" in pc.done[-1][1]
+
+
+def test_never_uses_api_key(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "x")
+    assert not {"ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"} & set(brain.account_env())
+
+
+@pytest.mark.parametrize("status,ok", [('{"loggedIn":true,"authMethod":"claude.ai"}', True),
+                                       ('{"loggedIn":true,"authMethod":"api_key"}', False),
+                                       ('{"loggedIn":false}', False), ("kaputt", False)])
+def test_connected(monkeypatch, status, ok):
+    monkeypatch.setattr(brain, "find_claude", lambda: "claude")
+    monkeypatch.setattr(brain.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": status})())
+    assert brain.connected() is ok
+
+
 def test_quick_site_in_browser():
     pc = FakePC()
     assert quick("Öffne YouTube in Opera.", pc)
@@ -274,7 +311,9 @@ def test_notes(tmp_path, monkeypatch):
     ("Bau mir ein Haus in Minecraft", "!haus"), ("Bot, stopp!", "!hol stop"),
     ("Minecraft stop", "!hol stop"), ("Such ein Dorf in Minecraft", "!hol such ein dorf"),
     ("Öffne Minecraft", None), ("Was ist Minecraft?", None), ("Such auf YouTube nach Minecraft Musik", None),
-    ("Hol mir Eisen", None)])
+    ("Hol mir Eisen", None), ("Spiel jetzt Minecraft auf meinem Computer.", "!hol besser"),
+    ("Spiel jetzt Minecraft und pass auf, dass niemand mich attackiert.", None),
+    ("Spiel Minecraft. Pass auf, dass mich niemand angreift.", None)])
 def test_minecraft_spoken(said, command):
     assert spoken(said) == command
     if command:

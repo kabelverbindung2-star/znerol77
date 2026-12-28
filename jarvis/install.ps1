@@ -39,12 +39,16 @@ if (-not $claude) {
     Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
     $claude = "$env:USERPROFILE\.local\bin\claude.exe"
 }
+# Nur mit dem Claude-Konto, nie mit einem API-Schluessel
+Remove-Item Env:ANTHROPIC_API_KEY, Env:ANTHROPIC_AUTH_TOKEN -ErrorAction SilentlyContinue
 & $claude auth status *> $null
-if ($LASTEXITCODE -ne 0) { & $claude auth login }
+if ($LASTEXITCODE -ne 0) { & $claude auth login --claudeai }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk")
 $link.TargetPath = "$PSScriptRoot\.venv\Scripts\pythonw.exe"
 $link.Arguments = '"' + "$PSScriptRoot\start.pyw" + '"'
 $link.WorkingDirectory = $PSScriptRoot
 $link.Save()
-Write-Host 'Fertig! Jarvis liegt auf dem Desktop.'
+& .venv\Scripts\python.exe -m jarvis.config
+Start-Process "$PSScriptRoot\.venv\Scripts\pythonw.exe" -ArgumentList "`"$PSScriptRoot\start.pyw`"" -WorkingDirectory $PSScriptRoot
+Write-Host 'Fertig! Jarvis laeuft und startet ab jetzt unsichtbar mit Windows (Symbol neben der Uhr).'

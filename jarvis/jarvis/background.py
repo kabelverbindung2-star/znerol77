@@ -1,0 +1,48 @@
+"""Unsichtbar laufen: Symbol neben der Uhr und nur ein Jarvis zur gleichen Zeit."""
+import sys
+
+WINDOWS = sys.platform == "win32"
+
+
+class Single:
+    """Der erste Jarvis bleibt. Ein zweiter Start holt nur sein Fenster hervor."""
+
+    def __init__(self):
+        self.first = True
+        if WINDOWS:
+            import ctypes
+            from ctypes import wintypes as w
+            self.k = ctypes.WinDLL("kernel32", use_last_error=True)
+            self.k.CreateEventW.restype = w.HANDLE
+            self.k.CreateEventW.argtypes = [w.LPVOID, w.BOOL, w.BOOL, w.LPCWSTR]
+            self.k.SetEvent.argtypes = [w.HANDLE]
+            self.k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+            self.event = self.k.CreateEventW(None, False, False, "Local\\JarvisZeigen")
+            self.first = ctypes.get_last_error() != 183
+            if not self.first:
+                self.k.SetEvent(self.event)
+
+    def show_requested(self) -> bool:
+        return WINDOWS and self.k.WaitForSingleObject(self.event, 0) == 0
+
+
+def tray(show, toggle_mic, mic_on, quit_app):
+    """Symbol neben der Uhr. Gibt None zurück, wenn das nicht geht (dann bleibt das Fenster sichtbar)."""
+    if not WINDOWS:
+        return None
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        draw = ImageDraw.Draw(img)
+        draw.ellipse((3, 3, 61, 61), fill="#0d1f2e", outline="#2fb8e6", width=5)
+        draw.line([(38, 16), (38, 40), (32, 47), (24, 44)], fill="#2fb8e6", width=7, joint="curve")
+        icon = pystray.Icon("Jarvis", img, "Jarvis hört zu", pystray.Menu(
+            pystray.MenuItem("Fenster zeigen", lambda *_: show(), default=True),
+            pystray.MenuItem("Mikrofon", lambda *_: toggle_mic(), checked=lambda _: mic_on()),
+            pystray.MenuItem("Beenden", lambda *_: quit_app())))
+        icon.run_detached()
+        return icon
+    except Exception as e:
+        print("Kein Symbol neben der Uhr:", e)
+        return None

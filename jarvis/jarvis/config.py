@@ -59,7 +59,7 @@ def autostart(on: bool | None = None) -> bool:
         if on:
             exe = Path(sys.executable).with_name("pythonw.exe")
             start = Path(__file__).resolve().parent.parent / "start.pyw"
-            winreg.SetValueEx(key, "Jarvis", 0, winreg.REG_SZ, f'"{exe}" "{start}"')
+            winreg.SetValueEx(key, "Jarvis", 0, winreg.REG_SZ, f'"{exe}" "{start}" --versteckt')
         elif on is False:
             try:
                 winreg.DeleteValue(key, "Jarvis")
@@ -69,3 +69,7 @@ def autostart(on: bool | None = None) -> bool:
             return bool(winreg.QueryValueEx(key, "Jarvis")[0])
         except FileNotFoundError:
             return False
+
+
+if __name__ == "__main__":  # vom Installationsprogramm: python -m jarvis.config autostart
+    autostart(True)

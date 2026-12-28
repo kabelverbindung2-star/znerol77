@@ -33,8 +33,11 @@ def clean(command: str) -> str:
     return command
 
 
+GUARD = re.compile(r"\b(pass auf|aufpassen|attackier\w*|angreif\w*|angegriffen|beschütz\w*|verteidig\w*)\b")
+
+
 def spoken(text: str) -> str | None:
-    """Gesprochener Satz -> Bot-Befehl, sonst None. Nur wenn Minecraft oder der Bot genannt wird."""
+    """Einfacher Satz -> Bot-Befehl. None = nichts für den Bot, oder so schwer, dass Claude es übernimmt."""
     t = re.sub(r"\s+", " ", re.sub(r"[.!?,]", " ", text)).strip().lower()
     t = re.sub(r"\bmin[ei][ck]raft\b", "minecraft", t.replace("minekraft", "minecraft"))
     t = re.sub(r"\b(?:der |dem |den )?(?:hol|holz|wohl)[ -]?bot\b", "bot", t)
@@ -42,6 +45,11 @@ def spoken(text: str) -> str | None:
         return None
     if re.search(r"\b(öffne|starte|installier\w*|was|wie|warum|wer|wann|video\w*|musik|youtube|google|such auf)\b", t):
         return None
+    # Mehrere Wünsche auf einmal, z. B. „spiel und pass auf, dass mich niemand angreift“: das plant Claude
+    if len(t.split()) > 9 or GUARD.search(t) or re.search(r"\b(und|dann|danach|aber|wenn|damit|dass|ohne)\b", t):
+        return None
+    t = re.sub(r"\b(auf|an) (meinem|dem) (computer|pc)\b|\bjetzt\b", " ", t)
+    t = re.sub(r"\s+", " ", t).strip()
     t = re.sub(r"\b(in |im )?minecraft\b|^(sag|sage) (dem )?bot|\bbot\b|\b(bitte|mal|soll|für mich|mir|uns)\b", " ", t)
     t = re.sub(r"\s+", " ", t).strip()
     if re.fullmatch(r"(stopp?|hör auf|aufhören|halt|anhalten|pause)", t):

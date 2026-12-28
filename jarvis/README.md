@@ -8,7 +8,11 @@ Zuhören und Sprechen laufen auf dem eigenen PC.
 1. Diesen Ordner auf den PC holen.
 2. `install.cmd` doppelklicken. Das installiert Python und Claude Code, falls sie fehlen, und lädt einmalig etwa 560 MB
    Sprachmodelle. Danach mit dem Claude-Konto anmelden.
-3. **Jarvis** auf dem Desktop starten.
+3. Fertig. Jarvis läuft und startet ab jetzt **unsichtbar mit Windows**. Er sagt „Ich bin bereit“ und hat ein Symbol
+   neben der Uhr (Fenster zeigen, Mikrofon, Beenden). Abschalten: Haken bei „Mit Windows starten“ wegnehmen.
+
+Fenster holen: „Jarvis, zeig dich“, Symbol anklicken oder **Jarvis** auf dem Desktop starten. „Versteck dich“ oder X macht
+es wieder unsichtbar. Braucht er eine Erlaubnis, erscheint er kurz von selbst.
 
 ## Benutzen
 
@@ -34,6 +38,8 @@ Minecraft spielt der Hol-Bot der eigenen Mod (Survival-Helfer), Jarvis gibt ihm 
 „Jarvis, spiel Minecraft“, „der Bot soll Eisen holen“, „bau ein Haus in Minecraft“, „Bot, stopp“. Er sagt Bescheid, wenn
 der Bot fertig ist oder stoppt.
 
+- „Spiel Minecraft und pass auf, dass mich niemand angreift“ plant Claude. Der Bot wehrt sich nur gegen **Monster**, nicht
+  gegen andere Spieler.
 - Nötig: Mod läuft, eine Welt ist offen, der Chat liegt auf **T**. Minecraft muss im Vordergrund bleiben, sonst pausiert es.
 - Auf Servern fragt er jedes Mal, weil viele Server Bots verbieten. Kampf gegen Spieler, Basen-Suche und Cheat-Stufen
   startet er nie.
@@ -45,7 +51,9 @@ der Bot fertig ist oder stoppt.
 - Ohne Claude und kostenlos: Programme öffnen, „öffne YouTube in Opera“, „such auf YouTube nach Katzen“, Musik,
   Uhrzeit, Datum, „Timer auf fünf Minuten“, „erinnere mich in 10 Minuten an die Pizza“, „merk dir, dass ...“,
   „vergiss alles“. Timer laufen nur, solange Jarvis offen ist.
-- Alles andere braucht ein Claude-Konto mit Claude Code (Abo oder API-Guthaben) und zählt auf dessen Verbrauch.
+- Auch ohne Claude: „spiel irgendein YouTube-Video in Opera“, „spiel ein Video von ...“.
+- Schweres geht an Claude. Dafür reicht die Anmeldung mit dem Claude-Konto (Abo nötig). API-Schlüssel benutzt Jarvis nie,
+  auch wenn einer auf dem PC eingestellt ist.
 - Ton bleibt auf dem PC. An Claude gehen der erkannte Befehl, Bildschirmfotos nach Erlaubnis und Ergebnisse der Werkzeuge.
 
 Einstellungen: `%LOCALAPPDATA%\Jarvis\einstellungen.json`

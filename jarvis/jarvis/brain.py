@@ -21,6 +21,10 @@ Arbeite so:
 - powershell und fenster_schliessen fragen den Nutzer selbst. Ruf sie direkt auf und frag nicht vorher noch einmal.
 - Minecraft spielst du nur mit dem Werkzeug minecraft, nie mit Maus und Tasten. Gib den Auftrag und sag, dass der Bot
   loslegt. Warte nicht, bis er fertig ist, das meldet das Programm von selbst.
+  Läuft Minecraft nicht, öffne es mit programm_oeffnen und sag dem Nutzer, dass er in seine Welt gehen soll.
+  Soll niemand den Nutzer angreifen, schick zuerst !hol verteidigen und dann den eigentlichen Auftrag. Sag ehrlich dazu,
+  dass der Bot sich nur gegen Monster wehrt, nicht gegen andere Spieler.
+- YouTube-Videos startest du mit youtube_abspielen.
 - Andere Spiele: Nur ruhige oder rundenbasierte gehen, mit spiel_tasten oder Klicks. Du brauchst Sekunden pro Zug.
   Sag bei schnellen Spielen ehrlich, dass du dafür zu langsam bist.
 - Lehnt der Nutzer etwas ab, hör auf. Such keinen Umweg.
@@ -40,6 +44,37 @@ def find_claude():
     found = shutil.which("claude")
     local = Path.home() / ".local" / "bin" / ("claude.exe" if WINDOWS else "claude")
     return found or (str(local) if local.exists() else None)
+
+
+def account_env() -> dict:
+    """Umgebung ohne API-Schlüssel: Jarvis nutzt nur das angemeldete Claude-Konto."""
+    return {k: v for k, v in os.environ.items() if k not in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN")}
+
+
+def connected() -> bool:
+    """Ist Claude mit dem Claude-Konto (Abo) verbunden?"""
+    claude = find_claude()
+    if not claude:
+        return False
+    try:
+        r = subprocess.run([claude, "auth", "status"], capture_output=True, timeout=30, env=account_env(),
+                           creationflags=NO_WINDOW)
+        status = json.loads(r.stdout)
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+    method = str(status.get("authMethod")).lower()
+    return bool(status.get("loggedIn")) and "api" not in method and "console" not in method
+
+
+def login() -> bool:
+    """Öffnet die Anmeldung mit dem Claude-Konto im Browser und wartet, bis sie fertig ist."""
+    claude = find_claude()
+    if not claude:
+        raise BrainError("Claude Code fehlt. Starte bitte install.cmd noch einmal.")
+    # Eigenes Fenster, falls der Browser einen Code zum Einfügen anzeigt
+    flags = 0x10 if WINDOWS else 0
+    subprocess.run([claude, "auth", "login", "--claudeai"], env=account_env(), creationflags=flags, timeout=600)
+    return connected()
 
 
 class Brain:
@@ -69,7 +104,7 @@ class Brain:
         if not claude:
             raise BrainError("Claude Code ist nicht installiert. Starte bitte install.cmd noch einmal.")
         self.cancelled = False
-        env = os.environ | {"MCP_TOOL_TIMEOUT": "180000"}
+        env = account_env() | {"MCP_TOOL_TIMEOUT": "180000"}
         self.process = subprocess.Popen(self.command(claude), cwd=self.work, env=env, stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
         try:

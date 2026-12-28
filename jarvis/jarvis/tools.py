@@ -4,7 +4,7 @@ import re
 import threading
 import time
 
-from . import desktop, minecraft
+from . import desktop, minecraft, youtube
 from .safety import BUY, CHAT, FINAL, ONLINE_GAMES, money_window
 
 MEDIA = {"lauter": ("volumeup", 5), "leiser": ("volumedown", 5), "stumm": ("volumemute", 1),
@@ -22,6 +22,8 @@ SPECS = [
     spec("programm_oeffnen", "Öffnet ein installiertes Programm nach Namen, z. B. Opera.", {"name": S}, ["name"]),
     spec("webseite_oeffnen", "Öffnet eine Webadresse. browser nur angeben, wenn der Nutzer einen nennt, z. B. Opera.",
          {"url": S, "browser": S}, ["url"]),
+    spec("youtube_abspielen", "Sucht ein YouTube-Video und spielt es ab. Ohne suche irgendeins. browser nur, wenn der "
+                              "Nutzer einen nennt.", {"suche": S, "browser": S}),
     spec("musik_lautstaerke", "Medientasten.", {"aktion": {"type": "string", "enum": list(MEDIA)}}, ["aktion"]),
     spec("fenster_liste", "Listet offene Fenster."),
     spec("fenster_wechseln", "Holt ein offenes Fenster nach vorn.", {"name": S}, ["name"]),
@@ -46,7 +48,7 @@ SPECS = [
     spec("minecraft", "Steuert Minecraft über den Hol-Bot der Mod. Der Bot spielt selbst, du gibst nur Aufträge. Beispiele: "
                       "!hol holz 10, !hol eisen 8 dann diamanten, !hol diamantrüstung, !hol essen, !hol farm, "
                       "!hol monster 5, !hol schlafen, !hol geh nach hause, !hol such ein Dorf, !hol handeln, !hol besser "
-                      "(spielt frei weiter), !hol durchspielen, !hol was machst du, !hol stop, !haus, !haus besser, "
+                      "(spielt frei weiter), !hol durchspielen, !hol was machst du, !hol verteidigen (wehrt sich gegen Monster), !hol stop, !haus, !haus besser, "
                       "!haus zaubern, !baue weiter, !craft torch 16. Der Bot versteht nach !hol auch normale deutsche "
                       "Sätze. Ein neuer Auftrag ersetzt den alten.", {"befehl": S}, ["befehl"]),
     spec("powershell", "Führt einen PowerShell-Befehl aus, z. B. für Dateien oder Systeminfos. Der Nutzer sieht den "
@@ -154,6 +156,8 @@ class Toolbox:
             return pc.open_app(a["name"])
         if name == "webseite_oeffnen":
             return pc.open_url(a["url"], a.get("browser", ""))
+        if name == "youtube_abspielen":
+            return youtube.play(pc, a.get("suche", ""), a.get("browser", ""))
         if name == "musik_lautstaerke":
             key, times = MEDIA[a["aktion"]]
             for _ in range(times):

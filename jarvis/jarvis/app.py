@@ -1,12 +1,13 @@
 """Fenster und Ablauf."""
 import math
 import queue
+import re
 import sys
 import threading
 import time
 import tkinter as tk
 
-from . import config, desktop, hotkey
+from . import background, brain, config, desktop, hotkey
 from .brain import Brain, BrainError
 from .mcp_server import serve
 from .minecraft import Minecraft, MinecraftError, spoken
@@ -14,7 +15,7 @@ from .quick import quick
 from .tools import Denied, Toolbox
 
 BG, PANEL, FG, DIM = "#07121c", "#0d1f2e", "#d8f3ff", "#6f93a6"
-ACTIONS = {"programm_oeffnen": "öffne ein Programm", "webseite_oeffnen": "öffne eine Webseite",
+ACTIONS = {"programm_oeffnen": "öffne ein Programm", "webseite_oeffnen": "öffne eine Webseite", "youtube_abspielen": "suche ein Video",
            "bildschirm_ansehen": "schaue auf den Bildschirm", "elemente_lesen": "lese das Fenster",
            "element_klicken": "klicke", "klicken": "klicke", "tippen": "tippe", "tasten": "drücke Tasten",
            "scrollen": "scrolle", "spiel_tasten": "spiele", "minecraft": "spiele Minecraft", "powershell": "führe einen Befehl aus"}
@@ -22,7 +23,7 @@ COLORS = {"bereit": "#2fb8e6", "höre zu": "#46e6a8", "denke": "#f2b84b", "sprec
 
 
 class App:
-    def __init__(self, root: tk.Tk, cfg: dict, speech=True):
+    def __init__(self, root: tk.Tk, cfg: dict, speech=True, hidden=False, single=None):
         self.root, self.cfg = root, cfg
         self.ui = queue.Queue()                 # andere Threads fassen tkinter nie direkt an
         self.jobs = queue.Queue()
@@ -39,7 +40,15 @@ class App:
         if speech:
             threading.Thread(target=self._start_speech, daemon=True).start()
         hotkey.start(lambda: self.ui.put(self.talk_key), lambda e: self.show(e, "fehler"))
-        root.protocol("WM_DELETE_WINDOW", self.quit)
+        self.single, self.hidden = single, False
+        self.tray = background.tray(lambda: self.ui.put(self.reveal), lambda: self.ui.put(self.toggle_mic), self.mic_on,
+                                    lambda: self.ui.put(self.quit))
+        # Mit Symbol neben der Uhr schließt X nur das Fenster, Jarvis hört weiter zu
+        root.protocol("WM_DELETE_WINDOW", self.hide if self.tray else self.quit)
+        self.greet = hidden
+        if hidden and self.tray:
+            self.hide()
+        threading.Thread(target=self._check_claude, daemon=True).start()
         self._tick()
 
     # ---------- Fenster ----------
@@ -65,6 +74,8 @@ class App:
         row.pack(fill="x", pady=(8, 0))
         self.mic = self._button(row, "Mikrofon: aus", self.toggle_mic)
         self.mic.pack(side="left")
+        self.claude = self._button(row, "Claude ...", self.connect_claude)
+        self.claude.pack(side="left", padx=6)
         self._button(row, "Stopp", self.stop, "#7a2b2b").pack(side="right")
         options = tk.Frame(bottom, bg=BG)
         options.pack(fill="x", pady=(8, 0))
@@ -105,6 +116,41 @@ class App:
     def set_action(self, name):
         self.action = ACTIONS.get(name, "")
 
+    # ---------- unsichtbar ----------
+    def hide(self):
+        self.hidden = True
+        self.root.withdraw()
+
+    def reveal(self):
+        self.hidden = False
+        self.root.deiconify()
+        self.root.lift()
+
+    def mic_on(self):
+        return bool(self.listener and self.listener.enabled.is_set())
+
+    # ---------- Claude-Konto ----------
+    def _check_claude(self):
+        ok = brain.connected()
+        self.ui.put(lambda: self._claude_label(ok))
+        if not ok:
+            self.show("Claude ist noch nicht verbunden. Einfache Befehle gehen trotzdem. Drück „Claude verbinden“ und "
+                      "melde dich mit deinem Claude-Konto an, ein API-Schlüssel ist nicht nötig.", "fehler")
+
+    def _claude_label(self, ok):
+        self.claude.config(text="Claude: verbunden" if ok else "Claude verbinden", fg="#46e6a8" if ok else "#ff8f73")
+
+    def connect_claude(self):
+        self.claude.config(text="Anmeldung läuft ...")
+
+        def run():
+            try:
+                brain.login()
+            except Exception as e:
+                self.show(f"Anmeldung ging nicht: {e}", "fehler")
+            self._check_claude()
+        threading.Thread(target=run, daemon=True).start()
+
     def talk_key(self):
         """Strg+Alt+J: arbeitet er, dann Stopp. Sonst zuhören, ohne dass „Jarvis“ nötig ist."""
         if self.busy:
@@ -113,7 +159,8 @@ class App:
             self.listener.enabled.set()
             self._mic_label()
             self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
-        self.root.lift()
+            if self.hidden:
+                threading.Thread(target=self.say, args=("Ja?",), daemon=True).start()
 
     def timer(self, seconds, about):
         text = f"Ich soll dich erinnern: {about}." if about else "Dein Timer ist abgelaufen."
@@ -150,7 +197,10 @@ class App:
         if self.closed:
             self.root.destroy()
             return
-        self._draw()
+        if self.single and self.single.show_requested():
+            self.reveal()
+        if not self.hidden:
+            self._draw()
         self.root.after(40, self._tick)
 
     def _draw(self):
@@ -213,6 +263,8 @@ class App:
     def _close_question(self):
         self.pending = None
         self.question.pack_forget()
+        if self.hidden:
+            self.root.withdraw()  # nach der Antwort wieder verschwinden
 
     # ---------- Sprache ----------
     def _start_speech(self):
@@ -224,11 +276,13 @@ class App:
                 self.listener.enabled.set()
             self.listener.start()
             self.ui.put(self._mic_label)
+            if self.greet:
+                self.say("Ich bin bereit.")
         except Exception as e:
             self.show(f"Sprache geht nicht, Tippen schon: {e}", "fehler")
 
     def _mic_label(self):
-        on = self.listener and self.listener.enabled.is_set()
+        on = self.mic_on()
         self.mic.config(text=f"Mikrofon: {'an' if on else 'aus'}")
 
     def toggle_mic(self):
@@ -260,6 +314,7 @@ class App:
             self.submit(command)
         elif called:
             self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
+            threading.Thread(target=self.say, args=("Ja?",), daemon=True).start()
 
     # ---------- Ablauf ----------
     def _typed(self, _):
@@ -277,6 +332,11 @@ class App:
         while True:
             text = self.jobs.get()
             self.state, self.action = "denke", ""
+            window = re.fullmatch(r"(?:zeig|versteck)e? dich\W*", text.strip().lower())
+            if window:
+                self.ui.put(self.reveal if text.lower().startswith("zeig") else self.hide)
+                self.state, self.busy = "bereit", False
+                continue
             self.box.new_task()
             try:
                 # Mitten im Gespräch gehört "ja, mach das" zu Claude, einfache Befehle gehen trotzdem direkt.
@@ -304,25 +364,19 @@ class App:
         self.box.stopped.set()
         self.answer(False)
         self.brain.cleanup()
+        if self.tray:
+            self.tray.stop()
         self.server.shutdown()
         self.closed = True  # _tick räumt das Fenster weg
 
 
-def already_running() -> bool:
-    if sys.platform != "win32":
-        return False
-    import ctypes
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    kernel32.CreateMutexW(None, False, "Local\\JarvisZnerol")  # bleibt bis zum Programmende bestehen
-    return ctypes.get_last_error() == 183
-
-
 def main():
-    if already_running():
+    single = background.Single()
+    if not single.first:
         return
     desktop.init_dpi()
     root = tk.Tk()
-    App(root, config.load(), speech="--ohne-sprache" not in sys.argv)
+    App(root, config.load(), speech="--ohne-sprache" not in sys.argv, hidden="--versteckt" in sys.argv, single=single)
     root.mainloop()
 
 
