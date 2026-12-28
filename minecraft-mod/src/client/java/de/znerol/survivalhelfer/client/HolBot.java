@@ -7027,8 +7027,7 @@ final class HolBot {
 			return;
 		}
 		if (zielPunkt == null) {
-			Vec3 sp = Sicht.sichtPunkt(p.level(), p, block);
-			zielPunkt = sp != null ? sp.lerp(Vec3.atCenterOf(block), 0.25) : Vec3.atCenterOf(block);
+			zielPunkt = Sicht.klickPunkt(p, block);
 		}
 		boolean drauf = Mensch.schauen(p, zielPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);

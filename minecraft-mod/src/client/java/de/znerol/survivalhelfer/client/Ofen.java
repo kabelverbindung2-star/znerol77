@@ -440,11 +440,13 @@ final class Ofen {
 		}
 		HolBot.tastenLos(mc);
 		if (punkt == null || !new AABB(ofen).inflate(0.01).contains(punkt)) {
-			Vec3 sp = Sicht.sichtPunkt(p.level(), p, ofen);
-			punkt = sp != null ? sp.lerp(Vec3.atCenterOf(ofen), 0.2) : Vec3.atCenterOf(ofen);
+			punkt = Sicht.klickPunkt(p, ofen);
 		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (drauf && (h == null || !h.getBlockPos().equals(ofen)) && ticks % 30 == 29) {
+			punkt = null; // knapp vorbei (er wurde verschoben): neu zielen
+		}
 		if (drauf && h != null && h.getBlockPos().equals(ofen) && Werkbank.darfKlicken(mc, p)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);

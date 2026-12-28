@@ -94,6 +94,37 @@ final class Sicht {
 		return null;
 	}
 
+	/** Eine Stelle, die er auch trifft, wenn die Hand etwas wackelt (nicht haarscharf an einem Nachbarblock vorbei). */
+	private static Vec3 guterPunkt(LocalPlayer p, BlockPos pos, Vec3 sp, Vec3 mitte, double anteil) {
+		Vec3 punkt = sp.lerp(mitte, anteil); // etwas zur Blockmitte hin, nie genau die Mitte
+		int best = treffer(p, pos, punkt);
+		if (best >= 5) {
+			return punkt;
+		}
+		for (double w : new double[] {0.07, 0}) { // die gesehene Stelle selbst
+			int n = treffer(p, pos, sp.lerp(mitte, w));
+			if (n > best) {
+				best = n;
+				punkt = sp.lerp(mitte, w);
+			}
+		}
+		for (Direction d : Direction.values()) {
+			Vec3 seite = Vec3.atCenterOf(pos).add(d.getStepX() * 0.48, d.getStepY() * 0.48, d.getStepZ() * 0.48);
+			int n = treffer(p, pos, seite);
+			if (n > best) {
+				best = n;
+				punkt = seite;
+			}
+		}
+		return punkt;
+	}
+
+	/** Wohin er zielt, um einen Block anzuklicken (Ofen, Werkbank, Kiste). Sieht er ihn nicht, die Mitte. */
+	static Vec3 klickPunkt(LocalPlayer p, BlockPos pos) {
+		Vec3 sp = sichtPunkt(p.level(), p, pos);
+		return sp == null ? Vec3.atCenterOf(pos) : guterPunkt(p, pos, sp, formMitte(p.level(), p, pos), 0.2);
+	}
+
 	/** Worauf zeigt das Fadenkreuz gerade (oder null)? */
 	static BlockHitResult fadenkreuz(LocalPlayer p) {
 		Vec3 auge = p.getEyePosition();
@@ -194,27 +225,7 @@ final class Sicht {
 				return imWeg != null ? IM_WEG : NICHT_ZU_SEHEN;
 			}
 			Vec3 mitte = formMitte(p.level(), p, pos);
-			// Etwas zur Blockmitte hin, nie genau die Mitte
-			zielPunkt = sp.lerp(mitte, Mensch.zufall(0.15, 0.4));
-			if (treffer(p, pos, zielPunkt) < 5) {
-				// Knapp an einem Nachbarblock vorbei: lieber eine Stelle, die er auch trifft, wenn die Hand etwas wackelt
-				int best = treffer(p, pos, zielPunkt);
-				for (double w : new double[] {0.07, 0}) { // die gesehene Stelle selbst
-					int n = treffer(p, pos, sp.lerp(mitte, w));
-					if (n > best) {
-						best = n;
-						zielPunkt = sp.lerp(mitte, w);
-					}
-				}
-				for (Direction d : Direction.values()) {
-					Vec3 seite = Vec3.atCenterOf(pos).add(d.getStepX() * 0.48, d.getStepY() * 0.48, d.getStepZ() * 0.48);
-					int n = treffer(p, pos, seite);
-					if (n > best) {
-						best = n;
-						zielPunkt = seite;
-					}
-				}
-			}
+			zielPunkt = guterPunkt(p, pos, sp, mitte, Mensch.zufall(0.15, 0.4));
 		}
 		boolean drauf = Mensch.schauen(p, zielPunkt, tempo);
 		BlockHitResult h = fadenkreuz(p);

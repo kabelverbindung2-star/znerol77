@@ -707,8 +707,7 @@ final class Werkbank {
 		}
 		HolBot.tastenLos(mc);
 		if (tischPunkt == null || !new AABB(tisch).inflate(0.01).contains(tischPunkt)) {
-			Vec3 sp = Sicht.sichtPunkt(p.level(), p, tisch);
-			tischPunkt = sp != null ? sp.lerp(Vec3.atCenterOf(tisch), 0.2) : Vec3.atCenterOf(tisch);
+			tischPunkt = Sicht.klickPunkt(p, tisch);
 		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
