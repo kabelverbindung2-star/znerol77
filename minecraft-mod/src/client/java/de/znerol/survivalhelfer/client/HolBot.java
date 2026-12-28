@@ -2885,6 +2885,9 @@ final class HolBot {
 				|| p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || gesperrt(mc, EISEN_HOLEN) || steinpickenNoetig(p)) {
 			return false;
 		}
+		if (!p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))) {
+			return false; // auf das Eisen für den Schild wartet er: ohne ihn geht er sowieso nicht in die Höhlen
+		}
 		List<Object[]> l = new ArrayList<>();
 		metallPlanen(mc, p, l, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
 		for (Object[] s : l) {

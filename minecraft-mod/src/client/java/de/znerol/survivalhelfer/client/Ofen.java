@@ -427,12 +427,16 @@ final class Ofen {
 		return laufend ? "geht zu seinem Ofen zurück" : "schmilzt im Ofen";
 	}
 
+	/** So oft ist er schon näher herangegangen, weil er den Ofen nicht sehen konnte. */
+	private static int verdecktZahl;
+
 	private static Boolean oeffnen(Minecraft mc, LocalPlayer p) {
 		if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
 			if (ofen != null) {
 				KENNT.add(ofen);
 			}
 			stufe = Stufe.LEGEN;
+			verdecktZahl = 0;
 			Werkbank.fensterDa(p);
 			pause = Mensch.ticks(4, 9);
 			ticks = 0;
@@ -446,15 +450,18 @@ final class Ofen {
 		if (ofen == null || !nochDa(p, ofen) || ticks > (laufend ? 20 * 120 : 20 * 40)) {
 			OEFEN.remove(ofen);
 			KENNT.remove(ofen);
+			verdecktZahl = 0;
 			return ende(mc, false, "Der Ofen ging nicht auf.");
 		}
 		// Weggegangen (Kampf, oder du hast ihn bewegt): mit dem richtigen Wegfinder zurück
 		boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) <= p.blockInteractionRange() - 0.3;
-		if (laufend || !nah && (p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) > 6 || !Sicht.sichtbar(p.level(), p, ofen)
+		boolean verdeckt = nah && ticks > 15 && ticks < 20 * 30 && !Sicht.sichtbar(p.level(), p, ofen); // steht z. B. eine Etage höher um die Ecke
+		if (laufend || verdeckt || !nah && (p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) > 6 || !Sicht.sichtbar(p.level(), p, ofen)
 				|| ticks > 40 && ticks < 20 * 30)) { // steht vor einem Absatz: geradeaus geht es nicht
 			if (!laufend || !Reise.unterwegs()) {
 				laufend = true;
-				Reise.zu(ofen, 3);
+				verdecktZahl += verdeckt ? 1 : 0;
+				Reise.zu(ofen, verdeckt ? 1.6 : 3);
 			}
 			Reise.Stand s = Reise.tick(mc, p);
 			if (s == Reise.Stand.LAEUFT) {
@@ -462,7 +469,7 @@ final class Ofen {
 			}
 			Reise.stopp();
 			laufend = false;
-			ticks = s == Reise.Stand.DA ? 0 : 20 * 30; // kein Weg: noch ein Versuch geradeaus, dann gibt er auf
+			ticks = s == Reise.Stand.DA && verdecktZahl < 4 ? 0 : 20 * 30; // kein Weg: noch ein Versuch geradeaus, dann gibt er auf
 			return null;
 		}
 		if (!nah) {
