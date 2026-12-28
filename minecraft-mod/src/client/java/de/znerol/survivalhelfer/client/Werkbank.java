@@ -593,6 +593,9 @@ final class Werkbank {
 
 	// ------------------------------------------------------------------ Werkbank hinstellen
 
+	/** Wo er stand, als er sich den Platz für die Werkbank ausgesucht hat. */
+	private static Vec3 tischVon = Vec3.ZERO;
+
 	private static Boolean tischStellen(Minecraft mc, LocalPlayer p) {
 		if (landTicks >= 0) {
 			anLand(mc, p);
@@ -609,6 +612,11 @@ final class Werkbank {
 			}
 			ticks = 0; // erst ab jetzt zählt die Zeit fürs Hinstellen
 			tischPunkt = stellPunkt(p, tischUnten);
+			tischVon = p.position();
+		}
+		if (tischVon.distanceToSqr(p.position()) > 0.6 && !p.level().getBlockState(tischUnten.above()).is(Blocks.CRAFTING_TABLE)) {
+			tischUnten = null; // er steht jetzt woanders: von hier neu aussuchen
+			return null;
 		}
 		BlockPos ort = tischUnten.above();
 		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {

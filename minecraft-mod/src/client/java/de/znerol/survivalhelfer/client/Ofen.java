@@ -248,6 +248,9 @@ final class Ofen {
 		return null;
 	}
 
+	/** Wo er stand, als er sich den Platz für den Ofen ausgesucht hat. */
+	private static Vec3 gewaehltVon = Vec3.ZERO;
+
 	private static Boolean stellen(Minecraft mc, LocalPlayer p) {
 		if (unten == null) {
 			unten = Werkbank.platzFuerTisch(p);
@@ -262,6 +265,11 @@ final class Ofen {
 			}
 			ticks = 0;
 			punkt = Werkbank.stellPunkt(p, unten);
+			gewaehltVon = p.position();
+		}
+		if (gewaehltVon.distanceToSqr(p.position()) > 0.6 && !p.level().getBlockState(unten.above()).is(Blocks.FURNACE)) {
+			unten = null; // er steht jetzt woanders (heruntergesprungen, verschoben): von hier neu aussuchen
+			return null;
 		}
 		BlockPos ort = unten.above();
 		if (p.level().getBlockState(ort).is(Blocks.FURNACE)) {
@@ -284,7 +292,7 @@ final class Ofen {
 			// Diese Stelle geht nicht (z. B. steht ein Tier darin): andere Stellen daneben versuchen
 			Werkbank.SCHLECHT.add(unten);
 			unten = null;
-			if (Werkbank.SCHLECHT.size() < 4 && Werkbank.platzFuerTisch(p) != null) {
+			if (Werkbank.SCHLECHT.size() < 4 && (OEFEN.isEmpty() || Werkbank.platzFuerTisch(p) != null)) { // beim ersten notfalls eine Nische graben
 				return null;
 			}
 			Werkbank.SCHLECHT.clear();

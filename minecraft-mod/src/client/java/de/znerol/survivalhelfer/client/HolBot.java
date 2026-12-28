@@ -1280,7 +1280,7 @@ final class HolBot {
 		mc.options.keyShift.setDown(false);
 		if (fortschritt && grund != null && mc.level != null) {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
-			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (grund.contains("nur Luft") ? 15 : Durchspielen.an ? 45 : 180)));
+			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (grund.contains("nur Luft") || grund.contains("Ofen ließ sich nicht hinstellen") ? 15 : Durchspielen.an ? 45 : 180)));
 			weiterIn = 60;
 			if (grund.startsWith("Gestoppt: ") && !grund.contains("gestorben") && !grund.contains("Fehler")) {
 				grund = "Das ging gerade nicht (" + grund.substring(10).replaceAll("[.!]$", "") + "). Ich mache erst etwas anderes.";
