@@ -252,7 +252,7 @@ final class Ofen {
 		if (unten == null) {
 			unten = Werkbank.platzFuerTisch(p);
 			if (unten == null) {
-				if (Werkbank.nischeGraben(mc, p)) {
+				if (OEFEN.size() < 4 && Werkbank.nischeGraben(mc, p)) { // für den fünften läuft er nicht extra woanders hin
 					return null;
 				}
 				if (!OEFEN.isEmpty()) {
@@ -301,6 +301,10 @@ final class Ofen {
 		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (ticks % 20 == 19 && Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("OFEN stellt {} punkt {} von {} drauf={} kreuz={} {} stehen={} schlecht={}", ort, punkt, p.position(), drauf,
+					h == null ? null : h.getBlockPos(), h == null ? null : h.getDirection(), OEFEN.size(), Werkbank.SCHLECHT);
+		}
 		if (drauf && h != null && (Werkbank.ersetzt(p, h, ort) || h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(p.level(), h.getBlockPos()))) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
@@ -325,6 +329,9 @@ final class Ofen {
 					ziel = e.getKey();
 				}
 			}
+		}
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("OFEN naechster {} von {} jetzt={} roh={} von {}", ziel, OEFEN, p.tickCount, sachen(p), StackWalker.getInstance().walk(w -> w.skip(1).findFirst().map(x -> x.getMethodName() + ":" + x.getLineNumber()).orElse("")));
 		}
 		if (ziel == null) {
 			OEFEN.clear();

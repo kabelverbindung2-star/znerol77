@@ -114,6 +114,8 @@ Mit der **rechten Umschalttaste** (Shift rechts) öffnest du das Menü. Nochmal 
     Drache kann er noch nicht.
     Neu in 1.24.0 (noch ungetestet): Im Notfall isst er auch Verrottetes Fleisch, Spinnenaugen und Goldäpfel.
     Aus Knochen macht er Knochenmehl und düngt damit Getreide, danach erntet er.
+  - **Neu in 1.88.0: Der Hol-Bot stürzt nicht mehr von seiner eigenen Brücke.** Er baut nie den einzigen Block ab, auf dem er über einer Schlucht oder Lava steht. Im Wasser gräbt er sich nicht mehr fest, sondern sucht eine trockene Stelle.
+    Bei viel Eisen stellt er mehr Öfen auf, auch im engen Gang. Mit leerem Magen holt er zuerst Essen, um Plünderer macht er einen weiten Bogen, und vom Baum klettert er herunter, bevor er gräbt.
   - **Neu in 1.87.0: Der Hol-Bot lernt von dir.** Steuerst du selbst und findest klar schneller Erz, merkt er sich, wie, und macht es beim nächsten Mal auch so (`!hol was hast du gelernt`). Oben im Bericht steht jetzt kurz, was besser werden soll (`!hol bericht`).
     Neues Haus mit Satteldach, `!haus besser` macht Treppendach, Vordach, Fensterläden und einen Weg; alte Häuser behalten ihre Form. Er macht Lava neben sich zu, gräbt sich bei langer Vergiftung ein, geht aus der Schusslinie von Skeletten und baut den Schild schneller. In der Freecam stören die Fenster vom Bot nicht mehr.
   - **Neu in 1.86.1:** Der Hol-Bot kommt mit ganzen Monstergruppen klar: Er weicht zurück, bis der Schlag geladen ist, und haut dann alle zusammen weg. Direkt vor Skeletten kämpft er zu Ende. Ohne Cheats baut er sich aus dem ersten Eisen einen Schild.
