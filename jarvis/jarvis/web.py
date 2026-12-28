@@ -62,6 +62,7 @@ class Web:
                 with web.lock:
                     inbox.put(snapshot() | {"type": "snapshot"})
                     web.clients.add(inbox)
+                print("Oberfläche verbunden")
                 try:
                     self.send_response(200)
                     self.send_header("Content-Type", "text/event-stream")
@@ -83,6 +84,7 @@ class Web:
                 except OSError:  # Fenster zu
                     pass
                 finally:
+                    print("Oberfläche getrennt")
                     with web.lock:
                         web.clients.discard(inbox)
 

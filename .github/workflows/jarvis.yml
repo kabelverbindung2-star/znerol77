@@ -71,3 +71,23 @@ jobs:
       - name: Fotos
         if: always()
         run: C:\JarvisFrisch\.venv\Scripts\python.exe -m tests.photo_log
+  fenster:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: jarvis
+        shell: powershell
+    env:
+      JARVIS_CI: '1'
+      PYTHONUTF8: '1'
+      JARVIS_ZIEL: C:\JarvisTest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installation wie beim Nutzer
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+      - name: Fenster nie schwarz
+        run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.window_check
+      - name: Fotos
+        if: always()
+        run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.photo_log

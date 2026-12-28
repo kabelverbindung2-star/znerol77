@@ -6,6 +6,7 @@ import os
 import shutil
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -72,12 +73,32 @@ def update():
             tries.touch()
 
 
+def log():
+    """Technisches Protokoll für die Fehlersuche. Befehle und gehörte Sätze stehen nicht darin."""
+    from jarvis.config import data_dir
+
+    class Log:
+        def __init__(self):
+            self.file, self.fresh = open(data_dir() / "protokoll.txt", "w", encoding="utf-8", buffering=1), True
+
+        def write(self, text):
+            for line in text.splitlines(True):
+                self.file.write((time.strftime("%H:%M:%S ") if self.fresh else "") + line)
+                self.fresh = line.endswith("\n")
+
+        def flush(self):
+            self.file.flush()
+    sys.stdout = sys.stderr = Log()
+    print("Start", sys.version.split()[0], VERSION.read_text() if VERSION.exists() else "")
+
+
 def run():
     from jarvis.background import Single
     single = Single(wait=30 if "--neustart" in sys.argv else 0)
     if not single.first:
         return
     update()
+    log()
     for name in [n for n in sys.modules if n.split(".")[0] == "jarvis"]:
         del sys.modules[name]  # nach dem Update frisch laden
     from jarvis.app import main

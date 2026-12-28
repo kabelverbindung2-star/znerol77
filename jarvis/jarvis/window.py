@@ -1,4 +1,5 @@
 """Das Fenster um die Oberfläche: WebView2, sonst Edge ohne Leisten."""
+import logging
 import os
 import subprocess
 import sys
@@ -20,6 +21,7 @@ class NoWindow:
     def run(self):
         self.over.wait()
 
+    def reload(self): pass
     def show(self): self.visible = True
     def hide(self): self.visible = False
     def minimize(self): pass
@@ -31,7 +33,7 @@ class Window(NoWindow):
         super().__init__()
         self.url, self.visible, self.on_close = url + "&frame=1", not hidden, on_close
         self.view = self.edge = None
-        self.closing = False
+        self.closing, self.reloads = False, 0
 
     def run(self):
         """Läuft im Hauptthread, bis Jarvis beendet wird."""
@@ -55,6 +57,8 @@ class Window(NoWindow):
                                           hidden=not self.visible, background_color=COLOR, text_select=True)
         self.view.events.closing += self._closing
         self.view.events.before_show += self._dress
+        self.view.events.loaded += lambda: print("Seite geladen")
+        logging.getLogger("pywebview").addHandler(logging.StreamHandler(sys.stdout))
         webview.start(gui="edgechromium", storage_path=str(config.data_dir() / "fenster"), private_mode=True)
 
     def _closing(self):
@@ -100,6 +104,17 @@ class Window(NoWindow):
                                               f"--user-data-dir={config.data_dir() / 'edge'}", "--no-first-run"])
             else:
                 desktop.open_url(self.url)
+
+    def reload(self):
+        """Die Seite meldet sich nicht: neu laden, und wenn das nicht hilft, Edge nehmen."""
+        self.reloads += 1
+        print("Oberfläche meldet sich nicht, Versuch", self.reloads)
+        if self.view and self.reloads <= 2:
+            self.view.load_url(self.url)
+        elif self.view and self.reloads == 3:
+            old, self.view = self.view, None
+            old.hide()
+            self.show()
 
     def hide(self):
         self.visible = False

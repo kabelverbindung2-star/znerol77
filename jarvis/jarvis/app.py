@@ -86,10 +86,17 @@ class App:
     def _ticker(self):
         """Pegel und Zustand an die Oberfläche, solange sie jemand sieht."""
         last, mic = None, None
+        seen = time.monotonic()
         while not self.closed:
             time.sleep(0.066)
             if self.single and self.single.show_requested():
                 self.reveal()
+            # Ein schwarzes Fenster darf nicht schwarz bleiben
+            if self.web.clients or not self.window.visible:
+                seen = time.monotonic()
+            elif time.monotonic() - seen > 12:
+                seen = time.monotonic()
+                self.window.reload()
             state = self._state()
             if state != last:
                 if last and last["state"] == "hoert" and state["state"] in ("bereit", "aus"):
