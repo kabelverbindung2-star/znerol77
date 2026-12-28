@@ -47,11 +47,12 @@ for name, volume in (("normal", 1), ("sehr leise", 0.03), ("stumm", 0)):
     listener.enabled.set()
     threading.Thread(target=listener._listen, args=(fake_sound(volume, opened),), daemon=True).start()
     end = time.monotonic() + 25
-    while time.monotonic() < end and not heard and listener.state != "stumm":
+    # Eine Sprechpause kann den Satz in „Jarvis.“ und „Öffne Opera.“ teilen, das versteht die App auch
+    while time.monotonic() < end and "opera" not in " ".join(heard).lower() and listener.state != "stumm":
         time.sleep(0.1)
-    print(name, "->", heard[:1], listener.state, listener.names, opened)
+    print(name, "->", heard, listener.state, listener.names, opened)
     assert opened == [1] and listener.names == ["Headset"]
-    assert listener.state == "stumm" if volume == 0 else "opera" in heard[0].lower()
+    assert listener.state == "stumm" if volume == 0 else "opera" in " ".join(heard).lower()
     listener.use("")  # Wechsel beendet den alten Stream
     recognizer = listener.recognizer
 print("MIKRO OK")

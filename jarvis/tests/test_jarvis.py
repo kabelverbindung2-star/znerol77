@@ -68,6 +68,17 @@ def test_learned_name():
     assert not split_wake("Hi Piadisa öffne", [name])[0]
 
 
+@pytest.mark.parametrize("talking, said", [(True, []), (False, ["Ja?"])])
+def test_ask_back_waits_for_speaker(monkeypatch, talking, said):
+    import types
+    from jarvis import app
+    monkeypatch.setattr(app.time, "sleep", lambda s: None)
+    out = []
+    fake = types.SimpleNamespace(follow_until=5, busy=False, listener=types.SimpleNamespace(talking=talking), say=out.append)
+    app.App._ask_back(fake)
+    assert out == said
+
+
 def test_gain():
     import numpy as np
     from jarvis.speech import Gain

@@ -155,7 +155,7 @@ class Listener(threading.Thread):
         self.on_text, self.muted, self.on_error, self.device = on_text, muted, on_error, device
         self.enabled = threading.Event()
         self.recognizer = None
-        self.level, self.state, self.names = 0.0, "lädt", []
+        self.level, self.state, self.names, self.talking = 0.0, "lädt", [], False
         self.changed = threading.Event()
 
     def use(self, name):
@@ -206,8 +206,10 @@ class Listener(threading.Thread):
                 self.state = "stumm" if time.monotonic() - quiet_since > 6 else "ok"
                 if not self.enabled.is_set() or self.muted():
                     vad.reset()
+                    self.talking = False
                     continue
                 vad.accept_waveform(gain(chunk))
+                self.talking = vad.is_speech_detected()
                 while not vad.empty():
                     samples = np.array(vad.front.samples, dtype=np.float32)
                     vad.pop()

@@ -447,7 +447,14 @@ class App:
             self.submit(command)
         elif called:
             self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
-            threading.Thread(target=self.say, args=("Ja?",), daemon=True).start()
+            threading.Thread(target=self._ask_back, daemon=True).start()
+
+    def _ask_back(self):
+        """„Ja?“ nur, wenn der Nutzer nicht schon weiterredet: Beim Sprechen ist das Mikrofon taub."""
+        until = self.follow_until
+        time.sleep(0.8)
+        if not (self.busy or self.follow_until != until or self.listener and self.listener.talking):
+            self.say("Ja?")
 
     # ---------- Ablauf ----------
     def _typed(self, _):
