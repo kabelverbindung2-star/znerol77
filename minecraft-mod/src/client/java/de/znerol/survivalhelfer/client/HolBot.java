@@ -5873,14 +5873,44 @@ final class HolBot {
 	 */
 	private static Vec3 sichereFlucht(LocalPlayer p, Vec3 weg) {
 		Vec3 basis = weg.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, p.getYRot()) : weg.normalize();
+		List<Entity> feinde = p.level().getEntities(p, p.getBoundingBox().inflate(12, 5, 12), e -> e instanceof Enemy && e.isAlive() && (kaempfbar(e) || e instanceof Creeper)
+				&& p.hasLineOfSight(e));
+		Vec3 beste = null;
+		double wenig = Double.MAX_VALUE;
 		for (int winkel : new int[] {0, 30, -30, 60, -60, 90, -90, 120, -120}) {
 			Vec3 d = basis.yRot((float) Math.toRadians(winkel));
-			if (fluchtSicher(p, d)) {
+			if (!fluchtSicher(p, d)) {
+				continue;
+			}
+			if (feinde.size() < 2) {
 				return d;
 			}
+			// Mehrere: nicht vor dem einen weg und dem nächsten in die Arme, sondern dorthin, wo am wenigsten sind
+			double gefahr = Math.abs(winkel) * 0.0015;
+			for (Entity e : feinde) {
+				double nah = Double.MAX_VALUE;
+				for (int k = 2; k <= 6; k += 2) {
+					nah = Math.min(nah, e.position().distanceToSqr(p.getX() + d.x * k, e.getY(), p.getZ() + d.z * k));
+				}
+				gefahr += 1 / Math.max(1, nah);
+			}
+			if (p.tickCount - fluchtUm >= 0 && p.tickCount - fluchtUm < 10 && fluchtHin.dot(d) > 0.85) {
+				gefahr *= 0.8; // nicht jeden Augenblick anders
+			}
+			if (gefahr < wenig) {
+				wenig = gefahr;
+				beste = d;
+			}
 		}
-		return null; // kein Weg frei
+		if (beste != null) {
+			fluchtHin = beste;
+			fluchtUm = p.tickCount;
+		}
+		return beste; // null = kein Weg frei
 	}
+
+	private static Vec3 fluchtHin = Vec3.ZERO;
+	private static int fluchtUm = -1000;
 
 	/** Kann er vier Blöcke in diese Richtung wirklich laufen? Schritt für Schritt: höchstens eine Stufe hinauf, drei hinunter. */
 	static boolean fluchtSicher(LocalPlayer p, Vec3 d) {
