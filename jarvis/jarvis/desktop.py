@@ -12,6 +12,8 @@ import time
 import webbrowser
 from urllib.parse import urlsplit
 
+from . import elements
+
 WINDOWS = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WINDOWS else 0
 MAX_EDGE = 1440  # Screenshots so verkleinern, dass Claude Koordinaten genau trifft
@@ -99,12 +101,40 @@ def open_app(name: str) -> str:
     return f"{app['Name']} wird geöffnet."
 
 
-def open_url(url: str) -> str:
+def browsers() -> list[dict]:
+    """Installierte Browser mit Pfad, aus der Windows-Registrierung."""
+    import winreg
+    found = {}
+    for root in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(root, r"SOFTWARE\Clients\StartMenuInternet") as key:
+                for i in range(winreg.QueryInfoKey(key)[0]):
+                    sub = winreg.EnumKey(key, i)
+                    try:
+                        name = winreg.QueryValue(key, sub) or sub
+                        exe = winreg.QueryValue(key, sub + r"\shell\open\command").strip()
+                    except OSError:
+                        continue
+                    exe = exe.split('"')[1] if exe.startswith('"') else exe
+                    if os.path.isfile(exe):
+                        found.setdefault(name, {"Name": name, "AppID": exe})
+        except OSError:
+            pass
+    return list(found.values())
+
+
+def open_url(url: str, browser: str = "") -> str:
     if "://" not in url:
         url = "https://" + url
     parts = urlsplit(url)
     if parts.scheme not in ("http", "https") or not parts.hostname:
         raise DesktopError("Nur http- und https-Adressen sind erlaubt.")
+    if browser:
+        app = find_app(browser, browsers())
+        if not app:
+            raise DesktopError(f"Browser „{browser}“ nicht gefunden.")
+        subprocess.Popen([app["AppID"], url])
+        return f"{url} wird in {app['Name']} geöffnet."
     webbrowser.open(url)
     return f"{url} wird geöffnet."
 
@@ -143,6 +173,24 @@ def _process(hwnd) -> tuple[int, str]:
 def foreground() -> tuple[int, str]:
     hwnd = _user32().GetForegroundWindow()
     return _process(hwnd) if hwnd else (0, "")
+
+
+def foreground_window() -> tuple[int, str]:
+    u = _user32()
+    hwnd, buf = u.GetForegroundWindow(), ctypes.create_unicode_buffer(300)
+    if hwnd:
+        u.GetWindowTextW(hwnd, buf, 300)
+    return hwnd or 0, buf.value
+
+
+def title_at(x: int, y: int) -> str:
+    from ctypes import wintypes as w
+    u = _user32()
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+    hwnd, buf = u.WindowFromPoint(w.POINT(x, y)), ctypes.create_unicode_buffer(300)
+    if hwnd:
+        u.GetWindowTextW(u.GetAncestor(hwnd, 2), buf, 300)
+    return buf.value
 
 
 def owner_at(x: int, y: int) -> int:
@@ -190,6 +238,9 @@ def focus(hwnd):
 
 def close(hwnd):
     _user32().PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: Programm darf noch nach Speichern fragen
+
+
+element_at, focused_element, window_elements = elements.at, elements.focused, elements.in_window
 
 
 # ---------- Bildschirm, Maus, Tastatur ----------

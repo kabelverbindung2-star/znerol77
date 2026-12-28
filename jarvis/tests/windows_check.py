@@ -36,7 +36,56 @@ print("Bild", w, h, len(data))
 x, y = d.to_screen(w // 2, h // 2)
 d.click(x, y)
 print("Besitzer unter Maus:", d.owner_at(x, y))
+found = d.window_elements(hwnd)
+print("Elemente:", [(e.kind, e.name) for e in found][:20])
+assert found
+button = next(e for e in found if e.kind in ("Knopf", "Menüpunkt"))
+print("Knopf", button, "->", d.element_at(button.x, button.y))
+assert d.element_at(button.x, button.y).name == button.name
+assert d.foreground_window()[0] == hwnd and "otepad" in d.title_at(x, y)
+
+# Passwortfeld wird erkannt
+import tempfile, pathlib
+page = pathlib.Path(tempfile.mkdtemp()) / "p.ps1"
+page.write_text("""Add-Type -AssemblyName System.Windows.Forms
+$f = New-Object Windows.Forms.Form; $f.Text = 'Anmeldung'; $f.TopMost = $true
+$t = New-Object Windows.Forms.TextBox; $t.UseSystemPasswordChar = $true; $f.Controls.Add($t)
+$f.Add_Shown({ $f.Activate(); $t.Focus() }); [void]$f.ShowDialog()""", encoding="utf-8")
+import subprocess
+form = subprocess.Popen(["powershell", "-ExecutionPolicy", "Bypass", "-File", str(page)], creationflags=d.NO_WINDOW)
+time.sleep(5)
+login, _ = d.find_window("Anmeldung")
+d.focus(login)
+time.sleep(1)
+print("Passwortfeld:", d.focused_element())
+assert d.focused_element().password
+form.kill()
+
+print("Browser:", d.browsers())
+assert d.find_app("edge", d.browsers()) or d.find_app("chrome", d.browsers())
+
+from jarvis import config, hotkey
+import threading
+assert config.autostart(True) and not config.autostart(False)
+pressed = threading.Event()
+hotkey.start(pressed.set)
+time.sleep(1)
+d.press(["ctrl", "alt", "j"])
+assert pressed.wait(5), "Tastenkürzel kam nicht an"
+print("Tastenkürzel ok")
 d.close(hwnd)
+
+import sys
+app = subprocess.Popen([str(pathlib.Path(sys.executable).with_name("pythonw.exe")), "start.pyw"])
+for _ in range(30):
+    time.sleep(1)
+    if any(w[1] == "Jarvis" for w in d.windows()):
+        break
+print("Jarvis-Fenster:", [w for w in d.windows() if "arvis" in w[1]])
+assert any(w[1] == "Jarvis" for w in d.windows())
+time.sleep(5)
+assert app.poll() is None
+subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)])
 
 voice = Voice()
 s, rate = voice.generate("Hey Dscharvis, öffne Opera.")

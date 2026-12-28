@@ -44,7 +44,7 @@ if ($LASTEXITCODE -ne 0) { & $claude auth login }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk")
 $link.TargetPath = "$PSScriptRoot\.venv\Scripts\pythonw.exe"
-$link.Arguments = '-m jarvis.app'
+$link.Arguments = '"' + "$PSScriptRoot\start.pyw" + '"'
 $link.WorkingDirectory = $PSScriptRoot
 $link.Save()
 Write-Host 'Fertig! Jarvis liegt auf dem Desktop.'

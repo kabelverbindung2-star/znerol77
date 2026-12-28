@@ -6,13 +6,17 @@ import threading
 import time
 import tkinter as tk
 
-from . import config, desktop
+from . import config, desktop, hotkey
 from .brain import Brain, BrainError
 from .mcp_server import serve
 from .quick import quick
 from .tools import Toolbox
 
 BG, PANEL, FG, DIM = "#07121c", "#0d1f2e", "#d8f3ff", "#6f93a6"
+ACTIONS = {"programm_oeffnen": "öffne ein Programm", "webseite_oeffnen": "öffne eine Webseite",
+           "bildschirm_ansehen": "schaue auf den Bildschirm", "elemente_lesen": "lese das Fenster",
+           "element_klicken": "klicke", "klicken": "klicke", "tippen": "tippe", "tasten": "drücke Tasten",
+           "scrollen": "scrolle", "powershell": "führe einen Befehl aus"}
 COLORS = {"bereit": "#2fb8e6", "höre zu": "#46e6a8", "denke": "#f2b84b", "spreche": "#7fd8ff", "frage": "#ff7a59"}
 
 
@@ -25,13 +29,15 @@ class App:
         self.closed = False
         self.pending = None                     # offene Frage: (Event, [Antwort])
         self.voice = self.listener = None
-        self.box = Toolbox(self.ask)
+        self.action = ""
+        self.box = Toolbox(self.ask, on_action=self.set_action)
         self.server, mcp = serve(self.box)
         self.brain = Brain(mcp, cfg["modell"])
         self._build()
         threading.Thread(target=self._worker, daemon=True).start()
         if speech:
             threading.Thread(target=self._start_speech, daemon=True).start()
+        hotkey.start(lambda: self.ui.put(self.talk_key), lambda e: self.show(e, "fehler"))
         root.protocol("WM_DELETE_WINDOW", self.quit)
         self._tick()
 
@@ -59,6 +65,11 @@ class App:
         self.mic = self._button(row, "Mikrofon: aus", self.toggle_mic)
         self.mic.pack(side="left")
         self._button(row, "Stopp", self.stop, "#7a2b2b").pack(side="right")
+        options = tk.Frame(bottom, bg=BG)
+        options.pack(fill="x", pady=(8, 0))
+        self._check(options, "Vorlesen", self.cfg["stimme"], self.set_voice)
+        self._check(options, "Mit Windows starten", config.autostart(), config.autostart)
+        tk.Label(options, text="Strg+Alt+J", bg=BG, fg=DIM, font=("Segoe UI", 9)).pack(side="right")
         self.question = tk.Frame(r, bg="#3a2018", padx=12, pady=10)
         self.q_text = tk.Label(self.question, bg="#3a2018", fg="white", font=("Segoe UI", 11, "bold"),
                                wraplength=340, justify="left", anchor="w")
@@ -79,6 +90,38 @@ class App:
     def _button(self, parent, text, command, color=PANEL):
         return tk.Button(parent, text=text, command=command, bg=color, fg=FG, activebackground=color,
                          activeforeground="white", relief="flat", padx=14, pady=6, font=("Segoe UI", 10))
+
+    def _check(self, parent, text, value, command):
+        var = tk.BooleanVar(value=value)
+        tk.Checkbutton(parent, text=text, variable=var, command=lambda: command(var.get()), bg=BG, fg=DIM,
+                       selectcolor=PANEL, activebackground=BG, activeforeground=FG,
+                       font=("Segoe UI", 9)).pack(side="left")
+
+    def set_voice(self, on):
+        self.cfg["stimme"] = on
+        config.save(self.cfg)
+
+    def set_action(self, name):
+        self.action = ACTIONS.get(name, "")
+
+    def talk_key(self):
+        """Strg+Alt+J: arbeitet er, dann Stopp. Sonst zuhören, ohne dass „Jarvis“ nötig ist."""
+        if self.busy:
+            return self.stop()
+        if self.listener:
+            self.listener.enabled.set()
+            self._mic_label()
+            self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
+        self.root.lift()
+
+    def timer(self, seconds, about):
+        text = f"Ich soll dich erinnern: {about}." if about else "Dein Timer ist abgelaufen."
+
+        def ring():
+            self.show(f"Jarvis: {text}")
+            self.root.bell()
+            threading.Thread(target=self.say, args=(text,), daemon=True).start()
+        self.ui.put(lambda: self.root.after(int(seconds * 1000), ring))
 
     def _tick(self):
         while True:
@@ -109,7 +152,7 @@ class App:
         q = 34 + pulse
         c.create_oval(x - q, y - q, x + q, y + q, outline=color, width=2, fill=PANEL)
         c.create_text(x, y, text="J", fill=color, font=("Segoe UI", 26, "bold"))
-        hint = {"bereit": "Sag „Jarvis“ oder tippe", "höre zu": "Ich höre zu", "denke": "Ich denke nach",
+        hint = {"bereit": "Sag „Jarvis“ oder tippe", "höre zu": "Ich höre zu", "denke": f"Ich {self.action or 'denke nach'} ...",
                 "spreche": "Ich spreche", "frage": "Ich brauche deine Erlaubnis"}[state]
         self.status.config(text=hint)
 
@@ -215,11 +258,11 @@ class App:
     def _worker(self):
         while True:
             text = self.jobs.get()
-            self.state = "denke"
+            self.state, self.action = "denke", ""
             self.box.new_task()
             try:
                 # Mitten im Gespräch gehört "ja, mach das" zu Claude, einfache Befehle gehen trotzdem direkt.
-                reply = quick(text) or self.brain.ask(text)
+                reply = quick(text, self.box.pc, self.timer) or self.brain.ask(text, config.notes())
                 if reply:
                     self.show(f"Jarvis: {reply}")
                     self.state = "spreche"
@@ -247,7 +290,18 @@ class App:
         self.closed = True  # _tick räumt das Fenster weg
 
 
+def already_running() -> bool:
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    kernel32.CreateMutexW(None, False, "Local\\JarvisZnerol")  # bleibt bis zum Programmende bestehen
+    return ctypes.get_last_error() == 183
+
+
 def main():
+    if already_running():
+        return
     desktop.init_dpi()
     root = tk.Tk()
     App(root, config.load(), speech="--ohne-sprache" not in sys.argv)

@@ -75,6 +75,7 @@ class Voice:
                 num_threads=2)))
         self.speaking = threading.Event()
         self._stop = threading.Event()
+        self._one = threading.Lock()  # Timer und Antwort nie gleichzeitig
 
     def generate(self, text: str):
         audio = self.engine.generate(text, sid=0, speed=self.speed)
@@ -85,6 +86,10 @@ class Voice:
         text = speakable(text)
         if not text:
             return
+        with self._one:
+            self._say(text, sd)
+
+    def _say(self, text, sd):
         self._stop.clear()
         self.speaking.set()
         try:

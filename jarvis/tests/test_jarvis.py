@@ -5,9 +5,11 @@ import urllib.request
 
 import pytest
 
-from jarvis import desktop
+from jarvis import config, desktop
+from jarvis.elements import Element
 from jarvis.mcp_server import serve
 from jarvis.quick import quick
+from jarvis.safety import money_window
 from jarvis.speech import speakable, split_wake, yes_no
 from jarvis.tools import SPECS, Denied, Toolbox
 
@@ -22,6 +24,13 @@ class FakePC:
     def __getattr__(self, name):
         return lambda *a: self.done.append((name, *a)) or "ok"
 
+    title, under, focus_on, listed = "Editor", None, None, ()
+
+    def foreground_window(self): return 5, self.title
+    def title_at(self, x, y): return self.title
+    def element_at(self, x, y): return self.under
+    def focused_element(self): return self.focus_on
+    def window_elements(self, hwnd): return list(self.listed)
     def foreground(self): return self.pid, self.exe
     def owner_at(self, x, y): return self.pid
     def to_screen(self, x, y): return x, y
@@ -157,6 +166,103 @@ def test_quick():
     assert quick("Mach die Musik leiser.", pc) == "Okay."
     assert quick("Öffne Opera und such nach Katzen", pc) is None
     assert quick("Was ist ein Apfel?", pc) is None
+
+
+@pytest.mark.parametrize("title,locked", [
+    ("Sparkasse Berlin - Opera", True), ("PayPal: Zahlung", True), ("ING Banking", True), ("Zur Kasse | Shop", True),
+    ("Bitwarden", True), ("YouTube - Opera", False), ("Datenbank Kurs", False), ("Training - Excel", False),
+    ("Discord", False)])
+def test_money_window(title, locked):
+    assert money_window(title) is locked
+
+
+@pytest.mark.parametrize("call", [("klicken", {"x": 1, "y": 1}), ("tippen", {"text": "x"}),
+                                  ("bildschirm_ansehen", {}), ("elemente_lesen", {})])
+def test_money_window_is_locked(call):
+    b, pc, _ = box([True] * 5)
+    pc.title = "Sparkasse - Opera"
+    with pytest.raises(Denied, match="Gesperrt"):
+        b.call(*call)
+    assert not pc.done
+
+
+def test_buy_locked_and_send_asks():
+    b, pc, asked = box([True, False])
+    pc.under = Element("Jetzt kaufen", "Knopf", 1, 1)
+    with pytest.raises(Denied, match="Gesperrt"):
+        b.call("klicken", {"x": 1, "y": 1})
+    pc.under = Element("Nachricht senden", "Knopf", 1, 1)
+    with pytest.raises(Denied):
+        b.call("klicken", {"x": 1, "y": 1})
+    assert "senden" in asked[-1][0] and not pc.done
+
+
+def test_password_field_locked():
+    b, pc, _ = box([True] * 3)
+    pc.focus_on = Element("Kennwort", "Textfeld", 1, 1, True)
+    with pytest.raises(Denied, match="Passwort"):
+        b.call("tippen", {"text": "x"})
+
+
+def test_enter_in_chat_asks():
+    b, pc, asked = box([True, False], exe="discord.exe")
+    b.call("tippen", {"text": "Hallo"})
+    with pytest.raises(Denied):
+        b.call("tasten", {"tasten": ["enter"]})
+    assert len(asked) == 2
+
+
+def test_element_click_checks_that_it_is_still_there():
+    b, pc, _ = box([True])
+    pc.listed = [Element("Weiter", "Knopf", 7, 8)]
+    assert "0: Knopf „Weiter“" in b.call("elemente_lesen", {})[0]["text"]
+    pc.under = Element("Abbrechen", "Knopf", 7, 8)
+    with pytest.raises(ValueError):
+        b.call("element_klicken", {"nummer": 0})
+    with pytest.raises(ValueError):
+        b.call("element_klicken", {"nummer": 3})
+    pc.under = Element("Weiter", "Knopf", 7, 8)
+    b.call("element_klicken", {"nummer": 0})
+    assert pc.done == [("click", 7, 8, "left", False)]
+
+
+@pytest.mark.parametrize("said,url", [
+    ("Such auf YouTube nach Minecraft Musik.", "https://www.youtube.com/results?search_query=minecraft+musik"),
+    ("Suche nach Katzen auf YouTube", "https://www.youtube.com/results?search_query=katzen"),
+    ("Google mal nach Pizza & Pasta", "https://www.google.de/search?q=pizza+%26+pasta")])
+def test_quick_search(said, url):
+    pc = FakePC()
+    assert quick(said, pc) and pc.done == [("open_url", url, "")]
+
+
+def test_quick_site_in_browser():
+    pc = FakePC()
+    assert quick("Öffne YouTube in Opera.", pc)
+    assert pc.done == [("open_url", "https://www.youtube.com", "opera")]
+
+
+@pytest.mark.parametrize("said,seconds,about", [
+    ("Stell einen Timer auf fünf Minuten.", 300, ""), ("Timer 10 Minuten", 600, ""),
+    ("Erinnere mich in einer halben Stunde an die Pizza", 1800, "die Pizza")])
+def test_quick_timer(said, seconds, about):
+    got = []
+    assert "Timer" in quick(said, FakePC(), lambda *a: got.append(a)) and got == [(seconds, about)]
+
+
+@pytest.mark.parametrize("said", ["Such nach der Datei Zeugnis auf meinem PC", "Mach mir einen Vorschlag",
+                                  "Erinnere mich um 5 Uhr", "Öffne die Datei Zeugnis"])
+def test_left_to_claude(said):
+    pc = FakePC()
+    assert quick(said, pc, lambda *a: 1 / 0) is None and not pc.done
+
+
+def test_notes(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert quick("Merk dir, dass mein Hund Bello heißt.", FakePC()) == "Gemerkt."
+    assert config.notes() == ["mein Hund Bello heißt"]
+    assert "Bello" in quick("Was hast du dir gemerkt?", FakePC())
+    quick("Vergiss alles", FakePC())
+    assert config.notes() == []
 
 
 def test_server_needs_token():

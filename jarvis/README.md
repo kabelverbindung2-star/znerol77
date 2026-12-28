@@ -14,22 +14,25 @@ Zuhören und Sprechen laufen auf dem eigenen PC.
 
 - „Jarvis“ englisch aussprechen, dann den Befehl: „Jarvis, öffne Discord“. Tippen geht auch.
 - Nach einer Antwort hört er 8 Sekunden ohne „Jarvis“ weiter zu.
+- **Strg+Alt+J:** zuhören ohne „Jarvis“. Arbeitet er gerade, stoppt die Taste ihn.
 - **Stopp:** Knopf im Fenster, „Jarvis, stopp“ oder die Maus in eine Bildschirmecke schieben.
 - Fragen beantworten: Knopf oder „Ja, erlauben“ / „Nein“. Ohne Antwort gilt nach 90 Sekunden Nein.
 
 ## Was er darf
 
-| Ohne Frage | Fragt einmal pro Auftrag | Fragt jedes Mal |
-|---|---|---|
-| Programme und Webseiten öffnen, Musik, Fenster wechseln | Bildschirm sehen, Maus, Tastatur | PowerShell-Befehle, Fenster schließen, Windows-Suche/Explorer |
+| Ohne Frage | Fragt einmal pro Auftrag | Fragt jedes Mal | Gesperrt |
+|---|---|---|---|
+| Programme und Webseiten öffnen, Musik, Fenster wechseln | Bildschirm sehen, Maus, Tastatur | PowerShell-Befehle, Fenster schließen, Windows-Suche/Explorer, Senden- und Löschen-Knöpfe, Enter in Chat- und Mailprogrammen | Fenster von Banken, Bezahlseiten und Passwort-Managern, Kaufen-Knöpfe, Passwortfelder, Tippen in Terminals, das eigene Fenster |
 
-In Terminals tippt er nie, und sein eigenes Fenster kann er nicht anklicken. Das ist im Code fest eingebaut
-(`jarvis/tools.py`). Nichts zu kaufen und keine Passwörter einzugeben ist dagegen nur eine Anweisung an Claude, also
-kein sicherer Schutz: Bei Bank und Bezahlseiten die Maus-Erlaubnis nicht geben.
+Das steht fest im Code (`jarvis/tools.py`, `jarvis/safety.py`). **Grenze:** Die Sperren erkennen Fenster am Titel und
+Knöpfe am Namen. Eine unbekannte Bank oder ein Programm, das seine Knöpfe nicht preisgibt, rutscht durch. Außerdem kann
+ein erlaubter PowerShell-Befehl alles, deshalb den angezeigten Befehl lesen.
 
 ## Kosten und Daten
 
-- Einfache Befehle (Programm öffnen, Musik, Uhrzeit) laufen ohne Claude und kosten nichts.
+- Ohne Claude und kostenlos: Programme öffnen, „öffne YouTube in Opera“, „such auf YouTube nach Katzen“, Musik,
+  Uhrzeit, Datum, „Timer auf fünf Minuten“, „erinnere mich in 10 Minuten an die Pizza“, „merk dir, dass ...“,
+  „vergiss alles“. Timer laufen nur, solange Jarvis offen ist.
 - Alles andere braucht ein Claude-Konto mit Claude Code (Abo oder API-Guthaben) und zählt auf dessen Verbrauch.
 - Ton bleibt auf dem PC. An Claude gehen der erkannte Befehl, Bildschirmfotos nach Erlaubnis und Ergebnisse der Werkzeuge.
 

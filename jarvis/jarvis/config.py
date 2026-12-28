@@ -32,3 +32,40 @@ def load() -> dict:
     else:
         path.write_text(json.dumps(DEFAULTS, indent=2, ensure_ascii=False), encoding="utf-8")
     return cfg
+
+
+def save(cfg: dict):
+    (data_dir() / "einstellungen.json").write_text(json.dumps(cfg, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def notes(new: list[str] | None = None) -> list[str]:
+    """Gemerkte Sätze lesen, mit new überschreiben."""
+    path = data_dir() / "gemerkt.txt"
+    if new is not None:
+        path.write_text("\n".join(new), encoding="utf-8")
+    return path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+
+
+def autostart(on: bool | None = None) -> bool:
+    """Startet Jarvis mit Windows? on=True/False schaltet um."""
+    import sys
+    if sys.platform != "win32":
+        return False
+    import winreg
+    with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, access=winreg.KEY_ALL_ACCESS) as key:
+        if on:
+            exe = Path(sys.executable).with_name("pythonw.exe")
+            start = Path(__file__).resolve().parent.parent / "start.pyw"
+            winreg.SetValueEx(key, "Jarvis", 0, winreg.REG_SZ, f'"{exe}" "{start}"')
+        elif on is False:
+            try:
+                winreg.DeleteValue(key, "Jarvis")
+            except FileNotFoundError:
+                pass
+        try:
+            return bool(winreg.QueryValueEx(key, "Jarvis")[0])
+        except FileNotFoundError:
+            return False
