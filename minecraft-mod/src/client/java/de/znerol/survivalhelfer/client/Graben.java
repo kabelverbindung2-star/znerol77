@@ -291,11 +291,11 @@ final class Graben {
 			}
 			return null;
 		}
-		Sicht.loslassen(mc);
 		// Boden unter dem nächsten Schritt
 		BlockPos boden = naechster.below();
 		BlockState b = level.getBlockState(boden);
 		if (b.getCollisionShape(level, boden).isEmpty() || !b.getFluidState().isEmpty()) {
+			Sicht.loslassen(mc);
 			return beginneZubauen(boden);
 		}
 		// Hingehen
@@ -310,6 +310,7 @@ final class Graben {
 						level.getBlockState(naechster), level.getBlockState(naechster.above()));
 			}
 			hier = null;
+			Sicht.loslassen(mc);
 			return drehen("Hier komme ich nicht durch.");
 		}
 		double rest = ziel.subtract(p.position()).horizontalDistance();
@@ -344,8 +345,9 @@ final class Graben {
 		}
 		float yaw = (float) Math.toDegrees(Math.atan2(-(ziel.x - p.getX()), ziel.z - p.getZ()));
 		if (vorausgraben(mc, p, level, ziel)) {
-			return null;
+			return null; // (hier nicht loslassen, sonst fängt das Abbauen jeden Tick von vorn an)
 		}
+		Sicht.loslassen(mc);
 		Mensch.drehenWeich(p, yaw, strip ? 12F : 32F, 14F);
 		mc.options.keyUp.setDown(rest > 0.12 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 35F);
 		mc.options.keySprint.setDown(false);
