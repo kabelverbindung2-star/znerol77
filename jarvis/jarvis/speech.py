@@ -1,0 +1,138 @@
+"""Zuhören und Sprechen. Läuft komplett auf diesem PC, kein Ton geht ins Internet."""
+import queue
+import re
+import threading
+import time
+
+import numpy as np
+import sherpa_onnx
+
+from . import models
+
+RATE = 16000
+# So schreibt die Spracherkennung "Jarvis": Jarvis, Javis, Yavis, Hayabis ...
+WAKE = re.compile(r"^\W*(?:(?:hey|hei|hi|hallo|ok|okay)\W+)?(?:ha)?(?:dsch|dj|j|y)ar?[vwb][ie]s\b[\s,.!?:;-]*", re.I)
+YES = re.compile(r"\b(erlaub\w*|ja\W+(mach|bitte|klar|okay))\b", re.I)
+NO = re.compile(r"\b(nein|nicht|nee|stop+|abbrechen|abbruch)\b", re.I)
+
+
+def split_wake(text: str):
+    """(wurde Jarvis gerufen?, restlicher Befehl)"""
+    m = WAKE.match(text)
+    return (True, text[m.end():].strip()) if m else (False, text.strip())
+
+
+def yes_no(text: str):
+    """True/False bei klarer Antwort, sonst None. Ein Nein gewinnt immer."""
+    if NO.search(text):
+        return False
+    return True if YES.search(text) else None
+
+
+def speakable(text: str) -> str:
+    text = re.sub(r"```.*?```", " ", text, flags=re.S)
+    text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
+    text = re.sub(r"https?://\S+", "", text)
+    text = re.sub(r"[*_#`>|]", "", text)
+    return re.sub(r"\s+", " ", text).strip()
+
+
+class Recognizer:
+    def __init__(self):
+        p = models.ensure() / models.STT
+        self.engine = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(p / "encoder.int8.onnx"), decoder=str(p / "decoder.int8.onnx"),
+            joiner=str(p / "joiner.int8.onnx"), tokens=str(p / "tokens.txt"),
+            model_type="nemo_transducer", num_threads=4)
+
+    def text(self, samples) -> str:
+        stream = self.engine.create_stream()
+        stream.accept_waveform(RATE, samples)
+        self.engine.decode_stream(stream)
+        return stream.result.text.strip()
+
+
+def make_vad():
+    cfg = sherpa_onnx.VadModelConfig()
+    cfg.silero_vad.model = str(models.ensure() / "silero_vad.onnx")
+    cfg.silero_vad.threshold = 0.5
+    cfg.silero_vad.min_silence_duration = 0.7
+    cfg.silero_vad.min_speech_duration = 0.25
+    cfg.silero_vad.max_speech_duration = 20
+    cfg.sample_rate = RATE
+    return sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=60)
+
+
+class Voice:
+    def __init__(self, speed=1.0):
+        p = models.ensure() / models.TTS
+        self.speed = speed
+        self.engine = sherpa_onnx.OfflineTts(sherpa_onnx.OfflineTtsConfig(
+            model=sherpa_onnx.OfflineTtsModelConfig(
+                vits=sherpa_onnx.OfflineTtsVitsModelConfig(
+                    model=str(next(p.glob("*.onnx"))), tokens=str(p / "tokens.txt"),
+                    data_dir=str(p / "espeak-ng-data")),
+                num_threads=2)))
+        self.speaking = threading.Event()
+        self._stop = threading.Event()
+
+    def generate(self, text: str):
+        audio = self.engine.generate(text, sid=0, speed=self.speed)
+        return np.array(audio.samples, dtype=np.float32), audio.sample_rate
+
+    def say(self, text: str):
+        import sounddevice as sd
+        text = speakable(text)
+        if not text:
+            return
+        self._stop.clear()
+        self.speaking.set()
+        try:
+            for sentence in re.split(r"(?<=[.!?])\s+", text):
+                if self._stop.is_set():
+                    break
+                samples, rate = self.generate(sentence)
+                if len(samples):
+                    sd.play(samples, rate)
+                    while sd.get_stream().active and not self._stop.wait(0.05):
+                        pass
+                    sd.stop()
+        finally:
+            time.sleep(0.2)  # Nachhall nicht als neuen Befehl hören
+            self.speaking.clear()
+
+    def stop(self):
+        self._stop.set()
+
+
+class Listener(threading.Thread):
+    """Mikrofon -> Sprachpausen erkennen -> Text -> on_text(text)."""
+
+    def __init__(self, on_text, muted, on_error):
+        super().__init__(daemon=True)
+        self.on_text, self.muted, self.on_error = on_text, muted, on_error
+        self.enabled = threading.Event()
+
+    def run(self):
+        try:
+            import sounddevice as sd
+            recognizer, vad = Recognizer(), make_vad()
+            chunks = queue.Queue()
+
+            def callback(data, *_):
+                chunks.put(data[:, 0].copy())
+
+            with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback):
+                while True:
+                    chunk = chunks.get()
+                    if not self.enabled.is_set() or self.muted():
+                        vad.reset()
+                        continue
+                    vad.accept_waveform(chunk)
+                    while not vad.empty():
+                        samples = np.array(vad.front.samples, dtype=np.float32)
+                        vad.pop()
+                        if text := recognizer.text(samples):
+                            self.on_text(text)
+        except Exception as e:  # z. B. kein Mikrofon: Tippen geht trotzdem weiter
+            self.on_error(f"Mikrofon geht nicht: {e}")

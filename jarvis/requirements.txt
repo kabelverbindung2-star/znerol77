@@ -1,0 +1,7 @@
+# sherpa-onnx 2.x kann kein Deutsch mehr sprechen (espeak wurde entfernt), daher fest auf 1.13.8.
+sherpa-onnx==1.13.8
+sounddevice==0.5.6
+numpy>=2,<3
+pyautogui==0.9.54
+mss==10.2.0
+pillow>=11

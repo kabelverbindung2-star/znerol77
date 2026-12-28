@@ -1,0 +1,256 @@
+"""Fenster und Ablauf."""
+import math
+import queue
+import sys
+import threading
+import time
+import tkinter as tk
+
+from . import config, desktop
+from .brain import Brain, BrainError
+from .mcp_server import serve
+from .quick import quick
+from .tools import Toolbox
+
+BG, PANEL, FG, DIM = "#07121c", "#0d1f2e", "#d8f3ff", "#6f93a6"
+COLORS = {"bereit": "#2fb8e6", "höre zu": "#46e6a8", "denke": "#f2b84b", "spreche": "#7fd8ff", "frage": "#ff7a59"}
+
+
+class App:
+    def __init__(self, root: tk.Tk, cfg: dict, speech=True):
+        self.root, self.cfg = root, cfg
+        self.ui = queue.Queue()                 # andere Threads fassen tkinter nie direkt an
+        self.jobs = queue.Queue()
+        self.state, self.busy, self.follow_until = "bereit", False, 0.0
+        self.closed = False
+        self.pending = None                     # offene Frage: (Event, [Antwort])
+        self.voice = self.listener = None
+        self.box = Toolbox(self.ask)
+        self.server, mcp = serve(self.box)
+        self.brain = Brain(mcp, cfg["modell"])
+        self._build()
+        threading.Thread(target=self._worker, daemon=True).start()
+        if speech:
+            threading.Thread(target=self._start_speech, daemon=True).start()
+        root.protocol("WM_DELETE_WINDOW", self.quit)
+        self._tick()
+
+    # ---------- Fenster ----------
+    def _build(self):
+        r = self.root
+        r.title("Jarvis")
+        r.configure(bg=BG)
+        r.geometry("400x620")
+        r.minsize(340, 520)
+        r.attributes("-topmost", True)
+        self.canvas = tk.Canvas(r, height=190, bg=BG, highlightthickness=0)
+        self.canvas.pack(fill="x")
+        self.status = tk.Label(r, bg=BG, fg=DIM, font=("Segoe UI", 11), text="Starte ...")
+        self.status.pack()
+        bottom = tk.Frame(r, bg=BG)
+        bottom.pack(side="bottom", fill="x", padx=12, pady=12)
+        self.entry = tk.Entry(bottom, bg=PANEL, fg=FG, insertbackground=FG, relief="flat", font=("Segoe UI", 11))
+        self.entry.pack(fill="x", ipady=8)
+        self.entry.bind("<Return>", self._typed)
+        row = tk.Frame(bottom, bg=BG)
+        row.pack(fill="x", pady=(8, 0))
+        self.mic = self._button(row, "Mikrofon: aus", self.toggle_mic)
+        self.mic.pack(side="left")
+        self._button(row, "Stopp", self.stop, "#7a2b2b").pack(side="right")
+        self.question = tk.Frame(r, bg="#3a2018", padx=12, pady=10)
+        self.q_text = tk.Label(self.question, bg="#3a2018", fg="white", font=("Segoe UI", 11, "bold"),
+                               wraplength=340, justify="left", anchor="w")
+        self.q_text.pack(fill="x")
+        self.q_detail = tk.Text(self.question, height=5, bg="#24130e", fg="#ffd9cc", relief="flat", wrap="char",
+                                font=("Consolas", 10))
+        self.q_detail.pack(fill="x", pady=8)
+        qrow = tk.Frame(self.question, bg="#3a2018")
+        qrow.pack(fill="x")
+        self._button(qrow, "Erlauben", lambda: self.answer(True), "#1f6b4a").pack(side="left")
+        self._button(qrow, "Nein", lambda: self.answer(False), "#7a2b2b").pack(side="right")
+        self.log = tk.Text(r, bg=BG, fg=FG, relief="flat", wrap="word", state="disabled", font=("Segoe UI", 11),
+                           padx=14, pady=8, height=5)
+        self.log.pack(fill="both", expand=True)
+        self.log.tag_config("du", foreground=DIM)
+        self.log.tag_config("fehler", foreground="#ff8f73")
+
+    def _button(self, parent, text, command, color=PANEL):
+        return tk.Button(parent, text=text, command=command, bg=color, fg=FG, activebackground=color,
+                         activeforeground="white", relief="flat", padx=14, pady=6, font=("Segoe UI", 10))
+
+    def _tick(self):
+        while True:
+            try:
+                self.ui.get_nowait()()
+            except queue.Empty:
+                break
+        if self.closed:
+            self.root.destroy()
+            return
+        self._draw()
+        self.root.after(40, self._tick)
+
+    def _draw(self):
+        c, t = self.canvas, time.monotonic()
+        state = "frage" if self.pending else self.state
+        if state == "bereit" and t < self.follow_until:
+            state = "höre zu"
+        color, x, y = COLORS[state], max(c.winfo_width(), 340) / 2, 98
+        speed = {"denke": 170, "spreche": 90}.get(state, 28)
+        pulse = 5 * math.sin(t * (9 if state == "spreche" else 2))
+        c.delete("all")
+        for i, (radius, span, width) in enumerate([(80, 70, 2), (68, 110, 4), (54, 50, 2)]):
+            for k in range(3 if i != 1 else 2):
+                start = (t * speed * (-1) ** i + k * 360 / (3 if i != 1 else 2)) % 360
+                c.create_arc(x - radius, y - radius, x + radius, y + radius, start=start, extent=span,
+                             style="arc", outline=color, width=width)
+        q = 34 + pulse
+        c.create_oval(x - q, y - q, x + q, y + q, outline=color, width=2, fill=PANEL)
+        c.create_text(x, y, text="J", fill=color, font=("Segoe UI", 26, "bold"))
+        hint = {"bereit": "Sag „Jarvis“ oder tippe", "höre zu": "Ich höre zu", "denke": "Ich denke nach",
+                "spreche": "Ich spreche", "frage": "Ich brauche deine Erlaubnis"}[state]
+        self.status.config(text=hint)
+
+    def show(self, text, tag=""):
+        def add():
+            self.log.config(state="normal")
+            self.log.insert("end", text + "\n\n", tag)
+            self.log.config(state="disabled")
+            self.log.see("end")
+        self.ui.put(add)
+
+    # ---------- Erlaubnis ----------
+    def ask(self, question, detail=""):
+        event, reply = threading.Event(), [False]
+
+        def open_question():
+            self.pending = (event, reply)
+            self.q_text.config(text=question)
+            self.q_detail.config(state="normal")
+            self.q_detail.delete("1.0", "end")
+            self.q_detail.insert("1.0", detail)
+            self.q_detail.config(state="disabled")
+            self.question.pack(fill="x", padx=12, before=self.log)
+            self.root.deiconify()
+            self.root.lift()
+
+        self.ui.put(open_question)
+        self.say(question)
+        event.wait(90)  # keine Antwort = Nein
+        self.ui.put(self._close_question)
+        return reply[0]
+
+    def answer(self, ok: bool):
+        if self.pending:
+            event, reply = self.pending
+            reply[0] = ok
+            self.pending = None
+            event.set()
+
+    def _close_question(self):
+        self.pending = None
+        self.question.pack_forget()
+
+    # ---------- Sprache ----------
+    def _start_speech(self):
+        try:
+            from .speech import Listener, Voice
+            self.voice = Voice(self.cfg["sprechtempo"])
+            self.listener = Listener(self.heard, self.voice.speaking.is_set, lambda e: self.show(e, "fehler"))
+            if self.cfg["mikrofon"]:
+                self.listener.enabled.set()
+            self.listener.start()
+            self.ui.put(self._mic_label)
+        except Exception as e:
+            self.show(f"Sprache geht nicht, Tippen schon: {e}", "fehler")
+
+    def _mic_label(self):
+        on = self.listener and self.listener.enabled.is_set()
+        self.mic.config(text=f"Mikrofon: {'an' if on else 'aus'}")
+
+    def toggle_mic(self):
+        if self.listener:
+            e = self.listener.enabled
+            e.clear() if e.is_set() else e.set()
+            self._mic_label()
+
+    def say(self, text):
+        if self.voice and self.cfg["stimme"]:
+            self.voice.say(text)
+
+    def heard(self, text):
+        """Text vom Mikrofon. Ohne „Jarvis“ wird er sofort verworfen."""
+        from .speech import split_wake, yes_no
+        called, command = split_wake(text)
+        if self.pending:
+            decision = yes_no(command)
+            if decision is not None:
+                self.ui.put(lambda: self.answer(decision))
+            return
+        if self.busy:
+            if called and command.lower().startswith(("stop", "abbrech", "halt")):
+                self.stop()
+            return
+        if not called and time.monotonic() > self.follow_until:
+            return
+        if command:
+            self.submit(command)
+        elif called:
+            self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
+
+    # ---------- Ablauf ----------
+    def _typed(self, _):
+        text = self.entry.get().strip()
+        if text and not self.busy:
+            self.entry.delete(0, "end")
+            self.submit(text)
+
+    def submit(self, text):
+        self.busy = True
+        self.show(f"Du: {text}", "du")
+        self.jobs.put(text)
+
+    def _worker(self):
+        while True:
+            text = self.jobs.get()
+            self.state = "denke"
+            self.box.new_task()
+            try:
+                # Mitten im Gespräch gehört "ja, mach das" zu Claude, einfache Befehle gehen trotzdem direkt.
+                reply = quick(text) or self.brain.ask(text)
+                if reply:
+                    self.show(f"Jarvis: {reply}")
+                    self.state = "spreche"
+                    self.say(reply)
+            except BrainError as e:
+                self.show(str(e), "fehler")
+            except Exception as e:
+                self.show(f"Fehler: {type(e).__name__}: {e}", "fehler")
+            finally:
+                self.state, self.busy = "bereit", False
+                self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"]
+
+    def stop(self):
+        self.box.stopped.set()
+        self.answer(False)
+        if self.voice:
+            self.voice.stop()
+        threading.Thread(target=self.brain.stop, daemon=True).start()
+
+    def quit(self):
+        self.box.stopped.set()
+        self.answer(False)
+        self.brain.cleanup()
+        self.server.shutdown()
+        self.closed = True  # _tick räumt das Fenster weg
+
+
+def main():
+    desktop.init_dpi()
+    root = tk.Tk()
+    App(root, config.load(), speech="--ohne-sprache" not in sys.argv)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

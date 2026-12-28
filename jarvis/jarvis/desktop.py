@@ -1,0 +1,279 @@
+"""Alles, was den Windows-PC wirklich anfasst."""
+import base64
+import ctypes
+import difflib
+import io
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import webbrowser
+from urllib.parse import urlsplit
+
+WINDOWS = sys.platform == "win32"
+NO_WINDOW = 0x08000000 if WINDOWS else 0
+MAX_EDGE = 1440  # Screenshots so verkleinern, dass Claude Koordinaten genau trifft
+
+TERMINALS = {"cmd.exe", "powershell.exe", "pwsh.exe", "windowsterminal.exe", "conhost.exe", "openconsole.exe",
+             "wsl.exe", "bash.exe", "mintty.exe", "regedit.exe", "powershell_ise.exe", "code.exe"}
+# Hier startet Getipptes Programme (Startmenü-Suche, Ausführen, Explorer-Adresszeile).
+LAUNCHERS = {"explorer.exe", "searchhost.exe", "startmenuexperiencehost.exe", "searchapp.exe",
+             "powertoys.powerlauncher.exe"}
+
+
+class DesktopError(Exception):
+    pass
+
+
+def init_dpi():
+    if WINDOWS:
+        try:
+            ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))
+        except (AttributeError, OSError):
+            ctypes.windll.user32.SetProcessDPIAware()
+
+
+def run_powershell(command: str, timeout=60) -> str:
+    # -EncodedCommand: keine Probleme mit Anführungszeichen und Umlauten
+    script = "$ProgressPreference='SilentlyContinue';[Console]::OutputEncoding=[Text.Encoding]::UTF8;" + command
+    encoded = base64.b64encode(script.encode("utf-16-le")).decode()
+    try:
+        r = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded],
+                           capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+    except subprocess.TimeoutExpired:
+        raise DesktopError(f"Befehl nach {timeout} Sekunden abgebrochen.")
+    out = r.stdout.decode("utf-8", "replace").strip()
+    err = r.stderr.decode("utf-8", "replace").strip()
+    text = out + (f"\n[Fehler, Code {r.returncode}] {err}" if r.returncode or err else "")
+    return text[:12000] or "Fertig, keine Ausgabe."
+
+
+# ---------- Programme ----------
+_apps, _apps_at = [], 0.0
+
+
+def installed_apps() -> list[dict]:
+    global _apps, _apps_at
+    if not _apps or time.monotonic() - _apps_at > 600:
+        raw = run_powershell("ConvertTo-Json -Compress @(Get-StartApps | Select-Object Name,AppID)")
+        try:
+            _apps = json.loads(raw)
+        except ValueError:
+            raise DesktopError("Konnte die Programmliste nicht lesen: " + raw[:200])
+        _apps_at = time.monotonic()
+    return _apps
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9äöüß]+", " ", s.lower()).strip()
+
+
+def find_app(name: str, apps: list[dict]):
+    """Bestes installiertes Programm oder None. Deinstaller werden nie genommen."""
+    want, best = _norm(name), (0.0, None)
+    if not want:
+        return None
+    for app in apps:
+        have = _norm(app["Name"])
+        if re.search(r"uninstall|deinstall|entfernen", have):
+            continue
+        if have == want:
+            score = 1.0
+        elif f" {want} " in f" {have} ":
+            score = 0.95 - len(have) / 1000 - (0 if have.startswith(want) else 0.05)
+        else:
+            score = difflib.SequenceMatcher(None, want, have).ratio()
+            score = score * 0.9 if score >= 0.78 else 0
+        if score > best[0]:
+            best = (score, app)
+    return best[1]
+
+
+def open_app(name: str) -> str:
+    app = find_app(name, installed_apps())
+    if not app:
+        raise DesktopError(f"Kein Programm gefunden, das zu „{name}“ passt.")
+    subprocess.Popen(["explorer.exe", "shell:AppsFolder\\" + app["AppID"]])
+    return f"{app['Name']} wird geöffnet."
+
+
+def open_url(url: str) -> str:
+    if "://" not in url:
+        url = "https://" + url
+    parts = urlsplit(url)
+    if parts.scheme not in ("http", "https") or not parts.hostname:
+        raise DesktopError("Nur http- und https-Adressen sind erlaubt.")
+    webbrowser.open(url)
+    return f"{url} wird geöffnet."
+
+
+# ---------- Fenster ----------
+def _user32():
+    from ctypes import wintypes as w
+    u = ctypes.WinDLL("user32", use_last_error=True)
+    u.GetForegroundWindow.restype = w.HWND
+    u.WindowFromPoint.argtypes, u.WindowFromPoint.restype = [w.POINT], w.HWND
+    u.GetWindowThreadProcessId.argtypes = [w.HWND, ctypes.POINTER(w.DWORD)]
+    u.GetWindowTextW.argtypes = [w.HWND, w.LPWSTR, ctypes.c_int]
+    u.IsWindowVisible.argtypes = u.IsIconic.argtypes = u.SetForegroundWindow.argtypes = [w.HWND]
+    u.ShowWindow.argtypes = [w.HWND, ctypes.c_int]
+    u.PostMessageW.argtypes = [w.HWND, w.UINT, w.WPARAM, w.LPARAM]
+    return u
+
+
+def _process(hwnd) -> tuple[int, str]:
+    from ctypes import wintypes as w
+    pid = w.DWORD()
+    _user32().GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    k = ctypes.WinDLL("kernel32")
+    k.OpenProcess.restype = w.HANDLE
+    k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+    k.CloseHandle.argtypes = [w.HANDLE]
+    handle = k.OpenProcess(0x1000, False, pid.value)
+    if not handle:
+        return pid.value, ""
+    buf, size = ctypes.create_unicode_buffer(1024), w.DWORD(1024)
+    k.QueryFullProcessImageNameW(handle, 0, buf, ctypes.byref(size))
+    k.CloseHandle(handle)
+    return pid.value, os.path.basename(buf.value).lower()
+
+
+def foreground() -> tuple[int, str]:
+    hwnd = _user32().GetForegroundWindow()
+    return _process(hwnd) if hwnd else (0, "")
+
+
+def owner_at(x: int, y: int) -> int:
+    from ctypes import wintypes as w
+    hwnd = _user32().WindowFromPoint(w.POINT(x, y))
+    return _process(hwnd)[0] if hwnd else 0
+
+
+def windows() -> list[tuple[int, str, str]]:
+    from ctypes import wintypes as w
+    u, found = _user32(), []
+
+    @ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+    def visit(hwnd, _):
+        if u.IsWindowVisible(hwnd):
+            buf = ctypes.create_unicode_buffer(300)
+            u.GetWindowTextW(hwnd, buf, 300)
+            if buf.value:
+                pid, exe = _process(hwnd)
+                if pid != os.getpid() and buf.value != "Program Manager":
+                    found.append((hwnd, buf.value, exe))
+        return True
+
+    u.EnumWindows(visit, 0)
+    return found
+
+
+def find_window(name: str):
+    want = _norm(name)
+    for hwnd, title, exe in windows():
+        if want and (want in _norm(title) or want in _norm(exe.removesuffix(".exe"))):
+            return hwnd, title
+    raise DesktopError(f"Kein offenes Fenster passt zu „{name}“.")
+
+
+def focus(hwnd):
+    import pyautogui
+    u = _user32()
+    if u.IsIconic(hwnd):
+        u.ShowWindow(hwnd, 9)
+    if not u.SetForegroundWindow(hwnd):
+        pyautogui.press("alt")  # Windows erlaubt den Wechsel sonst nicht immer
+        u.SetForegroundWindow(hwnd)
+
+
+def close(hwnd):
+    _user32().PostMessageW(hwnd, 0x0010, 0, 0)  # WM_CLOSE: Programm darf noch nach Speichern fragen
+
+
+# ---------- Bildschirm, Maus, Tastatur ----------
+_scale = 1.0
+
+
+def fit(width: int, height: int) -> float:
+    return max(1.0, max(width, height) / MAX_EDGE)
+
+
+def screenshot() -> tuple[str, int, int]:
+    """Hauptbildschirm als JPEG (base64) mit Breite und Höhe des Bildes."""
+    global _scale
+    import mss
+    from PIL import Image
+    with mss.mss() as grabber:
+        shot = grabber.grab(next((m for m in grabber.monitors[1:] if m["left"] == 0 and m["top"] == 0),
+                                 grabber.monitors[1]))
+    img = Image.frombytes("RGB", shot.size, shot.rgb)
+    _scale = fit(*img.size)
+    img = img.resize((round(img.width / _scale), round(img.height / _scale)), Image.LANCZOS)
+    buf = io.BytesIO()
+    img.save(buf, "JPEG", quality=80)
+    return base64.b64encode(buf.getvalue()).decode(), img.width, img.height
+
+
+def to_screen(x, y) -> tuple[int, int]:
+    return round(float(x) * _scale), round(float(y) * _scale)
+
+
+def _gui():
+    import pyautogui
+    pyautogui.FAILSAFE = True  # Maus in eine Bildschirmecke = Not-Aus
+    pyautogui.PAUSE = 0.05
+    return pyautogui
+
+
+def click(x: int, y: int, button="left", double=False):
+    _gui().click(x, y, clicks=2 if double else 1, interval=0.08, button=button)
+
+
+def scroll(amount: int):
+    _gui().scroll(max(-20, min(20, amount)) * 120)
+
+
+def press(keys: list[str]):
+    _gui().hotkey(*keys)
+
+
+class _Key(ctypes.Structure):
+    _fields_ = [("vk", ctypes.c_uint16), ("scan", ctypes.c_uint16), ("flags", ctypes.c_uint32),
+                ("time", ctypes.c_uint32), ("extra", ctypes.c_size_t)]
+
+
+class _Mouse(ctypes.Structure):  # nur für die richtige Größe der Union
+    _fields_ = [("dx", ctypes.c_int32), ("dy", ctypes.c_int32), ("data", ctypes.c_uint32),
+                ("flags", ctypes.c_uint32), ("time", ctypes.c_uint32), ("extra", ctypes.c_size_t)]
+
+
+class _Union(ctypes.Union):
+    _fields_ = [("ki", _Key), ("mi", _Mouse)]
+
+
+class Input(ctypes.Structure):
+    _fields_ = [("type", ctypes.c_uint32), ("u", _Union)]
+
+
+def type_text(text: str):
+    """Tippt als Unicode, damit Umlaute und Emojis bei jeder Tastatur stimmen."""
+    gui = _gui()
+    send = ctypes.WinDLL("user32", use_last_error=True).SendInput
+    send.argtypes = [ctypes.c_uint, ctypes.POINTER(Input), ctypes.c_int]
+    for char in text.replace("\r\n", "\n"):
+        gui.failSafeCheck()
+        if char in "\n\t":
+            gui.press("enter" if char == "\n" else "tab")
+            continue
+        raw = char.encode("utf-16-le")
+        for i in range(0, len(raw), 2):
+            unit = int.from_bytes(raw[i:i + 2], "little")
+            events = (Input * 2)()
+            for event, flags in zip(events, (4, 4 | 2)):  # KEYEVENTF_UNICODE, + KEYUP
+                event.type = 1
+                event.u.ki = _Key(0, unit, flags, 0, 0)
+            if send(2, events, ctypes.sizeof(Input)) != 2:
+                raise DesktopError("Windows hat das Tippen blockiert (vielleicht ein Admin-Fenster).")
+        time.sleep(0.005)

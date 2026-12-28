@@ -1,0 +1,30 @@
+name: Jarvis testen
+on:
+  push:
+    paths:
+      - 'jarvis/**'
+      - '.github/workflows/jarvis.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: jarvis
+        shell: powershell
+    env:
+      JARVIS_CI: '1'
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Installation wie beim Nutzer
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
+      - name: Tests
+        run: |
+          .venv\Scripts\python.exe -m pip install --quiet pytest
+          .venv\Scripts\python.exe -m pytest -q tests
+      - name: Echter Test auf dem Windows-Desktop
+        run: .venv\Scripts\python.exe -m tests.windows_check

@@ -1,0 +1,50 @@
+# Richtet Jarvis ein. Nochmal starten repariert die Installation.
+$ErrorActionPreference = 'Stop'
+Set-Location $PSScriptRoot
+
+function Find-Python {
+    foreach ($v in '3.13', '3.12', '3.14') {
+        try {
+            $exe = & py "-$v" -c "import sys; print(sys.executable)" 2>$null
+            if ($LASTEXITCODE -eq 0 -and $exe) { return $exe }
+        } catch {}
+    }
+    $local = "$env:LOCALAPPDATA\Programs\Python\Python313\python.exe"
+    if (Test-Path $local) { return $local }
+}
+
+$python = Find-Python
+if (-not $python) {
+    Write-Host 'Python fehlt, ich installiere es ...'
+    winget install --id Python.Python.3.13 -e --scope user --accept-source-agreements --accept-package-agreements
+    $python = Find-Python
+    if (-not $python) { throw 'Python wurde nicht gefunden. Bitte von python.org installieren und nochmal starten.' }
+}
+
+Write-Host '1/3 Pakete ...'
+if (-not (Test-Path .venv\Scripts\python.exe)) { & $python -m venv .venv }
+& .venv\Scripts\python.exe -m pip install --quiet --disable-pip-version-check -r requirements.txt
+if ($LASTEXITCODE -ne 0) { throw 'Pakete konnten nicht installiert werden.' }
+
+Write-Host '2/3 Sprachmodelle (einmalig etwa 560 MB) ...'
+& .venv\Scripts\python.exe -m jarvis.models
+if ($LASTEXITCODE -ne 0) { throw 'Sprachmodelle konnten nicht geladen werden.' }
+
+if ($env:JARVIS_CI) { exit 0 }
+
+Write-Host '3/3 Claude ...'
+$claude = (Get-Command claude -ErrorAction SilentlyContinue).Source
+if (-not $claude) {
+    Write-Host 'Claude Code fehlt, ich installiere es von claude.ai ...'
+    Invoke-RestMethod https://claude.ai/install.ps1 | Invoke-Expression
+    $claude = "$env:USERPROFILE\.local\bin\claude.exe"
+}
+& $claude auth status *> $null
+if ($LASTEXITCODE -ne 0) { & $claude auth login }
+
+$link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk")
+$link.TargetPath = "$PSScriptRoot\.venv\Scripts\pythonw.exe"
+$link.Arguments = '-m jarvis.app'
+$link.WorkingDirectory = $PSScriptRoot
+$link.Save()
+Write-Host 'Fertig! Jarvis liegt auf dem Desktop.'
