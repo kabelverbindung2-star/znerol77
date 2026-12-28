@@ -150,6 +150,7 @@ final class Gemerkt {
 	}
 
 	private static void kamZurueck(Minecraft mc, LocalPlayer p, BlockPos pos) {
+		Bericht.blockZurueck(pos);
 		if (ersterRest == null || ersterRest.distManhattan(pos) > 48 || Math.abs(p.tickCount - ersterRestZeit) > 20 * 120) {
 			ersterRest = pos;
 			ersterRestZeit = p.tickCount;

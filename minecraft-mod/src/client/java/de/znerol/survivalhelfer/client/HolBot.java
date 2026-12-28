@@ -571,6 +571,7 @@ final class HolBot {
 			if (!aktiv) {
 				return liste ? "Aufträge gestoppt." : "Der Hol-Bot läuft gerade nicht.";
 			}
+			Bericht.zuletzt(wasMachtEr());
 			stoppen(mc, null);
 			return "Hol-Bot gestoppt.";
 		}

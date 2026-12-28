@@ -30,7 +30,7 @@ final class Bericht {
 	private static final int MAX = 200;
 
 	private static final class Zeile {
-		final String text;
+		String text;
 		String zeit = LocalTime.now().format(UHR), zuletzt = zeit;
 		int mal = 1;
 
@@ -100,6 +100,7 @@ final class Bericht {
 		StringBuilder s = new StringBuilder("Hol-Bot Fehlerbericht, " + LocalDateTime.now().format(DateTimeFormatter.ofPattern("dd.MM.yyyy HH:mm")));
 		s.append("\nVersion ").append(FabricLoader.getInstance().getModContainer("survivalhelfer").map(m -> m.getMetadata().getVersion().getFriendlyString()).orElse("?"));
 		s.append(", ").append(art).append(", Cheats: ").append(Stufen.NAMEN[Einstellungen.BOT_STUFE.wert()]);
+		s.append(server(Minecraft.getInstance()));
 		s.append(Zuschauen.kurz(FEHLER));
 		s.append("\n\nWAS SCHIEFGING (").append(FEHLER.size()).append(")");
 		if (FEHLER.isEmpty()) {
@@ -123,7 +124,9 @@ final class Bericht {
 				art = Erlaubt.eigeneWelt(mc) ? "eigene Welt" : "Server";
 				FEHLER.clear();
 				ABLAUF.clear();
+				zurueck = versetzt = 0;
 			}
+			mitschreiben(mc);
 			return;
 		}
 		Screen s = mc.gui.screen();
@@ -150,6 +153,81 @@ final class Bericht {
 	}
 
 	private static boolean angemeldet, nachgesehen;
+
+	// ------------------------------------------------------------------ Mitschreiben: wo die Zeit bleibt, und ob es am Server liegt
+
+	private static net.minecraft.world.phys.Vec3 stehtBei, vorher;
+	private static int stehtSeit, lebtSeit, letzterTick;
+	private static Zeile stehtZeile;
+	private static int zurueck, versetzt;
+
+	/** Der Server hat einen abgebauten Block wieder hingesetzt (Schutz oder Verzögerung). */
+	static void blockZurueck(BlockPos b) {
+		zurueck++;
+		dazu(ABLAUF, "Der Server hat einen Block wieder hingesetzt, ungefähr bei " + (b.getX() >> 3 << 3) + "/" + b.getY() + "/" + (b.getZ() >> 3 << 3));
+	}
+
+	/** Beim Stoppen: was er gerade gemacht hat. Sonst sieht man am Ende nicht, woran es lag. */
+	static void zuletzt(String was) {
+		dazu(ABLAUF, "Zuletzt: " + was + wo());
+	}
+
+	private static String blick(Minecraft mc) {
+		var h = Sicht.fadenkreuz(mc.player);
+		return h == null ? "nichts in Reichweite" : mc.level.getBlockState(h.getBlockPos()).getBlock().getName().getString();
+	}
+
+	private static void mitschreiben(Minecraft mc) {
+		var p = mc.player;
+		if (!HolBot.aktiv() || p.isDeadOrDying() || mc.isPaused()) {
+			stehtBei = null;
+			vorher = null;
+			stehtZeile = null;
+			lebtSeit = p.tickCount;
+			return;
+		}
+		if (p.tickCount < letzterTick) { // neu gespawnt
+			stehtBei = null;
+			vorher = null;
+			lebtSeit = p.tickCount;
+		}
+		letzterTick = p.tickCount;
+		var hier = p.position();
+		// So weit kommt man in einem Tick nicht: Der Server hat ihn woanders hingesetzt
+		if (vorher != null && !p.isFallFlying() && !p.isPassenger() && hier.subtract(vorher).horizontalDistance() > 1.6) {
+			versetzt++;
+			dazu(ABLAUF, "Der Server hat mich plötzlich versetzt");
+		}
+		vorher = hier;
+		if (stehtBei == null || stehtBei.distanceTo(hier) > 1.5) {
+			stehtBei = hier;
+			stehtSeit = p.tickCount;
+			stehtZeile = null;
+		}
+		int s = (p.tickCount - stehtSeit) / 20;
+		if (p.tickCount % 20 == 0 && s >= 20) {
+			// Am Ofen, beim Crafting und nachts im Loch steht er mit Absicht: Dann sieht man das am Text
+			String text = "Stand " + s + " s auf derselben Stelle: " + HolBot.wasMachtEr() + ", schaut auf: " + blick(mc);
+			if (stehtZeile == null || !ABLAUF.contains(stehtZeile)) {
+				stehtZeile = new Zeile("");
+				ABLAUF.add(stehtZeile);
+				if (ABLAUF.size() > MAX) {
+					ABLAUF.remove(0);
+				}
+			}
+			stehtZeile.text = text + wo();
+			lebtSeit = p.tickCount;
+		} else if (p.tickCount - lebtSeit >= 20 * 30) {
+			lebtSeit = p.tickCount;
+			dazu(ABLAUF, "… " + HolBot.wasMachtEr() + wo());
+		}
+	}
+
+	private static String server(Minecraft mc) {
+		var v = mc.getConnection();
+		var i = v == null || mc.player == null ? null : v.getPlayerInfo(mc.player.getUUID());
+		return (zurueck + versetzt == 0 ? "" : "\nServer: " + zurueck + "x einen Block wieder hingesetzt, " + versetzt + "x mich versetzt") + (i == null ? "" : "\nPing: " + i.getLatency() + " ms");
+	}
 
 	private static Path offen() {
 		return FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-bericht-offen.txt");
