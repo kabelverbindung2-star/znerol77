@@ -2513,7 +2513,7 @@ final class HolBot {
 				&& panzerZuerst(p) && !monsterNah(p) && p.onGround()) {
 			fertig(mc, "Das reicht für die erste Rüstung. Die mache ich mir gleich hier unten.");
 		} else if (art == Art.ERZ && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN) && "Eisenerz".equals(sammelName) && letzterFund >= 0 && Math.abs(p.tickCount - letzterFund) > 20 * 35
-				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 8 && !monsterNah(p) && p.onGround()) {
+				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= (stufe(p, "_pickaxe") >= 3 ? 12 : 8) && !monsterNah(p) && p.onGround()) { // mit Eisenspitzhacke schmilzt er erst ab zwölf
 			Reise.stopp();
 			tastenLos(mc);
 			fertig(mc, "Hier ist gerade kein Eisen mehr. Aus den " + zaehlen(p, s -> s.is(Items.RAW_IRON)) + " mache ich erst einmal, was geht.");
