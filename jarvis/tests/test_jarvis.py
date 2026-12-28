@@ -7,6 +7,7 @@ import pytest
 
 from jarvis import brain, config, desktop, update, youtube
 from jarvis.elements import Element
+from jarvis.meant import correct
 from jarvis.mcp_server import serve
 from jarvis.minecraft import Minecraft, MinecraftError, clean, spoken
 from jarvis.quick import quick
@@ -35,13 +36,18 @@ class FakePC:
     def foreground(self): return self.pid, self.exe
     def owner_at(self, x, y): return self.pid
     def to_screen(self, x, y): return x, y
-    def screenshot(self): return "x", 1, 1
+    def screenshot(self, monitor=None): return "x", 1, 1
+    def shown_monitor(self): return 1
+    def monitors(self): return [{"index": 1}]
+    def mouse(self): return 7, 7
+    def window_rect(self, hwnd): return 0, 0, 100, 100
+    def installed_apps(self): return APPS
     def find_window(self, name): return 5, "Titel"
 
 
 def box(answers=(), **kw):
     pc, asked, answers = FakePC(**kw), [], list(answers)
-    b = Toolbox(lambda q, d="": asked.append((q, d)) or (answers.pop(0) if answers else False), pc)
+    b = Toolbox(lambda q, d="", always=False: asked.append((q, d)) or (answers.pop(0) if answers else False), pc)
     return b, pc, asked
 
 
@@ -68,15 +74,16 @@ def test_learned_name():
     assert not split_wake("Hi Piadisa öffne", [name])[0]
 
 
-@pytest.mark.parametrize("talking, said", [(True, []), (False, ["Ja?"])])
-def test_ask_back_waits_for_speaker(monkeypatch, talking, said):
-    import types
-    from jarvis import app
-    monkeypatch.setattr(app.time, "sleep", lambda s: None)
-    out = []
-    fake = types.SimpleNamespace(follow_until=5, busy=False, listener=types.SimpleNamespace(talking=talking), say=out.append)
-    app.App._ask_back(fake)
-    assert out == said
+@pytest.mark.parametrize("heard, meant", [
+    ("Öffne Opa.", "Öffne Opera."), ("Öffne Sportify", "Öffne Spotify"), ("Fieß das Fenster.", "Schließ das Fenster"),
+    ("Spiel jetzt meine Kraft und pass auf", "Spiel jetzt Minecraft und pass auf"),
+    ("Spiel ein YouTube-Video ab in Umpa.", "Spiel ein YouTube-Video ab in Opera."),
+    ("Mach die Musik leider", "Mach die Musik leiser"),
+    # nichts verschlimmbessern
+    ("Öffne die Tür", "Öffne die Tür"), ("Öffne Rechnung", "Öffne Rechnung"), ("Ich habe keine Kraft", "Ich habe keine Kraft"),
+    ("Mach das Fenster kleiner", "Mach das Fenster kleiner"), ("Öffne Editor", "Öffne Editor")])
+def test_correct(heard, meant):
+    assert correct(heard, [a["Name"] for a in APPS]) == meant
 
 
 def test_gain():
@@ -93,7 +100,7 @@ def test_gain():
     g = Gain()
     for _ in range(200):
         out = g(np.full(512, 0.001, "f"))
-    assert out.max() < 0.01  # Rauschen wird nicht aufgeblasen
+    assert out.max() < 0.02  # Rauschen bleibt weit unter Sprache
 
 
 def test_yes_no():

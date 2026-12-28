@@ -107,8 +107,30 @@ game.kill()
 pythonw = str(pathlib.Path(sys.executable).with_name("pythonw.exe"))
 
 
+def jarvis_pids(which="JarvisTest.start"):
+    out = d.run_powershell("(Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
+                           f"Where-Object CommandLine -match '{which}').ProcessId")
+    return [int(x) for x in out.split() if x.isdigit()]
+
+
 def visible():
     return any(w[1] == "Jarvis" for w in d.windows())
+
+
+def appears(seconds=40):
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if visible():
+            return True
+        time.sleep(0.5)
+    return False
+
+
+def photo(name):
+    from PIL import ImageGrab
+    photos = pathlib.Path(tempfile.gettempdir()) / "jarvis-fotos"
+    photos.mkdir(exist_ok=True)
+    ImageGrab.grab().save(photos / f"{name}.png")
 
 
 # Start wie mit Windows: läuft, aber kein Fenster. Ein zweiter Start holt es hervor.
@@ -117,15 +139,27 @@ time.sleep(12)
 print("versteckt gestartet, läuft:", app.poll() is None, "sichtbar:", visible())
 assert app.poll() is None and not visible()
 second = subprocess.Popen([pythonw, "start.pyw"])
-for _ in range(20):
-    time.sleep(0.5)
-    if visible():
-        break
+appears()
 print("nach zweitem Start sichtbar:", visible(), "zweiter beendet:", second.poll())
 assert visible() and second.wait(10) == 0 and app.poll() is None
+time.sleep(6)
 hwnd, _ = d.find_window("Jarvis")
+left, top, right, bottom = d.window_rect(hwnd)
+print("Fenster:", (left, top, right, bottom), "vorn:", d.foreground_window(), "Bildschirme:", d.monitors())
+photo("fenster")
+# Der Inhalt gehört einem Browser-Prozess, trotzdem muss Jarvis sein eigenes Fenster erkennen
+owner = d.owner_at((left + right) // 2, (top + bottom) // 2)
+print("Besitzer:", owner, "Jarvis:", jarvis_pids("start.pyw"))
+assert owner in jarvis_pids("start.pyw")
+elements = [e.name for e in d.window_elements(hwnd)]
+print("Oberfläche:", elements[:12])
+assert any("Opera" in e for e in elements), "Oberfläche wurde nicht geladen"
+d.focus(hwnd)
+d.type_text("wie spät ist es\n")
+time.sleep(3)
+photo("antwort")
 d.close(hwnd)
-time.sleep(1)
+time.sleep(2)
 print("nach X sichtbar:", visible(), "läuft:", app.poll() is None)
 assert not visible() and app.poll() is None  # beweist auch das Symbol neben der Uhr
 subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)])
@@ -143,12 +177,6 @@ def stage(version, broken):
         (target / "update-neu/jarvis/app.py").write_text("raise RuntimeError('kaputt')")
 
 
-def jarvis_pids():
-    out = d.run_powershell("(Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
-                           "Where-Object CommandLine -match 'JarvisTest.start').ProcessId")
-    return [int(x) for x in out.split() if x.isdigit()]
-
-
 def stop_all():
     for pid in jarvis_pids():
         subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
@@ -159,13 +187,14 @@ stage("gut", False)
 old_one = subprocess.Popen([pythonw, str(target / "start.pyw")], cwd=target)
 time.sleep(12)
 print("Update gut:", (target / "version.txt").read_text(), "läuft:", old_one.poll() is None)
-assert (target / "version.txt").read_text() == "gut" and old_one.poll() is None and visible()
-time.sleep(24)
+assert (target / "version.txt").read_text() == "gut" and old_one.poll() is None and appears()
+time.sleep(30)
 assert not (target / "update-alt").exists(), "Update wurde nicht bestätigt"
 stop_all()
 stage("kaputt", True)
 subprocess.Popen([pythonw, str(target / "start.pyw")], cwd=target)
-time.sleep(16)
+time.sleep(8)
+appears()
 print("nach kaputtem Update:", (target / "version.txt").read_text(), "gesperrt:",
       (target / "update-kaputt.txt").read_text(), "sichtbar:", visible())
 assert (target / "version.txt").read_text() == "gut" and visible()

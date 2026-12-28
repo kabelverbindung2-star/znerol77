@@ -29,7 +29,7 @@ def model_dir() -> Path:
     return path
 
 
-def ensure() -> Path:
+def ensure(progress=lambda name, percent: None) -> Path:
     root = model_dir()
     for url, name, sha in FILES:
         if (root / name).exists():
@@ -39,9 +39,14 @@ def ensure() -> Path:
             file = Path(tmp) / "download"
             digest = hashlib.sha256()
             with urllib.request.urlopen(f"{BASE}/{url}", timeout=60) as src, open(file, "wb") as dst:
+                size, done, shown = int(src.headers.get("Content-Length") or 0), 0, -1
                 while chunk := src.read(1 << 20):
                     digest.update(chunk)
                     dst.write(chunk)
+                    done += len(chunk)
+                    if size and done * 100 // size != shown:
+                        shown = done * 100 // size
+                        progress("Spracherkennung" if url.startswith("asr") else "Stimme", shown)
             if digest.hexdigest() != sha:
                 raise RuntimeError(f"Prüfsumme von {name} stimmt nicht, Download verworfen.")
             if url.endswith(".tar.bz2"):

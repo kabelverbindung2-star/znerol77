@@ -27,6 +27,10 @@ MONTHS = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
           "Dezember"]
 
 
+class Done(str):
+    """Etwas wurde gemacht, das der Nutzer selbst sieht. Darüber redet Jarvis nicht."""
+
+
 def duration(t: str):
     """„fünf Minuten“ -> (300, „fünf Minuten“), sonst None"""
     if "halbe stunde" in t or "halben stunde" in t:
@@ -51,28 +55,28 @@ def quick(text: str, pc=desktop, timer=None):
 
     if m := re.match(r"merk[et]? (?:dir|ihr)(?: bitte)?[,:]?(?: dass)? (.+)", original, re.I):
         config.notes(config.notes() + [m[1]])
-        return "Gemerkt."
+        return Done("Gemerkt.")
     if re.fullmatch(r"was hast du dir (alles )?gemerkt", t):
         return "Gemerkt habe ich mir: " + ". ".join(config.notes()) + "." if config.notes() else "Noch nichts."
     if re.fullmatch(r"vergiss alles( was du dir gemerkt hast)?", t):
         config.notes([])
-        return "Ich habe alles vergessen."
+        return Done("Ich habe alles vergessen.")
 
     if timer and re.search(r"\b(timer|wecker|erinnere? mich)\b", t) and " um " not in t and (d := duration(t)):
         about = re.search(r"\b(?:daran )?(?:an|dass) (.+)$", original) if "erinner" in t else None
         timer(d[0], about[1] if about else "")
-        return f"Timer läuft: {d[1]}."
+        return Done(f"Timer läuft: {d[1]}.")
 
     for pattern, action in MUSIC:
         if re.fullmatch(pattern, t):
             key, times = MEDIA[action]
             for _ in range(times):
                 pc.press([key])
-            return "Okay."
+            return Done("Okay.")
 
     if video := youtube.spoken(t):
         try:
-            return youtube.play(pc, *video)
+            return Done(youtube.play(pc, *video))
         except desktop.DesktopError as e:
             return str(e)
 
@@ -86,7 +90,7 @@ def quick(text: str, pc=desktop, timer=None):
                 query, site = tail[1], tail[2]
         if site in SEARCH and not re.search(r"\b(und|dann|datei\w*|ordner|computer|pc)\b", query):
             pc.open_url(SEARCH[site] + quote_plus(query), "")
-            return f"Ich suche auf {site.capitalize()} nach {query}."
+            return Done(f"Ich suche auf {site.capitalize()} nach {query}.")
         return None
 
     m = (re.fullmatch(r"(?:öffe?ne|starte|mach)(?: mal)?(?: den| die| das)? (.+?)(?: auf)?", t)
@@ -99,16 +103,16 @@ def quick(text: str, pc=desktop, timer=None):
     if b := re.fullmatch(r"(.+) (?:in|mit) (\w+)", want):
         if b[1] in SITES:
             try:
-                return pc.open_url(SITES[b[1]], b[2])
+                return Done(pc.open_url(SITES[b[1]], b[2]))
             except desktop.DesktopError:
                 return None
     # „öffne X und ...“ ist mehr als ein Schritt, das übernimmt Claude
     if re.search(r"\b(und|dann|auf|mit|in|im|datei|ordner)\b", want):
         return None
     try:
-        return pc.open_app(want)
+        return Done(pc.open_app(want))
     except desktop.DesktopError:
         if want in SITES:
             pc.open_url(SITES[want], "")
-            return f"{want.capitalize()} wird geöffnet."
+            return Done(f"{want.capitalize()} wird geöffnet.")
         return None

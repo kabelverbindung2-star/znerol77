@@ -30,9 +30,11 @@ Version nicht, holt er die alte zurück. Sofort: „Jarvis, update dich“. Absc
 ## Benutzen
 
 - Reagiert er nicht auf dich: **Stimme anlernen** drücken und dreimal „Jarvis“ sagen.
-- Unter dem Eingabefeld zeigt ein grüner Balken, ob Ton ankommt. Bleibt er leer, dort ein anderes Mikrofon wählen.
+- Bewegt sich der Kern in der Mitte beim Reden, kommt Ton an. Sonst in den Einstellungen (Regler oben rechts) ein anderes
+  Mikrofon wählen. Unter „Gehört“ steht, was er verstanden hat.
 - „Jarvis“ englisch aussprechen, dann den Befehl: „Jarvis, öffne Discord“. Tippen geht auch.
-- Nach einer Antwort hört er 8 Sekunden ohne „Jarvis“ weiter zu.
+- Er redet nicht, er macht. Kurze Hinweise erscheinen unten am Bildschirm. Wer seine Stimme will: Einstellungen, „Vorlesen“.
+- Nach einem Auftrag hört er 8 Sekunden ohne „Jarvis“ weiter zu.
 - **Strg+Alt+J:** zuhören ohne „Jarvis“. Arbeitet er gerade, stoppt die Taste ihn.
 - **Stopp:** Knopf im Fenster, „Jarvis, stopp“ oder die Maus in eine Bildschirmecke schieben.
 - Fragen beantworten: Knopf oder „Ja, erlauben“ / „Nein“. Ohne Antwort gilt nach 90 Sekunden Nein.
@@ -43,11 +45,17 @@ Chat oder Anleitung nach vorn holen und sagen: „Jarvis, ich verstehe nicht, wa
 das Fenster und erledigt die Schritte. Passwörter, Geld und unklare Befehle lässt er aus. Nur sichtbarer Text zählt, also
 zur richtigen Stelle scrollen.
 
+## Sehen, was er macht
+
+Benutzt er Maus oder Tastatur, geht sein Fenster weg, und der leuchtende **Jarvis-Zeiger** fliegt dorthin, wo er etwas tut.
+Der Monitor, auf dem er arbeitet, bekommt einen Leuchtrahmen. Auf Bildern für Claude ist beides nicht zu sehen (ab Windows
+10 Version 2004). Startmenü und Spiele im Vollbild können den Zeiger verdecken.
+
 ## Was er darf
 
-| Ohne Frage | Fragt einmal pro Auftrag | Fragt jedes Mal | Gesperrt |
+| Ohne Frage | Fragt einmal pro Auftrag, oder nie mehr mit „Immer erlauben“ | Fragt jedes Mal | Gesperrt |
 |---|---|---|---|
-| Programme und Webseiten öffnen, Musik, Fenster wechseln | Bildschirm sehen, Maus, Tastatur | PowerShell-Befehle, Fenster schließen, Windows-Suche/Explorer, Senden- und Löschen-Knöpfe, Enter in Chat- und Mailprogrammen | Fenster von Banken, Bezahlseiten und Passwort-Managern, Kaufen-Knöpfe, Passwortfelder, Tippen in Terminals, das eigene Fenster |
+| Programme und Webseiten öffnen, Musik, Fenster wechseln und schließen | Bildschirm sehen, Maus, Tastatur | PowerShell-Befehle, Windows-Suche/Explorer, Senden- und Löschen-Knöpfe, Enter in Chat- und Mailprogrammen | Fenster von Banken, Bezahlseiten und Passwort-Managern, Kaufen-Knöpfe, Passwortfelder, Tippen in Terminals, das eigene Fenster |
 
 Das steht fest im Code (`jarvis/tools.py`, `jarvis/safety.py`). **Grenze:** Die Sperren erkennen Fenster am Titel und
 Knöpfe am Namen. Eine unbekannte Bank oder ein Programm, das seine Knöpfe nicht preisgibt, rutscht durch. Außerdem kann
@@ -56,7 +64,7 @@ ein erlaubter PowerShell-Befehl alles, deshalb den angezeigten Befehl lesen.
 ## Minecraft und andere Spiele
 
 Minecraft spielt der Hol-Bot der eigenen Mod (Survival-Helfer), Jarvis gibt ihm nur die Aufträge. Das geht ohne Claude:
-„Jarvis, spiel Minecraft“, „der Bot soll Eisen holen“, „bau ein Haus in Minecraft“, „Bot, stopp“. Er sagt Bescheid, wenn
+„Jarvis, spiel Minecraft“, „der Bot soll Eisen holen“, „bau ein Haus in Minecraft“, „Bot, stopp“. Er zeigt es an, wenn
 der Bot fertig ist oder stoppt.
 
 - „Spiel Minecraft und pass auf, dass mich niemand angreift“ plant Claude. Der Bot wehrt sich nur gegen **Monster**, nicht
@@ -78,6 +86,13 @@ der Bot fertig ist oder stoppt.
 - Ton bleibt auf dem PC. An Claude gehen der erkannte Befehl, Bildschirmfotos nach Erlaubnis und Ergebnisse der Werkzeuge.
 
 Einstellungen: `%LOCALAPPDATA%\Jarvis\einstellungen.json`
+
+## Spracherkennung
+
+Jeder Befehl bekommt unhörbar einen deutschen Satz vorangestellt (`vorsatz.npy`), damit das Modell bei kurzen Befehlen nicht
+ins Englische rutscht. Gemessen mit 60 kurzen Befehlen von fünf Computerstimmen mit Hall und Rauschen: 41 statt 27
+fehlerfrei, falsche Wörter 9 statt 19 Prozent. Bei langen Sätzen echter Menschen gleich gut wie vorher (etwa 8 bis 11
+Prozent). Typische Hörfehler rückt `meant.py` gerade, den Rest versteht Claude aus dem Zusammenhang.
 
 ## Tests
 

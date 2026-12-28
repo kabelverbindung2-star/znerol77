@@ -29,6 +29,16 @@ jobs:
           C:\JarvisTest\.venv\Scripts\python.exe -m pytest -q tests
       - name: Echter Test auf dem Windows-Desktop
         run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.windows_check
+      - name: Zeiger auf dem Bildschirm
+        run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.overlay_check
+      - name: Fotos
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotos
+          path: |
+            ~/AppData/Local/Temp/jarvis-fotos
+            ~/AppData/Local/Temp/jarvis-overlay
       - name: Weg vom Mikrofon zum Text
         run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.mic_check
   installation:

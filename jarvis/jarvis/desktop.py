@@ -13,6 +13,7 @@ import webbrowser
 from urllib.parse import urlsplit
 
 from . import elements
+from .overlay import monitor_at, monitors
 
 WINDOWS = sys.platform == "win32"
 NO_WINDOW = 0x08000000 if WINDOWS else 0
@@ -199,8 +200,36 @@ def title_at(x: int, y: int) -> str:
 
 def owner_at(x: int, y: int) -> int:
     from ctypes import wintypes as w
-    hwnd = _user32().WindowFromPoint(w.POINT(x, y))
-    return _process(hwnd)[0] if hwnd else 0
+    u = _user32()
+    u.GetAncestor.argtypes, u.GetAncestor.restype = [w.HWND, w.UINT], w.HWND
+    hwnd = u.WindowFromPoint(w.POINT(x, y))
+    # Oberstes Fenster fragen: Der Inhalt von WebView2 gehört einem anderen Prozess als das Fenster
+    return _process(u.GetAncestor(hwnd, 2))[0] if hwnd else 0
+
+
+def window_rect(hwnd) -> tuple[int, int, int, int]:
+    from ctypes import wintypes as w
+    rect = w.RECT()
+    # Ohne den unsichtbaren Rand, den Windows um Fenster legt
+    if ctypes.WinDLL("dwmapi").DwmGetWindowAttribute(w.HWND(hwnd), 9, ctypes.byref(rect), ctypes.sizeof(rect)):
+        ctypes.WinDLL("user32").GetWindowRect(w.HWND(hwnd), ctypes.byref(rect))
+    return rect.left, rect.top, rect.right, rect.bottom
+
+
+def active_monitor() -> dict:
+    """Monitor mit dem aktiven Fenster."""
+    left, top, right, bottom = window_rect(foreground_window()[0])
+    return monitor_at((left + right) // 2, (top + bottom) // 2)
+
+
+def bell():
+    if WINDOWS:
+        ctypes.WinDLL("user32").MessageBeep(0x40)
+
+
+def open_mic_settings():
+    if WINDOWS:
+        os.startfile("ms-settings:privacy-microphone")
 
 
 def windows() -> list[tuple[int, str, str]]:
@@ -248,21 +277,24 @@ element_at, focused_element, window_elements = elements.at, elements.focused, el
 
 
 # ---------- Bildschirm, Maus, Tastatur ----------
-_scale = 1.0
+_scale, _origin, _shown = 1.0, (0, 0), 1
 
 
 def fit(width: int, height: int) -> float:
     return max(1.0, max(width, height) / MAX_EDGE)
 
 
-def screenshot() -> tuple[str, int, int]:
-    """Hauptbildschirm als JPEG (base64) mit Breite und Höhe des Bildes."""
-    global _scale
+def screenshot(number: int | None = None) -> tuple[str, int, int]:
+    """Ein Monitor als JPEG (base64) mit Breite und Höhe des Bildes. Ohne Nummer der mit dem aktiven Fenster."""
+    global _scale, _origin, _shown
     import mss
     from PIL import Image
+    screen = next((m for m in monitors() if m["index"] == number), None) if number else active_monitor()
+    if not screen:
+        raise DesktopError(f"Monitor {number} gibt es nicht.")
     with mss.mss() as grabber:
-        shot = grabber.grab(next((m for m in grabber.monitors[1:] if m["left"] == 0 and m["top"] == 0),
-                                 grabber.monitors[1]))
+        shot = grabber.grab({k: screen[k] for k in ("left", "top", "width", "height")})
+    _origin, _shown = (screen["left"], screen["top"]), screen["index"]
     img = Image.frombytes("RGB", shot.size, shot.rgb)
     _scale = fit(*img.size)
     img = img.resize((round(img.width / _scale), round(img.height / _scale)), Image.LANCZOS)
@@ -272,7 +304,19 @@ def screenshot() -> tuple[str, int, int]:
 
 
 def to_screen(x, y) -> tuple[int, int]:
-    return round(float(x) * _scale), round(float(y) * _scale)
+    return _origin[0] + round(float(x) * _scale), _origin[1] + round(float(y) * _scale)
+
+
+def shown_monitor() -> int:
+    return _shown
+
+
+def mouse() -> tuple[int, int]:
+    return tuple(_gui().position())
+
+
+def set_mouse(x, y):
+    ctypes.WinDLL("user32").SetCursorPos(int(x), int(y))
 
 
 def _gui():

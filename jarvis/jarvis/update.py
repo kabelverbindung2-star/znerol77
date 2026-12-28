@@ -25,6 +25,10 @@ def _read(name: str) -> str:
     return path.read_text().strip() if path.exists() else ""
 
 
+def version() -> str:
+    return _read("version.txt")[:7]
+
+
 def possible() -> bool:
     return not (ROOT.parent / ".git").exists()  # nie in einem Entwickler-Ordner
 

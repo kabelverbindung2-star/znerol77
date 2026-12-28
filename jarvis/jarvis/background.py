@@ -35,17 +35,23 @@ class Single:
         return WINDOWS and self.k.WaitForSingleObject(self.event, 0) == 0
 
 
+def picture(size: int):
+    """Das Jarvis-Symbol."""
+    from PIL import Image, ImageDraw
+    img = Image.new("RGBA", (512, 512), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.ellipse((24, 24, 488, 488), fill="#0d1f2e", outline="#2fb8e6", width=40)
+    draw.line([(304, 128), (304, 320), (256, 376), (192, 352)], fill="#46e6a8", width=56, joint="curve")
+    return img.resize((size, size), Image.LANCZOS)
+
+
 def tray(show, toggle_mic, mic_on, quit_app):
     """Symbol neben der Uhr. Gibt None zurück, wenn das nicht geht (dann bleibt das Fenster sichtbar)."""
     if not WINDOWS:
         return None
     try:
         import pystray
-        from PIL import Image, ImageDraw
-        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
-        draw = ImageDraw.Draw(img)
-        draw.ellipse((3, 3, 61, 61), fill="#0d1f2e", outline="#2fb8e6", width=5)
-        draw.line([(38, 16), (38, 40), (32, 47), (24, 44)], fill="#2fb8e6", width=7, joint="curve")
+        img = picture(64)
         icon = pystray.Icon("Jarvis", img, "Jarvis hört zu", pystray.Menu(
             pystray.MenuItem("Fenster zeigen", lambda *_: show(), default=True),
             pystray.MenuItem("Mikrofon", lambda *_: toggle_mic(), checked=lambda _: mic_on()),

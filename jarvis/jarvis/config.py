@@ -13,7 +13,9 @@ def data_dir() -> Path:
 
 DEFAULTS = {
     "modell": "sonnet",        # Claude-Modell: sonnet (schnell) oder opus (stärker)
-    "stimme": True,            # Antworten vorlesen
+    "vorlesen": False,         # Antworten laut sprechen
+    "steuern_immer": False,    # Bildschirm, Maus und Tastatur ohne Nachfrage
+    "zeiger": True,            # Jarvis-Zeiger und Hinweise auf dem Bildschirm
     "mikrofon": True,          # beim Start zuhören
     "rufname": [],             # angelernt: so klingt „Jarvis“ beim Nutzer
     "updates": True,           # neue Versionen von selbst holen

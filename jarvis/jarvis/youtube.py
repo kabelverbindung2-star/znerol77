@@ -10,7 +10,7 @@ ANY = ["lustige Tiere", "Minecraft Bauen", "Natur Doku", "Weltraum Doku", "Lifeh
        "unglaubliche Maschinen", "lustige Katzen", "Experimente", "Achterbahn Fahrt"]
 VIDEO = re.compile(r'"videoRenderer":\{"videoId":"([\w-]{11})".{0,3000}?"title":\{"runs":\[\{"text":("(?:[^"\\]|\\.)*")',
                    re.S)
-FILLER = (r"\b(jetzt|mal|bitte|mir|uns|doch|einfach|irgend\w*|ein|eine|einen|das|den|die|der|von|vom|über|zu|zum|ab|an|"
+FILLER = (r"\b(jetzt|mal|bitte|mir|uns|doch|einfach|irgend\w*|ein|eine|einen|jeden|das|den|die|der|von|vom|über|zu|zum|ab|an|"
           r"auf|bei|aus|video|videos|youtube|youtube-video|youtubevideo|abspielen|computer|meinem|random|zufälliges)\b")
 
 

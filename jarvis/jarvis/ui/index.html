@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Jarvis</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="core.js" defer></script>
+<script src="app.js" defer></script>
+</head>
+<body class="pre" data-state="bereit" data-empty="1">
+<svg class="defs" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></symbol>
+  <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 20V4.5M5.5 11 12 4.5 18.5 11"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-tune" viewBox="0 0 24 24"><path d="M4 8h8M18 8h2M4 16h2M12 16h8"/><circle cx="15" cy="8" r="2.6"/><circle cx="9" cy="16" r="2.6"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M13.5 6H18v4.5M10.5 18H6v-4.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="m7 7 10 10M17 7 7 17"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></symbol>
+  <symbol id="i-go" viewBox="0 0 24 24"><path d="M7 17 17 7M9 7h8v8"/></symbol>
+</svg>
+<div class="room" aria-hidden="true"></div>
+<canvas id="core" aria-hidden="true"></canvas>
+
+<header class="bar">
+  <div class="drag pywebview-drag-region"><span class="mark" id="mark" aria-hidden="true"><i>J</i><i>A</i><i>R</i><i>V</i><i>I</i><i>S</i></span></div>
+  <div class="tools">
+    <button class="ico" id="open-settings" aria-haspopup="dialog" aria-expanded="false" aria-label="Einstellungen" title="Einstellungen"><svg><use href="#i-tune"/></svg></button>
+    <span class="win">
+      <button class="ico" data-do="minimize" aria-label="Verkleinern" title="Verkleinern"><svg><use href="#i-min"/></svg></button>
+      <button class="ico" data-do="maximize" aria-label="Groß machen" title="Groß machen"><svg><use href="#i-max"/></svg></button>
+      <button class="ico x" data-do="hide" aria-label="Ausblenden, Jarvis hört weiter zu" title="Ausblenden – Jarvis hört weiter zu"><svg><use href="#i-x"/></svg></button>
+    </span>
+  </div>
+</header>
+
+<main id="main">
+  <section class="stage" aria-label="Was Jarvis gerade macht">
+    <button id="anchor" tabindex="-1" aria-hidden="true"></button>
+    <div class="now">
+      <h1 id="word" aria-hidden="true"></h1>
+      <p id="sub" aria-hidden="true"></p>
+      <div id="where" hidden aria-hidden="true"><span class="screens" id="screens"></span><span id="where-text"></span></div>
+      <p class="sr" id="sr-state" role="status"></p>
+    </div>
+  </section>
+
+  <section class="flow">
+    <div class="log-wrap">
+      <div id="log" role="log" aria-label="Verlauf" tabindex="0"></div>
+      <button id="to-end" hidden><svg aria-hidden="true"><use href="#i-down"/></svg>Neues unten</button>
+    </div>
+    <div id="start">
+      <h2>Probier mal</h2>
+      <ul id="examples"></ul>
+    </div>
+    <section id="ask" role="alertdialog" aria-labelledby="ask-text" aria-describedby="ask-detail" tabindex="-1" hidden>
+      <h2 id="ask-text"></h2>
+      <div class="detail-wrap" id="detail-wrap">
+        <pre id="ask-detail" tabindex="0" aria-label="Das will Jarvis genau machen"></pre>
+        <p id="ask-more" aria-live="off"></p>
+      </div>
+      <div class="ask-row">
+        <button class="btn yes" id="yes">Erlauben</button>
+        <button class="btn" id="no">Nein</button>
+        <button class="btn quiet" id="always">Immer erlauben</button>
+      </div>
+    </section>
+  </section>
+
+  <section class="foot">
+    <div id="notice" hidden role="status"><span id="notice-text"></span><button class="btn small" id="notice-btn"></button></div>
+    <div id="progress" hidden role="progressbar" aria-valuemin="0" aria-valuemax="100"><div class="pg-row"><span id="pg-text"></span><b id="pg-num"></b></div><div class="pg-bar"><i id="pg-fill"></i></div></div>
+    <p id="heard"><span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span id="heard-text"></span></p>
+    <form class="dock" id="dock" autocomplete="off">
+      <button type="button" id="mic" class="key" aria-pressed="true"><i class="ring" aria-hidden="true"></i><svg aria-hidden="true"><use href="#i-mic"/></svg><i class="slash" aria-hidden="true"></i></button>
+      <input id="text" type="text" maxlength="4000" placeholder="Was soll ich machen?" aria-label="Befehl an Jarvis" enterkeyhint="send" spellcheck="false">
+      <button type="submit" id="send" class="key" aria-label="Senden" title="Senden (Enter)"><svg aria-hidden="true"><use href="#i-send"/></svg></button>
+      <button type="button" id="stop" class="key" aria-label="Stopp" title="Stopp" tabindex="-1"><svg aria-hidden="true"><use href="#i-stop"/></svg><span>Stopp</span></button>
+    </form>
+  </section>
+</main>
+
+<div id="scrim"></div>
+<aside id="settings" role="dialog" aria-modal="true" aria-labelledby="set-title" inert>
+  <div class="set-head"><h2 id="set-title">Einstellungen</h2><button class="btn small" id="close-settings" aria-label="Fertig, Einstellungen schließen" title="Schließen (Esc)">Fertig</button></div>
+  <div class="set-body" id="set-body">
+    <section>
+      <h3>Zuhören</h3>
+      <div class="row"><div><b id="l-mic">Mikrofon</b><small id="d-mic">Jarvis wartet, bis du „Jarvis“ sagst.</small></div><button class="sw" role="switch" data-set="mic" aria-labelledby="l-mic" aria-describedby="d-mic"></button></div>
+      <div class="meter" id="meter" role="img" aria-label="So laut hört dich Jarvis"><i></i></div>
+      <p class="hint" id="speech-text"></p>
+      <label class="pick"><span>Welches Mikrofon?</span><select id="mics"></select></label>
+      <div class="pair"><button class="btn" data-do="train" data-close="1">Stimme anlernen</button><button class="btn" data-do="mic_settings">Mikrofon in Windows erlauben</button></div>
+    </section>
+    <section>
+      <h3>Zeigen und sprechen</h3>
+      <div class="row"><div><b id="l-pointer">Eigener Mauszeiger</b><small id="d-pointer">Du siehst auf deinen Monitoren, wo Jarvis gerade etwas macht.</small></div><button class="sw" role="switch" data-set="pointer" aria-labelledby="l-pointer" aria-describedby="d-pointer"></button></div>
+      <div class="row"><div><b id="l-voice">Laut antworten</b><small id="d-voice">Aus: Jarvis macht einfach und redet nicht.</small></div><button class="sw" role="switch" data-set="voice" aria-labelledby="l-voice" aria-describedby="d-voice"></button></div>
+    </section>
+    <section>
+      <h3>Claude</h3>
+      <div class="row"><div><b>Verbindung</b><small id="claude-text" role="status"></small></div><button class="btn small" id="claude-btn" data-do="claude_connect">Verbinden</button></div>
+      <div class="seg" role="radiogroup" aria-label="Wie soll Claude denken?" id="model"><i class="seg-on" aria-hidden="true"></i><button role="radio" data-model="sonnet"><b>Schnell</b><small>Sonnet</small></button><button role="radio" data-model="opus"><b>Schlau</b><small>Opus, etwas langsamer</small></button></div>
+    </section>
+    <section>
+      <h3>Dein PC</h3>
+      <div class="row"><div><b id="l-control">Ohne Nachfragen steuern</b><small id="d-control">Jarvis darf Maus und Tastatur benutzen, ohne dich vorher zu fragen.</small></div><button class="sw" role="switch" data-set="control_always" aria-labelledby="l-control" aria-describedby="d-control"></button></div>
+      <div class="row"><div><b id="l-auto">Mit Windows starten</b><small id="d-auto">Jarvis ist sofort da, wenn der PC an ist.</small></div><button class="sw" role="switch" data-set="autostart" aria-labelledby="l-auto" aria-describedby="d-auto"></button></div>
+      <div class="row"><div><b id="l-upd">Von selbst aktualisieren</b><small id="d-upd">Neue Versionen kommen automatisch.</small></div><button class="sw" role="switch" data-set="updates" aria-labelledby="l-upd" aria-describedby="d-upd"></button></div>
+      <div class="pair"><button class="btn" data-do="update_now">Jetzt nach Updates schauen</button><button class="btn danger" id="quit">Jarvis beenden</button></div>
+      <p class="ver" id="version"></p>
+    </section>
+  </div>
+</aside>
+<div id="toast" role="alert"></div>
+<div id="fly" aria-hidden="true"></div>
+</body>
+</html>

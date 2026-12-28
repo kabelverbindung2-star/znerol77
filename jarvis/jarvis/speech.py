@@ -1,8 +1,10 @@
 """Zuhören und Sprechen. Läuft komplett auf diesem PC, kein Ton geht ins Internet."""
+import collections
 import queue
 import re
 import threading
 import time
+from pathlib import Path
 
 import numpy as np
 import sherpa_onnx
@@ -10,6 +12,7 @@ import sherpa_onnx
 from . import models
 
 RATE = 16000
+PATIENCE = 5
 # So schreibt die Spracherkennung "Jarvis": Javis, Yavis, Chavis, Travis, Dervis, Graves, Charis, Hayabis ...
 GREETING = r"(?:(?:hey|hei|hi|hai|high|heid|halt|hallo|ok|okay)\W+)?"
 WAKE = re.compile(r"^\W*" + GREETING + r"(?:(?:ha)?(?:d?sch|t?sch|schl|sh|dj|ch|th|tr|gr|gl|kl|cl|d|g|j|t|y)[ae]r?"
@@ -52,9 +55,22 @@ def speakable(text: str) -> str:
     return re.sub(r"\s+", " ", text).strip()
 
 
+# Dieser Satz steht unhörbar vor jedem Befehl. Er stellt die Erkennung auf Deutsch und auf Befehle ein: Ohne ihn wird
+# aus „Schließ das Fenster“ leicht „Please the scenes“, weil ihr bei zwei Sekunden Ton der Zusammenhang fehlt.
+LEAD = Path(__file__).with_name("vorsatz.npy")
+
+
+def trimmed(samples, top=0.3):
+    """Gleiche Lautstärke für jeden Satz, egal wie leise das Mikrofon ist."""
+    peak = float(np.abs(samples).max(initial=0))
+    return (samples * min(60.0, top / peak)).astype(np.float32) if peak > 1e-4 else samples
+
+
 class Recognizer:
     def __init__(self):
         p = models.ensure() / models.STT
+        self.lead = np.load(LEAD).astype(np.float32) / 32767
+        self.start = len(self.lead) / RATE - 0.3  # erst ab hier zählt der Text
         self.engine = sherpa_onnx.OfflineRecognizer.from_transducer(
             encoder=str(p / "encoder.int8.onnx"), decoder=str(p / "decoder.int8.onnx"),
             joiner=str(p / "joiner.int8.onnx"), tokens=str(p / "tokens.txt"),
@@ -62,16 +78,18 @@ class Recognizer:
 
     def text(self, samples) -> str:
         stream = self.engine.create_stream()
-        stream.accept_waveform(RATE, samples)
+        stream.accept_waveform(RATE, np.concatenate([self.lead, trimmed(samples), np.zeros(RATE // 2, np.float32)]))
         self.engine.decode_stream(stream)
-        return stream.result.text.strip()
+        r = stream.result
+        text = "".join(t for t, at in zip(r.tokens, r.timestamps) if at >= self.start)
+        return text.strip().lstrip(".,!? ")
 
 
 def make_vad():
     cfg = sherpa_onnx.VadModelConfig()
     cfg.silero_vad.model = str(models.ensure() / "silero_vad.onnx")
     cfg.silero_vad.threshold = 0.5
-    cfg.silero_vad.min_silence_duration = 0.7
+    cfg.silero_vad.min_silence_duration = 0.6
     cfg.silero_vad.min_speech_duration = 0.25
     cfg.silero_vad.max_speech_duration = 20
     cfg.sample_rate = RATE
@@ -135,7 +153,7 @@ class Gain:
     """Macht leise Mikrofone lauter, damit die Spracherkennung etwas versteht."""
 
     def __init__(self):
-        self.peak = 0.3
+        self.peak = 0.02  # empfindlich anfangen: das erste „Jarvis“ darf nicht verloren gehen
 
     def __call__(self, chunk):
         loud = float(np.abs(chunk).max(initial=0))
@@ -143,7 +161,7 @@ class Gain:
         if loud > self.peak:
             self.peak = loud
         elif loud > 0.002:
-            self.peak = max(0.02, self.peak * 0.97, loud)
+            self.peak = max(0.02, self.peak * 0.995, loud)  # langsam, sonst wird die Pause nach dem Satz laut
         return np.clip(chunk * min(15.0, max(1.0, 0.3 / self.peak)), -1, 1).astype(np.float32)
 
 
@@ -195,9 +213,10 @@ class Listener(threading.Thread):
         with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback,
                             device=devices.get(self.device)):
             quiet_since = time.monotonic()
+            past, heard = collections.deque(maxlen=RATE * 24 // 512), 0  # Ton der letzten 24 Sekunden, unverändert
             self.state = "ok"
             while not self.changed.is_set():
-                chunk = chunks.get(timeout=5)  # kein Ton mehr: Mikrofon wurde abgezogen
+                chunk = chunks.get(timeout=PATIENCE)  # kein Ton mehr: Mikrofon wurde abgezogen
                 peak = float(np.abs(chunk).max(initial=0))
                 self.level = max(peak, self.level * 0.9)
                 if peak > 0.0005:
@@ -206,12 +225,19 @@ class Listener(threading.Thread):
                 self.state = "stumm" if time.monotonic() - quiet_since > 6 else "ok"
                 if not self.enabled.is_set() or self.muted():
                     vad.reset()
-                    self.talking = False
+                    past.clear()
+                    heard, self.talking = 0, False
                     continue
                 vad.accept_waveform(gain(chunk))
+                past.append(chunk)
+                heard += len(chunk)
                 self.talking = vad.is_speech_detected()
                 while not vad.empty():
-                    samples = np.array(vad.front.samples, dtype=np.float32)
+                    start, length = vad.front.start, len(vad.front.samples)
                     vad.pop()
+                    # Der Pausenfinder schneidet den ersten Laut gern ab. Deshalb etwas früher und aus dem Original.
+                    sound, first = np.concatenate(past), heard - len(past) * 512
+                    begin = max(0, start - first - RATE * 3 // 10)
+                    samples = sound[begin:start - first + length + RATE // 10]
                     if text := recognizer.text(samples):
                         self.on_text(text)
