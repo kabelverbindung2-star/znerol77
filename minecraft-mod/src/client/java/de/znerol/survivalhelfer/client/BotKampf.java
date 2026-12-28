@@ -571,6 +571,12 @@ final class BotKampf {
 
 	/** So viele Blöcke springt er im Kampf hinunter: einem Schützen direkt unter ihm auf den Kopf, solange er genug Leben hat. */
 	private static int sprungTiefe(LocalPlayer p, Entity ziel, double d) {
+		// Zombie, Spinne und Co. kommen von selbst herauf: ohne gute Rüstung oben stehen bleiben und von dort zuhauen, nicht Stufe für Stufe
+		// in die Gruppe hinunterspringen
+		if (ziel instanceof net.minecraft.world.entity.monster.Enemy && !HolBot.schiesst(ziel) && p.getArmorValue() < 12 && !HolBot.jagtMonster()
+				&& p.level().dimension() == net.minecraft.world.level.Level.OVERWORLD && !Lage.gefangen(p)) {
+			return 2; // eine Stufe
+		}
 		if (HolBot.ueberGrube(p)) {
 			return 2; // da unten warten mehrere: höchstens eine Stufe
 		}

@@ -1575,6 +1575,11 @@ final class HolBot {
 		fensterDanach(mc);
 	}
 
+	/** Ist Monsterjagd der Auftrag? Dann geht er zu ihnen hin, statt zu warten. */
+	static boolean jagtMonster() {
+		return monsterJagd;
+	}
+
 	/** Läuft er gerade vor etwas weg? */
 	static boolean flieht() {
 		return phase == Phase.FLIEHEN || fluchtZiel != null;
