@@ -228,7 +228,7 @@ final class Griff {
 			var form = p.level().getBlockState(b).getShape(p.level(), b);
 			wo = wo.lerp(form.isEmpty() ? Vec3.atCenterOf(b) : form.bounds().getCenter().add(b.getX(), b.getY(), b.getZ()), 0.15);
 		}
-		Mensch.schauen(p, wo, 22F);
+		boolean drauf = Mensch.schauen(p, wo, 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
 		if (h != null && h.getBlockPos().equals(b) && (d == null || h.getDirection() == d)) {
 			HolBot.gesetztUm = System.currentTimeMillis();
@@ -236,6 +236,15 @@ final class Griff {
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = Mensch.ticks(5, 10);
 			return GEKLICKT;
+		}
+		if (drauf && h != null && !h.getBlockPos().equals(b)) {
+			// Er steht im Farn oder hohes Gras ist davor: wegschlagen
+			var s = p.level().getBlockState(h.getBlockPos());
+			if (s.canBeReplaced() && s.getFluidState().isEmpty() && s.getDestroySpeed(p.level(), h.getBlockPos()) == 0) {
+				mc.gameMode.startDestroyBlock(h.getBlockPos(), h.getDirection());
+				p.swing(InteractionHand.MAIN_HAND);
+				pause = Mensch.ticks(3, 6);
+			}
 		}
 		return LAEUFT;
 	}

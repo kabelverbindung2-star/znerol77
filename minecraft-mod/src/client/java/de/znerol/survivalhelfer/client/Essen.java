@@ -282,7 +282,9 @@ final class Essen {
 
 		@Override
 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
-			if (++ticks > 20 * 240 || !an && ziel == null && acker == null && liegt == 0 && hat(p) + weizen(p) / 3 >= 12) {
+			int hat = hat(p) + weizen(p) / 3;
+			boolean satt = p.getFoodData().getFoodLevel() > 14; // satt und in Eile: ein paar Beeren reichen, mehr findet er unterwegs
+			if (++ticks > 20 * 240 || !an && ziel == null && acker == null && liegt == 0 && (hat >= 12 || Ziel.an && satt && (hat >= 6 || ticks > 20 * 30))) {
 				Reise.stopp(); // nur nebenbei für unterwegs: das reicht
 				return "";
 			}
@@ -346,6 +348,7 @@ final class Essen {
 			if (s.is(Blocks.SWEET_BERRY_BUSH)) {
 				if (Griff.klicken(mc, p, ziel, null, null) == Griff.GEHT_NICHT) {
 					LASSEN.add(ziel);
+					ziel = null; // sonst bleibt er davor stehen
 				}
 				return null;
 			}
