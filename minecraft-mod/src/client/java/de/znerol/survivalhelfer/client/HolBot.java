@@ -2882,7 +2882,7 @@ final class HolBot {
 	/** Fehlt noch Eisen, obwohl die Öfen voll sind, und ist er schon unten? Dann gräbt er weiter, solange es schmilzt. */
 	static boolean nebenherGraben(Minecraft mc, LocalPlayer p) {
 		if (!fortschritt || !Ziel.an && !Durchspielen.an || Haus.an || Stash.an || !unterErde(p) || p.getHealth() < 12 || stufe(p, "_pickaxe") < 2
-				|| p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || gesperrt(mc, EISEN_HOLEN) || steinpickenNoetig(p)) {
+				|| p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || gesperrt(mc, EISEN_HOLEN) || steinpickenNoetig(p) && !eisenpickeHaelt(p, 90)) {
 			return false;
 		}
 		if (!p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))) {
@@ -2897,6 +2897,11 @@ final class HolBot {
 			}
 		}
 		return false;
+	}
+
+	/** Eine Spitzhacke (mindestens Eisen), die noch so viele Blöcke aushält: für die Minute am Ofen braucht er keine neue aus Stein. */
+	private static boolean eisenpickeHaelt(LocalPlayer p, int bloecke) {
+		return Werkbank.hat(p, s -> (s.is(Items.IRON_PICKAXE) || s.is(Items.DIAMOND_PICKAXE) || s.is(Items.NETHERITE_PICKAXE)) && s.getMaxDamage() - s.getDamageValue() >= bloecke);
 	}
 
 	/** Der Plan von "Immer besser werden": Werkzeug, Essen, Eisen, Diamanten, dann Vorräte. */
