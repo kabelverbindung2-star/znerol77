@@ -1754,6 +1754,9 @@ final class HolBot {
 		if (Reise.springt(mc, p)) {
 			return; // mitten im Sprung über eine Lücke
 		}
+		if (p.tickCount % 40 == 0) {
+			tiefeMerken(p, (ClientLevel) p.level());
+		}
 		merkeAngreifer(p);
 		grube(mc, p);
 		Entity monster = naechstesMonster(p, 16);
@@ -4323,6 +4326,9 @@ final class HolBot {
 			return true;
 		}
 		erzWo = "Höhle";
+		if (zurueckInTiefe(p, level)) {
+			return true;
+		}
 		// In einer Höhle, die noch nicht abgesucht ist: erst hier weiter, nicht für ein einzelnes Erz quer durch den Berg graben
 		boolean hoehleOffen = unterErde(p) && hoehlenLeer < 14 && hoehlenErlaubt(p, level) && Hoehlen.geraeumig(level, p.blockPosition());
 		if (hoehlenPlan == null && zumGemerkten(p, level, hoehleOffen ? 35 : 90)) {
@@ -4406,6 +4412,7 @@ final class HolBot {
 		hoehlenLeer++;
 		if (ziel == null) {
 			if (unterErde(p)) {
+				tiefe = null; // hier unten ist alles abgesucht: nicht noch einmal herkommen
 				Durchspielen.hoehleLeer(Minecraft.getInstance(), p.blockPosition());
 			}
 			for (BlockPos w : HOEHLEN_WAR) {
@@ -4452,6 +4459,45 @@ final class HolBot {
 		Reise.nurLaufen();
 		grabenLaeuft = false;
 		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
+	/** Die tiefe Höhle, in der er zuletzt nach Erz gesucht hat und noch nicht fertig war. */
+	private static BlockPos tiefe;
+	private static ClientLevel tiefeWelt;
+	private static int tiefeMal;
+
+	private static void tiefeMerken(LocalPlayer p, ClientLevel level) {
+		if (art != Art.ERZ || !fortschritt || !"Eisenerz".equals(sammelName) || !p.onGround() || p.getBlockY() > grabHoehe + 26 || grabHoehe >= 40
+				|| level.dimension() != net.minecraft.world.level.Level.OVERWORLD || !unterErde(p) || !Hoehlen.geraeumig(level, p.blockPosition())) {
+			return;
+		}
+		tiefe = p.blockPosition();
+		tiefeWelt = level;
+		tiefeMal = 0;
+	}
+
+	/** Er war zwischendurch oben (Essen, Holz) und die Höhle von vorhin war noch nicht abgesucht: geradewegs zurück, nicht oben eine neue suchen. */
+	private static boolean zurueckInTiefe(LocalPlayer p, ClientLevel level) {
+		if (tiefe == null || !fortschritt || tiefeWelt != level || !"Eisenerz".equals(sammelName) || !hoehlenErlaubt(p, level) || !hoehlenBereit(p) || Reise.gemieden(tiefe)
+				|| p.getBlockY() < tiefe.getY() + 15 || Math.hypot(tiefe.getX() - p.getX(), tiefe.getZ() - p.getZ()) > 130) {
+			return false;
+		}
+		if (++tiefeMal > 5) { // da kommt er nicht mehr hin
+			tiefe = null;
+			return false;
+		}
+		if (tiefeMal == 1) {
+			melden("Ich gehe zurück in die Höhle von vorhin. Da unten war ich noch nicht fertig.", false);
+			Herkunft.merken("Höhle auf Höhe " + tiefe.getY(), "Da war ich vorhin schon selbst und hatte noch nicht alles abgesucht.");
+		}
+		Reise.zu(tiefe, 3);
+		grabenLaeuft = false;
+		erkunden = true;
+		hoehlenLeer = 0;
+		hoehlenPlan = null;
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
