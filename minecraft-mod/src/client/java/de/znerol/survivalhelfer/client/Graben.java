@@ -431,6 +431,9 @@ final class Graben {
 		return true;
 	}
 
+	/** Wann er zuletzt nasse Löcher gestopft hat. */
+	private static final java.util.List<Integer> NASS = new java.util.ArrayList<>();
+
 	private static String beginneZubauen(BlockPos pos) {
 		if (zellen.contains(pos) && !GESTOPFT.add(pos.immutable())) {
 			nachgelaufen++;
@@ -438,6 +441,18 @@ final class Graben {
 		}
 		if (++zubauVersuche > 6) {
 			return drehen("Hier fließt immer wieder etwas nach.");
+		}
+		// Fünf nasse Löcher in einer halben Minute: Hier liegt ein ganzer See hinter dem Stein. Weg da, statt eins nach dem anderen zu stopfen
+		LocalPlayer ich = Minecraft.getInstance().player;
+		if (ich != null && ich.level().getFluidState(pos).is(net.minecraft.tags.FluidTags.WATER)) {
+			int jetzt = ich.tickCount;
+			NASS.removeIf(z -> z > jetzt || jetzt - z > 20 * 30);
+			NASS.add(jetzt);
+			if (NASS.size() >= 5) {
+				NASS.clear();
+				GESTOPFT.clear();
+				return "Hier ist alles voll Wasser.";
+			}
 		}
 		zubauOrt = pos.immutable();
 		nurHoehle = false;
