@@ -1897,8 +1897,8 @@ final class HolBot {
 			} else {
 				Boolean r = Ofen.tick(mc, p);
 				if (Boolean.TRUE.equals(r)) {
-					fertig(mc, Ofen.geschmolzen() > 0 ? "Fertig: " + Ofen.geschmolzen() + " Sachen im Ofen geschmolzen."
-							: "Fertig: Es gab nichts zu schmelzen.");
+					fertig(mc, Ofen.nebenher ? "Die Öfen laufen. Ich grabe so lange weiter."
+							: Ofen.geschmolzen() > 0 ? "Fertig: " + Ofen.geschmolzen() + " Sachen im Ofen geschmolzen." : "Fertig: Es gab nichts zu schmelzen.");
 				} else if (r != null) {
 					stoppen(mc, "Gestoppt: " + Ofen.fehler());
 				}
