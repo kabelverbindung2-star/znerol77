@@ -236,9 +236,17 @@ final class BotKampf {
 		return true;
 	}
 
+	private static int tickUm = -1;
+
+	/** Hat er in diesem Tick gekämpft? (Dann passt der Weg, der noch auf ihn wartet, nicht auf seine Schritte auf.) */
+	static boolean gerade(LocalPlayer p) {
+		return tickUm == p.tickCount;
+	}
+
 	/** Ein Tick Kampf gegen {@code ziel}. */
 	static void tick(Minecraft mc, LocalPlayer p, Entity ziel) {
 		benutzt = true;
+		tickUm = p.tickCount;
 		gesperrt = true;
 		boolean aura = aura(ziel);
 		if (aura && ziel instanceof net.minecraft.world.entity.monster.Enemy) {

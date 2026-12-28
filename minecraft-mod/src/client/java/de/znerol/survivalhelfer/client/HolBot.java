@@ -1467,7 +1467,8 @@ final class HolBot {
 		if (!aktiv || p == null || uebernahme > 0 || Math.abs(p.tickCount - springtHinein) < 5 || !p.onGround() || p.isInWater() || p.getAbilities().flying || Stellung.rennt(p) && !Reise.unterwegs()) {
 			return;
 		}
-		if (Reise.unterwegs()) {
+		boolean kampf = BotKampf.gerade(p);
+		if (Reise.unterwegs() && !kampf) {
 			// Der Weg passt selbst auf. Nur wenn er an der Kante steht und noch überlegt, hält er sich fest
 			if (!mc.options.keyUp.isDown() && !mc.options.keyJump.isDown() && !mc.options.keyShift.isDown() && !Reise.brueckt(p) && haengtUeber(p)) {
 				kante = true;
@@ -1487,15 +1488,22 @@ final class HolBot {
 		}
 		// Steht er schleichend an der Kante, ist er nicht schnell: dann zählt, wohin die Tasten ihn schieben.
 		// Sonst ließe er das Schleichen los und fiele im nächsten Tick hinunter
-		if (v.lengthSqr() <= 0.004) {
+		// Im Kampf zählen die Tasten immer: Wer sich auf einer schmalen Brücke mit gedrücktem W umdreht, läuft seitlich hinunter
+		Vec3 schub = Vec3.ZERO;
+		if (v.lengthSqr() <= 0.004 || kampf) {
 			int vor = (mc.options.keyUp.isDown() ? 1 : 0) - (mc.options.keyDown.isDown() ? 1 : 0);
 			int links = (mc.options.keyLeft.isDown() ? 1 : 0) - (mc.options.keyRight.isDown() ? 1 : 0);
 			if (vor != 0 || links != 0) {
 				Vec3 r = Vec3.directionFromRotation(0, p.getYRot());
-				v = r.scale(vor).add(new Vec3(r.z, 0, -r.x).scale(links));
+				schub = r.scale(vor).add(new Vec3(r.z, 0, -r.x).scale(links));
+			}
+			if (v.lengthSqr() <= 0.004) {
+				v = schub;
 			}
 		}
-		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize()) || haengtUeber(p)) {
+		// Einem Schützen darf er im Kampf absichtlich hinterherspringen (höchstens fünf Blöcke)
+		int tief = kampf ? 5 : 4;
+		if (v.lengthSqr() > 0.004 && abgrund(p, v.normalize(), tief) || kampf && schub.lengthSqr() > 0.004 && abgrund(p, schub.normalize(), tief) || haengtUeber(p)) {
 			kante = true;
 			mc.options.keyShift.setDown(true);
 			mc.options.keySprint.setDown(false);
