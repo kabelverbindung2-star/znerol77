@@ -375,6 +375,8 @@ final class Ofen {
 					p.closeContainer();
 				}
 				stufe = Stufe.MITNEHMEN;
+				holt = schonGeholt = null;
+				imWegTicks = 0;
 				ofen = null;
 				ticks = 0;
 				pause = Mensch.ticks(3, 8);
@@ -395,7 +397,19 @@ final class Ofen {
 		return null;
 	}
 
+	/** Zu diesem Ofen läuft er gerade ein Stück, um ihn abzubauen. */
+	private static BlockPos holt, schonGeholt;
+	private static int imWegTicks;
+
 	private static Boolean mitnehmen(Minecraft mc, LocalPlayer p) {
+		if (holt != null) { // von da sah er ihn nicht: ein Stück näher heran
+			if (SEINE.contains(holt) && p.level().getBlockState(holt).is(Blocks.FURNACE) && ticks < 20 * 30 && Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
+				return null;
+			}
+			Reise.stopp();
+			HolBot.tastenLos(mc);
+			holt = null;
+		}
 		SEINE.removeIf(b -> !b.closerThan(p.blockPosition(), 8) || !p.level().getBlockState(b).is(Blocks.FURNACE));
 		KENNT.removeIf(b -> !nochDa(p, b));
 		BlockPos b = SEINE.stream().min(java.util.Comparator.comparingDouble(x -> x.distSqr(p.blockPosition()))).orElse(null);
@@ -413,7 +427,17 @@ final class Ofen {
 			return null;
 		}
 		HolBot.tastenLos(mc);
-		if (Sicht.abbauen(mc, p, b, 20F) == Sicht.NICHT_ZU_SEHEN) {
+		int r = Sicht.abbauen(mc, p, b, 20F);
+		imWegTicks = r == Sicht.IM_WEG ? imWegTicks + 1 : 0;
+		if (imWegTicks > 6 && !b.equals(schonGeholt)) {
+			imWegTicks = 0;
+			Sicht.loslassen(mc);
+			holt = schonGeholt = b;
+			Reise.zu(b, 1.6);
+			return null;
+		}
+		if (r == Sicht.NICHT_ZU_SEHEN || imWegTicks > 20) {
+			imWegTicks = 0;
 			SEINE.remove(b); // dann bleibt er stehen, kostet nur acht Steine
 		}
 		return null;
@@ -540,7 +564,7 @@ final class Ofen {
 				// Gleichmäßig auf die noch leeren Öfen verteilen
 				int leer = 1;
 				for (Map.Entry<BlockPos, Integer> e : OEFEN.entrySet()) {
-					leer += e.getValue() == 0 && !e.getKey().equals(ofen) ? 1 : 0;
+					leer += e.getValue() <= p.tickCount + 60 && !e.getKey().equals(ofen) ? 1 : 0; // auch die, die gerade fertig sind
 				}
 				int n = (sachen(p) + leer - 1) / leer;
 				if (menu.getSlot(q).getItem().is(Items.RAW_IRON) && eisenRest < Integer.MAX_VALUE) {
