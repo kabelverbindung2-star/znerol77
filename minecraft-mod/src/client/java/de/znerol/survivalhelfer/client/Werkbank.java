@@ -489,6 +489,7 @@ final class Werkbank {
 				return null;
 			}
 			stufe = Stufe.NEHMEN;
+			ohneErgebnisUm = p.tickCount;
 			pause = takt(3, 6);
 			ticks = Math.min(ticks, 20 * 60);
 			return null;
@@ -533,6 +534,7 @@ final class Werkbank {
 
 	/** Ergebnis ist genommen: So viele Ticks wartet er noch, bis das Raster leer ist. */
 	private static int genommen;
+	private static int ohneErgebnisUm = -100000;
 
 	private static Boolean nehmen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		CraftPlan.Schritt s = schritte.get(index);
@@ -571,6 +573,19 @@ final class Werkbank {
 		}
 		if (ticks > 20 * 65) {
 			return fertig(mc, false, "Im Raster kam kein " + name(s) + " heraus.");
+		}
+		if (p.tickCount < ohneErgebnisUm || p.tickCount - ohneErgebnisUm > 200) {
+			ohneErgebnisUm = p.tickCount;
+		} else if (p.tickCount - ohneErgebnisUm > 80) {
+			// Vier Sekunden kein Ergebnis: Der Server sieht das Raster anders als er. Fenster zu und noch einmal, statt eine Minute zu warten
+			ohneErgebnisUm = -100000;
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("WERKBANK kein Ergebnis fuer {}: Fenster zu und nochmal", name(s));
+			}
+			p.closeContainer();
+			stufe = Stufe.START;
+			pause = takt(10, 20);
+			return null;
 		}
 		pause = 2; // Ergebnis kommt vom Server ein paar Ticks später
 		return null;
@@ -670,6 +685,7 @@ final class Werkbank {
 			stufe = Stufe.LEEREN;
 			pause = takt(4, 9);
 			wiederbenutzt = false;
+			geklicktUm = -100000;
 			return null;
 		}
 		if (wiederbenutzt && ticks > 20 * 8) { // an die alte kommt er doch nicht heran: neu hinstellen
@@ -696,12 +712,28 @@ final class Werkbank {
 		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().equals(tisch)) {
+		if (drauf && h != null && h.getBlockPos().equals(tisch) && darfKlicken(mc, p)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = takt(5, 10);
 		}
 		return null;
+	}
+
+	static int geklicktUm = -100000;
+
+	/**
+	 * Nach dem Rechtsklick auf Werkbank oder Ofen erst auf das Fenster warten. Bei Lag kommt es eine halbe Sekunde später: Wer so lange
+	 * weiterklickt, öffnet es drei- oder viermal hintereinander, und was er im ersten hineinlegt, zählt beim Server nicht.
+	 */
+	static boolean darfKlicken(Minecraft mc, LocalPlayer p) {
+		var info = mc.getConnection() == null ? null : mc.getConnection().getPlayerInfo(p.getUUID());
+		int warten = Math.clamp(info == null ? 0 : info.getLatency() / 50 + 15, 30, 80);
+		if (p.tickCount >= geklicktUm && p.tickCount - geklicktUm < warten) {
+			return false;
+		}
+		geklicktUm = p.tickCount;
+		return true;
 	}
 
 	/** Ein Block in Reichweite, auf den man die Werkbank stellen kann (nicht da, wo man selbst steht). */

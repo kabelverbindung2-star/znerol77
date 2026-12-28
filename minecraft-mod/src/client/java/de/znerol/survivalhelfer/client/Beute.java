@@ -180,7 +180,7 @@ final class Beute extends Durchspielen.Basis {
 		HolBot.tastenLos(mc);
 		boolean drauf = Mensch.schauen(p, punkt, 22F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().equals(ort)) {
+		if (drauf && h != null && h.getBlockPos().equals(ort) && Werkbank.darfKlicken(mc, p)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = Mensch.ticks(8, 14);

@@ -402,6 +402,7 @@ final class Ofen {
 				KENNT.add(ofen);
 			}
 			stufe = Stufe.LEGEN;
+			Werkbank.geklicktUm = -100000;
 			pause = Mensch.ticks(4, 9);
 			ticks = 0;
 			return null;
@@ -444,7 +445,7 @@ final class Ofen {
 		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
-		if (drauf && h != null && h.getBlockPos().equals(ofen)) {
+		if (drauf && h != null && h.getBlockPos().equals(ofen) && Werkbank.darfKlicken(mc, p)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
 			pause = Mensch.ticks(5, 10);
