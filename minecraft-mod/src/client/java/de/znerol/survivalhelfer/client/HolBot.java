@@ -2337,7 +2337,7 @@ final class HolBot {
 					kaempfen(mc, p, monster);
 					return;
 				}
-				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch.");
+				turmStarten(mc, p, platzNachOben(p, 4) ? 4 : 3, "Weglaufen hilft nicht, ich baue mich hoch."); // auf drei Blöcken trifft ihn einer, der gerade springt
 				return;
 			}
 			fliehen(mc, p, monster);
@@ -6507,7 +6507,7 @@ final class HolBot {
 			return true;
 		}
 		mc.options.keyUse.setDown(false);
-		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY == 3 && ziel.distanceTo(p) < 5 && p.getHealth() >= 14 && unten <= 2) {
+		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 5 && p.getHealth() >= 14 && unten <= 2) {
 			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
 			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter
 			oben(p, "geht einen Block tiefer", ChatFormatting.AQUA);
