@@ -432,7 +432,15 @@ final class BotKampf {
 		Vec3 auge = p.getEyePosition();
 		Vec3 punkt = new Vec3(Mth.clamp(auge.x, b.minX + 0.1, b.maxX - 0.1), b.maxY - 0.12, Mth.clamp(auge.z, b.minZ + 0.1, b.maxZ - 0.1));
 		boolean drauf = Mensch.schauen(p, punkt, 26F);
-		if (p.getAttackStrengthScale(0.5F) < 0.95F || auge.distanceTo(punkt) > p.entityInteractionRange() || !drauf) {
+		// An den Rand (geduckt, da fällt er nicht): aus der Mitte verdeckt der eigene Turm die, die direkt daneben stehen
+		Vec3 mitte = Vec3.atBottomCenterOf(p.blockPosition()), hin = new Vec3(ziel.getX() - mitte.x, 0, ziel.getZ() - mitte.z);
+		if (p.onGround() && hin.length() > 0.3 && hin.length() < 2.4) {
+			double k = 0.38 / Math.max(Math.abs(hin.x), Math.abs(hin.z));
+			Mensch.halten(mc, p, new Vec3(mitte.x + hin.x * k, p.getY(), mitte.z + hin.z * k));
+		}
+		boolean frei = p.level().clip(new net.minecraft.world.level.ClipContext(auge, punkt, net.minecraft.world.level.ClipContext.Block.COLLIDER,
+				net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() == net.minecraft.world.phys.HitResult.Type.MISS;
+		if (p.getAttackStrengthScale(0.5F) < 0.95F || auge.distanceTo(punkt) > p.entityInteractionRange() || !drauf || !frei) {
 			klickWarten = -1;
 			return;
 		}
