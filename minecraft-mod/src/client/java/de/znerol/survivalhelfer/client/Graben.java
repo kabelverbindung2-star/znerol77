@@ -301,7 +301,7 @@ final class Graben {
 		}
 		// Hingehen
 		Vec3 ziel = Vec3.atBottomCenterOf(naechster);
-		if (hier == null || hier.distanceToSqr(p.position()) > 0.01) {
+		if (hier == null || hier.subtract(p.position()).horizontalDistanceSqr() > 0.01) { // auf der Stelle hüpfen zählt nicht als Weg
 			hier = p.position();
 			stehtTicks = 0;
 		} else if (++stehtTicks > 30) {

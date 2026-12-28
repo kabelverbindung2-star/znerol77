@@ -4921,6 +4921,7 @@ final class HolBot {
 				kaempfen(mc, p, c);
 				return true;
 			}
+			richtung = freieFlucht(p, richtung);
 			oben(p, "Creeper! Weg hier", ChatFormatting.RED);
 			Sicht.loslassen(mc);
 			mc.options.keyUse.setDown(false);
@@ -4932,6 +4933,22 @@ final class HolBot {
 		oben(p, "kämpft gegen Creeper", ChatFormatting.RED);
 		kaempfen(mc, p, c);
 		return true;
+	}
+
+	/** Ist in dieser Richtung gleich eine Wand, läuft er schräg daran vorbei, statt davor zu hüpfen, bis der Creeper da ist. */
+	private static Vec3 freieFlucht(LocalPlayer p, Vec3 richtung) {
+		var k = p.getBoundingBox().deflate(0.02);
+		boolean kopfFrei = p.level().noCollision(p, k.move(0, 1, 0));
+		for (int grad : new int[] {0, 45, -45, 75, -75}) {
+			Vec3 r = richtung.yRot((float) Math.toRadians(grad)), weit = r.normalize().scale(0.7);
+			if (p.level().noCollision(p, k.move(weit)) || kopfFrei && p.level().noCollision(p, k.move(weit.x, 1.02, weit.z))) {
+				Vec3 s = grad == 0 ? r : sichereFlucht(p, r);
+				if (s != null) {
+					return s;
+				}
+			}
+		}
+		return richtung;
 	}
 
 	/** Steht er mit einem Stück vom Körper im Feuer? */
