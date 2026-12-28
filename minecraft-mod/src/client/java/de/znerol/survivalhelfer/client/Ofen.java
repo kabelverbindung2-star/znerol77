@@ -453,6 +453,8 @@ final class Ofen {
 
 	/** So oft ist er schon näher herangegangen, weil er den Ofen nicht sehen konnte. */
 	private static int verdecktZahl;
+	/** So lange zielt er schon auf den Ofen, trifft aber einen Block davor. */
+	private static int davor;
 
 	private static Boolean oeffnen(Minecraft mc, LocalPlayer p) {
 		if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
@@ -479,11 +481,12 @@ final class Ofen {
 		}
 		// Weggegangen (Kampf, oder du hast ihn bewegt): mit dem richtigen Wegfinder zurück
 		boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) <= p.blockInteractionRange() - 0.3;
-		boolean verdeckt = nah && ticks > 15 && ticks < 20 * 30 && !Sicht.sichtbar(p.level(), p, ofen); // steht z. B. eine Etage höher um die Ecke
+		boolean verdeckt = nah && ticks < 20 * 30 && (ticks > 15 && !Sicht.sichtbar(p.level(), p, ofen) || davor > 12); // steht z. B. eine Etage höher um die Ecke
 		if (laufend || verdeckt || !nah && (p.getEyePosition().distanceTo(Vec3.atCenterOf(ofen)) > 6 || !Sicht.sichtbar(p.level(), p, ofen)
 				|| ticks > 40 && ticks < 20 * 30)) { // steht vor einem Absatz: geradeaus geht es nicht
 			if (!laufend || !Reise.unterwegs()) {
 				laufend = true;
+				davor = 0;
 				verdecktZahl += verdeckt ? 1 : 0;
 				Reise.zu(ofen, verdeckt ? 1.6 : 3);
 			}
@@ -506,6 +509,7 @@ final class Ofen {
 		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
+		davor = drauf && h != null && !h.getBlockPos().equals(ofen) ? davor + 1 : 0;
 		if (drauf && (h == null || !h.getBlockPos().equals(ofen)) && ticks % 30 == 29) {
 			punkt = null; // knapp vorbei (er wurde verschoben): neu zielen
 		}
