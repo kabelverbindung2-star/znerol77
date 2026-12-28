@@ -15,6 +15,7 @@ DEFAULTS = {
     "modell": "sonnet",        # Claude-Modell: sonnet (schnell) oder opus (stärker)
     "stimme": True,            # Antworten vorlesen
     "mikrofon": True,          # beim Start zuhören
+    "updates": True,           # neue Versionen von selbst holen
     "sprechtempo": 1.05,
     "nachfrage_sekunden": 8,   # so lange braucht es nach einer Antwort kein "Jarvis"
 }

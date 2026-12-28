@@ -18,13 +18,14 @@ jobs:
     env:
       JARVIS_CI: '1'
       PYTHONUTF8: '1'
+      JARVIS_ZIEL: C:\JarvisTest
     steps:
       - uses: actions/checkout@v4
       - name: Installation wie beim Nutzer
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
       - name: Tests
         run: |
-          .venv\Scripts\python.exe -m pip install --quiet pytest glfw
-          .venv\Scripts\python.exe -m pytest -q tests
+          C:\JarvisTest\.venv\Scripts\python.exe -m pip install --quiet pytest glfw
+          C:\JarvisTest\.venv\Scripts\python.exe -m pytest -q tests
       - name: Echter Test auf dem Windows-Desktop
-        run: .venv\Scripts\python.exe -m tests.windows_check
+        run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.windows_check

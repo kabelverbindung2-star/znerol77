@@ -2,12 +2,13 @@
 import math
 import queue
 import re
+import subprocess
 import sys
 import threading
 import time
 import tkinter as tk
 
-from . import background, brain, config, desktop, hotkey
+from . import background, brain, config, desktop, hotkey, update
 from .brain import Brain, BrainError
 from .mcp_server import serve
 from .minecraft import Minecraft, MinecraftError, spoken
@@ -48,7 +49,10 @@ class App:
         self.greet = hidden
         if hidden and self.tray:
             self.hide()
+        self.timers = 0
+        self.root.after(30_000, update.confirm)  # 30 Sekunden ohne Absturz: Update ist gut
         threading.Thread(target=self._check_claude, daemon=True).start()
+        threading.Thread(target=self._update_loop, daemon=True).start()
         self._tick()
 
     # ---------- Fenster ----------
@@ -81,6 +85,7 @@ class App:
         options.pack(fill="x", pady=(8, 0))
         self._check(options, "Vorlesen", self.cfg["stimme"], self.set_voice)
         self._check(options, "Mit Windows starten", config.autostart(), config.autostart)
+        self._check(options, "Updates", self.cfg["updates"], self.set_updates)
         tk.Label(options, text="Strg+Alt+J", bg=BG, fg=DIM, font=("Segoe UI", 9)).pack(side="right")
         self.question = tk.Frame(r, bg="#3a2018", padx=12, pady=10)
         self.q_text = tk.Label(self.question, bg="#3a2018", fg="white", font=("Segoe UI", 11, "bold"),
@@ -129,6 +134,44 @@ class App:
     def mic_on(self):
         return bool(self.listener and self.listener.enabled.is_set())
 
+    # ---------- Updates ----------
+    def _update_loop(self):
+        time.sleep(60)
+        while True:
+            if self.cfg["updates"]:
+                try:
+                    self.fetch_update()
+                except Exception as e:  # kein Internet o. Ä.: beim nächsten Mal
+                    print("Update:", e)
+            time.sleep(1800)
+
+    def fetch_update(self) -> bool:
+        """Lädt eine neue Version und plant den Neustart. False = schon aktuell."""
+        if not update.possible():
+            return False
+        sha = update.latest()
+        if not sha:
+            return False
+        update.download(sha)
+        self.show("Neue Version geladen. Ich starte gleich neu.")
+        self.ui.put(self._restart_when_idle)
+        return True
+
+    def _restart_when_idle(self):
+        """Nie mitten in einem Auftrag, Gespräch, Timer oder Minecraft-Auftrag neu starten."""
+        speaking = self.voice and self.voice.speaking.is_set()
+        if (self.busy or self.pending or speaking or self.timers or self.box.game.watching.is_set()
+                or time.monotonic() < self.follow_until or self.entry.get()):
+            self.root.after(3000, self._restart_when_idle)
+            return
+        args = [sys.executable, str(update.ROOT / "start.pyw"), "--neustart", "--aktualisiert"]
+        subprocess.Popen(args + (["--versteckt"] if self.hidden else []), cwd=update.ROOT)
+        self.quit()
+
+    def set_updates(self, on):
+        self.cfg["updates"] = on
+        config.save(self.cfg)
+
     # ---------- Claude-Konto ----------
     def _check_claude(self):
         ok = brain.connected()
@@ -166,8 +209,10 @@ class App:
         text = f"Ich soll dich erinnern: {about}." if about else "Dein Timer ist abgelaufen."
 
         def ring():
+            self.timers -= 1
             self.root.bell()
             self.announce(text)
+        self.timers += 1
         self.ui.put(lambda: self.root.after(int(seconds * 1000), ring))
 
     def announce(self, text):
@@ -276,7 +321,9 @@ class App:
                 self.listener.enabled.set()
             self.listener.start()
             self.ui.put(self._mic_label)
-            if self.greet:
+            if "--aktualisiert" in sys.argv:
+                self.announce("Ich habe mich aktualisiert.")
+            elif self.greet:
                 self.say("Ich bin bereit.")
         except Exception as e:
             self.show(f"Sprache geht nicht, Tippen schon: {e}", "fehler")
@@ -339,6 +386,12 @@ class App:
                 continue
             self.box.new_task()
             try:
+                if re.fullmatch(r"(update|aktualisiere?) dich( jetzt)?|(gibt es|hast du|such nach|mach) (ein(em)? )?updates?",
+                                re.sub(r"[.!?,]", "", text).strip().lower()):
+                    if not self.fetch_update():
+                        self.show("Jarvis: Ich bin schon auf dem neuesten Stand.")
+                        self.say("Ich bin schon auf dem neuesten Stand.")
+                    continue
                 # Mitten im Gespräch gehört "ja, mach das" zu Claude, einfache Befehle gehen trotzdem direkt.
                 reply = self.minecraft(text) or quick(text, self.box.pc, self.timer) or self.brain.ask(text, config.notes())
                 if reply:
@@ -370,15 +423,8 @@ class App:
         self.closed = True  # _tick räumt das Fenster weg
 
 
-def main():
-    single = background.Single()
-    if not single.first:
-        return
+def main(single):
     desktop.init_dpi()
     root = tk.Tk()
     App(root, config.load(), speech="--ohne-sprache" not in sys.argv, hidden="--versteckt" in sys.argv, single=single)
     root.mainloop()
-
-
-if __name__ == "__main__":
-    main()

@@ -1,5 +1,6 @@
 """Unsichtbar laufen: Symbol neben der Uhr und nur ein Jarvis zur gleichen Zeit."""
 import sys
+import time
 
 WINDOWS = sys.platform == "win32"
 
@@ -7,7 +8,8 @@ WINDOWS = sys.platform == "win32"
 class Single:
     """Der erste Jarvis bleibt. Ein zweiter Start holt nur sein Fenster hervor."""
 
-    def __init__(self):
+    def __init__(self, wait=0):
+        """wait: beim Neustart so viele Sekunden warten, bis der alte Jarvis zu ist."""
         self.first = True
         if WINDOWS:
             import ctypes
@@ -17,8 +19,15 @@ class Single:
             self.k.CreateEventW.argtypes = [w.LPVOID, w.BOOL, w.BOOL, w.LPCWSTR]
             self.k.SetEvent.argtypes = [w.HANDLE]
             self.k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
-            self.event = self.k.CreateEventW(None, False, False, "Local\\JarvisZeigen")
-            self.first = ctypes.get_last_error() != 183
+            self.k.CloseHandle.argtypes = [w.HANDLE]
+            end = time.monotonic() + wait
+            while True:
+                self.event = self.k.CreateEventW(None, False, False, "Local\\JarvisZeigen")
+                self.first = ctypes.get_last_error() != 183
+                if self.first or time.monotonic() >= end:
+                    break
+                self.k.CloseHandle(self.event)
+                time.sleep(0.3)
             if not self.first:
                 self.k.SetEvent(self.event)
 

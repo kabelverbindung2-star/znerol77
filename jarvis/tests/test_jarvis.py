@@ -5,7 +5,7 @@ import urllib.request
 
 import pytest
 
-from jarvis import brain, config, desktop, youtube
+from jarvis import brain, config, desktop, update, youtube
 from jarvis.elements import Element
 from jarvis.mcp_server import serve
 from jarvis.minecraft import Minecraft, MinecraftError, clean, spoken
@@ -274,6 +274,64 @@ def test_connected(monkeypatch, status, ok):
     monkeypatch.setattr(brain, "find_claude", lambda: "claude")
     monkeypatch.setattr(brain.subprocess, "run", lambda *a, **k: type("R", (), {"stdout": status})())
     assert brain.connected() is ok
+
+
+def fake_github(sha="neu", files=None, repo=update.REPO):
+    import io
+    import zipfile
+    files = {"start.pyw": "", "requirements.txt": "", "jarvis/app.py": "x = 1"} if files is None else files
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as z:
+        z.writestr("repo-neu/README.md", "anderes Projekt")
+        for name, text in files.items():
+            z.writestr("repo-neu/jarvis/" + name, text)
+    run = {"head_sha": sha, "conclusion": "success", "head_repository": {"full_name": repo}}
+    return lambda url: json.dumps({"workflow_runs": [run]}).encode() if "/runs" in url else buffer.getvalue()
+
+
+def test_update_download(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "ROOT", tmp_path)
+    assert update.latest(fake_github(repo="fremd/repo")) == ""
+    assert update.latest(fake_github()) == "neu"
+    update.download("neu", fake_github())
+    assert (tmp_path / "update-neu/version.txt").read_text() == "neu"
+    assert not (tmp_path / "update-neu/README.md").exists()
+    (tmp_path / "version.txt").write_text("neu")
+    assert update.latest(fake_github()) == ""
+
+
+@pytest.mark.parametrize("files", [{"start.pyw": ""}, {"start.pyw": "", "requirements.txt": "", "jarvis/app.py": "x ="}])
+def test_update_rejects_broken_download(tmp_path, monkeypatch, files):
+    monkeypatch.setattr(update, "ROOT", tmp_path)
+    with pytest.raises((ValueError, SyntaxError)):
+        update.download("neu", fake_github(files=files))
+    assert not list(tmp_path.iterdir())
+
+
+def test_update_apply_and_rollback(tmp_path):
+    import importlib.machinery
+    import importlib.util
+    import pathlib
+    import shutil
+    source = pathlib.Path(__file__).parent.parent / "start.pyw"
+    shutil.copy(source, tmp_path)
+    loader = importlib.machinery.SourceFileLoader("starter", str(tmp_path / "start.pyw"))
+    starter = importlib.util.module_from_spec(importlib.util.spec_from_loader("starter", loader))
+    loader.exec_module(starter)
+
+    def write(folder, version):
+        (folder / "jarvis").mkdir(parents=True)
+        (folder / "jarvis/app.py").write_text(version)
+        (folder / "version.txt").write_text(version)
+        (folder / "requirements.txt").write_text("")
+    write(tmp_path, "alt"), write(tmp_path / "update-neu", "neu")
+    starter.update()
+    assert (tmp_path / "jarvis/app.py").read_text() == "neu" and not (tmp_path / "update-neu").exists()
+    starter.update()  # zweiter Start ohne Bestätigung ist noch erlaubt
+    assert (tmp_path / "jarvis/app.py").read_text() == "neu"
+    starter.update()  # der dritte nimmt zurück
+    assert (tmp_path / "jarvis/app.py").read_text() == "alt"
+    assert (tmp_path / "update-kaputt.txt").read_text() == "neu" and not (tmp_path / "update-alt").exists()
 
 
 def test_quick_site_in_browser():

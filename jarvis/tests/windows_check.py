@@ -130,6 +130,48 @@ print("nach X sichtbar:", visible(), "läuft:", app.poll() is None)
 assert not visible() and app.poll() is None  # beweist auch das Symbol neben der Uhr
 subprocess.run(["taskkill", "/T", "/F", "/PID", str(app.pid)])
 
+# Update: gute Version wird eingespielt, kaputte zurückgenommen
+import os
+import shutil
+target = pathlib.Path(os.environ["JARVIS_ZIEL"])
+
+
+def stage(version, broken):
+    shutil.copytree(".", target / "update-neu", ignore=shutil.ignore_patterns("__pycache__", ".venv", ".pytest_cache"))
+    (target / "update-neu/version.txt").write_text(version)
+    if broken:
+        (target / "update-neu/jarvis/app.py").write_text("raise RuntimeError('kaputt')")
+
+
+def jarvis_pids():
+    out = d.run_powershell("(Get-CimInstance Win32_Process -Filter \"Name='pythonw.exe'\" | "
+                           "Where-Object CommandLine -match 'JarvisTest.start').ProcessId")
+    return [int(x) for x in out.split() if x.isdigit()]
+
+
+def stop_all():
+    for pid in jarvis_pids():
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], capture_output=True)
+    time.sleep(1)
+
+
+stage("gut", False)
+old_one = subprocess.Popen([pythonw, str(target / "start.pyw")], cwd=target)
+time.sleep(12)
+print("Update gut:", (target / "version.txt").read_text(), "läuft:", old_one.poll() is None)
+assert (target / "version.txt").read_text() == "gut" and old_one.poll() is None and visible()
+time.sleep(24)
+assert not (target / "update-alt").exists(), "Update wurde nicht bestätigt"
+stop_all()
+stage("kaputt", True)
+subprocess.Popen([pythonw, str(target / "start.pyw")], cwd=target)
+time.sleep(16)
+print("nach kaputtem Update:", (target / "version.txt").read_text(), "gesperrt:",
+      (target / "update-kaputt.txt").read_text(), "sichtbar:", visible())
+assert (target / "version.txt").read_text() == "gut" and visible()
+assert (target / "update-kaputt.txt").read_text() == "kaputt"
+stop_all()
+
 from jarvis import youtube
 try:
     videos = youtube.search("lustige Katzen")

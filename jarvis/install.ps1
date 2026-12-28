@@ -1,6 +1,19 @@
 # Richtet Jarvis ein. Nochmal starten repariert die Installation.
 $ErrorActionPreference = 'Stop'
-Set-Location $PSScriptRoot
+
+# Alten Jarvis beenden, sonst sind seine Dateien gesperrt
+Get-CimInstance Win32_Process -Filter "Name='pythonw.exe'" |
+    Where-Object { $_.CommandLine -match 'jarvis' -and $_.CommandLine -match 'start\.pyw|jarvis\.app' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+# Fester Platz, damit der Download-Ordner danach geloescht werden kann
+$ziel = if ($env:JARVIS_ZIEL) { $env:JARVIS_ZIEL } else { "$env:LOCALAPPDATA\Jarvis\programm" }
+if ($PSScriptRoot -ne $ziel) {
+    robocopy $PSScriptRoot $ziel /E /XD .venv __pycache__ update-neu update-alt /NFL /NDL /NJH /NJS /NP | Out-Null
+    if ($LASTEXITCODE -ge 8) { throw 'Jarvis konnte nicht kopiert werden.' }
+    Remove-Item "$ziel\update-neu", "$ziel\update-alt", "$ziel\update-kaputt.txt" -Recurse -Force -ErrorAction SilentlyContinue
+}
+Set-Location $ziel
 
 function Find-Python {
     foreach ($v in '3.13', '3.12', '3.14') {
@@ -45,10 +58,10 @@ Remove-Item Env:ANTHROPIC_API_KEY, Env:ANTHROPIC_AUTH_TOKEN -ErrorAction Silentl
 if ($LASTEXITCODE -ne 0) { & $claude auth login --claudeai }
 
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\Jarvis.lnk")
-$link.TargetPath = "$PSScriptRoot\.venv\Scripts\pythonw.exe"
-$link.Arguments = '"' + "$PSScriptRoot\start.pyw" + '"'
-$link.WorkingDirectory = $PSScriptRoot
+$link.TargetPath = "$ziel\.venv\Scripts\pythonw.exe"
+$link.Arguments = '"' + "$ziel\start.pyw" + '"'
+$link.WorkingDirectory = $ziel
 $link.Save()
 & .venv\Scripts\python.exe -m jarvis.config
-Start-Process "$PSScriptRoot\.venv\Scripts\pythonw.exe" -ArgumentList "`"$PSScriptRoot\start.pyw`"" -WorkingDirectory $PSScriptRoot
+Start-Process "$ziel\.venv\Scripts\pythonw.exe" -ArgumentList "`"$ziel\start.pyw`"" -WorkingDirectory $ziel
 Write-Host 'Fertig! Jarvis laeuft und startet ab jetzt unsichtbar mit Windows (Symbol neben der Uhr).'

@@ -1,3 +1,6 @@
 __pycache__/
 .venv/
 .pytest_cache/
+update-*/
+update-kaputt.txt
+version.txt

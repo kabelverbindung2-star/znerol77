@@ -5,14 +5,21 @@ Zuhören und Sprechen laufen auf dem eigenen PC.
 
 ## Einrichten
 
-1. Diesen Ordner auf den PC holen.
-2. `install.cmd` doppelklicken. Das installiert Python und Claude Code, falls sie fehlen, und lädt einmalig etwa 560 MB
-   Sprachmodelle. Danach mit dem Claude-Konto anmelden.
+1. `JARVIS-INSTALLIEREN.cmd` doppelklicken. Sie holt die neueste getestete Version, installiert Python und Claude Code,
+   falls sie fehlen, und lädt einmalig etwa 560 MB Sprachmodelle. (Alternativ diesen Ordner laden und `install.cmd`
+   starten.) Jarvis liegt danach in `%LOCALAPPDATA%\Jarvis\programm`.
+2. Im Browser mit dem Claude-Konto anmelden.
 3. Fertig. Jarvis läuft und startet ab jetzt **unsichtbar mit Windows**. Er sagt „Ich bin bereit“ und hat ein Symbol
    neben der Uhr (Fenster zeigen, Mikrofon, Beenden). Abschalten: Haken bei „Mit Windows starten“ wegnehmen.
 
 Fenster holen: „Jarvis, zeig dich“, Symbol anklicken oder **Jarvis** auf dem Desktop starten. „Versteck dich“ oder X macht
 es wieder unsichtbar. Braucht er eine Erlaubnis, erscheint er kurz von selbst.
+
+## Updates
+
+Jarvis sucht nach dem Start und danach alle 30 Minuten nach einer neuen Version, lädt sie im Hintergrund und startet neu,
+wenn er gerade nichts tut. Er nimmt nur Versionen dieses Branches, deren Windows-Test bestanden ist. Startet eine neue
+Version nicht, holt er die alte zurück. Sofort: „Jarvis, update dich“. Abschalten: Haken bei „Updates“.
 
 ## Benutzen
 
