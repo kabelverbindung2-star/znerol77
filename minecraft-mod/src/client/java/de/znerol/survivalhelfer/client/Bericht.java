@@ -164,7 +164,7 @@ final class Bericht {
 	/** Der Server hat einen abgebauten Block wieder hingesetzt (Schutz oder Verzögerung). */
 	static void blockZurueck(BlockPos b) {
 		zurueck++;
-		dazu(ABLAUF, "Der Server hat einen Block wieder hingesetzt, ungefähr bei " + (b.getX() >> 3 << 3) + "/" + b.getY() + "/" + (b.getZ() >> 3 << 3));
+		dazu(ABLAUF, "Der Server hat einen Block zurückgesetzt, ungefähr bei " + (b.getX() >> 3 << 3) + "/" + b.getY() + "/" + (b.getZ() >> 3 << 3));
 	}
 
 	/** Beim Stoppen: was er gerade gemacht hat. Sonst sieht man am Ende nicht, woran es lag. */
@@ -229,7 +229,7 @@ final class Bericht {
 	private static String server(Minecraft mc) {
 		var v = mc.getConnection();
 		var i = v == null || mc.player == null ? null : v.getPlayerInfo(mc.player.getUUID());
-		return (zurueck + versetzt == 0 ? "" : "\nServer: " + zurueck + "x einen Block wieder hingesetzt, " + versetzt + "x mich versetzt") + (i == null ? "" : "\nPing: " + i.getLatency() + " ms");
+		return (zurueck + versetzt == 0 ? "" : "\nServer: " + zurueck + "x einen Block zurückgesetzt, " + versetzt + "x mich versetzt") + (i == null ? "" : "\nPing: " + i.getLatency() + " ms");
 	}
 
 	private static Path offen() {

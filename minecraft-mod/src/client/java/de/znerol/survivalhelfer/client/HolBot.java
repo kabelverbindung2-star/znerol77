@@ -4530,6 +4530,65 @@ final class HolBot {
 		return null;
 	}
 
+	private static int talUm = -100000, talMal;
+
+	/**
+	 * In der Mesa ist über Höhe 74 alles aus Terrakotta: Von einem Berg aus gräbt er dort zwei Minuten lang, bis Stein kommt. Dann geht er lieber
+	 * erst ins Tal oder aus der Mesa heraus. true = er ist unterwegs.
+	 */
+	private static boolean insTal(LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		BlockPos hier = p.blockPosition();
+		if (art == Art.ERZ || unterErde(p) || hier.getY() < 80 || !mesa(level, hier)) {
+			return false;
+		}
+		if (Math.abs(p.tickCount - talUm) > 20 * 240) {
+			talMal = 0;
+		}
+		if (talMal >= 3) {
+			return false;
+		}
+		// In Sekunden gerechnet: gehen, und dann pro Block nach unten etwa vier
+		double best = 4.0 * (hier.getY() - 74) + 40 - 20;
+		BlockPos ziel = null;
+		for (int x = -90; x <= 90; x += 6) {
+			for (int z = -90; z <= 90; z += 6) {
+				BlockPos b = hier.offset(x, 0, z);
+				if (!level.hasChunkAt(b)) {
+					continue;
+				}
+				int h = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, b.getX(), b.getZ());
+				b = b.atY(h);
+				if (h < level.getSeaLevel() - 1 || !level.getFluidState(b.below()).isEmpty()) {
+					continue;
+				}
+				double k = Math.hypot(x, z) / 3.5 + Math.max(0, h - hier.getY()) * 1.5 + (mesa(level, b) ? 4.0 * Math.max(0, h - 74) + 40 : 16);
+				if (k < best) {
+					best = k;
+					ziel = b;
+				}
+			}
+		}
+		if (ziel == null) {
+			return false;
+		}
+		talUm = p.tickCount;
+		talMal++;
+		melden("Hier ist alles aus Terrakotta. Zum Stein ist es von weiter unten viel kürzer, ich gehe erst dorthin.", false);
+		Sicht.loslassen(Minecraft.getInstance());
+		tastenLos(Minecraft.getInstance());
+		Reise.zuXZ(ziel.getX(), ziel.getZ(), 4);
+		Reise.hoechstens(150);
+		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
+	private static boolean mesa(ClientLevel level, BlockPos b) {
+		return level.getBiome(b).is(net.minecraft.tags.BiomeTags.IS_BADLANDS);
+	}
+
 	/** Wo er zuletzt im Zickzack hinunter angefangen hat: ging es dort nicht, nimmt er die Treppe. */
 	private static BlockPos abstiegOrt;
 
@@ -4556,6 +4615,9 @@ final class HolBot {
 				return;
 			}
 			stoppen(mc, "Gestoppt: Unter mir ist nur Luft, hier grabe ich nicht nach unten.");
+			return;
+		}
+		if (!grabenLaeuft && insTal(p)) {
 			return;
 		}
 		// Schnelles Durchspielen: im engen Zickzack hinunter bis zur Erz-Höhe, das ist fast doppelt so schnell wie die lange Treppe

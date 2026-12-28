@@ -598,6 +598,7 @@ final class Werkbank {
 		BlockPos ort = tischUnten.above();
 		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {
 			tisch = ort;
+			gestelltUm = p.tickCount;
 			SCHLECHT.clear();
 			stufe = Stufe.TISCH_OEFFNEN;
 			pause = takt(3, 8);
@@ -677,6 +678,10 @@ final class Werkbank {
 			stufe = Stufe.START;
 			return null;
 		}
+		if (tisch != null && !wiederbenutzt && Math.abs(p.tickCount - gestelltUm) < 80 && p.level().getBlockState(tisch).canBeReplaced()) {
+			Gemerkt.verschwunden(mc, p, tisch); // gerade hingestellt und gleich wieder weg: das war der Server
+			gestelltUm = -100000;
+		}
 		if (tisch == null || !p.level().getBlockState(tisch).is(Blocks.CRAFTING_TABLE) || ticks > 20 * 70) {
 			return fertig(mc, false, "Die Werkbank ging nicht auf.");
 		}
@@ -706,6 +711,7 @@ final class Werkbank {
 	/** Unterwegs an Land: so lange schon (-1 = nicht unterwegs). */
 	private static int landTicks = -1;
 	private static int woandersUm = -100000;
+	private static int gestelltUm = -100000;
 
 	/** Im Wasser geht nichts hinzustellen: erst an Land gehen. false = nichts gefunden oder angekommen und immer noch kein Platz. */
 	/** Höchstens einmal in der Minute ein paar Schritte weitergehen. true = ist unterwegs. */

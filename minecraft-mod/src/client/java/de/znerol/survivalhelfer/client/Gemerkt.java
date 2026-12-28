@@ -149,6 +149,11 @@ final class Gemerkt {
 		return zurueck;
 	}
 
+	/** Ein gerade hingestellter Block ist sofort wieder weg: In geschützten Bereichen nimmt der Server ihn zurück. Beim zweiten Mal geht er dort weg. */
+	static void verschwunden(Minecraft mc, LocalPlayer p, BlockPos pos) {
+		kamZurueck(mc, p, pos);
+	}
+
 	private static void kamZurueck(Minecraft mc, LocalPlayer p, BlockPos pos) {
 		Bericht.blockZurueck(pos);
 		if (ersterRest == null || ersterRest.distManhattan(pos) > 48 || Math.abs(p.tickCount - ersterRestZeit) > 20 * 120) {
@@ -162,7 +167,7 @@ final class Gemerkt {
 		boolean amSpawn = weit <= 64;
 		SCHUTZ.add(new Bereich(p.level().dimension(), amSpawn ? spawn.getX() : pos.getX(), amSpawn ? spawn.getZ() : pos.getZ(),
 				amSpawn ? Math.max(18, weit + 5) : 20, Long.MAX_VALUE));
-		HolBot.melden("Hier kommen die Blöcke wieder zurück (" + (amSpawn ? "Spawn-Schutz" : "geschützter Bereich")
+		HolBot.melden("Hier kann ich nichts abbauen oder hinstellen, der Server macht es rückgängig (" + (amSpawn ? "Spawn-Schutz" : "geschützter Bereich")
 				+ "). Das merke ich mir und mache woanders weiter.", false);
 	}
 
