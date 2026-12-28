@@ -928,7 +928,9 @@ final class Werkbank {
 	static boolean bauBlock(ItemStack s) {
 		return s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE) || s.is(Items.DIRT) || s.is(Items.NETHERRACK)
 				|| s.is(Items.STONE) || s.is(Items.DEEPSLATE) || s.is(Items.ANDESITE) || s.is(Items.DIORITE)
-				|| s.is(Items.GRANITE) || s.is(Items.TUFF) || s.is(Items.BLACKSTONE);
+				|| s.is(Items.GRANITE) || s.is(Items.TUFF) || s.is(Items.BLACKSTONE)
+				// In Mesa und Wüste hat er lange nichts anderes (beim Bauen von Häusern und Stashes kann es Material sein)
+				|| !Stash.an && !Haus.an && !KreativBau.laeuft() && (s.is(ItemTags.TERRACOTTA) || s.is(Items.SANDSTONE) || s.is(Items.RED_SANDSTONE));
 	}
 
 	/** Leisten-Platz (0–8) → was dahin gehört. */

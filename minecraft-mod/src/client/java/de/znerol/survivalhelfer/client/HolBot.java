@@ -4577,8 +4577,8 @@ final class HolBot {
 		melden("Hier ist alles aus Terrakotta. Zum Stein ist es von weiter unten viel kürzer, ich gehe erst dorthin.", false);
 		Sicht.loslassen(Minecraft.getInstance());
 		tastenLos(Minecraft.getInstance());
-		Reise.zuXZ(ziel.getX(), ziel.getZ(), 4);
-		Reise.hoechstens(150);
+		Reise.zu(ziel, 2.5); // mit Höhe: sonst bleibt er oben an der Kante stehen, vier Blöcke neben dem Tal
+		Reise.hoechstens(200);
 		erkunden = true;
 		phase = Phase.REISEN;
 		ticks = 0;

@@ -147,7 +147,7 @@ final class Ballast {
 		if (Durchspielen.an && Durchspielen.netherit == 0 && (id.equals("snowball") || id.equals("feather")) && s.getCount() > 1) {
 			return 0; // zum Schießen auf Lohen
 		}
-		if (MUELL.contains(id) || id.endsWith("_banner") || id.endsWith("_sapling") && s.getCount() < 3 || id.endsWith("_tulip")) {
+		if (MUELL.contains(id) && !(Werkbank.bauBlock(s) && steine - s.getCount() < 32) || id.endsWith("_banner") || id.endsWith("_sapling") && s.getCount() < 3 || id.endsWith("_tulip")) {
 			return 100;
 		}
 		for (String art : new String[] {"_sword", "_pickaxe", "_axe", "_shovel", "_hoe", "_helmet", "_chestplate", "_leggings", "_boots"}) {
@@ -174,7 +174,7 @@ final class Ballast {
 		}
 		if (Werkbank.bauBlock(s)) {
 			int rest = steine - s.getCount();
-			return ERSTE_STEINE.contains(id) && rest >= 128 ? 80 : rest >= 192 ? 60 : 0;
+			return ERSTE_STEINE.contains(id) && rest >= 128 ? 80 : (id.endsWith("terracotta") || id.endsWith("sandstone")) && rest >= 32 ? 85 : rest >= 192 ? 60 : 0;
 		}
 		if (s.is(Items.GRAVEL)) {
 			return Griff.zaehlen(p, x -> x.is(Items.FLINT)) > 0 ? 70 : 0;
