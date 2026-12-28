@@ -1253,6 +1253,14 @@ final class Haus {
 				}
 			}
 		}
+		// Was von dort die Nachbartreppe verdeckt oder zu weit weg ist: gerade davor
+		for (int s = -1; s <= 1; s += 2) {
+			for (int z = -4; z <= 4; z += 4) {
+				for (int h = 5; h <= 8; h++) {
+					STAENDE.add(new int[] {5 * s, z, h});
+				}
+			}
+		}
 	}
 
 	private static Predicate<ItemStack> zierItem(Zierart a) {
@@ -1449,6 +1457,7 @@ final class Haus {
 		private final Map<Object, Integer> fehler = new HashMap<>(), geklickt = new HashMap<>();
 		private BlockPos naechste;
 		private int naechsterFuss;
+		private Vec3 naechsteLehne;
 		private Zier jetzt;
 		private Grossbau.Ziel ziel;
 
@@ -1494,6 +1503,8 @@ final class Haus {
 				}
 				turm.basis = naechste;
 				fuss = naechsterFuss;
+				turm.lehne = naechsteLehne;
+				turm.lehnTicks = 0;
 				naechste = null;
 				aktiv = true;
 				standTicks = 0;
@@ -1539,11 +1550,13 @@ final class Haus {
 			if (f > 10) {
 				return;
 			}
-			Vec3 auge = Vec3.atBottomCenterOf(b.above(f)).add(0, 1.62, 0);
+			Vec3 lehne = f < 7 || s[0] == 0 ? null : Vec3.atLowerCornerOf(welt(m, s[0] - Integer.signum(s[0]), 0, s[1]).subtract(c)).scale(0.38);
+			Vec3 auge = Vec3.atBottomCenterOf(b.above(f)).add(0, 1.62, 0).add(lehne == null ? Vec3.ZERO : lehne);
 			for (Zier z : zierOffen(m, p)) {
 				if (geht(level, p, m, auge, z)) {
 					naechste = b;
 					naechsterFuss = f;
+					naechsteLehne = lehne;
 					return;
 				}
 			}
@@ -1561,6 +1574,11 @@ final class Haus {
 				return weit < 4 && (!stapel.isEmpty() || s.getBlock() instanceof TrapDoorBlock);
 			}
 			return !stapel.isEmpty() && Grossbau.wie(level, p, auge, b, zierSoll(m, z, stapel), stapel) != null;
+		}
+
+		private Object soll(Merk m, LocalPlayer p) {
+			ItemStack s = zierStapel(p, m, jetzt);
+			return s.isEmpty() ? null : zierSoll(m, jetzt, s);
 		}
 
 		private void gehtNicht(Minecraft mc) {
@@ -1593,7 +1611,11 @@ final class Haus {
 				jetzt = null;
 				return;
 			}
-			if (++zielTicks > 100) {
+			if (++zielTicks > 70) {
+				if (Boolean.getBoolean("holbot.debug")) {
+					BlockHitResult fk = Sicht.fadenkreuz(p);
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("HAUS geht nicht {} soll={} ziel={} kreuz={} {}", jetzt, soll(m, p), ziel, fk == null ? null : fk.getBlockPos(), fk == null ? null : fk.getDirection());
+				}
 				gehtNicht(mc);
 				return;
 			}
@@ -3091,6 +3113,10 @@ final class Haus {
 			return null;
 		}
 
+		/** Oben auf der Säule so weit zum Haus hin an die Kante treten (sonst sind die obersten Treppen ein paar Zentimeter zu weit weg). */
+		private Vec3 lehne;
+		private int lehnTicks;
+
 		/** Bringt ihn in die Mitte vom Haus, Füße in dieser Höhe (1 = Boden). true = steht richtig. */
 		private boolean hoehe(Minecraft mc, LocalPlayer p, ClientLevel level, Merk m, int fuss) {
 			BlockPos mitte = basis(m);
@@ -3125,7 +3151,7 @@ final class Haus {
 			}
 			int jetzt = (int) Math.round(p.getY() - v.y);
 			// Weggeschubst oder schief gelandet: erst wieder genau über die Mitte, sonst wächst die Säule in der falschen Spalte
-			if (p.onGround() && weg > 0.28) {
+			if (p.onGround() && weg > (lehne != null && jetzt == fuss ? 0.6 : 0.28)) {
 				sprung = 0;
 				Sicht.loslassen(mc);
 				HolBot.tastenLos(mc);
@@ -3151,6 +3177,12 @@ final class Haus {
 			if (jetzt == fuss) {
 				sprung = 0;
 				HolBot.tastenLos(mc);
+				if (lehne != null && lehnTicks < 60 && p.position().subtract(v.add(lehne)).horizontalDistance() > 0.13) {
+					lehnTicks++;
+					Mensch.halten(mc, p, new Vec3(v.x + lehne.x, p.getY(), v.z + lehne.z));
+					mc.options.keyShift.setDown(true);
+					return false;
+				}
 				return true;
 			}
 			if (jetzt > fuss) {
