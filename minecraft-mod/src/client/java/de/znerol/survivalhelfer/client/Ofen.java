@@ -261,7 +261,7 @@ final class Ofen {
 				return ende(mc, false, "Hier ist kein Platz für den Ofen.");
 			}
 			ticks = 0;
-			punkt = new Vec3(unten.getX() + Mensch.zufall(0.25, 0.75), unten.getY() + 1, unten.getZ() + Mensch.zufall(0.25, 0.75));
+			punkt = Werkbank.stellPunkt(p, unten);
 		}
 		BlockPos ort = unten.above();
 		if (p.level().getBlockState(ort).is(Blocks.FURNACE)) {
@@ -280,7 +280,7 @@ final class Ofen {
 			}
 			return naechster(mc, p);
 		}
-		if (ticks > 20 * 4) {
+		if (ticks > 50) {
 			// Diese Stelle geht nicht (z. B. steht ein Tier darin): andere Stellen daneben versuchen
 			Werkbank.SCHLECHT.add(unten);
 			unten = null;
@@ -298,6 +298,9 @@ final class Ofen {
 		}
 		if (Werkbank.falschesFenster(mc, p)) {
 			return null;
+		}
+		if (ticks == 24) {
+			punkt = Vec3.atBottomCenterOf(unten).add(0, 0.99, 0); // er wurde verschoben oder der Rand ist verdeckt: auf die Mitte
 		}
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);

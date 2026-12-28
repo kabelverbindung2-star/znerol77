@@ -593,9 +593,7 @@ final class Werkbank {
 				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
 			}
 			ticks = 0; // erst ab jetzt zählt die Zeit fürs Hinstellen
-			double rand = SCHLECHT.isEmpty() ? 0.25 : 0.4;
-			tischPunkt = new Vec3(tischUnten.getX() + Mensch.zufall(rand, 1 - rand), tischUnten.getY() + 1,
-					tischUnten.getZ() + Mensch.zufall(rand, 1 - rand));
+			tischPunkt = stellPunkt(p, tischUnten);
 		}
 		BlockPos ort = tischUnten.above();
 		if (p.level().getBlockState(ort).is(Blocks.CRAFTING_TABLE)) {
@@ -829,6 +827,19 @@ final class Werkbank {
 	static boolean ersetzt(LocalPlayer p, BlockHitResult h, BlockPos ort) {
 		var s = p.level().getBlockState(ort);
 		return h.getBlockPos().equals(ort) && s.is(Blocks.SNOW) && s.getValue(net.minecraft.world.level.block.SnowLayerBlock.LAYERS) == 1;
+	}
+
+	/** Ein Punkt oben auf {@code unten}, den er wirklich sieht: nicht genau die Mitte, aber auch nicht hinter dem Ofen daneben. */
+	static Vec3 stellPunkt(LocalPlayer p, BlockPos unten) {
+		for (int i = 0; i < 10; i++) {
+			double rand = i < 6 ? 0.25 : 0.4;
+			Vec3 v = new Vec3(unten.getX() + Mensch.zufall(rand, 1 - rand), unten.getY() + 1, unten.getZ() + Mensch.zufall(rand, 1 - rand));
+			BlockHitResult h = Sicht.strahl(p.level(), p, p.getEyePosition(), v.add(0, -0.01, 0), unten);
+			if (h != null && (ersetzt(p, h, unten.above()) || h.getBlockPos().equals(unten) && h.getDirection() == Direction.UP)) {
+				return v;
+			}
+		}
+		return Vec3.atBottomCenterOf(unten).add(0, 0.99, 0); // die Mitte hat platzFuerTisch schon geprüft
 	}
 
 	static BlockPos platzFuerTisch(LocalPlayer p) {
