@@ -2516,7 +2516,7 @@ final class HolBot {
 				&& panzerZuerst(p) && !monsterNah(p) && p.onGround()) {
 			fertig(mc, "Das reicht für die erste Rüstung. Die mache ich mir gleich hier unten.");
 		} else if (art == Art.ERZ && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN) && "Eisenerz".equals(sammelName) && letzterFund >= 0 && Math.abs(p.tickCount - letzterFund) > 20 * 35
-				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= (stufe(p, "_pickaxe") >= 3 ? 12 : 8) && !monsterNah(p) && p.onGround()) { // mit Eisenspitzhacke schmilzt er erst ab zwölf
+				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= schmelzAb(p) && !monsterNah(p) && p.onGround()) {
 			Reise.stopp();
 			tastenLos(mc);
 			fertig(mc, "Hier ist gerade kein Eisen mehr. Aus den " + zaehlen(p, s -> s.is(Items.RAW_IRON)) + " mache ich erst einmal, was geht.");
@@ -3277,7 +3277,7 @@ final class HolBot {
 		}
 		Object[] holen = fehltMetall <= 0 ? null : new Object[] {name + " holen", (eisen ? "eisen " : "diamanten ") + Math.max(eisen ? 3 : 1, Math.min(fehltMetall, 24))};
 		// Nicht wegen zwei Stück Eisen die Öfen aufstellen: erst mehr sammeln
-		boolean zuWenig = hab + zaehlen(p, s -> s.is(Items.RAW_IRON)) < Math.min(8, brauche); // daraus wird noch kein Teil
+		boolean zuWenig = hab + zaehlen(p, s -> s.is(Items.RAW_IRON)) < Math.min(schmelzAb(p), brauche); // daraus wird noch kein Teil
 		if (eisen && holen != null && (stufe(p, "_pickaxe") >= 3 || zuWenig && stufe(p, "_pickaxe") >= 2 || Durchspielen.nurNoetig() && Durchspielen.ohneEisenpicke()) && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 12 && !schildZuerst(p)) {
 			plan.add(holen);
 			holen = null;
@@ -4183,8 +4183,17 @@ final class HolBot {
 			return false;
 		}
 		int eisen = zaehlen(p, s -> s.is(Items.RAW_IRON));
-		boolean schlapp = p.getHealth() <= 13 && p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, HolBot::istEssen);
-		return eisen >= (schlapp ? stufe(p, "_pickaxe") >= 3 ? 12 : 8 : 15);
+		return eisen >= (schlapp(p) ? schmelzAb(p) : 15);
+	}
+
+	/** Angeschlagen und nichts, womit er heilen könnte. */
+	private static boolean schlapp(LocalPlayer p) {
+		return p.getHealth() <= 13 && p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, HolBot::istEssen);
+	}
+
+	/** Ab so viel Roheisen lohnt sich das Aufstellen der Öfen: Jede Runde kostet eine gute Minute. */
+	private static int schmelzAb(LocalPlayer p) {
+		return schlapp(p) && stufe(p, "_pickaxe") < 3 ? 8 : 12;
 	}
 
 	/** Unter der Erde und fast ohne Rüstung. */
