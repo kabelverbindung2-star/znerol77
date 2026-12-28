@@ -3244,9 +3244,10 @@ final class HolBot {
 		}
 		da = Math.max(da, dabei + Ofen.bekannte(p)); // vorhin schon einen hingestellt: dahin zurück
 		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
-		int soll = Ofen.wieViele(Ofen.sachen(p)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() ? 6 : 24)) / 8;
+		int soll = Ofen.wieViele(Ofen.sachen(p)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() || unterErde(p) ? 6 : 24)) / 8;
 		if (unterErde(p) && stufe(p, "_pickaxe") >= 1 && Ofen.sachen(p) >= 6) {
-			stein = soll; // hier ist überall Stein: acht Stück abbauen dauert fünf Sekunden, ein zweiter Ofen spart eine Minute
+			// Hier ist überall Stein, aber acht Stück abbauen dauert auch zehn Sekunden: dafür lohnt sich nur ein zweiter oder dritter Ofen
+			stein = Math.max(stein, (Ofen.sachen(p) >= 12 ? 3 : 2) - da);
 		}
 		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
 		if (Haus.an && da > 0 && zaehlen(p, Ofen::schmelzbar) < 14) {
