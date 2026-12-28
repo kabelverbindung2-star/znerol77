@@ -1188,7 +1188,8 @@ final class Reise {
 		boolean gefahr = lavaNah(level, p.blockPosition()) || lavaNah(level, nach);
 		mc.options.keyShift.setDown(false);
 		int zielIndex = i;
-		if (!luecke && !gefahr) {
+		stoesstAn = p.horizontalCollision && p.onGround() ? stoesstAn + 1 : Math.max(0, stoesstAn - 1);
+		if (!luecke && !gefahr && stoesstAn < 6) { // hängt er an einer Ecke: erst genau den nächsten Schritt machen
 			for (int k = i; k <= Math.min(weg.size() - 1, i + 14); k++) {
 				if (!nurGehen(level, i, k)) {
 					break;
@@ -1599,7 +1600,7 @@ final class Reise {
 	}
 
 	/** Bis dahin läuft er genau auf den Punkt zu: Er ist gerade irgendwo angestoßen. */
-	private static int genauBis;
+	private static int genauBis, stoesstAn;
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
 		if (p.horizontalCollision && p.onGround() || genauBis - p.tickCount > 100) {
