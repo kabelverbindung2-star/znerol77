@@ -144,6 +144,8 @@ final class Graben {
 		if (zaehOrt == null || !zaehOrt.closerThan(p.blockPosition(), 6)) {
 			zaehOrt = p.blockPosition();
 			zaehTicks = 0;
+			GESTOPFT.clear();
+			nachgelaufen = 0;
 		} else if (++zaehTicks > 20 * 30) {
 			if (Boolean.getBoolean("holbot.debug")) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN kaum voran: naechster {} zellen {} zubau {} drehungen {} blick {}/{} ticks {}", naechster, zellen,
@@ -151,6 +153,12 @@ final class Graben {
 			}
 			zaehOrt = null;
 			return "Hier komme ich kaum voran.";
+		}
+		if (nachgelaufen > 2) {
+			nachgelaufen = 0;
+			GESTOPFT.clear();
+			zubauOrt = null;
+			return "Hier ist alles voll Wasser.";
 		}
 		// Zuerst gefährliche Stellen zubauen
 		if (zubauOrt != null) {
@@ -354,7 +362,15 @@ final class Graben {
 				&& level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, n) < 8;
 	}
 
+	/** Was er hier schon zugebaut hat. Gräbt er es wieder auf und es läuft wieder voll (er steht selbst im Wasser), hilft nur weggehen. */
+	private static final java.util.Set<BlockPos> GESTOPFT = new java.util.HashSet<>();
+	private static int nachgelaufen;
+
 	private static String beginneZubauen(BlockPos pos) {
+		if (zellen.contains(pos) && !GESTOPFT.add(pos.immutable())) {
+			nachgelaufen++;
+			return drehen("Hier läuft immer wieder etwas nach.");
+		}
 		if (++zubauVersuche > 6) {
 			return drehen("Hier fließt immer wieder etwas nach.");
 		}

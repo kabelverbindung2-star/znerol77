@@ -3556,7 +3556,7 @@ final class HolBot {
 		for (BlockPos ziel : ziele) {
 			ueberlegen(p, 4, 16); // kurz "überlegen"
 			gehBlick = (float) Mensch.zufall(5, 25);
-			if (inReichweite(p, ziel)) {
+			if (inReichweite(p, ziel) && !(steinSuche && p.isInWater())) {
 				block = ziel;
 				phase = art == Art.VERSTAUEN ? Phase.KISTE : Phase.ABBAUEN;
 				ticks = 0;
@@ -3564,15 +3564,17 @@ final class HolBot {
 				return;
 			}
 			List<BlockPos> w = wegFinden(level, stehPlatz(level, p), ziel);
-			if (w != null) {
+			// Außen um den ganzen See herum? Dann lieber gerade hinüber
+			boolean umweg = w != null && steinSuche && w.size() > 15 + 2.5 * Math.sqrt(ziel.distSqr(p.blockPosition()));
+			if (w != null && !umweg) {
 				wegStarten(p, w);
 				block = ziel;
 				return;
 			}
 			if (art != Art.FARM && ziel.equals(ziele.get(0))) {
 				// Ohne Graben kommt er nicht hin: der neue Wegfinder darf ein bisschen graben und bauen
-				Reise.zu(ziel, 3.4);
-				Reise.hoechstens(60);
+				Reise.zu(ziel, 3.4, steinSuche);
+				Reise.hoechstens(umweg ? 160 : 60);
 				block = ziel;
 				erkunden = false;
 				phase = Phase.REISEN;
@@ -5100,7 +5102,8 @@ final class HolBot {
 			grabenLaeuft = false;
 			ausgraben = false;
 			if (unterErde(p)) {
-				Reise.zuXZ(x, z, 4); // die Höhe ist egal, Hauptsache weg vom Wasser
+				// die Höhe ist fast egal, Hauptsache weg vom Wasser. Erst ab dem dritten Mal auch weit hinauf
+				Reise.zuXZ(x, z, 4, grabFehler <= 2 ? p.getBlockY() + 6 : 9999);
 				Reise.hoechstens(150 + 60 * grabFehler);
 			} else {
 				Reise.zu(new BlockPos(x, y, z), 3);

@@ -617,6 +617,12 @@ final class Reise {
 
 	/** Bis auf {@code nah} Blöcke an diese Stelle heran. */
 	static void zu(BlockPos z, double nah) {
+		zu(z, nah, false);
+	}
+
+	/** Mit {@code trocken} zählt eine Stelle im Wasser nicht als angekommen: Im Schwimmen baut man fünfmal so langsam ab. */
+	static void zu(BlockPos z, double nah, boolean trocken) {
+		net.minecraft.world.level.Level welt = Minecraft.getInstance().level;
 		starten(new Ziel() {
 			@Override
 			public double rest(int x, int y, int zz) {
@@ -627,7 +633,7 @@ final class Reise {
 			@Override
 			public boolean da(int x, int y, int zz) {
 				double dx = x - z.getX(), dz = zz - z.getZ(), dy = y - z.getY();
-				return dx * dx + dy * dy + dz * dz <= nah * nah;
+				return dx * dx + dy * dy + dz * dz <= nah * nah && !(trocken && welt.getFluidState(new BlockPos(x, y, zz)).is(FluidTags.WATER));
 			}
 		});
 	}
@@ -666,6 +672,11 @@ final class Reise {
 
 	/** Zu einer Stelle, egal auf welcher Höhe. */
 	static void zuXZ(int zx, int zz, double nah) {
+		zuXZ(zx, zz, nah, 9999);
+	}
+
+	/** Das Ziel darf höchstens auf dieser Höhe liegen (unten im Berg: nicht die eigene Treppe wieder ganz hinauf). */
+	static void zuXZ(int zx, int zz, double nah, int hoechstensY) {
 		starten(new Ziel() {
 			@Override
 			public Vec3 fern() {
@@ -675,13 +686,13 @@ final class Reise {
 			@Override
 			public double rest(int x, int y, int z) {
 				double dx = Math.abs(x - zx), dz = Math.abs(z - zz);
-				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz);
+				return Math.max(dx, dz) + 0.41 * Math.min(dx, dz) + Math.max(0, y - hoechstensY);
 			}
 
 			@Override
 			public boolean da(int x, int y, int z) {
 				double dx = x - zx, dz = z - zz;
-				return dx * dx + dz * dz <= nah * nah;
+				return dx * dx + dz * dz <= nah * nah && y <= hoechstensY;
 			}
 		});
 	}
