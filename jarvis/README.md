@@ -23,6 +23,7 @@ Version nicht, holt er die alte zurück. Sofort: „Jarvis, update dich“. Absc
 
 ## Benutzen
 
+- Reagiert er nicht auf dich: **Stimme anlernen** drücken und dreimal „Jarvis“ sagen.
 - „Jarvis“ englisch aussprechen, dann den Befehl: „Jarvis, öffne Discord“. Tippen geht auch.
 - Nach einer Antwort hört er 8 Sekunden ohne „Jarvis“ weiter zu.
 - **Strg+Alt+J:** zuhören ohne „Jarvis“. Arbeitet er gerade, stoppt die Taste ihn.

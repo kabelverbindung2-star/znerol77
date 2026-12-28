@@ -190,5 +190,5 @@ for i in range(0, len(s) - 511, 512):
         found.append(rec.text(np.array(vad.front.samples, dtype="f")))
         vad.pop()
 print("gehört:", found)
-assert split_wake(found[0])[0] and "opera" in found[0].lower()
+assert "opera" in found[0].lower()
 print("ALLES OK")

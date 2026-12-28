@@ -11,7 +11,7 @@ from jarvis.mcp_server import serve
 from jarvis.minecraft import Minecraft, MinecraftError, clean, spoken
 from jarvis.quick import quick
 from jarvis.safety import money_window
-from jarvis.speech import speakable, split_wake, yes_no
+from jarvis.speech import learnable, speakable, split_wake, yes_no
 from jarvis.tools import SPECS, Denied, Toolbox
 
 APPS = [{"Name": n, "AppID": n} for n in
@@ -48,15 +48,24 @@ def box(answers=(), **kw):
 @pytest.mark.parametrize("heard,command", [
     ("Hi Javis, öffne Opera.", "öffne Opera."), ("Hey Jarvis.", ""), ("Yavis, stop.", "stop."),
     ("Chavis, merkt ihr, dass", "merkt ihr, dass"), ("Davis, welcher Tag", "welcher Tag"),
+    ("Hi Travis, öffne Opera.", "öffne Opera."), ("High Jarvis, stopp", "stopp"), ("Dervis, wie", "wie"),
     ("Hayabis, öffne Opera.", "öffne Opera."), ("Hi Jarvis. Öffne den Editor.", "Öffne den Editor.")])
 def test_wake(heard, command):
     assert split_wake(heard) == (True, command)
 
 
-@pytest.mark.parametrize("heard", ["Der Service ist gut.", "Hey Jannis, komm mal her.", "Ja, das ist gut.", "Das war es.", "Da ist was.",
+@pytest.mark.parametrize("heard", ["Der Service ist gut.", "Hey Jannis, komm mal her.", "Ja, das ist gut.", "Das war es.", "Da ist was.", "Gewiss doch.", "Beweis es mir.", "Das wissen wir.", "Gebiss putzen", "Servus Leute",
+                                   "Klar ist das gut.", "Schau bis morgen",
                                    "Ich habe Jarvis im Film gesehen."])
 def test_no_wake(heard):
     assert not split_wake(heard)[0]
+
+
+def test_learned_name():
+    assert learnable("The Avis.") == "" and learnable("Yeah.") == "" and learnable("Klar, bis") == ""
+    name = learnable("Hi Piadis.")
+    assert split_wake("Hi, Piadis, öffne Opera", [name]) == (True, "öffne Opera")
+    assert not split_wake("Hi Piadisa öffne", [name])[0]
 
 
 def test_yes_no():

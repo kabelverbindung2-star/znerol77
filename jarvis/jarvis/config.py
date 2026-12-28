@@ -15,6 +15,7 @@ DEFAULTS = {
     "modell": "sonnet",        # Claude-Modell: sonnet (schnell) oder opus (stärker)
     "stimme": True,            # Antworten vorlesen
     "mikrofon": True,          # beim Start zuhören
+    "rufname": [],             # angelernt: so klingt „Jarvis“ beim Nutzer
     "updates": True,           # neue Versionen von selbst holen
     "sprechtempo": 1.05,
     "nachfrage_sekunden": 8,   # so lange braucht es nach einer Antwort kein "Jarvis"
@@ -23,7 +24,7 @@ DEFAULTS = {
 
 def load() -> dict:
     path = data_dir() / "einstellungen.json"
-    cfg = dict(DEFAULTS)
+    cfg = json.loads(json.dumps(DEFAULTS))
     if path.exists():
         try:
             saved = json.loads(path.read_text(encoding="utf-8-sig"))

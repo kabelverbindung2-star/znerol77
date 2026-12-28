@@ -10,15 +10,30 @@ import sherpa_onnx
 from . import models
 
 RATE = 16000
-# So schreibt die Spracherkennung "Jarvis": Jarvis, Javis, Yavis, Chavis, Davis, Hayabis ...
-WAKE = re.compile(r"^\W*(?:(?:hey|hei|hi|hallo|ok|okay)\W+)?(?:ha)?(?:t?sch|dsch|dj|ch|d|j|y)ar?[vwb][ie]s\b[\s,.!?:;-]*", re.I)
+# So schreibt die Spracherkennung "Jarvis": Javis, Yavis, Chavis, Travis, Dervis, Graves, Charis, Hayabis ...
+GREETING = r"(?:(?:hey|hei|hi|hai|high|heid|halt|hallo|ok|okay)\W+)?"
+WAKE = re.compile(r"^\W*" + GREETING + r"(?:(?:ha)?(?:d?sch|t?sch|schl|sh|dj|ch|th|tr|gr|gl|kl|cl|d|g|j|t|y)[ae]r?"
+                  r"(?:v|w|bb?)(?:ie|i|e)[sz]|(?:sch|ch|kl|cl)aris|charles)\b[\s,.!?:;-]*", re.I)
+# Zu alltäglich, um sie als "Jarvis" anzulernen
+COMMON = {"ja", "yeah", "klar", "nein", "glaube", "glaub", "ich", "das", "der", "die", "und", "hallo", "there", "the",
+          "okay", "aber", "also", "was", "wie", "schau", "danke", "bitte"}
 YES = re.compile(r"\b(erlaub\w*|ja\W+(mach|bitte|klar|okay))\b", re.I)
 NO = re.compile(r"\b(nein|nicht|nee|stop+|abbrechen|abbruch)\b", re.I)
 
 
-def split_wake(text: str):
+def learnable(text: str) -> str:
+    """Wie "Jarvis" bei diesem Nutzer ankommt, oder "" wenn das zu alltäglich oder zu lang ist."""
+    words = re.sub(r"[^\w\s]", " ", text.lower()).split()
+    if not 1 <= len(words) <= 3 or len("".join(words)) < 4 or words[0] in COMMON or words[-1] in COMMON:
+        return ""
+    return " ".join(words)
+
+
+def split_wake(text: str, learned=()):
     """(wurde Jarvis gerufen?, restlicher Befehl)"""
     m = WAKE.match(text)
+    for name in learned:
+        m = m or re.match(r"\W*" + r"\W+".join(map(re.escape, name.split())) + r"\b[\s,.!?:;-]*", text, re.I)
     return (True, text[m.end():].strip()) if m else (False, text.strip())
 
 

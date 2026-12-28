@@ -49,7 +49,7 @@ class App:
         self.greet = hidden
         if hidden and self.tray:
             self.hide()
-        self.timers = 0
+        self.timers = self.training = 0
         self.root.after(30_000, update.confirm)  # 30 Sekunden ohne Absturz: Update ist gut
         threading.Thread(target=self._check_claude, daemon=True).start()
         threading.Thread(target=self._update_loop, daemon=True).start()
@@ -86,7 +86,10 @@ class App:
         self._check(options, "Vorlesen", self.cfg["stimme"], self.set_voice)
         self._check(options, "Mit Windows starten", config.autostart(), config.autostart)
         self._check(options, "Updates", self.cfg["updates"], self.set_updates)
-        tk.Label(options, text="Strg+Alt+J", bg=BG, fg=DIM, font=("Segoe UI", 9)).pack(side="right")
+        extra = tk.Frame(bottom, bg=BG)
+        extra.pack(fill="x", pady=(6, 0))
+        self._button(extra, "Stimme anlernen", self.train).pack(side="left")
+        tk.Label(extra, text="Strg+Alt+J", bg=BG, fg=DIM, font=("Segoe UI", 9)).pack(side="right")
         self.question = tk.Frame(r, bg="#3a2018", padx=12, pady=10)
         self.q_text = tk.Label(self.question, bg="#3a2018", fg="white", font=("Segoe UI", 11, "bold"),
                                wraplength=340, justify="left", anchor="w")
@@ -161,7 +164,7 @@ class App:
         """Nie mitten in einem Auftrag, Gespräch, Timer oder Minecraft-Auftrag neu starten."""
         speaking = self.voice and self.voice.speaking.is_set()
         if (self.busy or self.pending or speaking or self.timers or self.box.game.watching.is_set()
-                or time.monotonic() < self.follow_until or self.entry.get()):
+                or self.training or time.monotonic() < self.follow_until or self.entry.get()):
             self.root.after(3000, self._restart_when_idle)
             return
         args = [sys.executable, str(update.ROOT / "start.pyw"), "--neustart", "--aktualisiert"]
@@ -338,6 +341,33 @@ class App:
             e.clear() if e.is_set() else e.set()
             self._mic_label()
 
+    # ---------- Stimme anlernen ----------
+    def train(self):
+        if not self.mic_on():
+            return self.show("Mach zuerst das Mikrofon an.", "fehler")
+        self.cfg["rufname"], self.training = [], 3
+        self.announce("Sag jetzt dreimal nur Jarvis, mit einer kurzen Pause dazwischen.")
+        self.root.after(45_000, self._train_timeout)
+
+    def _train_timeout(self):
+        if self.training:
+            self._train_done()
+
+    def _learn(self, text):
+        from .speech import learnable, split_wake
+        name = learnable(text)
+        self.show(f"Gehört: {text}", "du")
+        if name and not split_wake(text)[0] and name not in self.cfg["rufname"]:
+            self.cfg["rufname"].append(name)
+        self.training -= 1
+        if not self.training:
+            self._train_done()
+
+    def _train_done(self):
+        self.training = 0
+        config.save(self.cfg)
+        self.announce("Danke, ich habe mir gemerkt, wie du mich rufst.")
+
     def say(self, text):
         if self.voice and self.cfg["stimme"]:
             self.voice.say(text)
@@ -345,7 +375,9 @@ class App:
     def heard(self, text):
         """Text vom Mikrofon. Ohne „Jarvis“ wird er sofort verworfen."""
         from .speech import split_wake, yes_no
-        called, command = split_wake(text)
+        if self.training:
+            return self._learn(text)
+        called, command = split_wake(text, self.cfg["rufname"])
         if self.pending:
             decision = yes_no(command)
             if decision is not None:
