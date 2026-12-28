@@ -1631,6 +1631,20 @@ final class Reise {
 	/** So lange drückt ihn die Strömung schon gegen eine Ecke, und bis wann er sich quer dazu ausrichtet. */
 	private static int eckeTicks, eckeBis = -100000;
 
+	/** Geht es gleich bergab, schaut man hinunter, bergauf hinauf (Grad, plus = nach unten). Auf ebenem Weg 0. */
+	private static float gefaelle() {
+		if (i < 0 || i >= weg.size()) {
+			return 0F;
+		}
+		BlockPos a = weg.get(i), b = weg.get(Math.min(weg.size() - 1, i + 4));
+		int hoch = b.getY() - a.getY();
+		if (Math.abs(hoch) < 2) {
+			return 0F; // eine einzelne Stufe: dafür bewegt keiner den Kopf
+		}
+		double weit = Math.max(1.5, Math.hypot(b.getX() - a.getX(), b.getZ() - a.getZ()));
+		return Mth.clamp((float) Math.toDegrees(Math.atan2(-hoch, weit)) * 0.6F, -20F, 30F);
+	}
+
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
 		if (p.horizontalCollision && p.onGround() || genauBis - p.tickCount > 100) {
 			genauBis = p.tickCount + 20;
@@ -1666,7 +1680,7 @@ final class Reise {
 				schau = yaw + Mth.clamp(Mth.wrapDegrees(schau - yaw), -60F, 60F);
 			}
 		}
-		Mensch.drehenWeich(p, schau, gehBlick, genau ? 18F : 13F);
+		Mensch.drehenWeich(p, schau, gehBlick + gefaelle(), genau ? 18F : 13F);
 		float ab = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
 		if (blick != null && rest <= 0.9) {
 			Mensch.schritt(mc, p, yaw);
