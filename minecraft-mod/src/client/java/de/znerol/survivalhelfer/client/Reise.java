@@ -1236,7 +1236,7 @@ final class Reise {
 			steuern(mc, p, Vec3.atBottomCenterOf(nach)); // schmaler Absatz über einem Abgrund: genau darauf landen, nicht darüber hinaus
 			return Stand.LAEUFT;
 		}
-		laufe(mc, p, punkt, weit, springen);
+		laufe(mc, p, punkt, weit, springen, gefahr || luecke || schwimmt || abgrundNeben(level, von, nach) ? null : vorausBlick(level, p));
 		if (!luecke && !schwimmt && p.onGround() && !springen) {
 			// Mit Schwung auf eine tiefe Kante oder Lava zu (z. B. nach einem neuen Plan): bremsen, geduckt fällt man nicht
 			Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
@@ -1583,6 +1583,22 @@ final class Reise {
 	}
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen) {
+		laufe(mc, p, punkt, sprint, springen, null);
+	}
+
+	/** Wohin er beim Laufen schaut: ein paar Blöcke voraus auf dem Weg, nicht auf jeden einzelnen Knick. null = einfach auf den nächsten Punkt. */
+	private static Vec3 vorausBlick(ClientLevel level, LocalPlayer p) {
+		Vec3 blick = null;
+		for (int k = i; k <= Math.min(weg.size() - 1, i + 7) && nurGehen(level, i, k); k++) {
+			blick = Vec3.atBottomCenterOf(weg.get(k));
+			if (blick.subtract(p.position()).horizontalDistance() > 4) {
+				break;
+			}
+		}
+		return blick == null || blick.subtract(p.position()).horizontalDistance() < 1.5 ? null : blick;
+	}
+
+	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
 		Vec3 d = punkt.subtract(p.position());
 		double rest = d.horizontalDistance();
 		if (--blickWechsel <= 0) {
@@ -1590,9 +1606,31 @@ final class Reise {
 			blickWechsel = Mensch.ticks(40, 120);
 		}
 		float yaw = rest < 0.05 ? p.getYRot() : (float) Math.toDegrees(Math.atan2(-d.x, d.z));
-		Mensch.drehenWeich(p, yaw, gehBlick, rest < 1 ? 20F : 16F);
+		if (blick == null && rest < 0.9 && !springen && !p.isInWater() && !p.onClimbable()) {
+			// Nur noch ein halber Schritt: dafür dreht man den Kopf nicht
+			Mensch.drehenWeich(p, p.getYRot(), gehBlick, 12F);
+			if (rest > 0.08) {
+				Mensch.schritt(mc, p, yaw);
+			} else {
+				HolBot.tastenLos(mc);
+			}
+			mc.options.keySprint.setDown(false);
+			mc.options.keyJump.setDown(false);
+			Lage.rankeRunter(mc, p, punkt.y);
+			return;
+		}
+		float schau = yaw;
+		if (blick != null) {
+			schau = (float) Math.toDegrees(Math.atan2(-(blick.x - p.getX()), blick.z - p.getZ()));
+			if (rest > 0.9) { // nicht weiter weg vom Laufweg schauen, als A und D ausgleichen
+				schau = yaw + Mth.clamp(Mth.wrapDegrees(schau - yaw), -60F, 60F);
+			}
+		}
+		Mensch.drehenWeich(p, schau, gehBlick, 13F);
 		float ab = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
-		if (rest > 0.6) {
+		if (blick != null && rest <= 0.9) {
+			Mensch.schritt(mc, p, yaw);
+		} else if (rest > 0.6) {
 			Mensch.laufTasten(mc, p, yaw);
 		} else { // die letzten Zentimeter genau
 			mc.options.keyUp.setDown(ab < 50F && rest > 0.08);
@@ -1604,7 +1642,7 @@ final class Reise {
 		if (!sprint && p.isSprinting()) {
 			p.setSprinting(false);
 		}
-		mc.options.keyJump.setDown(springen && ab < 40F || sprint && !springen && HolBot.sprintSprung(p, punkt, ab));
+		mc.options.keyJump.setDown(springen && (ab < 40F || blick != null && ab < 68F) || sprint && !springen && HolBot.sprintSprung(p, punkt, ab));
 		Lage.rankeRunter(mc, p, punkt.y);
 	}
 

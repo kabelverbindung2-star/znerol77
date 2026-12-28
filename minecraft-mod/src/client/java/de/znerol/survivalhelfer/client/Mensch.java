@@ -107,6 +107,15 @@ final class Mensch {
 		mc.options.keyDown.setDown(false);
 	}
 
+	/** Einen kleinen Schritt in diese Richtung, ohne den Kopf zu drehen: nur mit W, A, S, D. */
+	static void schritt(net.minecraft.client.Minecraft mc, LocalPlayer p, float zielYaw) {
+		float d = Mth.wrapDegrees(zielYaw - p.getYRot()), ab = Math.abs(d);
+		mc.options.keyUp.setDown(ab < 67.5F);
+		mc.options.keyDown.setDown(ab > 112.5F);
+		mc.options.keyRight.setDown(d > 22.5F && d < 157.5F);
+		mc.options.keyLeft.setDown(d < -22.5F && d > -157.5F);
+	}
+
 	/** Auf der Stelle bleiben (z. B. in fließendem Wasser), ohne den Blick zu drehen: gegen das Abtreiben ansteuern. */
 	static void halten(net.minecraft.client.Minecraft mc, LocalPlayer p, Vec3 ort) {
 		Vec3 weg = ort.subtract(p.position().add(p.getDeltaMovement().scale(3)));
