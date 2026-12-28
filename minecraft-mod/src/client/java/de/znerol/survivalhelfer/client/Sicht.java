@@ -215,6 +215,9 @@ final class Sicht {
 			zielPunkt = wunsch;
 		}
 		wunsch = null;
+		if (zielPunkt == null && BlockPos.containing(p.getEyePosition()).equals(pos)) {
+			zielPunkt = p.getEyePosition().add(p.getLookAngle().scale(0.6));
+		}
 		if (zielPunkt == null) {
 			Vec3 sp = sichtPunkt(p.level(), p, pos);
 			sp = sp == null ? rand(p.level(), p, pos) : sp;
@@ -226,6 +229,9 @@ final class Sicht {
 			}
 			Vec3 mitte = formMitte(p.level(), p, pos);
 			zielPunkt = guterPunkt(p, pos, sp, mitte, Mensch.zufall(0.15, 0.4));
+		}
+		if (BlockPos.containing(p.getEyePosition()).equals(pos)) {
+			zielPunkt = p.getEyePosition().add(p.getLookAngle().scale(0.6)); // er steckt mit dem Kopf darin: egal wohin er schaut, er trifft ihn. Kopf still halten
 		}
 		boolean drauf = Mensch.schauen(p, zielPunkt, tempo);
 		BlockHitResult h = fadenkreuz(p);

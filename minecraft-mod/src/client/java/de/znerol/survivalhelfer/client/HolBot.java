@@ -1758,6 +1758,9 @@ final class HolBot {
 		grube(mc, p);
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
+		if (verschuettet(mc, p)) {
+			return;
+		}
 		if (nah > 1.5 && dornen(mc, p)) {
 			return;
 		}
@@ -5868,6 +5871,35 @@ final class HolBot {
 		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
 		return p.getY() - e.getY() > 3.2 && dx * dx + dz * dz < 64 && p.onGround()
 				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
+	}
+
+	private static boolean verschuettet;
+
+	/** Kies oder Sand ist ihm auf den Kopf gerutscht: Er bekommt keine Luft. Sofort weghauen, bis der Kopf frei ist, alles andere wartet. */
+	private static boolean verschuettet(Minecraft mc, LocalPlayer p) {
+		BlockPos kopf = BlockPos.containing(p.getEyePosition());
+		BlockState s = p.level().getBlockState(kopf);
+		if (!s.isSuffocating(p.level(), kopf) || s.getDestroySpeed(p.level(), kopf) < 0 || Gemerkt.schutz(kopf)) {
+			if (verschuettet) {
+				verschuettet = false;
+				Sicht.loslassen(mc);
+			}
+			return false;
+		}
+		if (!verschuettet) {
+			verschuettet = true;
+			Sicht.loslassen(mc);
+			Werkbank.abbrechen(mc);
+			Ofen.abbrechen(mc);
+			if (behaelterOffen(mc)) {
+				p.closeContainer();
+			}
+		}
+		tastenLos(mc);
+		oben(p, "gräbt sich den Kopf frei", ChatFormatting.RED);
+		unterbrochen = true;
+		Sicht.abbauen(mc, p, kopf, 26F);
+		return true;
 	}
 
 	private static BlockPos dornenOrt;
