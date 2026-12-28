@@ -9,14 +9,15 @@ import tkinter as tk
 from . import config, desktop, hotkey
 from .brain import Brain, BrainError
 from .mcp_server import serve
+from .minecraft import Minecraft, MinecraftError, spoken
 from .quick import quick
-from .tools import Toolbox
+from .tools import Denied, Toolbox
 
 BG, PANEL, FG, DIM = "#07121c", "#0d1f2e", "#d8f3ff", "#6f93a6"
 ACTIONS = {"programm_oeffnen": "öffne ein Programm", "webseite_oeffnen": "öffne eine Webseite",
            "bildschirm_ansehen": "schaue auf den Bildschirm", "elemente_lesen": "lese das Fenster",
            "element_klicken": "klicke", "klicken": "klicke", "tippen": "tippe", "tasten": "drücke Tasten",
-           "scrollen": "scrolle", "powershell": "führe einen Befehl aus"}
+           "scrollen": "scrolle", "spiel_tasten": "spiele", "minecraft": "spiele Minecraft", "powershell": "führe einen Befehl aus"}
 COLORS = {"bereit": "#2fb8e6", "höre zu": "#46e6a8", "denke": "#f2b84b", "spreche": "#7fd8ff", "frage": "#ff7a59"}
 
 
@@ -30,7 +31,7 @@ class App:
         self.pending = None                     # offene Frage: (Event, [Antwort])
         self.voice = self.listener = None
         self.action = ""
-        self.box = Toolbox(self.ask, on_action=self.set_action)
+        self.box = Toolbox(self.ask, on_action=self.set_action, game=Minecraft(self.announce))
         self.server, mcp = serve(self.box)
         self.brain = Brain(mcp, cfg["modell"])
         self._build()
@@ -118,10 +119,27 @@ class App:
         text = f"Ich soll dich erinnern: {about}." if about else "Dein Timer ist abgelaufen."
 
         def ring():
-            self.show(f"Jarvis: {text}")
             self.root.bell()
-            threading.Thread(target=self.say, args=(text,), daemon=True).start()
+            self.announce(text)
         self.ui.put(lambda: self.root.after(int(seconds * 1000), ring))
+
+    def announce(self, text):
+        """Von selbst etwas melden (Timer, Minecraft-Bot)."""
+        self.show(f"Jarvis: {text}")
+        threading.Thread(target=self.say, args=(text,), daemon=True).start()
+
+    def minecraft(self, text):
+        command = spoken(text)
+        if not command:
+            return None
+        self.action = ACTIONS["minecraft"]
+        try:
+            with self.box.lock:
+                return self.box.play_minecraft(command)
+        except Denied:
+            return "Okay, dann nicht."
+        except MinecraftError as e:
+            return str(e)
 
     def _tick(self):
         while True:
@@ -262,7 +280,7 @@ class App:
             self.box.new_task()
             try:
                 # Mitten im Gespräch gehört "ja, mach das" zu Claude, einfache Befehle gehen trotzdem direkt.
-                reply = quick(text, self.box.pc, self.timer) or self.brain.ask(text, config.notes())
+                reply = self.minecraft(text) or quick(text, self.box.pc, self.timer) or self.brain.ask(text, config.notes())
                 if reply:
                     self.show(f"Jarvis: {reply}")
                     self.state = "spreche"

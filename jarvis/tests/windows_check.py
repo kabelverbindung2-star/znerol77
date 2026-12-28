@@ -76,6 +76,32 @@ print("Tastenkürzel ok")
 d.close(hwnd)
 
 import sys
+# Nachgebautes Minecraft: gleicher Fenstertitel, versteckter Mauszeiger, Chat auf T, Log im selben Format
+from jarvis.minecraft import Minecraft
+folder = pathlib.Path(tempfile.mkdtemp())
+(folder / "logs").mkdir()
+(folder / "logs" / "latest.log").write_text("Loading survivalhelfer\n", encoding="utf-8")
+game = subprocess.Popen([sys.executable, "tests/fake_minecraft.py", str(folder / "logs" / "latest.log")])
+for _ in range(20):
+    time.sleep(0.5)
+    window = next(((h, t) for h, t, _ in d.windows() if t.startswith("Minecraft*")), None)
+    if window:
+        break
+print("Spiel:", window)
+said = []
+mc = Minecraft(said.append, lambda: window, lambda hwnd: folder)
+d.focus(window[0])
+time.sleep(1)
+print("Zeiger im Pausenmenü sichtbar:", d.cursor_visible())
+print("Antwort:", mc.send("!hol eisenrüstung"))
+print("Zeiger im Spiel sichtbar:", d.cursor_visible())
+time.sleep(5)
+print("Angesagt:", said)
+log = (folder / "logs" / "latest.log").read_text(encoding="utf-8")
+assert "Auftrag: !hol eisenrüstung" in log and said
+mc.watching.clear()
+game.kill()
+
 app = subprocess.Popen([str(pathlib.Path(sys.executable).with_name("pythonw.exe")), "start.pyw"])
 for _ in range(30):
     time.sleep(1)

@@ -28,6 +28,18 @@ Das steht fest im Code (`jarvis/tools.py`, `jarvis/safety.py`). **Grenze:** Die 
 Knöpfe am Namen. Eine unbekannte Bank oder ein Programm, das seine Knöpfe nicht preisgibt, rutscht durch. Außerdem kann
 ein erlaubter PowerShell-Befehl alles, deshalb den angezeigten Befehl lesen.
 
+## Minecraft und andere Spiele
+
+Minecraft spielt der Hol-Bot der eigenen Mod (Survival-Helfer), Jarvis gibt ihm nur die Aufträge. Das geht ohne Claude:
+„Jarvis, spiel Minecraft“, „der Bot soll Eisen holen“, „bau ein Haus in Minecraft“, „Bot, stopp“. Er sagt Bescheid, wenn
+der Bot fertig ist oder stoppt.
+
+- Nötig: Mod läuft, eine Welt ist offen, der Chat liegt auf **T**. Minecraft muss im Vordergrund bleiben, sonst pausiert es.
+- Auf Servern fragt er jedes Mal, weil viele Server Bots verbieten. Kampf gegen Spieler, Basen-Suche und Cheat-Stufen
+  startet er nie.
+- Ruhige Spiele (2048, Schach, Rätsel) spielt Claude mit Tasten und Klicks, ein paar Sekunden pro Zug. Für schnelle Spiele
+  ist er zu langsam, und bekannte Online-Spiele mit Anti-Cheat sind gesperrt.
+
 ## Kosten und Daten
 
 - Ohne Claude und kostenlos: Programme öffnen, „öffne YouTube in Opera“, „such auf YouTube nach Katzen“, Musik,

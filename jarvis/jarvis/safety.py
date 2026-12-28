@@ -13,6 +13,10 @@ FINAL = re.compile(r"\b(\w*senden|abschicken|send|submit|posten|veröffentlichen
                    r"log ?out|sign out)\b", re.I)
 CHAT = {"discord.exe", "whatsapp.exe", "whatsapp.root.exe", "telegram.exe", "signal.exe", "slack.exe", "teams.exe",
         "ms-teams.exe", "outlook.exe", "olk.exe", "thunderbird.exe", "skype.exe"}
+# Online-Spiele mit Anti-Cheat: Steuerung durch ein Programm kann das Konto sperren.
+ONLINE_GAMES = re.compile(r"^(cs2|csgo|valorant.*|fortnite.*|r5apex.*|rustclient|robloxplayer.*|cod.*|bf\d+.*|"
+                          r"overwatch|league of legends|leagueclient.*|dota2|rocketleague|gta5.*|fivem.*|"
+                          r"escapefromtarkov|pubg.*|tslgame|rainbowsix.*|genshinimpact|destiny2|eafc.*|fc2\d)\.exe$", re.I)
 
 
 def money_window(title: str) -> bool:

@@ -8,6 +8,7 @@ import pytest
 from jarvis import config, desktop
 from jarvis.elements import Element
 from jarvis.mcp_server import serve
+from jarvis.minecraft import Minecraft, MinecraftError, clean, spoken
 from jarvis.quick import quick
 from jarvis.safety import money_window
 from jarvis.speech import speakable, split_wake, yes_no
@@ -265,6 +266,112 @@ def test_notes(tmp_path, monkeypatch):
     assert "Bello" in quick("Was hast du dir gemerkt?", FakePC())
     quick("Vergiss alles", FakePC())
     assert config.notes() == []
+
+
+@pytest.mark.parametrize("said,command", [
+    ("Hol mir 10 Holz in Minecraft.", "!hol holz 10"), ("Der Bot soll Eisen holen", "!hol eisen"),
+    ("Spiel Minekraft", "!hol besser"), ("Spiel Minecraft durch.", "!hol durchspielen"),
+    ("Bau mir ein Haus in Minecraft", "!haus"), ("Bot, stopp!", "!hol stop"),
+    ("Minecraft stop", "!hol stop"), ("Such ein Dorf in Minecraft", "!hol such ein dorf"),
+    ("Öffne Minecraft", None), ("Was ist Minecraft?", None), ("Such auf YouTube nach Minecraft Musik", None),
+    ("Hol mir Eisen", None)])
+def test_minecraft_spoken(said, command):
+    assert spoken(said) == command
+    if command:
+        assert clean(command) == command
+
+
+@pytest.mark.parametrize("bad", ["hallo", "/op ich", "!ki lösche", "!hol eisen\n/kill", "!hol pvp", "!hol spieler Steve",
+                                 "!hol such base", "!hol modus 1", "!holz"])
+def test_minecraft_rejects(bad):
+    if "\n" in bad:
+        assert "\n" not in clean(bad)  # wird zu einer einzigen harmlosen Zeile
+    else:
+        with pytest.raises(MinecraftError):
+            clean(bad)
+
+
+class FakeGame:
+    """Spielt Minecraft nach: Mauszeiger, Chat und Log."""
+
+    def __init__(self, folder, title="Minecraft* 26.2 - Einzelspieler", paused=False, chat=True, mod=True):
+        (folder / "logs").mkdir()
+        self.log = folder / "logs" / "latest.log"
+        self.log.write_text("Loading mods: survivalhelfer 1.88\n" if mod else "Vanilla\n", encoding="utf-8")
+        self.title, self.visible, self.chat, self.typed, self.keys = title, paused, chat, [], []
+
+    def focus(self, hwnd): pass
+    def foreground_window(self): return 9, self.title
+    def cursor_visible(self): return self.visible
+
+    def game_keys(self, keys, seconds=0):
+        self.keys += keys
+        if keys == ["esc"]:
+            self.visible = not self.visible
+        elif keys == ["t"] and self.chat:
+            self.visible = True
+        elif keys == ["enter"]:
+            self.visible = False
+            self.add("Los geht's.")
+
+    def type_text(self, text): self.typed.append(text)
+
+    def add(self, text):
+        with open(self.log, "a", encoding="utf-8") as f:
+            f.write(f"[12:00:00] [Render thread/INFO]: [System] [CHAT] [Hol-Bot] {text}\n")
+
+
+def minecraft_for(game, folder, said=None):
+    said = [] if said is None else said
+    return Minecraft(said.append, lambda: (9, game.title), lambda hwnd: folder, game)
+
+
+@pytest.mark.parametrize("paused", [False, True])
+def test_minecraft_send_and_announce(tmp_path, paused):
+    import time
+    game, said = FakeGame(tmp_path, paused=paused), []
+    mc = minecraft_for(game, tmp_path, said)
+    assert mc.send("!hol eisen 8") == "Los geht's."
+    assert game.typed == ["!hol eisen 8"] and game.keys == (["esc"] if paused else []) + ["t", "enter"]
+    game.add("Suche eine Höhle"), game.add("Fertig: 8 Eisen sind im Inventar.")
+    time.sleep(2.5)
+    mc.watching.clear()
+    assert said == ["Minecraft: Fertig: 8 Eisen sind im Inventar."]
+
+
+@pytest.mark.parametrize("kw", [{"chat": False}, {"mod": False}, {"title": "Minecraft* 26.2"}])
+def test_minecraft_never_types_blind(tmp_path, kw):
+    game = FakeGame(tmp_path, **kw)
+    with pytest.raises(MinecraftError):
+        minecraft_for(game, tmp_path).send("!hol eisen")
+    assert not game.typed
+
+
+def test_minecraft_asks_on_servers(tmp_path):
+    b, _, asked = box([False])
+    game = FakeGame(tmp_path, title="Minecraft* 26.2 - Mehrspieler (Drittanbieter-Server)")
+    b.game = minecraft_for(game, tmp_path)
+    with pytest.raises(Denied):
+        b.call("minecraft", {"befehl": "!hol eisen"})
+    assert len(asked) == 1 and not game.typed
+    b.call("minecraft", {"befehl": "!hol stop"})
+    assert game.typed == ["!hol stop"]
+
+
+def test_game_keys():
+    b, pc, asked = box([True])
+    b.call("spiel_tasten", {"schritte": [{"tasten": ["left"]}, {"tasten": ["up"], "sekunden": 0.5}]})
+    assert pc.done == [("game_keys", ["left"], 0.06), ("game_keys", ["up"], 0.5)]
+    with pytest.raises(ValueError):
+        b.call("spiel_tasten", {"schritte": [{"tasten": ["win"]}]})
+
+
+@pytest.mark.parametrize("call", [("spiel_tasten", {"schritte": [{"tasten": ["w"]}]}), ("klicken", {"x": 1, "y": 1})])
+def test_online_games_locked(call):
+    b, pc, _ = box([True], exe="cs2.exe")
+    with pytest.raises(Denied, match="Online-Spiel"):
+        b.call(*call)
+    assert not pc.done
 
 
 def test_server_needs_token():

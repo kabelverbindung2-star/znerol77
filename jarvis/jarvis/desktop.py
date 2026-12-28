@@ -170,6 +170,10 @@ def _process(hwnd) -> tuple[int, str]:
     return pid.value, os.path.basename(buf.value).lower()
 
 
+def process_of(hwnd) -> tuple[int, str]:
+    return _process(hwnd)
+
+
 def foreground() -> tuple[int, str]:
     hwnd = _user32().GetForegroundWindow()
     return _process(hwnd) if hwnd else (0, "")
@@ -288,6 +292,42 @@ def scroll(amount: int):
 
 def press(keys: list[str]):
     _gui().hotkey(*keys)
+
+
+class _CursorInfo(ctypes.Structure):
+    _fields_ = [("size", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("cursor", ctypes.c_void_p),
+                ("x", ctypes.c_int32), ("y", ctypes.c_int32)]
+
+
+def cursor_visible() -> bool:
+    info = _CursorInfo(size=ctypes.sizeof(_CursorInfo))
+    ctypes.WinDLL("user32").GetCursorInfo(ctypes.byref(info))
+    return info.flags == 1 and bool(info.cursor)
+
+
+VK = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "space": 0x20, "enter": 0x0D, "esc": 0x1B, "tab": 0x09,
+      "shift": 0x10, "ctrl": 0x11, "backspace": 0x08}
+VK |= {c: ord(c.upper()) for c in "abcdefghijklmnopqrstuvwxyz0123456789"}
+
+
+def game_keys(keys: list[str], seconds=0.06):
+    """Hält Tasten zusammen gedrückt. Mit Scancode, weil Spiele die Taste sonst oft nicht erkennen."""
+    user32 = ctypes.WinDLL("user32")
+    user32.SendInput.argtypes = [ctypes.c_uint, ctypes.POINTER(Input), ctypes.c_int]
+    codes = [VK[k] for k in keys]
+
+    def send(vk, up):
+        event = Input(type=1)
+        flags = (1 if 0x25 <= vk <= 0x28 else 0) | (2 if up else 0)  # Pfeile sind „extended“
+        event.u.ki = _Key(vk, user32.MapVirtualKeyW(vk, 0), flags, 0, 0)
+        user32.SendInput(1, ctypes.byref(event), ctypes.sizeof(Input))
+    try:
+        for vk in codes:
+            send(vk, False)
+        time.sleep(seconds)
+    finally:
+        for vk in reversed(codes):
+            send(vk, True)  # nie eine Taste hängen lassen
 
 
 class _Key(ctypes.Structure):
