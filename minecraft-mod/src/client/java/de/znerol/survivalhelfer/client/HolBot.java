@@ -6466,7 +6466,7 @@ final class HolBot {
 			plan = "läuft weg vor " + m.getName().getString();
 		} else if (m != null && modus == 3 && kampfTicks > 0) {
 			plan = "kämpft gegen " + m.getName().getString();
-		} else if (pause > 0) {
+		} else if (pause > 0 && art != Art.SCHMELZEN) {
 			plan = schauPunkt != null ? "schaut sich kurz um …" : "überlegt kurz …";
 		} else {
 			plan = switch (phase) {
