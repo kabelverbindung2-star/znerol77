@@ -170,6 +170,9 @@ final class Bericht {
 	/** Beim Stoppen: was er gerade gemacht hat. Sonst sieht man am Ende nicht, woran es lag. */
 	static void zuletzt(String was) {
 		dazu(ABLAUF, "Zuletzt: " + was + wo());
+		if (Boolean.getBoolean("holbot.debug")) {
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("BERICHT {}", text().replace('\n', '|'));
+		}
 	}
 
 	private static String blick(Minecraft mc) {
