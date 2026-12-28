@@ -1278,7 +1278,7 @@ final class HolBot {
 		mc.options.keyShift.setDown(false);
 		if (fortschritt && grund != null && mc.level != null) {
 			// Schritt ging nicht: eine Weile sperren und mit etwas anderem weitermachen
-			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (Durchspielen.an ? 45 : 180)));
+			GESPERRT.put(fortSchritt, mc.level.getGameTime() + Gemerkt.gingNicht(fortSchritt, 20 * (grund.contains("nur Luft") ? 15 : Durchspielen.an ? 45 : 180)));
 			weiterIn = 60;
 			if (grund.startsWith("Gestoppt: ") && !grund.contains("gestorben") && !grund.contains("Fehler")) {
 				grund = "Das ging gerade nicht (" + grund.substring(10).replaceAll("[.!]$", "") + "). Ich mache erst etwas anderes.";
@@ -2967,6 +2967,11 @@ final class HolBot {
 		String[] vorrat = picke >= 3 ? (essen < 8 ? new String[] {"eisen 8", "holz 16", "jagen 4", "diamanten 3"}
 				: new String[] {"eisen 8", "holz 16", "diamanten 3"})
 				: (essen < 8 ? new String[] {"holz 16", "eisen 6", "jagen 4"} : new String[] {"holz 16", "eisen 6"});
+		if (Ziel.an && unterErde(p)) {
+			// Er ist schon unten und braucht Eisen: nicht für Holz wieder ganz hinauf
+			java.util.Arrays.sort(vorrat, java.util.Comparator.comparing((String v) -> !v.startsWith("eisen")));
+			runde = 0;
+		}
 		for (int i = 0; i < vorrat.length; i++) {
 			String v = vorrat[(runde + i) % vorrat.length];
 			plan.add(new Object[] {"Vorrat " + v, v});
@@ -4386,13 +4391,14 @@ final class HolBot {
 		if (Math.abs(p.tickCount - bodenSeit) > 20 * 60) {
 			bodenVersuche = 0;
 		}
-		if (unterErde(p) || ++bodenVersuche > 3) {
+		if (++bodenVersuche > 3) {
 			return false;
 		}
 		bodenSeit = p.tickCount;
-		BlockPos best = null;
+		boolean hoehle = unterErde(p);
+		BlockPos best = hoehle ? hoehlenBoden(p) : null;
 		double kurz = 1e9;
-		for (int dx = -14; dx <= 14; dx++) {
+		for (int dx = -14; dx <= 14 && !hoehle; dx++) {
 			for (int dz = -14; dz <= 14; dz++) {
 				int x = p.getBlockX() + dx, z = p.getBlockZ() + dz;
 				int y = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
@@ -4420,6 +4426,33 @@ final class HolBot {
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
+	}
+
+	/** Auf der eigenen Brücke in einer Höhle: die nächste Stelle, die er sieht und unter der es fest ist (oder null). */
+	private static BlockPos hoehlenBoden(LocalPlayer p) {
+		ClientLevel level = (ClientLevel) p.level();
+		List<BlockPos> l = new ArrayList<>();
+		BlockPos hier = p.blockPosition();
+		for (BlockPos b : BlockPos.betweenClosed(hier.offset(-14, -14, -14), hier.offset(14, 3, 14))) {
+			if (!frei(level, b) || !frei(level, b.above()) || !level.getFluidState(b).isEmpty() || !level.getFluidState(b.above()).isEmpty()) {
+				continue;
+			}
+			boolean fest = true;
+			for (int i = 1; i <= 4 && fest; i++) {
+				BlockState s = level.getBlockState(b.below(i));
+				fest = s.getFluidState().isEmpty() && s.isSolid();
+			}
+			if (fest) {
+				l.add(b.immutable());
+			}
+		}
+		l.sort(java.util.Comparator.comparingDouble(b -> b.distSqr(hier)));
+		for (int i = 0; i < Math.min(l.size(), 150); i++) {
+			if (Sicht.sichtbar(level, p, l.get(i).below())) {
+				return l.get(i);
+			}
+		}
+		return null;
 	}
 
 	/** Wo er zuletzt im Zickzack hinunter angefangen hat: ging es dort nicht, nimmt er die Treppe. */
