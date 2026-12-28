@@ -76,6 +76,7 @@ final class Werkbank {
 		genommen = 0;
 		tisch = gemerkte(Minecraft.getInstance().player);
 		wiederbenutzt = tisch != null;
+		tischPunkt = null; // von hier sieht er vielleicht eine andere Seite als vorhin
 		steht = null;
 		starten();
 	}
@@ -719,6 +720,9 @@ final class Werkbank {
 		}
 		boolean drauf = Mensch.schauen(p, tischPunkt, 18F);
 		BlockHitResult h = Sicht.fadenkreuz(p);
+		if (drauf && (h == null || !h.getBlockPos().equals(tisch)) && ticks % 15 == 14) {
+			tischPunkt = null; // knapp vorbei (er steht jetzt woanders): neu zielen
+		}
 		if (drauf && h != null && h.getBlockPos().equals(tisch) && darfKlicken(mc, p)) {
 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
 			p.swing(InteractionHand.MAIN_HAND);
