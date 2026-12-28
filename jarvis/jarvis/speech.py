@@ -191,7 +191,9 @@ class Listener(threading.Thread):
                 self.level, self.state = 0.0, "fehler"
                 failed += 1
                 if failed == 2:
-                    self.on_error(f"Mikrofon geht nicht, ich versuche es weiter: {type(e).__name__} {e}")
+                    print("Mikrofon:", type(e).__name__, e)
+                    self.on_error("Ich finde kein Mikrofon, das geht. Steck eins an oder wähl in den Einstellungen ein "
+                                  "anderes. Ich versuche es von selbst weiter.")
                 self.changed.wait(5 if failed < 12 else 60)
                 if not self.muted():  # nie, während gerade gesprochen wird
                     sd._terminate()  # Geräteliste neu lesen, sonst wird ein neues Mikrofon nie gefunden

@@ -443,7 +443,8 @@ class App:
             finally:
                 self.box.end_task()
                 self.state, self.action, self.target = "bereit", "", ""
-                self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"] if self.mic_on() else 0
+                hears = self.mic_on() and self.listener.state == "ok"
+                self.follow_until = time.monotonic() + self.cfg["nachfrage_sekunden"] if hears else 0
                 self.busy = False
                 if self.returns:
                     self.returns = False

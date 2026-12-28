@@ -147,6 +147,7 @@ hwnd, _ = d.find_window("Jarvis")
 left, top, right, bottom = d.window_rect(hwnd)
 print("Fenster:", (left, top, right, bottom), "vorn:", d.foreground_window(), "Bildschirme:", d.monitors())
 photo("fenster")
+assert bottom <= d.monitors()[0]["height"], "Fenster ragt aus dem Bildschirm"
 # Der Inhalt gehört einem Browser-Prozess, trotzdem muss Jarvis sein eigenes Fenster erkennen
 owner = d.owner_at((left + right) // 2, (top + bottom) // 2)
 print("Besitzer:", owner, "Jarvis:", jarvis_pids("start.pyw"))

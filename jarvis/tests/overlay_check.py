@@ -189,7 +189,7 @@ def main():
         f"nur Mitteilung {quiet:.1f}, versteckt {hidden:.1f}")
     assert hidden < 2 and resting < 40 and moving < 60 and fps > 15
     z.close()
-    assert not z._thread.is_alive() and not own_windows(False), "nicht sauber beendet"
+    assert not (z._thread and z._thread.is_alive()) and not own_windows(False), "nicht sauber beendet"
     z.move(1, 1)  # nach close() ohne Wirkung und ohne Fehler
 
     # 4. Normalbetrieb: für Bildschirmfotos unsichtbar
