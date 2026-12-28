@@ -50,6 +50,25 @@ final class Rand {
 		return best;
 	}
 
+	/** Wie nah führt dieser Weg (drei Blöcke) an einem Abgrund oder Lava vorbei? 0 = weit genug weg, 1 = direkt an der Kante. */
+	static double entlang(LocalPlayer p, Vec3 d) {
+		double best = 2;
+		int by = (int) Math.floor(p.getY() + 0.1);
+		for (int k = 1; k <= 3; k++) {
+			double px = p.getX() + d.x * k, pz = p.getZ() + d.z * k;
+			int bx = (int) Math.floor(px), bz = (int) Math.floor(pz);
+			for (int x = -2; x <= 2; x++) {
+				for (int z = -2; z <= 2; z++) {
+					double w = Math.hypot(bx + x + 0.5 - px, bz + z + 0.5 - pz);
+					if (w < best && schlimm(p.level(), bx + x, by, bz + z)) {
+						best = w;
+					}
+				}
+			}
+		}
+		return (2 - best) / 2;
+	}
+
 	/** Drückt statt der normalen Kampf-Schritte die Tasten weg von der Kante. false = hier ist genug Platz. */
 	static boolean weg(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
 		// Ein Pfeil stößt auch von weitem: vor Schützen schon aus der Ferne weg von der Kante

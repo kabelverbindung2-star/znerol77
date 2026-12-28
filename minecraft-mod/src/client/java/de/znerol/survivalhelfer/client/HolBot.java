@@ -1967,7 +1967,7 @@ final class HolBot {
 			}
 		}
 		// Großer Hunger und nichts zu essen dabei: Arbeit unterbrechen und zuerst Essen holen (ohne Sprint ist es gefährlich)
-		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
+		if (fortschritt && (ticks % 100 == 0 || p.getHealth() <= 10 && ticks % 10 == 0) && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
 				&& !fortSchritt.startsWith("Essen") && !fortSchritt.equals("Brot backen") // ist schon dabei
 				&& (p.getFoodData().getFoodLevel() <= 6 || art == Art.ERZ && !Durchspielen.nurNoetig() && p.getHealth() <= 10 && p.getFoodData().getFoodLevel() < 18) // ohne Essen heilt er nicht mehr: so nicht weiter in die Höhle
 				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen") && Math.abs(p.tickCount - hungerStopp) > 20 * 60 // nicht alle fünf Sekunden wieder
@@ -2188,6 +2188,8 @@ final class HolBot {
 		boolean nackt = hoehle && nah > 6 && p.getArmorValue() < 10 && !p.getOffhandItem().is(Items.SHIELD);
 		boolean beschuss = (fortschritt || hexe) && monster != null && p.getHealth() <= (nackt ? schuetzen(p) >= 2 ? 18 : 14 : 11) && schuetzeDa(p);
 		schwach |= beschuss;
+		// Ohne Rüstung in der Höhle gegen mehrere: mit fünf Herzen nicht mehr einen nach dem anderen annehmen
+		schwach |= fortschritt && hoehle && monster != null && nah < 10 && p.getHealth() <= 10 && p.getArmorValue() < 6 && nahkaempferDa(p) >= 2;
 		// Lohe, Witherskelett und Skelett zusammen: angeschlagen nicht mittendrin stehen bleiben (Wither und Feuer brennen noch nach)
 		schwach |= fortschritt && monster != null && nah < 10 && p.getHealth() <= 13 && level.dimension() == net.minecraft.world.level.Level.NETHER && gemischt(p, 10) >= 1.5;
 		// Schützen direkt vor ihm: Weglaufen bringt nur Pfeile in den Rücken. Zu Ende schlagen, sie halten vier Hiebe aus
@@ -2446,10 +2448,15 @@ final class HolBot {
 			ticks = 0;
 		}
 		// In der Höhle ohne gute Rüstung genauso: mit halbem Leben nicht weitersuchen, sondern kurz zumachen und heilen
-		if (fortschritt && art == Art.ERZ && phase == Phase.SUCHEN && monster == null && p.hurtTime == 0 && p.getHealth() <= 10 && p.getArmorValue() < 12
-				&& p.getFoodData().getFoodLevel() >= 18 && Math.abs(p.tickCount - letzteErholung) > 20 * 60 && unterErde(p)) {
+		// Auch mitten auf dem Weg zum nächsten Erz: der Kampf lässt den alten Weg stehen, und auf dem liefe er sonst gleich wieder in die Gruppe
+		boolean unterwegsZumErz = phase == Phase.SUCHEN || phase == Phase.REISEN || phase == Phase.LAUFEN || phase == Phase.GRABEN;
+		if (fortschritt && art == Art.ERZ && unterwegsZumErz && monster == null && p.hurtTime == 0 && p.getHealth() <= 10 && p.getArmorValue() < 12
+				&& (p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, heilEssen(p))) && Math.abs(p.tickCount - letzteErholung) > 20 * 15 && unterErde(p)) {
 			letzteErholung = p.tickCount;
 			if (zumachen(mc, p)) {
+				if (phase != Phase.SUCHEN) {
+					neuSuchen();
+				}
 				return;
 			}
 		}
@@ -5030,6 +5037,11 @@ final class HolBot {
 	 * Dorthin laufen, wo ihn kein Schütze mehr sieht, und dort zumachen. Einmal entschieden, läuft er auch hin. {@code neu}: darf er eine
 	 * neue Ecke suchen? true = läuft gerade.
 	 */
+	/** So viele Monster, die von nahem zuschlagen, sieht er gerade in seiner Nähe. */
+	private static int nahkaempferDa(LocalPlayer p) {
+		return p.level().getEntities(p, p.getBoundingBox().inflate(12, 6, 12), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e) && !schiesst(e) && p.hasLineOfSight(e)).size();
+	}
+
 	/** So viele Schützen sehen ihn gerade. */
 	private static int schuetzen(LocalPlayer p) {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).size();
@@ -5945,11 +5957,19 @@ final class HolBot {
 			if (!fluchtSicher(p, d)) {
 				continue;
 			}
+			double kante = Rand.entlang(p, d); // ein Schlag von der Seite, und er fliegt hinunter: lieber dort lang, wo ringsum Boden ist
 			if (feinde.size() < 2) {
-				return d;
+				if (kante == 0) {
+					return d;
+				}
+				if (kante + Math.abs(winkel) * 0.002 < wenig) {
+					wenig = kante + Math.abs(winkel) * 0.002;
+					beste = d;
+				}
+				continue;
 			}
 			// Mehrere: nicht vor dem einen weg und dem nächsten in die Arme, sondern dorthin, wo am wenigsten sind
-			double gefahr = Math.abs(winkel) * 0.0015;
+			double gefahr = Math.abs(winkel) * 0.0015 + kante * 0.25;
 			for (Entity e : feinde) {
 				double nah = Double.MAX_VALUE;
 				for (int k = 2; k <= 6; k += 2) {
@@ -6539,7 +6559,7 @@ final class HolBot {
 		oben(p, "erholt sich (" + (int) p.getHealth() / 2 + " Herzen)", ChatFormatting.GOLD);
 		if (p.getHealth() >= 16 || p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, HolBot::istEssen) && ticks > 60 // ohne Essen heilt nichts
 				|| (ticks > 20 * 90 && (monster == null || monster.distanceTo(p) > 6))) {
-			melden("Wieder fit, ich mache weiter.", false);
+			melden(p.getHealth() >= 14 ? "Wieder fit, ich mache weiter." : "Ohne Essen heile ich hier nicht. Ich mache vorsichtig weiter.", false);
 			neuSuchen();
 		}
 	}
