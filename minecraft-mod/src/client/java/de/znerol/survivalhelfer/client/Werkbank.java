@@ -576,7 +576,7 @@ final class Werkbank {
 		}
 		if (p.tickCount < ohneErgebnisUm || p.tickCount - ohneErgebnisUm > 200) {
 			ohneErgebnisUm = p.tickCount;
-		} else if (p.tickCount - ohneErgebnisUm > 80) {
+		} else if (p.tickCount - ohneErgebnisUm > 80 + 2 * netz()) {
 			// Vier Sekunden kein Ergebnis: Der Server sieht das Raster anders als er. Fenster zu und noch einmal, statt eine Minute zu warten
 			ohneErgebnisUm = -100000;
 			if (Boolean.getBoolean("holbot.debug")) {
@@ -685,7 +685,7 @@ final class Werkbank {
 			stufe = Stufe.LEEREN;
 			pause = takt(4, 9);
 			wiederbenutzt = false;
-			geklicktUm = -100000;
+			fensterDa(p);
 			return null;
 		}
 		if (wiederbenutzt && ticks > 20 * 8) { // an die alte kommt er doch nicht heran: neu hinstellen
@@ -720,7 +720,7 @@ final class Werkbank {
 		return null;
 	}
 
-	static int geklicktUm = -100000;
+	private static int geklicktUm = -100000;
 
 	/**
 	 * Nach dem Rechtsklick auf Werkbank oder Ofen erst auf das Fenster warten. Bei Lag kommt es eine halbe Sekunde später: Wer so lange
@@ -1047,9 +1047,37 @@ final class Werkbank {
 		return null;
 	}
 
+	/** So viele Ticks lag das Fenster zuletzt nach dem Klick zurück (der Server rechnet gerade langsam), und wann das war. */
+	private static int fensterKam, fensterUm = -100000;
+
+	/** Das Fenster ist da: merken, wie lange es gedauert hat. */
+	static void fensterDa(LocalPlayer p) {
+		int n = p.tickCount - geklicktUm;
+		if (n >= 0 && n < 100) {
+			fensterKam = n;
+			fensterUm = p.tickCount;
+		}
+		geklicktUm = -100000;
+	}
+
+	/**
+	 * So viele Ticks braucht die Antwort vom Server. Wer im Fenster schneller klickt, bekommt mittendrin den alten Stand zurück: Dann liegt
+	 * alles woanders, als er denkt, und es kommt nichts heraus. Bei gutem Ping 0 bis 2, das merkt man nicht.
+	 */
+	static int netz() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.player == null || mc.getConnection() == null) {
+			return 0;
+		}
+		var info = mc.getConnection().getPlayerInfo(mc.player.getUUID());
+		int n = info == null || info.getLatency() < 45 ? 0 : info.getLatency() / 50 + 2;
+		int her = mc.player.tickCount - fensterUm;
+		return Math.clamp(Math.max(n, her >= 0 && her < 20 * 60 && fensterKam > 4 ? fensterKam + 1 : 0), 0, 40);
+	}
+
 	/** Pause zwischen zwei Klicks. Beim Durchspielen flott, wie jemand, der es eilig hat. */
 	private static int takt(int von, int bis) {
-		return HolBot.eilig() ? Mensch.ticks(Math.max(1, von / 2), Math.max(2, bis / 2)) : Mensch.ticks(von, bis);
+		return Math.max(netz(), HolBot.eilig() ? Mensch.ticks(Math.max(1, von / 2), Math.max(2, bis / 2)) : Mensch.ticks(von, bis));
 	}
 
 	/** Größter passender Stapel im Inventar (Menü-Slot). */

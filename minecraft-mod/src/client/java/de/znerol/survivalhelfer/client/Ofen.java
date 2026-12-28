@@ -402,7 +402,7 @@ final class Ofen {
 				KENNT.add(ofen);
 			}
 			stufe = Stufe.LEGEN;
-			Werkbank.geklicktUm = -100000;
+			Werkbank.fensterDa(p);
 			pause = Mensch.ticks(4, 9);
 			ticks = 0;
 			return null;
@@ -632,7 +632,7 @@ final class Ofen {
 
 	private static void klick(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int slot, ContainerInput art) {
 		mc.gameMode.handleContainerInput(menu.containerId, slot, 0, art, p);
-		pause = Math.max(pause, Mensch.ticks(4, 9));
+		pause = Math.max(pause, Math.max(Werkbank.netz(), Mensch.ticks(4, 9)));
 	}
 
 	private static Integer inventarSlot(AbstractFurnaceMenu menu, LocalPlayer p, Predicate<ItemStack> was) {
