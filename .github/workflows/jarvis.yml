@@ -29,3 +29,20 @@ jobs:
           C:\JarvisTest\.venv\Scripts\python.exe -m pytest -q tests
       - name: Echter Test auf dem Windows-Desktop
         run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.windows_check
+      - name: Installationsdatei und echtes Update von GitHub
+        env:
+          JARVIS_ZIEL: C:\JarvisFrisch
+        run: |
+          cmd /c JARVIS-INSTALLIEREN.cmd
+          if ($LASTEXITCODE -ne 0) { throw 'Installation fehlgeschlagen' }
+          Set-Location C:\JarvisFrisch
+          $neu = Get-Content version.txt
+          Set-Content version.txt 'uralt' -NoNewline
+          .venv\Scripts\python.exe -c "from jarvis import update; v = update.latest(); print('Update auf', v); update.download(v)"
+          Start-Process .venv\Scripts\pythonw.exe -ArgumentList 'start.pyw', '--versteckt'
+          Start-Sleep 12
+          $jetzt = Get-Content version.txt
+          "Installiert: $neu, nach Update: $jetzt"
+          if ($jetzt -ne $neu) { throw 'Update wurde nicht eingespielt' }
+          if (-not (Get-Process pythonw -ErrorAction SilentlyContinue)) { throw 'Jarvis laeuft nicht' }
+          Get-Process pythonw | Stop-Process -Force
