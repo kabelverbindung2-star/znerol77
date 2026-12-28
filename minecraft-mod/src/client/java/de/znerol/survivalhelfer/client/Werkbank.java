@@ -778,8 +778,18 @@ final class Werkbank {
 			BlockPos fuss = p.blockPosition();
 			suche:
 			for (int dy = 0; dy <= 1; dy++) {
-				for (Direction d : Direction.Plane.HORIZONTAL) {
+				for (int i = 0; i < (dy == 0 ? 8 : 4); i++) { // erst direkt daneben, dann schräg davor und dahinter
+					Direction d = Direction.from2DDataValue(i % 4);
 					BlockPos b = fuss.above(dy).relative(d);
+					if (i > 3) {
+						if (!HolBot.frei(level, b) && !HolBot.frei(level, fuss.relative(d.getClockWise()))) {
+							continue; // dahinter sieht er nicht
+						}
+						b = b.relative(d.getClockWise());
+					}
+					if (SCHLECHT.contains(b.below()) || Sicht.geht(level, b.below())) {
+						continue;
+					}
 					var s = level.getBlockState(b);
 					if (s.isAir() || HolBot.frei(level, b) || s.hasBlockEntity() || s.getDestroySpeed(level, b) < 0 || s.getDestroySpeed(level, b) > 5
 							|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP)) {
@@ -810,7 +820,9 @@ final class Werkbank {
 			return true;
 		}
 		Sicht.loslassen(mc);
-		return false;
+		SCHLECHT.add(n.below());
+		nische = null;
+		return SCHLECHT.size() < 8;
 	}
 
 	/** Liegt dort eine dünne Schneeschicht? Ein Klick darauf ersetzt sie durch den Block. */
