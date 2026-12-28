@@ -2411,7 +2411,7 @@ final class HolBot {
 				: fortschritt && essen <= 6 ? HolBot::notEssen
 				: fortschritt && p.getHealth() <= 6 ? s -> notEssen(s) && !s.is(Items.SPIDER_EYE) : heilEssen(p); // das Gift nähme ihm die letzten Herzen
 		// Unter Beschuss wird das Essen nie fertig (der Schild muss immer wieder hoch): erst aus der Schusslinie
-		if ((hunger || phase == Phase.ESSEN) && ausDerSchusslinie(mc, p)) {
+		if ((hunger || phase == Phase.ESSEN) && Werkbank.hat(p, essbar) && ausDerSchusslinie(mc, p)) {
 			if (phase == Phase.ESSEN) {
 				phase = nachEssen;
 			}
@@ -2509,6 +2509,9 @@ final class HolBot {
 		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)
 				&& (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 || !hilfsPicke(p) || letzterFund < 0 || Math.abs(p.tickCount - letzterFund) > 20 * 15)) { // gleich noch drei für die Spitzhacke, wenn sie daneben liegen
 			fertig(mc, "Das erste Eisen. Damit baue ich mir einen Schild, dann geht es weiter.");
+		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && "Eisenerz".equals(sammelName) && !nebenherLaeuft && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen")
+				&& panzerZuerst(p) && !monsterNah(p) && p.onGround()) {
+			fertig(mc, "Das reicht für die erste Rüstung. Die mache ich mir gleich hier unten.");
 		} else if (art == Art.ERZ && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN) && "Eisenerz".equals(sammelName) && letzterFund >= 0 && Math.abs(p.tickCount - letzterFund) > 20 * 35
 				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 8 && !monsterNah(p) && p.onGround()) {
 			Reise.stopp();
@@ -3222,6 +3225,9 @@ final class HolBot {
 			if (stufe(p, endung(t.item())) < stufe && (Ziel.brauche(t.item()) || t.item() == Items.IRON_PICKAXE && hilfsPicke(p)) && !(Durchspielen.nurNoetig() && (!endung(t.item()).equals("_pickaxe") || eisen && Durchspielen.ohneEisenpicke()))) {
 				fehlt.add(t);
 			}
+		}
+		if (eisen && ohnePanzer(p) && !Durchspielen.nurNoetig()) { // in der Höhle zuerst, was ihn am Leben hält
+			fehlt.sort(java.util.Comparator.comparingInt(t -> t.item() == Items.IRON_CHESTPLATE ? 0 : t.item() == Items.IRON_LEGGINGS ? 1 : 2));
 		}
 		// Zum Durchspielen zählt zuerst die Diamantspitzhacke: die ersten Diamanten nicht für ein Schwert ausgeben
 		if (!eisen && Durchspielen.an && fehlt.stream().anyMatch(t -> t.item() == Items.DIAMOND_PICKAXE)) {
@@ -4167,6 +4173,21 @@ final class HolBot {
 	/** So lange gräbt er schon ohne Brustpanzer nach Erz (Ticks). */
 	private static int pech;
 	private static boolean hoehleDran;
+
+	/** Noch keine Rüstung, aber genug Roheisen für Brustpanzer und Hose (angeschlagen und ohne Essen reicht der Brustpanzer): nicht erst alles sammeln. */
+	private static boolean panzerZuerst(LocalPlayer p) {
+		if (!ohnePanzer(p) || Durchspielen.nurNoetig() || Haus.an || Stash.an || !Ziel.brauche(Items.IRON_CHESTPLATE)) {
+			return false;
+		}
+		int eisen = zaehlen(p, s -> s.is(Items.RAW_IRON));
+		boolean schlapp = p.getHealth() <= 13 && p.getFoodData().getFoodLevel() < 18 && !Werkbank.hat(p, HolBot::istEssen);
+		return eisen >= (schlapp ? stufe(p, "_pickaxe") >= 3 ? 12 : 8 : 15);
+	}
+
+	/** Unter der Erde und fast ohne Rüstung. */
+	private static boolean ohnePanzer(LocalPlayer p) {
+		return p.getArmorValue() < 6 && unterErde(p) && !Werkbank.hat(p, s -> s.is(Items.IRON_CHESTPLATE));
+	}
 
 	private static boolean schildZuerst(LocalPlayer p) {
 		// Ohne Rüstung hält er in einer Höhle zwei Skelette nicht aus: der Schild kostet eine halbe Minute und ein Eisen
