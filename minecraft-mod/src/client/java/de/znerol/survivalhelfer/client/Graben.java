@@ -284,8 +284,9 @@ final class Graben {
 					: "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
 			// Unter viel Kies oder Sand rutscht immer neuer nach: nicht alles wegschaufeln, sondern abbiegen
 			if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
-				if (!hoch && ++kiesTicks > 80) {
-					kiesTicks = 0;
+				// Auf der Treppe ist er schnell unter dem Kies hindurch: da nur, wenn es wirklich nicht aufhört
+				if (!hoch && ++kiesTicks > (strip ? 80 : 260)) {
+					kiesTicks = strip ? 0 : -400; // danach erst einmal weitergraben, nicht im Kreis drehen
 					Sicht.loslassen(mc);
 					if (Boolean.getBoolean("holbot.debug")) {
 						de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN Kies bei {}: abbiegen", z);
