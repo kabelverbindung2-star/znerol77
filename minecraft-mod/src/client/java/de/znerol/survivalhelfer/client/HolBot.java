@@ -1130,6 +1130,7 @@ final class HolBot {
 			hoehlenFuer = sammelName;
 			hoehlenSeit = System.currentTimeMillis();
 			HOEHLEN_WAR.clear();
+			hoehlenZiel = null;
 			HOEHLEN_WEG.clear();
 			hoehlenLauf = 0;
 			laufRichtung = null;
@@ -3792,6 +3793,7 @@ final class HolBot {
 		Reise.stopp();
 		tastenLos(mc);
 		if (erkunden) {
+			hoehlenZiel = null; // angekommen, oder es geht dort nicht hin
 			if (s == Reise.Stand.KEIN_WEG) {
 				if (nachOben) {
 					nachObenVersuche++;
@@ -3956,6 +3958,11 @@ final class HolBot {
 		return luft > 50;
 	}
 	private static final Set<BlockPos> HOEHLEN_WAR = new HashSet<>();
+	/** Dorthin ist er in der Höhle gerade unterwegs. Kommt ein Kampf oder ein Erz dazwischen, geht er danach dort weiter. */
+	private static BlockPos hoehlenZiel;
+	private static boolean hoehlenZielBauen;
+	private static int hoehlenZielNeu;
+	private static long hoehlenZielSeit;
 	/** Wo er bei der Suche nach Erz schon vorbeigekommen ist: Dort hat er sich im Gehen umgesehen, also schaut er zuerst woanders. */
 	private static final Set<BlockPos> HOEHLEN_WEG = new HashSet<>();
 
@@ -4216,12 +4223,34 @@ final class HolBot {
 		}
 		BlockPos ziel = hoehlenPlan.tief, drueben = hoehlenPlan.weiter;
 		hoehlenPlan = null;
+		BlockPos altes = hoehlenZiel;
+		hoehlenZiel = null;
+		if (altes != null && ++hoehlenZielNeu <= 3 && System.currentTimeMillis() - hoehlenZielSeit < 90_000 && unterErde(p) && !Reise.gemieden(altes)
+				&& !altes.closerThan(p.blockPosition(), 7) && altes.closerThan(p.blockPosition(), 60)) {
+			// Unterwegs kam etwas dazwischen: Da war er noch gar nicht. Erst dorthin, nicht in die andere Richtung und später wieder zurück
+			hoehlenZiel = altes;
+			Reise.zu(altes, hoehlenZielBauen ? 2 : 1.5);
+			if (hoehlenZielBauen) {
+				Reise.hoechstens(220);
+			} else {
+				Reise.nurLaufen();
+			}
+			if (Boolean.getBoolean("holbot.debug")) {
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Höhlen: weiter zum alten Ziel {}", altes);
+			}
+			grabenLaeuft = false;
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
+		}
 		ausTreppe &= ziel == null;
 		if (ziel == null && drueben != null && hoeheLohnt(drueben.getY()) && hoehlenBereit(p) && zaehlen(p, Werkbank::bauBlock) >= 12) {
 			// Zu Fuß ist hier alles abgesucht. Über den Abgrund geht es weiter: In Höhlen findet er viel schneller Eisen, als wenn er selbst gräbt
 			ausTreppe = false;
 			hoehlenLeer++;
 			HOEHLEN_WAR.add(drueben);
+			hoehlenZielMerken(drueben, true);
 			melden("Da drüben geht die Höhle weiter. Ich baue mir einen Weg dorthin.", false);
 			Reise.zu(drueben, 2);
 			Reise.hoechstens(220);
@@ -4277,6 +4306,7 @@ final class HolBot {
 			return false;
 		}
 		HOEHLEN_WAR.add(ziel);
+		hoehlenZielMerken(ziel, false);
 		if (HOEHLEN_WAR.size() == 1) {
 			melden("Da ist eine Höhle. Ich schaue dort nach Erz.", false);
 		}
@@ -4287,6 +4317,13 @@ final class HolBot {
 		phase = Phase.REISEN;
 		ticks = 0;
 		return true;
+	}
+
+	private static void hoehlenZielMerken(BlockPos ziel, boolean bauen) {
+		hoehlenZiel = ziel;
+		hoehlenZielBauen = bauen;
+		hoehlenZielNeu = 0;
+		hoehlenZielSeit = System.currentTimeMillis();
 	}
 
 	/** Zu einem Erz, das er vorhin gesehen hat (höchstens so weit weg). false = keins. */
