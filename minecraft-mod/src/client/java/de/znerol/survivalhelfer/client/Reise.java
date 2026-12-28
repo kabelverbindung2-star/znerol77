@@ -1229,6 +1229,21 @@ final class Reise {
 		} else if (p.horizontalCollision && p.onGround() && stecken > (Lage.stufeVor(p, zu) ? 0 : 1)) {
 			springen = true;
 		}
+		// Hängt er in der Strömung an einer Ecke, drückt ihn das Wasser immer wieder zurück: erst quer genau vor die Öffnung, dann hinein
+		eckeTicks = p.isInWater() && p.horizontalCollision && weite == 1 ? eckeTicks + 1 : Math.max(0, eckeTicks - 1);
+		if (eckeTicks >= 5) {
+			eckeBis = p.tickCount + 16;
+		}
+		if (weite == 1 && p.isInWater() && p.tickCount < eckeBis && eckeBis - p.tickCount <= 16) {
+			boolean laengsX = von.getX() != nach.getX();
+			double quer = laengsX ? nach.getZ() + 0.5 - p.getZ() : nach.getX() + 0.5 - p.getX();
+			if (Math.abs(quer) > 0.17) {
+				los(mc);
+				Mensch.drehenWeich(p, (float) Math.toDegrees(Math.atan2(-(nach.getX() + 0.5 - p.getX()), nach.getZ() + 0.5 - p.getZ())), 12F, 10F);
+				Mensch.schritt(mc, p, (float) Math.toDegrees(Math.atan2(laengsX ? 0 : -quer, laengsX ? quer : 0))); // nur mit den Tasten
+				return Stand.LAEUFT;
+			}
+		}
 		if (schwimmt && kraulen(mc, p, level, nach)) {
 			return Stand.LAEUFT;
 		}
@@ -1601,6 +1616,8 @@ final class Reise {
 
 	/** Bis dahin läuft er genau auf den Punkt zu: Er ist gerade irgendwo angestoßen. */
 	private static int genauBis, stoesstAn;
+	/** So lange drückt ihn die Strömung schon gegen eine Ecke, und bis wann er sich quer dazu ausrichtet. */
+	private static int eckeTicks, eckeBis = -100000;
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
 		if (p.horizontalCollision && p.onGround() || genauBis - p.tickCount > 100) {
