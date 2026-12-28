@@ -1,12 +1,12 @@
-"""Nachgebautes Minecraft-Fenster für den Windows-Test. Startet im Pausenmenü wie nach einem Fensterwechsel."""
+"""Nachgebautes Minecraft für den Windows-Test, mit GLFW wie das echte Spiel. Startet im Pausenmenü."""
 import sys
-import tkinter as tk
+import threading
 
-root = tk.Tk()
-root.title("Minecraft* 26.2 - Einzelspieler")
-root.geometry("900x600+0+0")
-root.update()
-root.event_generate("<Motion>", warp=True, x=450, y=300)
+import glfw
+
+glfw.init()
+glfw.window_hint(glfw.CLIENT_API, glfw.NO_API)  # ohne Grafikkarte
+win = glfw.create_window(900, 600, "Minecraft* 26.2 - Einzelspieler", None, None)
 state = {"modus": "pause", "text": ""}
 
 
@@ -17,31 +17,34 @@ def log(text):
 
 def switch(mode):
     state["modus"] = mode
-    root.config(cursor="none" if mode == "spiel" else "arrow")
-    root.update_idletasks()
-    # Minecraft fängt die Maus ein und versteckt sie sofort. Tk tut das erst bei einer Bewegung.
-    import ctypes
-    x, y = root.winfo_rootx() + 300, root.winfo_rooty() + 200
-    ctypes.windll.user32.SetCursorPos(x, y)
-    root.after(50, lambda: ctypes.windll.user32.SetCursorPos(x + 3, y + 3))
+    glfw.set_input_mode(win, glfw.CURSOR, glfw.CURSOR_DISABLED if mode == "spiel" else glfw.CURSOR_NORMAL)
     print("Spiel-Modus:", mode, flush=True)
 
 
-def key(e):
-    print("Spiel bekommt Taste:", e.keysym, flush=True)
+def key(_, code, scancode, action, mods):
+    if action != glfw.PRESS:
+        return
     if state["modus"] == "chat":
-        if e.keysym == "Return":
+        if code == glfw.KEY_ENTER:
             log("Auftrag: " + state["text"])
-            root.after(2500, lambda: log("Fertig: Eisenrüstung ist im Inventar."))
+            threading.Timer(2.5, log, ["Fertig: Eisenrüstung ist im Inventar."]).start()
             state["text"] = ""
             switch("spiel")
-        elif e.char and e.char.isprintable():
-            state["text"] += e.char
-    elif e.keysym == "Escape":
+    elif code == glfw.KEY_ESCAPE:
         switch("spiel" if state["modus"] == "pause" else "pause")
-    elif e.keysym == "t" and state["modus"] == "spiel":
+    elif code == glfw.KEY_T and state["modus"] == "spiel":
         switch("chat")
+        state["neu"] = True  # wie im echten Spiel: das t selbst landet nicht im Chat
 
 
-root.bind("<Key>", key)
-root.mainloop()
+def char(_, codepoint):
+    if state["modus"] == "chat":
+        if state.pop("neu", False) and codepoint == ord("t"):
+            return
+        state["text"] += chr(codepoint)
+
+
+glfw.set_key_callback(win, key)
+glfw.set_char_callback(win, char)
+while not glfw.window_should_close(win):
+    glfw.wait_events_timeout(0.02)

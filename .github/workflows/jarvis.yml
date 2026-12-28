@@ -24,7 +24,7 @@ jobs:
         run: powershell -NoProfile -ExecutionPolicy Bypass -File install.ps1
       - name: Tests
         run: |
-          .venv\Scripts\python.exe -m pip install --quiet pytest
+          .venv\Scripts\python.exe -m pip install --quiet pytest glfw
           .venv\Scripts\python.exe -m pytest -q tests
       - name: Echter Test auf dem Windows-Desktop
         run: .venv\Scripts\python.exe -m tests.windows_check
