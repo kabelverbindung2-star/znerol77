@@ -18,9 +18,17 @@ def log(text):
 def switch(mode):
     state["modus"] = mode
     root.config(cursor="none" if mode == "spiel" else "arrow")
+    root.update_idletasks()
+    # Minecraft fängt die Maus ein und versteckt sie sofort. Tk tut das erst bei einer Bewegung.
+    import ctypes
+    x, y = root.winfo_rootx() + 300, root.winfo_rooty() + 200
+    ctypes.windll.user32.SetCursorPos(x, y)
+    root.after(50, lambda: ctypes.windll.user32.SetCursorPos(x + 3, y + 3))
+    print("Spiel-Modus:", mode, flush=True)
 
 
 def key(e):
+    print("Spiel bekommt Taste:", e.keysym, flush=True)
     if state["modus"] == "chat":
         if e.keysym == "Return":
             log("Auftrag: " + state["text"])
