@@ -49,7 +49,7 @@ def quick(text: str, pc=desktop, timer=None):
         now = time.localtime()
         return f"Heute ist {DAYS[now.tm_wday]}, der {now.tm_mday}. {MONTHS[now.tm_mon - 1]}."
 
-    if m := re.match(r"merke? dir(?: bitte)?[,:]?(?: dass)? (.+)", original, re.I):
+    if m := re.match(r"merk[et]? (?:dir|ihr)(?: bitte)?[,:]?(?: dass)? (.+)", original, re.I):
         config.notes(config.notes() + [m[1]])
         return "Gemerkt."
     if re.fullmatch(r"was hast du dir (alles )?gemerkt", t):
@@ -83,7 +83,7 @@ def quick(text: str, pc=desktop, timer=None):
             return f"Ich suche auf {site.capitalize()} nach {query}."
         return None
 
-    m = (re.fullmatch(r"(?:öffne|starte|mach)(?: mal)?(?: den| die| das)? (.+?)(?: auf)?", t)
+    m = (re.fullmatch(r"(?:öffe?ne|starte|mach)(?: mal)?(?: den| die| das)? (.+?)(?: auf)?", t)
          or re.fullmatch(r"(.+) (?:öffnen|starten)", t))
     if not m:
         return None

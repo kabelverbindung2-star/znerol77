@@ -46,12 +46,13 @@ def box(answers=(), **kw):
 
 @pytest.mark.parametrize("heard,command", [
     ("Hi Javis, öffne Opera.", "öffne Opera."), ("Hey Jarvis.", ""), ("Yavis, stop.", "stop."),
+    ("Chavis, merkt ihr, dass", "merkt ihr, dass"), ("Davis, welcher Tag", "welcher Tag"),
     ("Hayabis, öffne Opera.", "öffne Opera."), ("Hi Jarvis. Öffne den Editor.", "Öffne den Editor.")])
 def test_wake(heard, command):
     assert split_wake(heard) == (True, command)
 
 
-@pytest.mark.parametrize("heard", ["Der Service ist gut.", "Hey Jannis, komm mal her.", "Ja, das ist gut.",
+@pytest.mark.parametrize("heard", ["Der Service ist gut.", "Hey Jannis, komm mal her.", "Ja, das ist gut.", "Das war es.", "Da ist was.",
                                    "Ich habe Jarvis im Film gesehen."])
 def test_no_wake(heard):
     assert not split_wake(heard)[0]
@@ -163,6 +164,7 @@ def test_stop_and_failsafe():
 def test_quick():
     pc = FakePC()
     assert quick("Öffne Opera.", pc) == "ok" and pc.done == [("open_app", "opera")]
+    assert quick("öffene Opera.", FakePC()) == "ok"
     assert quick("Mach die Musik leiser.", pc) == "Okay."
     assert quick("Öffne Opera und such nach Katzen", pc) is None
     assert quick("Was ist ein Apfel?", pc) is None

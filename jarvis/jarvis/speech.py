@@ -10,8 +10,8 @@ import sherpa_onnx
 from . import models
 
 RATE = 16000
-# So schreibt die Spracherkennung "Jarvis": Jarvis, Javis, Yavis, Hayabis ...
-WAKE = re.compile(r"^\W*(?:(?:hey|hei|hi|hallo|ok|okay)\W+)?(?:ha)?(?:dsch|dj|j|y)ar?[vwb][ie]s\b[\s,.!?:;-]*", re.I)
+# So schreibt die Spracherkennung "Jarvis": Jarvis, Javis, Yavis, Chavis, Davis, Hayabis ...
+WAKE = re.compile(r"^\W*(?:(?:hey|hei|hi|hallo|ok|okay)\W+)?(?:ha)?(?:t?sch|dsch|dj|ch|d|j|y)ar?[vwb][ie]s\b[\s,.!?:;-]*", re.I)
 YES = re.compile(r"\b(erlaub\w*|ja\W+(mach|bitte|klar|okay))\b", re.I)
 NO = re.compile(r"\b(nein|nicht|nee|stop+|abbrechen|abbruch)\b", re.I)
 
