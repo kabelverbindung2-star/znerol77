@@ -147,7 +147,7 @@ final class Rueckzug {
 		if (her < 0 || her > 200 || nah.size() == 1 && nah.getFirst().distanceTo(p) < 3 && !(nah.getFirst() instanceof Creeper) || her > 60 && gegner(p, 14).isEmpty()) {
 			return ende(mc, p, 60); // nur noch einer ist ihm nachgekommen: den schafft er
 		}
-		if (Reise.tick(mc, p) != Reise.Stand.LAEUFT) {
+		if (Reise.tick(mc, p) != Reise.Stand.LAEUFT || Reise.nurTeilweg()) { // kommt er nicht ganz hin, führt das Stück oft mitten durch sie hindurch
 			return ende(mc, p, 100);
 		}
 		return true;

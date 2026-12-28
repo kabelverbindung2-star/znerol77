@@ -4341,6 +4341,9 @@ final class HolBot {
 			return true;
 		}
 		ausTreppe &= ziel == null;
+		if (drueben != null && Reise.gemieden(drueben)) {
+			drueben = null; // da hat er gerade eine ganze Gruppe gesehen
+		}
 		if (ziel == null && drueben != null && hoeheLohnt(drueben.getY()) && hoehlenBereit(p) && zaehlen(p, Werkbank::bauBlock) >= 12) {
 			// Zu Fuß ist hier alles abgesucht. Über den Abgrund geht es weiter: In Höhlen findet er viel schneller Eisen, als wenn er selbst gräbt
 			ausTreppe = false;

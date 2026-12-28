@@ -125,8 +125,9 @@ final class Reise {
 			this.mlg = p.level().dimension() != net.minecraft.world.level.Level.NETHER && p.getHealth() > 6 + 4 * Lernen.gefahr("fall") && Lernen.gefahr("fall") < 2 && !p.isInWater()
 					&& Einstellungen.MLG_AB.wert() <= 8 && Werkbank.hat(p, s -> s.is(net.minecraft.world.item.Items.WATER_BUCKET));
 			this.sperren = new HashMap<>(SPERREN);
-			ZONEN.removeIf(z0 -> System.currentTimeMillis() > z0.bis || z0.mitte.closerThan(start, z0.radius * 0.5));
-			this.zonen = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? List.copyOf(ZONEN) : List.of();
+			ZONEN.removeIf(z0 -> System.currentTimeMillis() > z0.bis);
+			// Steht er selbst schon darin, hindert sie den Weg nicht mehr; als Ziel bleibt die Stelle aber gesperrt
+			this.zonen = level.dimension() == net.minecraft.world.level.Level.OVERWORLD ? ZONEN.stream().filter(z0 -> !z0.mitte.closerThan(start, z0.radius * 0.5)).toList() : List.of();
 			Map<Long, Integer> gelernt = new HashMap<>();
 			Lernen.wege(gelernt);
 			gelernt.forEach((k, v) -> sperren.merge(k, v, Integer::sum));
@@ -609,6 +610,11 @@ final class Reise {
 		ZONEN.removeIf(z0 -> z0.mitte.closerThan(mitte, 6));
 		ZONEN.add(new Zone(mitte.immutable(), radius, System.currentTimeMillis() + ticks * 50L));
 	}
+	/** Fertig geplant, aber der Weg führt nur ein Stück in die Richtung und nicht bis ans Ziel? */
+	static boolean nurTeilweg() {
+		return suche == null && !ganz;
+	}
+
 	/** Liegt diese Stelle gerade in so einer Ecke? */
 	static boolean gemieden(BlockPos b) {
 		for (Zone z0 : ZONEN) {

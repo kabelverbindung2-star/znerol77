@@ -164,6 +164,8 @@ final class Mauer {
 		return !p.level().getEntities(p, new net.minecraft.world.phys.AABB(b), e -> e instanceof net.minecraft.world.entity.LivingEntity).isEmpty();
 	}
 
+	private static int haltlos, haltlosBis;
+
 	/** true = mauert gerade (dieser Tick ist vergeben). */
 	static boolean tick(Minecraft mc, LocalPlayer p, Entity monster, double nah) {
 		if (nah < 1.2 || !p.onGround() || p.isInWater() || p.level().canSeeSky(p.blockPosition()) || !Werkbank.hat(p, Werkbank::bauBlock)) {
@@ -184,8 +186,25 @@ final class Mauer {
 			unten = b.below();
 			rest = 40;
 		}
+		if (p.tickCount < haltlosBis && haltlosBis - p.tickCount <= 60) {
+			return false;
+		}
 		if (zurueck(mc, p, b)) {
 			return true;
+		}
+		// Nichts da, woran der Block hält (vor ihm geht es hinunter): dann erst den darunter, sonst nicht sekundenlang ins Leere zielen
+		if (!Griff.setzbar((ClientLevel) p.level(), p, p.getEyePosition(), b)) {
+			BlockPos u = b.below();
+			if (!zu((ClientLevel) p.level(), u) && !besetzt(p, u) && Griff.setzbar((ClientLevel) p.level(), p, p.getEyePosition(), u)) {
+				b = u;
+				haltlos = 0;
+			} else if (++haltlos > 10) {
+				haltlos = 0;
+				haltlosBis = p.tickCount + 60;
+				return false;
+			}
+		} else {
+			haltlos = 0;
 		}
 		int r = setzen(mc, p, b);
 		if (r == Griff.GEKLICKT) {
