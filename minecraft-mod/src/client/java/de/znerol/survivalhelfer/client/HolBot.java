@@ -3976,7 +3976,7 @@ final class HolBot {
 			ausTreppe = false; // er gräbt schon: für die Suche oben nicht die ganze Treppe wieder hinauf
 			return false;
 		}
-		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : Zuschauen.lieberHoehle(sammelName) ? 8 : 5;
+		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : Zuschauen.lieberHoehle(sammelName) ? 8 : 4;
 		if (hoehlenLauf >= strecken || flacheHoehlen > 5 || LAUF_WAR.size() > 30 || p.isInWater()
 				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 ? 32 : 14) || !hoehlenErlaubt(p, level)
 				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
@@ -4005,6 +4005,7 @@ final class HolBot {
 				k -= level.getFluidState(new BlockPos(bx, h - 1, bz)).isEmpty() ? 0 : 6;
 				vorher = h;
 			}
+			k -= Math.max(0, vorher - hier.getY() - 6) * 1.5; // nicht auf den Berg: das dauert, und wieder hinunter muss er auch
 			for (BlockPos war : LAUF_WAR) {
 				double d = Math.hypot(war.getX() - x, war.getZ() - z);
 				k -= d < 40 ? (40 - d) * 1.2 : 0;
@@ -4362,6 +4363,49 @@ final class HolBot {
 		return false;
 	}
 
+	private static int bodenSeit = -100000, bodenVersuche;
+
+	/** Steht er hoch über dem Boden (Baumkrone, Brücke): zu einer festen Stelle in der Nähe hinunter, dort gräbt er dann. */
+	private static boolean aufDenBoden(LocalPlayer p) {
+		if (Math.abs(p.tickCount - bodenSeit) > 20 * 60) {
+			bodenVersuche = 0;
+		}
+		if (unterErde(p) || ++bodenVersuche > 3) {
+			return false;
+		}
+		bodenSeit = p.tickCount;
+		BlockPos best = null;
+		double kurz = 1e9;
+		for (int dx = -14; dx <= 14; dx++) {
+			for (int dz = -14; dz <= 14; dz++) {
+				int x = p.getBlockX() + dx, z = p.getBlockZ() + dz;
+				int y = p.level().getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z);
+				double d = dx * dx + dz * dz + bodenVersuche * Mensch.zufall(0, 20);
+				if (y >= p.getBlockY() || d >= kurz) {
+					continue;
+				}
+				boolean fest = true;
+				for (int i = 1; i <= 4 && fest; i++) {
+					BlockState s = p.level().getBlockState(new BlockPos(x, y - i, z));
+					fest = s.getFluidState().isEmpty() && s.isSolid() && !s.is(BlockTags.LOGS) && !s.is(BlockTags.LEAVES);
+				}
+				if (fest) {
+					kurz = d;
+					best = new BlockPos(x, y, z);
+				}
+			}
+		}
+		if (best == null) {
+			return false;
+		}
+		Reise.zu(best, 1.6);
+		Reise.hoechstens(300);
+		erkunden = true;
+		phase = Phase.REISEN;
+		ticks = 0;
+		return true;
+	}
+
 	/** Wo er zuletzt im Zickzack hinunter angefangen hat: ging es dort nicht, nimmt er die Treppe. */
 	private static BlockPos abstiegOrt;
 
@@ -4383,7 +4427,10 @@ final class HolBot {
 		}
 		grabWegStarts = 0;
 		if (!grabenLaeuft && duennerBoden(p)) {
-			// Auf einer Brücke oder Plattform in der Luft: wer hier nach unten gräbt, fällt
+			// Auf einer Brücke oder Plattform in der Luft: wer hier nach unten gräbt, fällt. Oben auf einem Baum: erst hinunter auf den Boden
+			if (aufDenBoden(p)) {
+				return;
+			}
 			stoppen(mc, "Gestoppt: Unter mir ist nur Luft, hier grabe ich nicht nach unten.");
 			return;
 		}
