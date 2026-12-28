@@ -125,7 +125,7 @@ final class HolBot {
 	static boolean unerreichbar(BlockPos b) {
 		return UNERREICHBAR.contains(b);
 	}
-	private static int hungerVorher;
+	private static int hungerVorher, hungerStopp = -100000;
 	private static Phase nachEssen = Phase.SUCHEN;
 	// Menschlich aussehen: Pausen, nicht genau die Mitte, leicht krumme Wege
 	private static int pause;
@@ -1952,9 +1952,10 @@ final class HolBot {
 		if (fortschritt && ticks % 100 == 0 && !jagt() && art != Art.FARM && art != Art.RUECKWEG && !Schutz.laeuft()
 				&& !fortSchritt.startsWith("Essen") && !fortSchritt.equals("Brot backen") // ist schon dabei
 				&& (p.getFoodData().getFoodLevel() <= 6 || art == Art.ERZ && !Durchspielen.nurNoetig() && p.getHealth() <= 10 && p.getFoodData().getFoodLevel() < 18) // ohne Essen heilt er nicht mehr: so nicht weiter in die Höhle
-				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen")
+				&& !Werkbank.hat(p, HolBot::notEssen) && !gesperrt(mc, "Essen") && Math.abs(p.tickCount - hungerStopp) > 20 * 60 // nicht alle fünf Sekunden wieder
 				&& monster == null && p.hurtTime == 0 && !flieht()) { // nie mitten im Kampf: er stünde eine Sekunde still, da sprengte ihn der Creeper
 			melden(p.getFoodData().getFoodLevel() <= 6 ? "Ich habe Hunger und nichts zu essen. Ich hole zuerst Essen." : "Ich habe wenig Leben und nichts zu essen. Ich hole zuerst Essen, dann geht es weiter.", false);
+			hungerStopp = p.tickCount;
 			stoppen(mc, null);
 			weiterIn = 20;
 			return;
@@ -2845,6 +2846,10 @@ final class HolBot {
 			// Zum schnellen Durchspielen nur die Spitzhacke, der Rest wird gleich aus Stein
 			// Gleich genug Holz auf einmal, dann muss er nicht zweimal zum Baum: Werkbank, Spitzhacken, Stöcke und etwas zum Schmelzen
 			int holzZiel = Durchspielen.nurNoetig() ? 28 : 40;
+			// Mit leerem Magen kann er nicht rennen und heilt nicht: dann zuerst essen, auch ohne Werkzeug
+			if (p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen)) {
+				plan.add(essenHolen(mc, p));
+			}
 			if (bretter < 12) {
 				plan.add(new Object[] {"Holz", "holz " + (holzZiel - bretter + 3) / 4});
 			}
@@ -3225,7 +3230,7 @@ final class HolBot {
 		da = Math.max(da, dabei + Ofen.bekannte(p)); // vorhin schon einen hingestellt: dahin zurück
 		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
 		int soll = Ofen.wieViele(Ofen.sachen(p)), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() ? 6 : 24)) / 8;
-		if (unterErde(p) && stufe(p, "_pickaxe") >= 1 && Ofen.sachen(p) >= 12) {
+		if (unterErde(p) && stufe(p, "_pickaxe") >= 1 && Ofen.sachen(p) >= 6) {
 			stein = soll; // hier ist überall Stein: acht Stück abbauen dauert fünf Sekunden, ein zweiter Ofen spart eine Minute
 		}
 		int mehr = Math.max(da == 0 ? 1 : 0, Math.min(soll - da, stein));
@@ -3246,6 +3251,12 @@ final class HolBot {
 			herstellen(l, mehr <= 0 ? "Bretter zum Verbrennen" : mehr > 1 ? mehr + " Öfen" : "Ofen");
 			DANACH.add(HolBot::schmelzenStarten);
 		}
+	}
+
+	/** Um das Monster eine Weile einen Bogen machen. Plünderer schießen weit und ziehen zu mehreren herum: dort lange nicht mehr hin. */
+	private static void meideMonster(LocalPlayer p, Entity monster, int radius, boolean horde) {
+		boolean pluenderer = monster instanceof net.minecraft.world.entity.monster.illager.Pillager && !Werkbank.hat(p, s -> s.is(Items.IRON_SWORD) || s.is(Items.DIAMOND_SWORD));
+		Gemerkt.meide(p, monster.blockPosition(), pluenderer ? 55 : radius, 20 * (pluenderer ? 240 : horde ? 90 : 45));
 	}
 
 	private static boolean jagt() {
@@ -4529,7 +4540,7 @@ final class HolBot {
 			Vec3 z = p.position().add(Vec3.directionFromRotation(0, w).scale(40));
 			fluchtZiel = BlockPos.containing(z);
 			fluchtSeit = p.tickCount;
-			Gemerkt.meide(p, monster.blockPosition(), horde ? 26 : 18, 20 * (horde ? 90 : 45));
+			meideMonster(p, monster, horde ? 26 : 18, horde);
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			block = null;
@@ -4571,7 +4582,7 @@ final class HolBot {
 		Reise.stopp();
 		tastenLos(mc);
 		if (monster != null) {
-			Gemerkt.meide(p, monster.blockPosition(), vorHorde(p) ? 26 : 16, 20 * (vorHorde(p) ? 90 : 45));
+			meideMonster(p, monster, vorHorde(p) ? 26 : 16, vorHorde(p));
 		}
 		return false;
 	}

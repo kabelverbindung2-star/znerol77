@@ -43,7 +43,7 @@ final class Ofen {
 
 	/** Die Öfen, in denen gerade etwas von ihm liegt oder liegen soll: Stelle → fertig um (Spieler-Ticks), 0 = leer. */
 	private static final Map<BlockPos, Integer> OEFEN = new LinkedHashMap<>();
-	private static final int MEHR = 4;
+	private static final int MEHR = 6;
 	/** Alle Öfen, die er hier hingestellt oder benutzt hat: dahin geht er zurück, statt einen neuen zu bauen. */
 	private static final java.util.Set<BlockPos> KENNT = new java.util.LinkedHashSet<>();
 	/** Nur die, die er selbst hingestellt hat: die nimmt er am Ende wieder mit. */
@@ -87,10 +87,8 @@ final class Ofen {
 
 	/** So viele Öfen lohnen sich für so viele Sachen (jede braucht 10 Sekunden). */
 	static int wieViele(int sachen) {
-		if (Durchspielen.nurNoetig() && sachen < 14) {
-			return sachen >= 9 ? 3 : sachen >= 4 ? 2 : 1; // jede halbe Minute zählt
-		}
-		return sachen >= 24 ? MEHR : sachen >= 14 ? 3 : sachen >= 6 ? 2 : 1;
+		// Ein Ofen mehr kostet etwa fünf Sekunden (Stein, bauen, hinstellen, wieder einpacken), jede Sache darin zehn Sekunden Warten
+		return Math.clamp(Math.round(Math.sqrt(1.6 * sachen)), 1, MEHR);
 	}
 
 	static int sachen(LocalPlayer p) {
