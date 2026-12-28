@@ -754,16 +754,18 @@ final class Werkbank {
 	private static int woandersUm = -100000;
 	private static int gestelltUm = -100000;
 
-	/** Im Wasser geht nichts hinzustellen: erst an Land gehen. false = nichts gefunden oder angekommen und immer noch kein Platz. */
-	/** Höchstens einmal in der Minute ein paar Schritte weitergehen. true = ist unterwegs. */
+	/** Höchstens dreimal in der Minute ein paar Schritte weitergehen. true = ist unterwegs. */
 	private static boolean woanders(Minecraft mc, LocalPlayer p) {
-		if (p.tickCount - woandersUm < 20 * 60 && p.tickCount >= woandersUm) {
-			return false;
+		if (p.tickCount - woandersUm >= 20 * 60 || p.tickCount < woandersUm) {
+			woandersUm = p.tickCount;
+			woandersOft = 0;
 		}
-		woandersUm = p.tickCount;
-		return anLand(mc, p);
+		return ++woandersOft <= 3 && anLand(mc, p);
 	}
 
+	private static int woandersOft;
+
+	/** Im Wasser geht nichts hinzustellen: erst an Land gehen. false = nichts gefunden oder angekommen und immer noch kein Platz. */
 	private static boolean anLand(Minecraft mc, LocalPlayer p) {
 		var level = p.level();
 		if (landTicks < 0) {
