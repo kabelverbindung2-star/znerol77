@@ -340,9 +340,12 @@ final class Graben {
 				quer = !quer;
 				gang = 0;
 			}
-			return null;
+			return hoch ? null : tick(mc, p, stripErlaubt); // gleich weitergraben, nicht erst einen Moment stehen
 		}
 		float yaw = (float) Math.toDegrees(Math.atan2(-(ziel.x - p.getX()), ziel.z - p.getZ()));
+		if (vorausgraben(mc, p, level, ziel)) {
+			return null;
+		}
 		Mensch.drehenWeich(p, yaw, strip ? 12F : 32F, 14F);
 		mc.options.keyUp.setDown(rest > 0.12 && Math.abs(net.minecraft.util.Mth.wrapDegrees(yaw - p.getYRot())) < 35F);
 		mc.options.keySprint.setDown(false);
@@ -369,6 +372,38 @@ final class Graben {
 	private static final java.util.Set<BlockPos> GESTOPFT = new java.util.HashSet<>();
 	private static int nachgelaufen;
 	private static int schwimmTicks;
+
+	/** Im Gehen schon den nächsten Block oben vor sich abbauen, wie ein geübter Spieler. false = hier lieber erst hingehen. */
+	private static boolean vorausgraben(Minecraft mc, LocalPlayer p, Level level, Vec3 ziel) {
+		if (hoch || flachJetzt || strip && gang + 1 >= (quer ? 4 : 40)) {
+			return false; // dort geht es gleich um die Ecke
+		}
+		double seite = richtung.getAxis() == Direction.Axis.X ? ziel.z - p.getZ() : ziel.x - p.getX();
+		BlockPos v = naechster.relative(richtung).above();
+		BlockState s = level.getBlockState(v);
+		if (Math.abs(seite) > 0.2 || HolBot.frei(level, v) || !s.getFluidState().isEmpty() || s.getDestroySpeed(level, v) < 0 || s.hasBlockEntity()
+				|| s.is(net.minecraft.world.level.block.Blocks.OBSIDIAN) || s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock || Gemerkt.schutz(v)
+				|| Gemerkt.schutz(v.relative(richtung)) || MAUER.contains(v)) {
+			return false;
+		}
+		for (Direction d : Direction.values()) {
+			BlockPos n = v.relative(d);
+			// Dahinter Wasser, Lava, etwas, das nachrutscht, oder eine Höhle: das schaut er sich erst aus der Nähe an
+			if (!level.getFluidState(n).isEmpty() || level.getBlockState(n).getBlock() instanceof net.minecraft.world.level.block.FallingBlock
+					|| vorsichtig && d != richtung.getOpposite() && hoehle(level, n, d)) {
+				return false;
+			}
+		}
+		HolBot.tastenLos(mc);
+		if (Sicht.durch(mc, p, v, 18F, b -> false) != Sicht.LAEUFT) {
+			Sicht.loslassen(mc);
+			return false;
+		}
+		double vor = (ziel.x - p.getX()) * richtung.getStepX() + (ziel.z - p.getZ()) * richtung.getStepZ();
+		mc.options.keyUp.setDown(vor > 0.1 && Math.abs(net.minecraft.util.Mth.wrapDegrees(richtung.toYRot() - p.getYRot())) < 30F);
+		was = strip ? "gräbt einen Gang (Höhe " + p.getBlockY() + ")" : "geht die Treppe runter (Höhe " + p.getBlockY() + ")";
+		return true;
+	}
 
 	private static String beginneZubauen(BlockPos pos) {
 		if (zellen.contains(pos) && !GESTOPFT.add(pos.immutable())) {
