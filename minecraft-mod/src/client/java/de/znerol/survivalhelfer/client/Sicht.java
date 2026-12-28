@@ -179,6 +179,10 @@ final class Sicht {
 			loslassen(mc);
 			aktuell = pos;
 		}
+		if (zielPunkt == null && wunsch != null && wunsch.distanceTo(p.getEyePosition()) < p.blockInteractionRange() - 0.2 && treffer(p, pos, wunsch) >= 4) {
+			zielPunkt = wunsch;
+		}
+		wunsch = null;
 		if (zielPunkt == null) {
 			Vec3 sp = sichtPunkt(p.level(), p, pos);
 			sp = sp == null ? rand(p.level(), p, pos) : sp;
@@ -249,6 +253,9 @@ final class Sicht {
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
 	}
+
+	/** Dorthin zielt er beim nächsten neuen Block am liebsten (nur wenn er die Stelle auch trifft). */
+	static Vec3 wunsch;
 
 	/** Steht er nur auf diesem Block, und darunter geht es tief hinunter oder in Lava (z. B. auf der eigenen Brücke)? Den baut er nie ab. */
 	static boolean traegtMich(LocalPlayer p, BlockPos pos) {

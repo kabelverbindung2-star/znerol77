@@ -283,6 +283,7 @@ final class Graben {
 			was = hoch ? "gräbt sich nach oben (Höhe " + fuss.getY() + ")" : strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")"
 					: "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
 			HolBot.tastenLos(mc);
+			Sicht.wunsch = kante(z, z.getY() - naechster.getY() + (strip || flachJetzt || hoch ? 0 : -1));
 			int r = Sicht.durch(mc, p, z, 18F, b -> b.distManhattan(z) <= 2
 					&& level.getBlockState(b).getDestroySpeed(level, b) >= 0);
 			if (r == Sicht.NICHT_ZU_SEHEN) {
@@ -375,6 +376,14 @@ final class Graben {
 	private static int nachgelaufen;
 	private static int schwimmTicks;
 
+	/** Zielt nah an die Kante zum nächsten Block: Dann muss er die Maus zwischen oben und unten kaum bewegen. {@code h} = 1 oben, 0 vorne, -1 die Stufe. */
+	private static Vec3 kante(BlockPos z, int h) {
+		double vor = h < 0 ? 0.3 : 0.46, seite = Mensch.zufall(-0.2, 0.2);
+		return new Vec3(z.getX() + 0.5 - richtung.getStepX() * vor + richtung.getStepZ() * seite,
+				z.getY() + (h > 0 ? Mensch.zufall(0.1, 0.25) : h < 0 ? 0.96 : strip ? Mensch.zufall(0.75, 0.9) : Mensch.zufall(0.3, 0.6)),
+				z.getZ() + 0.5 - richtung.getStepZ() * vor + richtung.getStepX() * seite);
+	}
+
 	/** Im Gehen schon den nächsten Block oben vor sich abbauen, wie ein geübter Spieler. false = hier lieber erst hingehen. */
 	private static boolean vorausgraben(Minecraft mc, LocalPlayer p, Level level, Vec3 ziel) {
 		if (hoch || flachJetzt || strip && gang + 1 >= (quer ? 4 : 40)) {
@@ -397,6 +406,7 @@ final class Graben {
 			}
 		}
 		HolBot.tastenLos(mc);
+		Sicht.wunsch = kante(v, 1);
 		if (Sicht.durch(mc, p, v, 18F, b -> false) != Sicht.LAEUFT) {
 			Sicht.loslassen(mc);
 			return false;
