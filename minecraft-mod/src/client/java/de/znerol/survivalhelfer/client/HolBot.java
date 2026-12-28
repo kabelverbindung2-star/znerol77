@@ -3348,7 +3348,7 @@ final class HolBot {
 
 	/** Schmelzen; fehlt ein Ofen (auch keiner in der Nähe), erst einen bauen. */
 	static void schmelzenMitOfen(LocalPlayer p) {
-		Ofen.eisenRest = nurFuerSchild(p);
+		Ofen.nurFuerSchild(p, nurFuerSchild(p));
 		int da = zaehlen(p, s -> s.is(Items.FURNACE)), dabei = da;
 		BlockPos fuss = p.blockPosition();
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {

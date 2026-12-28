@@ -114,14 +114,22 @@ final class Ofen {
 
 	static int sachen(LocalPlayer p) {
 		int eisen = Griff.zaehlen(p, s -> s.is(Items.RAW_IRON));
-		return Griff.zaehlen(p, Ofen::schmelzbar) - eisen + Math.min(eisen, eisenRest) + holzkohle;
+		return Griff.zaehlen(p, Ofen::jetztSchmelzen) - (eisenRest > 0 ? eisen : 0) + Math.min(eisen, eisenRest) + holzkohle;
 	}
 
 	/** So viel Rohes Eisen legt er noch ein. Für den ersten Schild reicht eins: der Rest kommt später mit dem anderen zusammen dran. */
 	static int eisenRest = Integer.MAX_VALUE;
 
 	private static boolean jetztSchmelzen(ItemStack s) {
-		return schmelzbar(s) && (eisenRest > 0 || !s.is(Items.RAW_IRON));
+		return schmelzbar(s) && (eisenRest > 0 || !s.is(Items.RAW_IRON)) && !(nurSchild && s.has(net.minecraft.core.component.DataComponents.FOOD));
+	}
+
+	/** Nur schnell ein Eisen für den ersten Schild, und satt ist er auch: das Fleisch brät er später mit dem übrigen Eisen zusammen. */
+	private static boolean nurSchild;
+
+	static void nurFuerSchild(LocalPlayer p, int rest) {
+		eisenRest = rest;
+		nurSchild = rest < Integer.MAX_VALUE && p.getFoodData().getFoodLevel() >= 12;
 	}
 
 	/** So viele Stämme soll er noch zu Holzkohle brennen (für Fackeln, ohne Kohle zu suchen). */
@@ -212,6 +220,7 @@ final class Ofen {
 	private static Boolean ende(Minecraft mc, boolean ok, String text) {
 		holzkohle = 0;
 		eisenRest = Integer.MAX_VALUE;
+		nurSchild = false;
 		if (mc.player != null && mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
 			mc.player.closeContainer();
 		}
