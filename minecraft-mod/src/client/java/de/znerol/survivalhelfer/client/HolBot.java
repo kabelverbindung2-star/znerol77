@@ -2130,6 +2130,13 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
+		// In der Höhle mehrere auf einmal: zurück, wo er herkam, statt mitten im Raum zu kämpfen
+		Rueckzug.spur(p);
+		if (!enderNah && !basenLauf && !monsterJagd && !spielerJagd && (monster != null || Rueckzug.laeuft()) && Rueckzug.tick(mc, p)) {
+			oben(p, "zieht sich zurück", ChatFormatting.RED);
+			unterbrochen = true;
+			return;
+		}
 		// Im Spawn-Schutz geht nichts kaputt: erst hinaus
 		if (!basenLauf && art != Art.RUECKWEG && phase != Phase.TURM && (monster == null || nah > 8) && schutzVerlassen(mc, p, level)) {
 			return;
@@ -5701,7 +5708,7 @@ final class HolBot {
 	 * Monster, gegen die man kämpfen kann. Nicht: Endermen (außer wütend), Zombie-Piglins (die ganze Gruppe wird
 	 * wütend), Warden, Ghast (fliegt), Shulker.
 	 */
-	private static boolean kaempfbar(Entity e) {
+	static boolean kaempfbar(Entity e) {
 		if (e instanceof net.minecraft.world.entity.monster.EnderMan m) {
 			return Endermen.boese(m);
 		}
