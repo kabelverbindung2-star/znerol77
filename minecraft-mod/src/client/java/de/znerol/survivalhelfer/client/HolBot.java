@@ -5135,12 +5135,16 @@ final class HolBot {
 		return p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), e -> e instanceof Enemy && e.isAlive() && schiesst(e) && p.hasLineOfSight(e)).size();
 	}
 
+	/** Wo er beim Weglaufen zuletzt vorankam und seit wann, und wann er zuletzt dabei hängen blieb. */
+	private static Vec3 eckeOrt = Vec3.ZERO;
+	private static int eckeStand, eckeKlemmt = -1000;
+
 	private static boolean umDieEcke(Minecraft mc, LocalPlayer p, boolean neu) {
 		if (ecke != null && Math.abs(p.tickCount - eckeUm) > 40) {
 			ecke = null; // dazwischen war lange etwas anderes
 		}
 		if (ecke == null) {
-			if (!neu || Math.abs(p.tickCount - eckeVorher) < 40) {
+			if (!neu || p.tickCount - eckeVorher < 40 && eckeVorher - p.tickCount < 100) {
 				return false;
 			}
 			eckeVorher = p.tickCount;
@@ -5154,8 +5158,23 @@ final class HolBot {
 			tastenLos(mc);
 			eckeIndex = 0;
 			eckeSeit = p.tickCount;
+			eckeOrt = p.position();
+			eckeStand = p.tickCount;
 		}
 		eckeUm = p.tickCount;
+		if (eckeOrt.distanceToSqr(p.position()) > 0.36) {
+			eckeOrt = p.position();
+			eckeStand = p.tickCount;
+		}
+		if (p.tickCount - eckeStand > 12 || p.onGround() && ecke.get(Math.min(eckeIndex + 1, ecke.size() - 1)).getY() > p.getY() + 1.3) {
+			// Kommt nicht weiter (abgerutscht, der nächste Schritt ist jetzt zu hoch): nicht im Schussfeld gegen die Wand laufen. Beim zweiten Mal lieber kämpfen
+			ecke = null;
+			tastenLos(mc);
+			boolean nochmal = Math.abs(p.tickCount - eckeKlemmt) > 100;
+			eckeKlemmt = p.tickCount;
+			eckeVorher = nochmal ? p.tickCount - 40 : p.tickCount + 60;
+			return false;
+		}
 		for (int k = ecke.size() - 1; k > eckeIndex; k--) {
 			if (Vec3.atBottomCenterOf(ecke.get(k)).subtract(p.position()).horizontalDistance() < 0.6 && Math.abs(ecke.get(k).getY() - p.getY()) < 1.2) {
 				eckeIndex = k;
