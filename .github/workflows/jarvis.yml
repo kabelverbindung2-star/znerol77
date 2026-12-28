@@ -117,8 +117,8 @@ jobs:
           Start-Process .venv\Scripts\pythonw.exe -ArgumentList 'start.pyw'
           Start-Sleep 75
           "Version: " + (Get-Content version.txt)
-          Get-Content $env:LOCALAPPDATA\Jarvis\protokoll.txt
+          .venv\Scripts\python.exe -c "from jarvis import desktop as d; from PIL import ImageGrab; d.init_dpi(); h = d.find_window('Jarvis')[0]; n = len(ImageGrab.grab(d.window_rect(h)).getcolors(1 << 20)); print('Farben im neuen Fenster:', n); assert n > 300"
+          if ($LASTEXITCODE -ne 0) { throw 'Neues Fenster fehlt' }
           if (Test-Path update-kaputt.txt) { throw 'Update wurde zurueckgenommen' }
           if (Test-Path update-alt) { throw 'Update wurde nicht bestaetigt' }
-          if (-not (Select-String 'verbunden' $env:LOCALAPPDATA\Jarvis\protokoll.txt)) { throw 'Oberflaeche kam nicht' }
           'ALTES UPDATE OK'

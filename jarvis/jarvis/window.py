@@ -52,8 +52,12 @@ class Window(NoWindow):
         own_taskbar_entry()
         screen = next((m for m in desktop.monitors() if m["primary"]), None)
         room = int(screen["height"] / screen["scale"]) - 110 if screen else SIZE[1]  # Platz für die Taskleiste
-        self.view = webview.create_window("Jarvis", self.url, width=SIZE[0], min_size=SMALLEST,
-                                          height=max(SMALLEST[1], min(SIZE[1], room)),
+        height = max(SMALLEST[1], min(SIZE[1], room))
+        place = {}
+        if screen:  # sonst öffnet Windows jedes Fenster ein Stück weiter unten rechts
+            place = {"x": int((screen["left"] + screen["width"] / 2) / screen["scale"] - SIZE[0] / 2),
+                     "y": int(screen["top"] / screen["scale"]) + max(10, (room + 50 - height) // 2)}
+        self.view = webview.create_window("Jarvis", self.url, width=SIZE[0], height=height, min_size=SMALLEST, **place,
                                           hidden=not self.visible, background_color=COLOR, text_select=True)
         self.view.events.closing += self._closing
         self.view.events.before_show += self._dress
