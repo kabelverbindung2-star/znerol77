@@ -153,7 +153,7 @@ print("Besitzer:", owner, "Jarvis:", jarvis_pids("start.pyw"))
 assert owner in jarvis_pids("start.pyw")
 elements = [e.name for e in d.window_elements(hwnd)]
 print("Oberfläche:", elements[:12])
-assert any("Opera" in e for e in elements), "Oberfläche wurde nicht geladen"
+assert {"Einstellungen", "Befehl an Jarvis"} <= set(elements), "Oberfläche wurde nicht geladen"
 d.focus(hwnd)
 d.type_text("wie spät ist es\n")
 time.sleep(3)
