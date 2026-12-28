@@ -537,7 +537,13 @@ final class Ofen {
 		if (brenn.isEmpty() && !menu.isLit()) {
 			Integer q = inventarSlot(menu, p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK));
 			if (q == null) {
-				q = inventarSlot(menu, p, s -> s.is(ItemTags.PLANKS));
+				int viel = 0; // der größte Stapel zuerst
+				for (int i = 0; i < 36; i++) {
+					ItemStack s = p.getInventory().getItem(i);
+					viel = s.is(ItemTags.PLANKS) ? Math.max(viel, s.getCount()) : viel;
+				}
+				int n = viel;
+				q = n == 0 ? null : inventarSlot(menu, p, s -> s.is(ItemTags.PLANKS) && s.getCount() == n);
 			}
 			if (q == null) {
 				q = inventarSlot(menu, p, s -> s.is(ItemTags.LOGS));
@@ -554,10 +560,25 @@ final class Ofen {
 			ohneFeuer = false;
 			ItemStack b = menu.getSlot(q).getItem();
 			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : 1.5;
-			teilen(mc, p, menu, q, 1, OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64);
+			int braucht = OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64;
+			nachlegen = OEFEN.size() > 1 ? Math.max(0, braucht - b.getCount()) : 0;
+			nachlegenIn = ofen;
+			teilen(mc, p, menu, q, 1, braucht);
 			return null;
 		}
-		OEFEN.put(ofen, p.tickCount + ein.getCount() * 200);
+		if (nachlegen > 0 && ofen.equals(nachlegenIn)) {
+			// Der erste Stapel war zu klein (ein einzelnes Brett): gleich noch vom selben dazu, sonst geht das Feuer mittendrin aus
+			Integer q = brenn.isEmpty() ? null : inventarSlot(menu, p, s -> ItemStack.isSameItemSameComponents(s, brenn));
+			if (q != null) {
+				int da = menu.getSlot(q).getItem().getCount(), n = nachlegen;
+				nachlegen = Math.max(0, nachlegen - da);
+				teilen(mc, p, menu, q, 1, n);
+				return null;
+			}
+			nachlegen = 0;
+		}
+		// Was gerade darin liegt, ist schon ein Stück weit fertig: sonst schätzt er zu lang und schaut dauernd in alle Öfen
+		OEFEN.put(ofen, p.tickCount + (int) ((ein.getCount() - Math.clamp(menu.getBurnProgress(), 0F, 1F)) * 200));
 		if (OEFEN.size() > 1) {
 			BlockPos hier = ofen;
 			Boolean e = naechster(mc, p);
@@ -588,6 +609,10 @@ final class Ofen {
 		pause = Mensch.ticks(5, 10);
 		return true;
 	}
+
+	/** So viel Brennstoff fehlt in diesem Ofen noch. */
+	private static int nachlegen;
+	private static BlockPos nachlegenIn;
 
 	/** Von einem Stapel {@code n} Stück hineinlegen (Rechtsklicks), der Rest geht zurück. */
 	private static void teilen(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int von, int nach, int n) {
