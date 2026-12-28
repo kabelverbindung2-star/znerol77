@@ -106,7 +106,7 @@ final class Sicht {
 
 	private static BlockPos aktuell;
 	private static boolean angefangen;
-	private static int daneben;
+	private static int daneben, leer, vorbei;
 	private static Vec3 zielPunkt;
 	/** Der Block, der im Weg ist, wenn {@link #abbauen} IM_WEG meldet. */
 	static BlockPos imWeg;
@@ -178,6 +178,7 @@ final class Sicht {
 		if (!pos.equals(aktuell)) {
 			loslassen(mc);
 			aktuell = pos;
+			vorbei = 0;
 		}
 		if (zielPunkt == null && wunsch != null && wunsch.distanceTo(p.getEyePosition()) < p.blockInteractionRange() - 0.2 && treffer(p, pos, wunsch) >= 4) {
 			zielPunkt = wunsch;
@@ -225,6 +226,22 @@ final class Sicht {
 				mc.gameMode.stopDestroyBlock();
 				angefangen = false;
 			}
+			// Er schaut hin, trifft aber gar nichts (knapp vorbei ins Leere): eine neue Stelle suchen, nicht davor stehen bleiben
+			leer = drauf && h == null ? leer + 1 : 0;
+			if (leer > 8) {
+				leer = 0;
+				zielPunkt = null;
+				if (angefangen) {
+					mc.gameMode.stopDestroyBlock();
+					angefangen = false;
+				}
+				if (++vorbei > 3) {
+					vorbei = 0;
+					imWeg = null;
+					return NICHT_ZU_SEHEN;
+				}
+				return LAEUFT;
+			}
 			if (drauf && h != null && !angefangen) {
 				imWeg = h.getBlockPos();
 				zielPunkt = null;
@@ -237,6 +254,8 @@ final class Sicht {
 			return LAEUFT;
 		}
 		daneben = 0;
+		leer = 0;
+		vorbei = 0;
 		HolBot.besteWerkzeug(p, p.level().getBlockState(pos));
 		Gemerkt.schlaegt(p, pos);
 		if (p.isInWater() && !p.isUnderWater() && !HolBot.frei(p.level(), p.blockPosition().below())

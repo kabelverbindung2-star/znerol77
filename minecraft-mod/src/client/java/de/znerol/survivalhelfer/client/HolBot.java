@@ -3778,7 +3778,7 @@ final class HolBot {
 			neuSuchen();
 			return;
 		}
-		if (laufAn && flacheHoehlen <= 5 && ticks % 10 == 0 && Durchspielen.naechsteHoehle(mc, p, grabHoehe, false) != null) {
+		if (laufAn && flacheHoehlen <= FLACH && ticks % 10 == 0 && Durchspielen.naechsteHoehle(mc, p, grabHoehe, false) != null) {
 			laufAn = false; // unterwegs eine Höhle gesehen: gleich hin
 			Reise.stopp();
 			tastenLos(mc);
@@ -3983,9 +3983,15 @@ final class HolBot {
 	private static int flacheHoehlen;
 	private static int hoehlenTiefste = 999;
 
-	/** Gibt es dieses Erz auf dieser Höhe überhaupt oft genug? Eisen: unter 56 und ganz oben in den Bergen. */
+	/** So viele Stellen sieht er sich in einer Höhle an, die zu weit oben liegt und nicht tiefer führt. */
+	private static final int FLACH = 2;
+
+	/**
+	 * Gibt es dieses Erz auf dieser Höhe überhaupt oft genug? Eisen: unter 42 und ganz oben in den Bergen. Gemessen in den eigenen Läufen: in Höhlen
+	 * auf Höhe 50 bis 70 drei Stück in neun Minuten, unter Höhe 40 fünf bis fünfzehn in der Minute.
+	 */
 	private static boolean hoeheLohnt(int y) {
-		return grabHoehe >= 40 || y <= grabHoehe + 40 || "Eisenerz".equals(sammelName) && y >= 95;
+		return grabHoehe >= 40 || y <= grabHoehe + ("Eisenerz".equals(sammelName) ? 26 : 40) || "Eisenerz".equals(sammelName) && y >= 95;
 	}
 	private static final List<BlockPos> LAUF_WAR = new ArrayList<>();
 	private static int laufZuletzt;
@@ -4005,7 +4011,7 @@ final class HolBot {
 			return false;
 		}
 		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : Zuschauen.lieberHoehle(sammelName) ? 8 : 4;
-		if (hoehlenLauf >= strecken || flacheHoehlen > 5 || LAUF_WAR.size() > 30 || p.isInWater()
+		if (hoehlenLauf >= strecken || flacheHoehlen > FLACH || LAUF_WAR.size() > 30 || p.isInWater()
 				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 ? 32 : 14) || !hoehlenErlaubt(p, level)
 				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
 			return false;
@@ -4260,7 +4266,7 @@ final class HolBot {
 			ticks = 0;
 			return true;
 		}
-		if (ziel != null && !hoeheLohnt(ziel.getY()) && ziel.getY() > hoehlenTiefste - 3 && ++flacheHoehlen > 5) {
+		if (ziel != null && !hoeheLohnt(ziel.getY()) && ziel.getY() > hoehlenTiefste - 3 && ++flacheHoehlen > FLACH) {
 			ziel = null; // hier oben liegt kaum etwas, und tiefer kommt er auch nicht: nicht ewig herumlaufen
 		} else if (ziel != null) {
 			hoehlenTiefste = Math.min(hoehlenTiefste, ziel.getY());
@@ -4278,7 +4284,7 @@ final class HolBot {
 			return true;
 		}
 		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, false) : null;
-		if (gemerkt != null && (hoeheLohnt(gemerkt.getY()) || flacheHoehlen <= 5)) {
+		if (gemerkt != null && (hoeheLohnt(gemerkt.getY()) || flacheHoehlen <= FLACH)) {
 			Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true);
 		} else {
 			gemerkt = null;
@@ -5180,7 +5186,7 @@ final class HolBot {
 		// Hinter der Wand ist etwas zu hören: Da ist eine Höhle, also dorthin statt weiter geradeaus
 		if (art == Art.ERZ && !ausgraben && p.onGround() && ticks % 10 == 6 && hoehlenErlaubt(p, level)) {
 			BlockPos laut = Gehoer.hoehle(p);
-			if (laut != null) {
+			if (laut != null && (hoeheLohnt(laut.getY()) || flacheHoehlen <= FLACH && laut.getY() < p.getBlockY() - 6)) {
 				melden("Ich höre etwas hinter dem Stein. Da ist eine Höhle, ich grabe mich hin.", false);
 				Herkunft.merken("Höhle auf Höhe " + laut.getY(), "Ich habe Monster oder Fledermäuse hinter dem Stein gehört. Wo die sind, muss es hohl sein.");
 				Sicht.loslassen(mc);
