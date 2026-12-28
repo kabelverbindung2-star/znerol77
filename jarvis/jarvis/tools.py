@@ -138,5 +138,5 @@ class Toolbox:
             return "Gescrollt."
         if name == "powershell":
             self._confirm(f"Darf ich diesen Befehl ausführen? {a['zweck']}", a["befehl"])
-            return pc.run_powershell(a["befehl"])
+            return pc.run_powershell(a["befehl"])[:12000]
         raise KeyError(name)

@@ -40,6 +40,8 @@ class App:
         r = self.root
         r.title("Jarvis")
         r.configure(bg=BG)
+        r.option_add("*highlightThickness", 0)
+        r.option_add("*borderWidth", 0)
         r.geometry("400x620")
         r.minsize(340, 520)
         r.attributes("-topmost", True)

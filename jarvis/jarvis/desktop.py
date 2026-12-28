@@ -47,7 +47,7 @@ def run_powershell(command: str, timeout=60) -> str:
     out = r.stdout.decode("utf-8", "replace").strip()
     err = r.stderr.decode("utf-8", "replace").strip()
     text = out + (f"\n[Fehler, Code {r.returncode}] {err}" if r.returncode or err else "")
-    return text[:12000] or "Fertig, keine Ausgabe."
+    return text or "Fertig, keine Ausgabe."
 
 
 # ---------- Programme ----------
