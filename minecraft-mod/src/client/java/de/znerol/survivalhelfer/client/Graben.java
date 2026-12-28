@@ -154,7 +154,10 @@ final class Graben {
 			zaehOrt = null;
 			return "Hier komme ich kaum voran.";
 		}
-		if (nachgelaufen > 2) {
+		// Er schwimmt: im Wasser geht das Graben fünfmal so langsam, und Ertrunkene kommen
+		schwimmTicks = p.isInWater() && !p.onGround() && level.getFluidState(p.blockPosition().below()).is(FluidTags.WATER) ? schwimmTicks + 1 : 0;
+		if (nachgelaufen > 2 || schwimmTicks > 30) {
+			schwimmTicks = 0;
 			nachgelaufen = 0;
 			GESTOPFT.clear();
 			zubauOrt = null;
@@ -365,6 +368,7 @@ final class Graben {
 	/** Was er hier schon zugebaut hat. Gräbt er es wieder auf und es läuft wieder voll (er steht selbst im Wasser), hilft nur weggehen. */
 	private static final java.util.Set<BlockPos> GESTOPFT = new java.util.HashSet<>();
 	private static int nachgelaufen;
+	private static int schwimmTicks;
 
 	private static String beginneZubauen(BlockPos pos) {
 		if (zellen.contains(pos) && !GESTOPFT.add(pos.immutable())) {

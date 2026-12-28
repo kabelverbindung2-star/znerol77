@@ -54,6 +54,11 @@ final class Reise {
 		default Vec3 fern() {
 			return null;
 		}
+
+		/** Höher als hier geht der Weg nicht. */
+		default int hoechstens() {
+			return 9999;
+		}
 	}
 
 	private static final int GRENZE = 90_000;
@@ -320,7 +325,9 @@ final class Reise {
 					nah = wert;
 					naechster = jetzt;
 				}
-				nachbarn(jetzt, g, x, y, z);
+				if (y <= ziel.hoechstens()) {
+					nachbarn(jetzt, g, x, y, z);
+				}
 			}
 			if (!ganz && startRest - ziel.rest(BlockPos.getX(bester), BlockPos.getY(bester), BlockPos.getZ(bester)) < 4) {
 				bester = naechster; // hartes Gestein ringsum: jeder Schritt kostet mehr, als er näher bringt. Trotzdem hin, sonst steht er hier für immer
@@ -677,7 +684,13 @@ final class Reise {
 
 	/** Das Ziel darf höchstens auf dieser Höhe liegen (unten im Berg: nicht die eigene Treppe wieder ganz hinauf). */
 	static void zuXZ(int zx, int zz, double nah, int hoechstensY) {
+		net.minecraft.world.level.Level welt = Minecraft.getInstance().level;
 		starten(new Ziel() {
+			@Override
+			public int hoechstens() {
+				return hoechstensY;
+			}
+
 			@Override
 			public Vec3 fern() {
 				return new Vec3(zx, 0, zz);
@@ -692,7 +705,7 @@ final class Reise {
 			@Override
 			public boolean da(int x, int y, int z) {
 				double dx = x - zx, dz = z - zz;
-				return dx * dx + dz * dz <= nah * nah && y <= hoechstensY;
+				return dx * dx + dz * dz <= nah * nah && (hoechstensY == 9999 || y <= hoechstensY && !welt.getFluidState(new BlockPos(x, y, z)).is(FluidTags.WATER));
 			}
 		});
 	}

@@ -3789,7 +3789,12 @@ final class HolBot {
 
 	/** Wirklich unter der Erde, nicht nur unter einem Baum oder Dach. */
 	static boolean unterErde(LocalPlayer p) {
-		if (p.level().canSeeSky(p.blockPosition())) {
+		BlockPos hier = p.blockPosition();
+		// Im Fluss oder See getaucht: über dem Wasser ist gleich der Himmel, das ist nicht unter der Erde
+		for (int i = 0; i < 30 && p.level().getFluidState(hier).is(net.minecraft.tags.FluidTags.WATER); i++) {
+			hier = hier.above();
+		}
+		if (p.level().canSeeSky(hier)) {
 			return false;
 		}
 		int drunter = 0;
