@@ -5279,6 +5279,7 @@ final class HolBot {
 	private static BlockPos vergeblich;
 	private static int vergeblichZahl;
 	private static int nachruecken;
+	private static int laubTicks;
 
 	private static void laufen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		if (jagt() && !erkunden) {
@@ -5366,7 +5367,11 @@ final class HolBot {
 			laub = p.blockPosition().above(2);
 		}
 		if (laub != null && inReichweite(p, laub)) {
-			if (ticks > 20 * 40) {
+			laubTicks = laub.equals(hindernis) ? laubTicks + 1 : 0;
+			if (ticks > 20 * 40 || laubTicks > 20 * 6) { // ein Blatt ist sonst in einer Sekunde weg
+				laubTicks = 0;
+				Sicht.loslassen(mc);
+				Sicht.wegVergessen();
 				festgefahren();
 				return;
 			}

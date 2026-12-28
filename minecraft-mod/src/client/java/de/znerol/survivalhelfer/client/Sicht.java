@@ -338,7 +338,9 @@ final class Sicht {
 	 * Wie {@link #abbauen}, aber ein Block im Weg (wenn {@code darf} ihn erlaubt) wird erst ganz abgebaut, statt jeden
 	 * Tick zwischen Ziel und Hindernis zu wechseln (sonst fängt der Fortschritt immer wieder bei null an).
 	 */
-	static int durch(Minecraft mc, LocalPlayer p, BlockPos pos, float tempo, java.util.function.Predicate<BlockPos> darf) {
+	static int durch(Minecraft mc, LocalPlayer p, BlockPos pos, float tempo, java.util.function.Predicate<BlockPos> erlaubt) {
+		// Ranken, Gras und Farn darf er immer weghauen: sie halten ihn nicht auf, aber das Fadenkreuz bleibt an ihnen hängen
+		java.util.function.Predicate<BlockPos> darf = b -> erlaubt.test(b) || pflanze(p.level(), b);
 		if (weg != null) {
 			BlockState s = p.level().getBlockState(weg);
 			boolean nah = p.getEyePosition().distanceTo(Vec3.atCenterOf(weg)) <= p.blockInteractionRange() + 0.5;
@@ -358,6 +360,11 @@ final class Sicht {
 			weg = imWeg;
 		}
 		return r;
+	}
+
+	private static boolean pflanze(Level level, BlockPos b) {
+		BlockState s = level.getBlockState(b);
+		return !s.isAir() && s.canBeReplaced() && s.getFluidState().isEmpty() && s.getCollisionShape(level, b).isEmpty();
 	}
 
 	static void wegVergessen() {
