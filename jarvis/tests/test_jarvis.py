@@ -67,6 +67,7 @@ def test_yes_no():
 
 def test_speakable():
     assert speakable("**Hallo** [Link](https://x.de) `a`") == "Hallo Link a"
+    assert speakable("Katzen 😂 für 5 €") == "Katzen für 5 €"
 
 
 @pytest.mark.parametrize("said,app", [("opera", "Opera GX-Browser"), ("Minikraft Launcher", "Minecraft Launcher"),

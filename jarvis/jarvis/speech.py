@@ -33,7 +33,7 @@ def speakable(text: str) -> str:
     text = re.sub(r"```.*?```", " ", text, flags=re.S)
     text = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", text)
     text = re.sub(r"https?://\S+", "", text)
-    text = re.sub(r"[*_#`>|]", "", text)
+    text = re.sub(r"[*_#`>|]|[\u2190-\u2bff\ufe0f\u200d\U0001f000-\U0001faff]", "", text)  # auch keine Emojis
     return re.sub(r"\s+", " ", text).strip()
 
 
