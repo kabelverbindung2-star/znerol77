@@ -91,3 +91,34 @@ jobs:
       - name: Fotos
         if: always()
         run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.photo_log
+  altes-update:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: jarvis
+        shell: powershell
+    env:
+      JARVIS_CI: '1'
+      PYTHONUTF8: '1'
+      JARVIS_ZIEL: C:\JarvisTest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update von der alten Version mit dem alten Fenster
+        env:
+          JARVIS_ZIEL: C:\JarvisAlt
+        run: |
+          iwr -UseBasicParsing https://codeload.github.com/kabelverbindung2-star/znerol77/zip/51e48e39a743dfb7672490bf40ec8c00dbe71dce -OutFile C:\alt.zip
+          Expand-Archive C:\alt.zip C:\alt
+          $ordner = (Get-ChildItem C:\alt -Directory)[0].FullName + '\jarvis'
+          powershell -NoProfile -ExecutionPolicy Bypass -File "$ordner\install.ps1"
+          Set-Location C:\JarvisAlt
+          .venv\Scripts\python.exe -c "from jarvis import update; v = update.latest(); print('Update auf', v); update.download(v)"
+          Start-Process .venv\Scripts\pythonw.exe -ArgumentList 'start.pyw'
+          Start-Sleep 75
+          "Version: " + (Get-Content version.txt)
+          Get-Content $env:LOCALAPPDATA\Jarvis\protokoll.txt
+          if (Test-Path update-kaputt.txt) { throw 'Update wurde zurueckgenommen' }
+          if (Test-Path update-alt) { throw 'Update wurde nicht bestaetigt' }
+          if (-not (Select-String 'verbunden' $env:LOCALAPPDATA\Jarvis\protokoll.txt)) { throw 'Oberflaeche kam nicht' }
+          'ALTES UPDATE OK'
