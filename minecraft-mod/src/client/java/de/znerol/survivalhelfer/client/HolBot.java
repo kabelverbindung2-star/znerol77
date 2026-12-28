@@ -6372,6 +6372,9 @@ final class HolBot {
 		return true;
 	}
 
+	private static Entity turmZiel;
+	private static int turmZielSeit;
+
 	/** Oben auf dem Turm: stehen bleiben, von oben zuschlagen, zwischendurch essen. false = fertig, wieder herunter. */
 	private static boolean turmKampf(Minecraft mc, LocalPlayer p) {
 		BlockPos f = p.blockPosition();
@@ -6391,6 +6394,15 @@ final class HolBot {
 			if (ziel == null || kopfAbstand(p, e) < kopfAbstand(p, ziel)) {
 				ziel = e;
 			}
+		}
+		// Bei einem bleiben: Unten laufen sie durcheinander, sonst springt der Blick bei jedem Schritt zu einem anderen
+		Entity vorher = turmZiel;
+		if (ziel != null && vorher != null && vorher != ziel && vorher.isAlive() && !vorher.isRemoved() && kopfAbstand(p, vorher) < kopfAbstand(p, ziel) + (kopfAbstand(p, vorher) < 3 ? 9 : 0.7)
+				&& p.tickCount - turmZielSeit < 60 && p.tickCount >= turmZielSeit) {
+			ziel = vorher;
+		} else if (ziel != vorher) {
+			turmZiel = ziel;
+			turmZielSeit = p.tickCount;
 		}
 		if (gross && f.getY() - turmStartY == 2 && p.onGround() && frei((ClientLevel) p.level(), f.above(2)) && frei((ClientLevel) p.level(), f.above(3))
 				&& Werkbank.hat(p, Werkbank::bauBlock)) {
