@@ -125,14 +125,42 @@ class Voice:
         self._stop.set()
 
 
+def microphones(sd) -> dict[str, int]:
+    """Mikrofone der Windows-Standard-Schnittstelle: Name -> Nummer."""
+    api = sd.query_hostapis(sd.default.hostapi if sd.default.hostapi is not None else 0)
+    return {sd.query_devices(i)["name"]: i for i in api["devices"] if sd.query_devices(i)["max_input_channels"] > 0}
+
+
+class Gain:
+    """Macht leise Mikrofone lauter, damit die Spracherkennung etwas versteht."""
+
+    def __init__(self):
+        self.peak = 0.3
+
+    def __call__(self, chunk):
+        loud = float(np.abs(chunk).max(initial=0))
+        # Stille unter 0.002 zählt nicht, sonst würde nur das Rauschen verstärkt
+        if loud > self.peak:
+            self.peak = loud
+        elif loud > 0.002:
+            self.peak = max(0.02, self.peak * 0.97, loud)
+        return np.clip(chunk * min(15.0, max(1.0, 0.3 / self.peak)), -1, 1).astype(np.float32)
+
+
 class Listener(threading.Thread):
     """Mikrofon -> Sprachpausen erkennen -> Text -> on_text(text)."""
 
-    def __init__(self, on_text, muted, on_error):
+    def __init__(self, on_text, muted, on_error, device=""):
         super().__init__(daemon=True)
-        self.on_text, self.muted, self.on_error = on_text, muted, on_error
+        self.on_text, self.muted, self.on_error, self.device = on_text, muted, on_error, device
         self.enabled = threading.Event()
         self.recognizer = None
+        self.level, self.state, self.names = 0.0, "lädt", []
+        self.changed = threading.Event()
+
+    def use(self, name):
+        self.device = name
+        self.changed.set()
 
     def run(self):
         import sounddevice as sd
@@ -140,31 +168,46 @@ class Listener(threading.Thread):
         while True:
             try:
                 self._listen(sd)
+                failed = 0
             except Exception as e:  # z. B. kein Mikrofon: Tippen geht trotzdem weiter
+                self.level, self.state = 0.0, "fehler"
                 failed += 1
-                if failed == 3:
-                    self.on_error(f"Mikrofon geht nicht, ich versuche es weiter: {e}")
-                time.sleep(5 if failed < 12 else 60)
+                if failed == 2:
+                    self.on_error(f"Mikrofon geht nicht, ich versuche es weiter: {type(e).__name__} {e}")
+                self.changed.wait(5 if failed < 12 else 60)
                 if not self.muted():  # nie, während gerade gesprochen wird
                     sd._terminate()  # Geräteliste neu lesen, sonst wird ein neues Mikrofon nie gefunden
                     sd._initialize()
 
     def _listen(self, sd):
+        """Läuft, bis ein anderes Mikrofon gewählt wird."""
         if not self.recognizer:
             self.recognizer = Recognizer()
-        recognizer, vad = self.recognizer, make_vad()
+        self.changed.clear()
+        devices = microphones(sd)
+        self.names = list(devices)
+        recognizer, vad, gain = self.recognizer, make_vad(), Gain()
         chunks = queue.Queue()
 
         def callback(data, *_):
             chunks.put(data[:, 0].copy())
 
-        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback):
-            while True:
+        with sd.InputStream(samplerate=RATE, channels=1, dtype="float32", blocksize=512, callback=callback,
+                            device=devices.get(self.device)):
+            quiet_since = time.monotonic()
+            self.state = "ok"
+            while not self.changed.is_set():
                 chunk = chunks.get(timeout=5)  # kein Ton mehr: Mikrofon wurde abgezogen
+                peak = float(np.abs(chunk).max(initial=0))
+                self.level = max(peak, self.level * 0.9)
+                if peak > 0.0005:
+                    quiet_since = time.monotonic()
+                # Ein echtes Mikrofon rauscht immer. Völlige Stille heißt gesperrt, stumm oder falsches Gerät.
+                self.state = "stumm" if time.monotonic() - quiet_since > 6 else "ok"
                 if not self.enabled.is_set() or self.muted():
                     vad.reset()
                     continue
-                vad.accept_waveform(chunk)
+                vad.accept_waveform(gain(chunk))
                 while not vad.empty():
                     samples = np.array(vad.front.samples, dtype=np.float32)
                     vad.pop()

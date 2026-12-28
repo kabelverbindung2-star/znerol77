@@ -29,11 +29,26 @@ jobs:
           C:\JarvisTest\.venv\Scripts\python.exe -m pytest -q tests
       - name: Echter Test auf dem Windows-Desktop
         run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.windows_check
+      - name: Weg vom Mikrofon zum Text
+        run: C:\JarvisTest\.venv\Scripts\python.exe -m tests.mic_check
+  installation:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: jarvis
+        shell: powershell
+    env:
+      JARVIS_CI: '1'
+      PYTHONUTF8: '1'
+      JARVIS_ZIEL: C:\JarvisTest
+    steps:
+      - uses: actions/checkout@v4
       - name: Installationsdatei und echtes Update von GitHub
         env:
           JARVIS_ZIEL: C:\JarvisFrisch
         run: |
-          cmd /c JARVIS-INSTALLIEREN.cmd
+          iwr -UseBasicParsing https://raw.githubusercontent.com/kabelverbindung2-star/znerol77/refs/heads/claude/wonderful-franklin-zw36tq/jarvis/JARVIS-INSTALLIEREN.cmd -OutFile $env:TEMP\j.cmd; & $env:TEMP\j.cmd
           if ($LASTEXITCODE -ne 0) { throw 'Installation fehlgeschlagen' }
           Set-Location C:\JarvisFrisch
           $neu = Get-Content version.txt

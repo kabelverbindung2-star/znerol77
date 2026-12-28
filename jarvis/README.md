@@ -5,7 +5,13 @@ Zuhören und Sprechen laufen auf dem eigenen PC.
 
 ## Einrichten
 
-1. `JARVIS-INSTALLIEREN.cmd` doppelklicken. Sie holt die neueste getestete Version, installiert Python und Claude Code,
+1. Im Startmenü **PowerShell** öffnen, diese Zeile einfügen und Enter drücken:
+
+   ```powershell
+   iwr -UseBasicParsing https://raw.githubusercontent.com/kabelverbindung2-star/znerol77/refs/heads/claude/wonderful-franklin-zw36tq/jarvis/JARVIS-INSTALLIEREN.cmd -OutFile $env:TEMP\j.cmd; & $env:TEMP\j.cmd
+   ```
+
+   Oder `JARVIS-INSTALLIEREN.cmd` im Windows-Explorer doppelklicken (in der Claude-App zeigt das nur den Text). Sie holt die neueste getestete Version, installiert Python und Claude Code,
    falls sie fehlen, und lädt einmalig etwa 560 MB Sprachmodelle. (Alternativ diesen Ordner laden und `install.cmd`
    starten.) Jarvis liegt danach in `%LOCALAPPDATA%\Jarvis\programm`.
 2. Im Browser mit dem Claude-Konto anmelden.
@@ -24,6 +30,7 @@ Version nicht, holt er die alte zurück. Sofort: „Jarvis, update dich“. Absc
 ## Benutzen
 
 - Reagiert er nicht auf dich: **Stimme anlernen** drücken und dreimal „Jarvis“ sagen.
+- Unter dem Eingabefeld zeigt ein grüner Balken, ob Ton ankommt. Bleibt er leer, dort ein anderes Mikrofon wählen.
 - „Jarvis“ englisch aussprechen, dann den Befehl: „Jarvis, öffne Discord“. Tippen geht auch.
 - Nach einer Antwort hört er 8 Sekunden ohne „Jarvis“ weiter zu.
 - **Strg+Alt+J:** zuhören ohne „Jarvis“. Arbeitet er gerade, stoppt die Taste ihn.

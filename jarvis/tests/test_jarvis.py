@@ -68,6 +68,23 @@ def test_learned_name():
     assert not split_wake("Hi Piadisa öffne", [name])[0]
 
 
+def test_gain():
+    import numpy as np
+    from jarvis.speech import Gain
+    g = Gain()
+    for _ in range(200):
+        out = g(np.full(512, 0.02, "f"))
+    assert 0.2 < out.max() <= 0.35  # leise wird laut
+    g = Gain()
+    for _ in range(200):
+        out = g(np.full(512, 0.5, "f"))
+    assert out.max() == 0.5  # laut bleibt
+    g = Gain()
+    for _ in range(200):
+        out = g(np.full(512, 0.001, "f"))
+    assert out.max() < 0.01  # Rauschen wird nicht aufgeblasen
+
+
 def test_yes_no():
     assert yes_no("Ja, erlauben.") is True
     assert yes_no("Nicht erlauben!") is False

@@ -20,6 +20,7 @@ ACTIONS = {"programm_oeffnen": "öffne ein Programm", "webseite_oeffnen": "öffn
            "bildschirm_ansehen": "schaue auf den Bildschirm", "elemente_lesen": "lese das Fenster",
            "element_klicken": "klicke", "klicken": "klicke", "tippen": "tippe", "tasten": "drücke Tasten",
            "scrollen": "scrolle", "spiel_tasten": "spiele", "minecraft": "spiele Minecraft", "powershell": "führe einen Befehl aus"}
+DEFAULT_MIC = "Standard-Mikrofon"
 COLORS = {"bereit": "#2fb8e6", "höre zu": "#46e6a8", "denke": "#f2b84b", "spreche": "#7fd8ff", "frage": "#ff7a59"}
 
 
@@ -62,13 +63,15 @@ class App:
         r.configure(bg=BG)
         r.option_add("*highlightThickness", 0)
         r.option_add("*borderWidth", 0)
-        r.geometry("400x620")
-        r.minsize(340, 520)
+        r.geometry("400x680")
+        r.minsize(380, 580)
         r.attributes("-topmost", True)
         self.canvas = tk.Canvas(r, height=190, bg=BG, highlightthickness=0)
         self.canvas.pack(fill="x")
         self.status = tk.Label(r, bg=BG, fg=DIM, font=("Segoe UI", 11), text="Starte ...")
         self.status.pack()
+        self.heard_text = tk.Label(r, bg=BG, fg=DIM, font=("Segoe UI", 9), wraplength=370)
+        self.heard_text.pack()
         bottom = tk.Frame(r, bg=BG)
         bottom.pack(side="bottom", fill="x", padx=12, pady=12)
         self.entry = tk.Entry(bottom, bg=PANEL, fg=FG, insertbackground=FG, relief="flat", font=("Segoe UI", 11))
@@ -89,6 +92,17 @@ class App:
         extra = tk.Frame(bottom, bg=BG)
         extra.pack(fill="x", pady=(6, 0))
         self._button(extra, "Stimme anlernen", self.train).pack(side="left")
+        mics = tk.Frame(bottom, bg=BG)
+        mics.pack(fill="x", pady=(8, 0))
+        self.level = tk.Canvas(mics, height=8, bg=PANEL)
+        self.level.pack(fill="x", pady=(0, 6))
+        self.mic_name = tk.StringVar(value=self.cfg["mikrofon_name"] or DEFAULT_MIC)
+        self.mic_menu = tk.OptionMenu(mics, self.mic_name, DEFAULT_MIC)
+        self.mic_menu.config(bg=PANEL, fg=FG, activebackground=PANEL, activeforeground=FG, font=("Segoe UI", 9),
+                             anchor="w")
+        self.mic_menu.pack(side="left", fill="x", expand=True)
+        self._button(mics, "Windows-Einstellung", self.mic_settings).pack(side="right", padx=(6, 0))
+        self.mic_shown, self.warned = None, False
         tk.Label(extra, text="Strg+Alt+J", bg=BG, fg=DIM, font=("Segoe UI", 9)).pack(side="right")
         self.question = tk.Frame(r, bg="#3a2018", padx=12, pady=10)
         self.q_text = tk.Label(self.question, bg="#3a2018", fg="white", font=("Segoe UI", 11, "bold"),
@@ -272,6 +286,44 @@ class App:
                 "spreche": "Ich spreche", "frage": "Ich brauche deine Erlaubnis"}[state]
         self.status.config(text=hint)
 
+        self._draw_mic()
+
+    def _draw_mic(self):
+        """Pegel und Mikrofon-Liste: So sieht man sofort, ob überhaupt Ton ankommt."""
+        listener = self.listener
+        if not listener:
+            return
+        width = max(self.level.winfo_width(), 100)
+        self.level.delete("all")
+        share = min(1.0, listener.level ** 0.5 * 1.3)  # Wurzel: leise Töne bleiben sichtbar
+        self.level.create_rectangle(0, 0, width * share, 8, width=0,
+                                    fill="#46e6a8" if listener.enabled.is_set() else DIM)
+        if listener.names != self.mic_shown:
+            self.mic_shown = list(listener.names)
+            menu = self.mic_menu["menu"]
+            menu.delete(0, "end")
+            for name in [DEFAULT_MIC, *self.mic_shown]:
+                menu.add_command(label=name, command=lambda n=name: self.choose_mic(n))
+        if listener.state == "stumm" and not self.warned:
+            self.warned = True
+            self.show("Vom Mikrofon kommt gar kein Ton. Wähle unten ein anderes Mikrofon. Hilft das nicht, drück "
+                      "„Windows-Einstellung“ und erlaube „Desktop-Apps den Zugriff auf Ihr Mikrofon“. Prüf auch, ob es "
+                      "am Headset stumm ist.", "fehler")
+        elif listener.state == "ok":
+            self.warned = False
+
+    def choose_mic(self, name):
+        self.mic_name.set(name)
+        self.cfg["mikrofon_name"] = "" if name == DEFAULT_MIC else name
+        config.save(self.cfg)
+        self.warned = False
+        self.listener.use(self.cfg["mikrofon_name"])
+
+    def mic_settings(self):
+        if sys.platform == "win32":
+            import os
+            os.startfile("ms-settings:privacy-microphone")
+
     def show(self, text, tag=""):
         def add():
             self.log.config(state="normal")
@@ -319,7 +371,8 @@ class App:
         try:
             from .speech import Listener, Voice
             self.voice = Voice(self.cfg["sprechtempo"])
-            self.listener = Listener(self.heard, self.voice.speaking.is_set, lambda e: self.show(e, "fehler"))
+            self.listener = Listener(self.heard, self.voice.speaking.is_set, lambda e: self.show(e, "fehler"),
+                                     self.cfg["mikrofon_name"])
             if self.cfg["mikrofon"]:
                 self.listener.enabled.set()
             self.listener.start()
@@ -373,8 +426,9 @@ class App:
             self.voice.say(text)
 
     def heard(self, text):
-        """Text vom Mikrofon. Ohne „Jarvis“ wird er sofort verworfen."""
+        """Text vom Mikrofon. Ohne „Jarvis“ wird er nur kurz angezeigt."""
         from .speech import split_wake, yes_no
+        self.ui.put(lambda: self.heard_text.config(text=f"Verstanden: {text[:120]}"))  # nur Anzeige, nicht gespeichert
         if self.training:
             return self._learn(text)
         called, command = split_wake(text, self.cfg["rufname"])

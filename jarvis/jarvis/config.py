@@ -17,6 +17,7 @@ DEFAULTS = {
     "mikrofon": True,          # beim Start zuhören
     "rufname": [],             # angelernt: so klingt „Jarvis“ beim Nutzer
     "updates": True,           # neue Versionen von selbst holen
+    "mikrofon_name": "",       # leer = Standard-Mikrofon von Windows
     "sprechtempo": 1.05,
     "nachfrage_sekunden": 8,   # so lange braucht es nach einer Antwort kein "Jarvis"
 }
