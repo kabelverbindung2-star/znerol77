@@ -1672,6 +1672,9 @@ final class Reise {
 
 	private static Stand hochbauen(Minecraft mc, LocalPlayer p, ClientLevel level, BlockPos von) {
 		mc.options.keyUp.setDown(false);
+		mc.options.keyDown.setDown(false); // vom letzten kleinen Schritt
+		mc.options.keyLeft.setDown(false);
+		mc.options.keyRight.setDown(false);
 		mc.options.keySprint.setDown(false);
 		if (!Werkbank.hat(p, Werkbank::bauBlock)) {
 			fehltBau = true;

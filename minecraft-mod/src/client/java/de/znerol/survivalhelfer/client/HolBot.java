@@ -5439,7 +5439,19 @@ final class HolBot {
 			sprintLust = true; // gleichmäßig sprinten, kein An und Aus
 			sprintLaune = Mensch.ticks(40, 120);
 		}
-		Mensch.drehenWeich(p, yaw, flucht ? 5F : gehBlick, flucht ? 28F : 14F);
+		if (!flucht && !springen && dx * dx + dz * dz < 0.6 && p.onGround() && !p.isInWater()) {
+			// Nur noch ein kleiner Schritt (z. B. zu einem Item): dafür dreht man den Kopf nicht
+			Mensch.drehenWeich(p, p.getYRot(), gehBlick, 12F);
+			if (dx * dx + dz * dz > 0.006) {
+				Mensch.schritt(mc, p, yaw);
+			} else {
+				tastenLos(mc); // steht genau richtig
+			}
+			mc.options.keySprint.setDown(false);
+			mc.options.keyJump.setDown(false);
+			return;
+		}
+		Mensch.drehenWeich(p, yaw, flucht ? 5F : gehBlick, flucht ? 28F : 13F);
 		// Erst ungefähr hindrehen, dann loslaufen (wie ein Mensch, nicht seitwärts)
 		float abweichung = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
 		if (dx * dx + dz * dz > 0.36) {
