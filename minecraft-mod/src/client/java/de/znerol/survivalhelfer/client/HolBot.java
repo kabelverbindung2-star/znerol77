@@ -5874,6 +5874,7 @@ final class HolBot {
 	}
 
 	private static boolean verschuettet;
+	private static int halbDrin;
 
 	/** Kies oder Sand ist ihm auf den Kopf gerutscht: Er bekommt keine Luft. Sofort weghauen, bis der Kopf frei ist, alles andere wartet. */
 	private static boolean verschuettet(Minecraft mc, LocalPlayer p) {
@@ -5884,6 +5885,14 @@ final class HolBot {
 				verschuettet = false;
 				Sicht.loslassen(mc);
 			}
+			// Nur am Rand: Der Kopf steckt halb im Kies nebenan. Ein kleiner Schritt in die Mitte genügt
+			if (p.isInWall() && p.onGround() && !behaelterOffen(mc) && ++halbDrin < 30) {
+				tastenLos(mc);
+				Mensch.halten(mc, p, Vec3.atBottomCenterOf(p.blockPosition()));
+				unterbrochen = true;
+				return true;
+			}
+			halbDrin = p.isInWall() ? halbDrin : 0;
 			return false;
 		}
 		if (!verschuettet) {
