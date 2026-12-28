@@ -378,7 +378,7 @@ final class Graben {
 
 	/** Zielt nah an die Kante zum nächsten Block: Dann muss er die Maus zwischen oben und unten kaum bewegen. {@code h} = 1 oben, 0 vorne, -1 die Stufe. */
 	private static Vec3 kante(BlockPos z, int h) {
-		double vor = h < 0 ? 0.3 : 0.46, seite = Mensch.zufall(-0.2, 0.2);
+		double vor = h < 0 ? 0.3 : 0.46, seite = Mensch.zufall(-0.1, 0.1);
 		return new Vec3(z.getX() + 0.5 - richtung.getStepX() * vor + richtung.getStepZ() * seite,
 				z.getY() + (h > 0 ? Mensch.zufall(0.1, 0.25) : h < 0 ? 0.96 : strip ? Mensch.zufall(0.75, 0.9) : Mensch.zufall(0.3, 0.6)),
 				z.getZ() + 0.5 - richtung.getStepZ() * vor + richtung.getStepX() * seite);
