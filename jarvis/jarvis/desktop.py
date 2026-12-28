@@ -299,10 +299,34 @@ class _CursorInfo(ctypes.Structure):
                 ("x", ctypes.c_int32), ("y", ctypes.c_int32)]
 
 
+def _nudge():
+    """Maus um einen Punkt hin und her: erst dann aktualisiert Windows, ob der Zeiger sichtbar ist."""
+    send = ctypes.WinDLL("user32").SendInput
+    send.argtypes = [ctypes.c_uint, ctypes.POINTER(Input), ctypes.c_int]
+    for dx in (1, -1):
+        event = Input(type=0)
+        event.u.mi = _Mouse(dx, 0, 0, 1, 0, 0)
+        send(1, ctypes.byref(event), ctypes.sizeof(Input))
+        time.sleep(0.03)
+
+
+def cursor_state() -> dict:
+    from ctypes import wintypes as w
+    u = ctypes.WinDLL("user32")
+    _nudge()
+    info, clip = _CursorInfo(size=ctypes.sizeof(_CursorInfo)), w.RECT()
+    u.GetCursorInfo(ctypes.byref(info))
+    u.GetClipCursor(ctypes.byref(clip))
+    desktop_size = u.GetSystemMetrics(78), u.GetSystemMetrics(79)  # alle Bildschirme zusammen
+    return {"zeiger": info.flags == 1 and bool(info.cursor),
+            "gefangen": (clip.right - clip.left, clip.bottom - clip.top) < desktop_size
+            or clip.bottom - clip.top < desktop_size[1]}
+
+
 def cursor_visible() -> bool:
-    info = _CursorInfo(size=ctypes.sizeof(_CursorInfo))
-    ctypes.WinDLL("user32").GetCursorInfo(ctypes.byref(info))
-    return info.flags == 1 and bool(info.cursor)
+    """Falsch, solange ein Spiel die Maus eingefangen oder versteckt hat."""
+    state = cursor_state()
+    return state["zeiger"] and not state["gefangen"]
 
 
 VK = {"left": 0x25, "up": 0x26, "right": 0x27, "down": 0x28, "space": 0x20, "enter": 0x0D, "esc": 0x1B, "tab": 0x09,
