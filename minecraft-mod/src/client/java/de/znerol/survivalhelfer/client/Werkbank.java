@@ -721,6 +721,7 @@ final class Werkbank {
 	}
 
 	private static int geklicktUm = -100000;
+	private static long geklicktMs;
 
 	/**
 	 * Nach dem Rechtsklick auf Werkbank oder Ofen erst auf das Fenster warten. Bei Lag kommt es eine halbe Sekunde später: Wer so lange
@@ -733,6 +734,7 @@ final class Werkbank {
 			return false;
 		}
 		geklicktUm = p.tickCount;
+		geklicktMs = System.currentTimeMillis();
 		return true;
 	}
 
@@ -1054,7 +1056,9 @@ final class Werkbank {
 	static void fensterDa(LocalPlayer p) {
 		int n = p.tickCount - geklicktUm;
 		if (n >= 0 && n < 100) {
-			fensterKam = n;
+			// Bei wenigen Bildern pro Sekunde kommt das Fenster auch ohne Lag erst mit dem nächsten Bild: Das ist keine lange Leitung
+			long bild = 1000 / Math.max(1, Minecraft.getInstance().getFps());
+			fensterKam = (int) Math.max(0, (System.currentTimeMillis() - geklicktMs - bild) / 50);
 			fensterUm = p.tickCount;
 		}
 		geklicktUm = -100000;
