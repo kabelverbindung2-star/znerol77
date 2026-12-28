@@ -142,13 +142,31 @@ final class Ofen {
 	}
 
 	static boolean brennstoff(ItemStack s) {
-		return s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK) || s.is(ItemTags.PLANKS) || s.is(ItemTags.LOGS);
+		return s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK) || s.is(ItemTags.PLANKS) || s.is(ItemTags.LOGS)
+				|| rest(s) && Werkbank.hat(net.minecraft.client.Minecraft.getInstance().player, x -> x.is(Items.RAW_IRON));
+	}
+
+	/** Was zur Not auch brennt: altes Holzwerkzeug, wenn er längst besseres hat, und Stöcke, wenn er kein Werkzeug mehr bauen muss. */
+	private static boolean rest(ItemStack s) {
+		LocalPlayer p = net.minecraft.client.Minecraft.getInstance().player;
+		if (p == null || Haus.an || Stash.an || Durchspielen.an) {
+			return false;
+		}
+		if (s.is(Items.WOODEN_PICKAXE) || s.is(Items.WOODEN_AXE) || s.is(Items.WOODEN_SHOVEL) || s.is(Items.WOODEN_HOE)) {
+			return HolBot.stufe(p, "_pickaxe") >= 2;
+		}
+		if (s.is(Items.WOODEN_SWORD)) {
+			return HolBot.stufe(p, "_sword") >= 2;
+		}
+		return s.is(Items.STICK) && Ziel.an && HolBot.stufe(p, "_pickaxe") >= 2 && !Ziel.brauche(Items.IRON_SWORD) && !Ziel.brauche(Items.IRON_AXE)
+				&& !(Ziel.brauche(Items.IRON_PICKAXE) && HolBot.stufe(p, "_pickaxe") < 3);
 	}
 
 	/** Für so viele Sachen reicht das Feuer. Stämme zählen als Bretter: die macht er vorher daraus, das brennt viermal so lange. */
 	static double feuer(LocalPlayer p) {
 		return 8 * Griff.zaehlen(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)) + 80 * Griff.zaehlen(p, s -> s.is(Items.COAL_BLOCK))
-				+ 1.5 * Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) + 6 * Griff.zaehlen(p, s -> s.is(ItemTags.LOGS));
+				+ 1.5 * Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) + 6 * Griff.zaehlen(p, s -> s.is(ItemTags.LOGS))
+				+ 0.5 * Griff.zaehlen(p, s -> rest(s) && s.is(Items.STICK)) + Griff.zaehlen(p, s -> rest(s) && !s.is(Items.STICK));
 	}
 
 	/** Aus welchen Stämmen er vorher noch Bretter machen soll (oder null, wenn es ohne reicht). */
@@ -627,6 +645,9 @@ final class Ofen {
 				q = inventarSlot(menu, p, s -> s.is(ItemTags.LOGS));
 			}
 			if (q == null) {
+				q = inventarSlot(menu, p, Ofen::rest);
+			}
+			if (q == null) {
 				// Nichts im Ofen liegen lassen: herausnehmen, erst mit den anderen Öfen fertig werden, dann Brennstoff holen
 				if (Ballast.platzFuer(p, ein)) {
 					klick(mc, p, menu, 0, ContainerInput.QUICK_MOVE);
@@ -637,7 +658,7 @@ final class Ofen {
 			}
 			ohneFeuer = false;
 			ItemStack b = menu.getSlot(q).getItem();
-			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : 1.5;
+			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : b.is(Items.STICK) ? 0.5 : rest(b) ? 1 : 1.5;
 			int braucht = OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64;
 			nachlegen = OEFEN.size() > 1 ? Math.max(0, braucht - b.getCount()) : 0;
 			nachlegenIn = ofen;
