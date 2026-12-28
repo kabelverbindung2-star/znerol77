@@ -1758,6 +1758,9 @@ final class HolBot {
 		grube(mc, p);
 		Entity monster = naechstesMonster(p, 16);
 		double nah = monster == null ? 99 : monster.distanceTo(p);
+		if (nah > 1.5 && dornen(mc, p)) {
+			return;
+		}
 		// Fällt er tief: Fenster zu, damit er Wasser setzen kann (AutoMlg), Sortieren später nachholen
 		if (!p.onGround() && !p.isInWater() && p.fallDistance > 2.5F && Werkbank.laeuft()) {
 			Werkbank.abbrechen(mc);
@@ -5856,6 +5859,43 @@ final class HolBot {
 		double dx = e.getX() - p.getX(), dz = e.getZ() - p.getZ();
 		return p.getY() - e.getY() > 3.2 && dx * dx + dz * dz < 64 && p.onGround()
 				&& (e instanceof net.minecraft.world.entity.monster.zombie.Zombie || e instanceof Creeper);
+	}
+
+	private static BlockPos dornenOrt;
+	private static int dornenTicks;
+
+	/** Er steckt in einem Beerenstrauch: Der bremst und piekst bei jedem Schritt. Weghauen (ein Schlag), statt darin zu kämpfen oder zu sammeln. */
+	private static boolean dornen(Minecraft mc, LocalPlayer p) {
+		BlockPos b = dornenOrt != null && strauch(p, dornenOrt) && dornenOrt.closerThan(p.blockPosition(), 2.5) ? dornenOrt : null;
+		if (b == null && !behaelterOffen(mc)) {
+			var kasten = p.getBoundingBox();
+			for (BlockPos x : BlockPos.betweenClosed(BlockPos.containing(kasten.minX, kasten.minY, kasten.minZ), BlockPos.containing(kasten.maxX, kasten.minY + 1, kasten.maxZ))) {
+				if (strauch(p, x) && !Gemerkt.schutz(x)) {
+					b = x.immutable();
+					break;
+				}
+			}
+		}
+		if (b == null || ++dornenTicks > 60) { // geht nicht: dann eben weiterlaufen
+			dornenOrt = null;
+			dornenTicks = b == null ? 0 : dornenTicks > 160 ? 0 : dornenTicks;
+			return false;
+		}
+		if (dornenOrt == null) {
+			Sicht.loslassen(mc);
+			dornenOrt = b;
+		}
+		tastenLos(mc);
+		oben(p, "haut den Beerenstrauch weg", ChatFormatting.AQUA);
+		unterbrochen = true;
+		if (Sicht.abbauen(mc, p, b, 26F) == Sicht.NICHT_ZU_SEHEN) {
+			dornenTicks = 60;
+		}
+		return true;
+	}
+
+	private static boolean strauch(LocalPlayer p, BlockPos b) {
+		return p.level().getBlockState(b).is(Blocks.SWEET_BERRY_BUSH);
 	}
 
 	private static int grubeBis;

@@ -324,6 +324,11 @@ final class Griff {
 		if (!Reise.unterwegs()) {
 			boolean nah = !inDenAbgrund(p.level(), e.blockPosition()) && p.distanceTo(e) < 2.5 && Math.abs(e.getY() - p.getY()) < 1.2;
 			nahSeit = nah ? nahSeit + 1 : 0;
+			if (nah && p.level().getBlockState(e.blockPosition()).is(net.minecraft.world.level.block.Blocks.SWEET_BERRY_BUSH) && !Gemerkt.schutz(e.blockPosition())
+					&& nahSeit < 40 && Sicht.abbauen(mc, p, e.blockPosition(), 24F) == Sicht.LAEUFT) {
+				HolBot.tastenLos(mc); // liegt im Beerenstrauch: erst den Strauch weghauen, nicht hineinlaufen
+				return false;
+			}
 			if (nah && nahSeit > 18) {
 				nahSeit = 0; // liegt in einem Loch oder hinter einer Ecke: nicht dagegen springen, sondern den Weg freimachen
 				Reise.zu(e.blockPosition(), 0.7);
