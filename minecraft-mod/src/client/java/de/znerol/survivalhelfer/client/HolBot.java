@@ -2445,7 +2445,8 @@ final class HolBot {
 			Durchspielen.jagdReicht = true;
 			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
 			return;
-		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)) {
+		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)
+				&& (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 || !hilfsPicke(p) || letzterFund < 0 || Math.abs(p.tickCount - letzterFund) > 20 * 15)) { // gleich noch drei für die Spitzhacke, wenn sie daneben liegen
 			fertig(mc, "Das erste Eisen. Damit baue ich mir einen Schild, dann geht es weiter.");
 		} else if (art == Art.ERZ && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN) && "Eisenerz".equals(sammelName) && letzterFund >= 0 && Math.abs(p.tickCount - letzterFund) > 20 * 35
 				&& zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 8 && !monsterNah(p) && p.onGround()) {
@@ -3119,7 +3120,7 @@ final class HolBot {
 			String name, boolean eisen) {
 		List<Teil> fehlt = new ArrayList<>();
 		for (Teil t : teile) {
-			if (stufe(p, endung(t.item())) < stufe && Ziel.brauche(t.item()) && !(Durchspielen.nurNoetig() && (!endung(t.item()).equals("_pickaxe") || eisen && Durchspielen.ohneEisenpicke()))) {
+			if (stufe(p, endung(t.item())) < stufe && (Ziel.brauche(t.item()) || t.item() == Items.IRON_PICKAXE && hilfsPicke(p)) && !(Durchspielen.nurNoetig() && (!endung(t.item()).equals("_pickaxe") || eisen && Durchspielen.ohneEisenpicke()))) {
 				fehlt.add(t);
 			}
 		}
@@ -3192,6 +3193,18 @@ final class HolBot {
 		}
 	}
 
+	/** Fehlt noch viel Eisen, lohnt sich zuerst eine Eisenspitzhacke: Damit gräbt er ein Fünftel schneller, und sie hält doppelt so lange. */
+	private static boolean hilfsPicke(LocalPlayer p) {
+		if (!fortschritt || !Ziel.an || Haus.an || Stash.an || Durchspielen.an || Stufen.voll() || Ziel.brauche(Items.IRON_PICKAXE) || stufe(p, "_pickaxe") >= 3) {
+			return false;
+		}
+		int offen = -zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT));
+		for (Teil t : EISEN) {
+			offen += stufe(p, endung(t.item())) < 3 && Ziel.brauche(t.item()) ? t.kosten() : 0;
+		}
+		return offen >= 12;
+	}
+
 	/** Erstes Eisen: nur schmelzen, was gleich gebraucht wird (Schild, Eisenspitzhacke). Jedes Stück mehr sind zehn Sekunden Herumstehen. */
 	private static int nurFuerSchild(LocalPlayer p) {
 		int roh = zaehlen(p, s -> s.is(Items.RAW_IRON));
@@ -3206,6 +3219,8 @@ final class HolBot {
 		if (stufe(p, "_pickaxe") < 3 && Ziel.brauche(Items.IRON_PICKAXE)) {
 			jetzt += 3;
 			offen -= 3;
+		} else if (hilfsPicke(p)) {
+			jetzt += 3;
 		}
 		// Reicht der Rest schon für das nächste Teil, lohnt es sich, gleich alles zu schmelzen
 		return roh > jetzt && (offen <= 0 || roh - jetzt < Math.min(8, offen)) ? jetzt : Integer.MAX_VALUE;
@@ -6338,7 +6353,7 @@ final class HolBot {
 
 	/** Hat eine Eisenspitzhacke noch reichlich übrig? */
 	private static boolean frischeEisenpicke(LocalPlayer p) {
-		return Werkbank.hat(p, s -> s.is(Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > (Durchspielen.nurNoetig() ? 45 : 110));
+		return Werkbank.hat(p, s -> s.is(Items.IRON_PICKAXE) && s.getMaxDamage() - s.getDamageValue() > (Durchspielen.nurNoetig() ? 45 : Ziel.an && !Ziel.brauche(Items.IRON_PICKAXE) ? 8 : 110));
 	}
 
 	static void besteWerkzeug(LocalPlayer p, BlockState zustand) {
