@@ -282,6 +282,19 @@ final class Graben {
 			}
 			was = hoch ? "gräbt sich nach oben (Höhe " + fuss.getY() + ")" : strip ? "gräbt einen Gang (Höhe " + fuss.getY() + ")"
 					: "gräbt eine Treppe nach unten (Höhe " + fuss.getY() + ")";
+			// Unter viel Kies oder Sand rutscht immer neuer nach: nicht alles wegschaufeln, sondern abbiegen
+			if (s.getBlock() instanceof net.minecraft.world.level.block.FallingBlock) {
+				if (!hoch && ++kiesTicks > 80) {
+					kiesTicks = 0;
+					Sicht.loslassen(mc);
+					if (Boolean.getBoolean("holbot.debug")) {
+						de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN Kies bei {}: abbiegen", z);
+					}
+					return drehen("Hier rutscht immer neuer Kies nach.");
+				}
+			} else if (kiesTicks > 0 && p.tickCount % 2 == 0) {
+				kiesTicks--;
+			}
 			HolBot.tastenLos(mc);
 			Sicht.wunsch = kante(z, z.getY() - naechster.getY() + (strip || flachJetzt || hoch ? 0 : -1));
 			int r = Sicht.durch(mc, p, z, 18F, b -> b.distManhattan(z) <= 2
@@ -360,7 +373,7 @@ final class Graben {
 	private static final java.util.Set<BlockPos> EGAL = new java.util.HashSet<>();
 	private static boolean nurHoehle;
 	private static Vec3 hier;
-	private static int stehtTicks;
+	private static int stehtTicks, kiesTicks;
 
 	/** Höhlen lieber zumachen als hineingehen (setzt der Hol-Bot, solange er keine Rüstung hat). */
 	static boolean vorsichtig;

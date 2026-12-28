@@ -4386,9 +4386,13 @@ final class HolBot {
 
 	/** Steht er auf etwas Dünnem, unter dem es tief hinuntergeht? */
 	private static boolean duennerBoden(LocalPlayer p) {
+		return duennerBoden(p, p.blockPosition());
+	}
+
+	private static boolean duennerBoden(LocalPlayer p, BlockPos hier) {
 		int luft = 0;
 		for (int i = 1; i <= 12; i++) {
-			BlockPos b = p.blockPosition().below(i);
+			BlockPos b = hier.below(i);
 			if (!frei((ClientLevel) p.level(), b) || !p.level().getFluidState(b).isEmpty()) {
 				luft = 0;
 			} else if (++luft >= 4) {
@@ -4425,7 +4429,7 @@ final class HolBot {
 					BlockState s = p.level().getBlockState(new BlockPos(x, y - i, z));
 					fest = s.getFluidState().isEmpty() && s.isSolid() && !s.is(BlockTags.LOGS) && !s.is(BlockTags.LEAVES);
 				}
-				if (fest) {
+				if (fest && d >= 6 && !duennerBoden(p, new BlockPos(x, y, z))) { // nicht gleich neben sich, da ist es genauso dünn
 					kurz = d;
 					best = new BlockPos(x, y, z);
 				}
@@ -4456,7 +4460,7 @@ final class HolBot {
 				BlockState s = level.getBlockState(b.below(i));
 				fest = s.getFluidState().isEmpty() && s.isSolid();
 			}
-			if (fest) {
+			if (fest && b.distSqr(hier) >= 6 && !duennerBoden(p, b)) {
 				l.add(b.immutable());
 			}
 		}
