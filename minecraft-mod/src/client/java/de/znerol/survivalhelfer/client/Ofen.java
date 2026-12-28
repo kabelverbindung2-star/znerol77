@@ -127,9 +127,9 @@ final class Ofen {
 	/** Nur schnell ein Eisen für den ersten Schild, und satt ist er auch: das Fleisch brät er später mit dem übrigen Eisen zusammen. */
 	private static boolean nurSchild;
 
-	static void nurFuerSchild(LocalPlayer p, int rest) {
+	static void nurFuerSchild(LocalPlayer p, int rest, boolean schild) {
 		eisenRest = rest;
-		nurSchild = rest < Integer.MAX_VALUE && p.getFoodData().getFoodLevel() >= 12;
+		nurSchild = schild && p.getFoodData().getFoodLevel() >= 12;
 	}
 
 	/** So viele Stämme soll er noch zu Holzkohle brennen (für Fackeln, ohne Kohle zu suchen). */

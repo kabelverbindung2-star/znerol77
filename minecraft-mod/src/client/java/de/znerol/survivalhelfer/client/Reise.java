@@ -1658,7 +1658,7 @@ final class Reise {
 		boolean genau = p.tickCount < genauBis; // an einer engen Ecke: mit W, A und D allein rutscht er daran vorbei
 		Vec3 d = punkt.subtract(p.position());
 		double rest = d.horizontalDistance();
-		if (genau && !p.isInWater() && (!p.onGround() || rest < 0.5 && !p.horizontalCollision)) {
+		if (genau && !p.isInWater() && (!p.onGround() && punkt.y < p.getY() - 0.3 || rest < 0.5 && !p.horizontalCollision && punkt.y < p.getY() + 0.5)) {
 			genau = false; // im Fallen oder fast schon da: dafür dreht sich niemand im Kreis
 		}
 		if (genau) {

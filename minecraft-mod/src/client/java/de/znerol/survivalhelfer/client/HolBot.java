@@ -3348,7 +3348,7 @@ final class HolBot {
 
 	/** Schmelzen; fehlt ein Ofen (auch keiner in der Nähe), erst einen bauen. */
 	static void schmelzenMitOfen(LocalPlayer p) {
-		Ofen.nurFuerSchild(p, nurFuerSchild(p));
+		Ofen.nurFuerSchild(p, nurFuerSchild(p), fortschritt && schildZuerst(p) && !Werkbank.hat(p, s -> s.is(Items.IRON_INGOT)));
 		int da = zaehlen(p, s -> s.is(Items.FURNACE)), dabei = da;
 		BlockPos fuss = p.blockPosition();
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {
@@ -5920,7 +5920,27 @@ final class HolBot {
 	}
 
 	private static boolean verschuettet;
-	private static int halbDrin;
+	private static int halbDrin, verschuettetSeit;
+
+	/** Das freie Feld direkt neben ihm (Füße und Kopf frei, höchstens zwei Blöcke tief), oder null. */
+	private static BlockPos nebenanFrei(LocalPlayer p) {
+		BlockPos fuss = p.blockPosition();
+		for (Direction d : Direction.Plane.HORIZONTAL) {
+			BlockPos n = fuss.relative(d);
+			if (p.level().getBlockState(n).getCollisionShape(p.level(), n).isEmpty() && p.level().getFluidState(n).isEmpty()
+					&& p.level().getBlockState(n.above()).getCollisionShape(p.level(), n.above()).isEmpty()) {
+				for (BlockPos u = n.below(); u.getY() >= n.getY() - 3; u = u.below()) {
+					if (!p.level().getFluidState(u).isEmpty() || p.level().getBlockState(u).is(Blocks.MAGMA_BLOCK)) {
+						break;
+					}
+					if (!p.level().getBlockState(u).getCollisionShape(p.level(), u).isEmpty()) {
+						return n;
+					}
+				}
+			}
+		}
+		return null;
+	}
 
 	/** Kies oder Sand ist ihm auf den Kopf gerutscht: Er bekommt keine Luft. Sofort weghauen, bis der Kopf frei ist, alles andere wartet. */
 	private static boolean verschuettet(Minecraft mc, LocalPlayer p) {
@@ -5943,6 +5963,7 @@ final class HolBot {
 		}
 		if (!verschuettet) {
 			verschuettet = true;
+			verschuettetSeit = p.tickCount;
 			Sicht.loslassen(mc);
 			Werkbank.abbrechen(mc);
 			Ofen.abbrechen(mc);
@@ -5953,6 +5974,13 @@ final class HolBot {
 		tastenLos(mc);
 		oben(p, "gräbt sich den Kopf frei", ChatFormatting.RED);
 		unterbrochen = true;
+		// Von oben rutscht oft noch mehr nach: Ist daneben Platz, einfach zur Seite gehen, statt den ganzen Haufen über sich wegzuschaufeln
+		BlockPos frei = p.tickCount - verschuettetSeit > 8 && p.tickCount - verschuettetSeit < 50 ? nebenanFrei(p) : null;
+		if (frei != null) {
+			Sicht.loslassen(mc);
+			Mensch.halten(mc, p, Vec3.atBottomCenterOf(frei));
+			return true;
+		}
 		Sicht.abbauen(mc, p, kopf, 26F);
 		return true;
 	}
