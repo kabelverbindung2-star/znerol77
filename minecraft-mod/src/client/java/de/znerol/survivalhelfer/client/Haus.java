@@ -1447,6 +1447,24 @@ final class Haus {
 		}
 	}
 
+	/** Beim Dachdecken abgerutscht und auf dem Dach gelandet: von dort findet er keinen Weg, also seitlich hinunter (kostet höchstens ein Herz). */
+	private static boolean vomDach(Minecraft mc, LocalPlayer p, Merk m, boolean aufGeruest) {
+		if (m.mitte == null || m.art == 0 || aufGeruest || p.getY() < m.mitte[1] + 5.2 || p.getY() > m.mitte[1] + 11) {
+			return false;
+		}
+		BlockPos r = welt(m, 1, 0, 0).subtract(ort(m.mitte)), v = welt(m, 0, 0, 1).subtract(ort(m.mitte));
+		Vec3 d = p.position().subtract(Vec3.atBottomCenterOf(ort(m.mitte)));
+		double x = d.x * r.getX() + d.z * r.getZ(), z = d.x * v.getX() + d.z * v.getZ();
+		if (Math.abs(x) > 5 || Math.abs(z) > 5) {
+			return false;
+		}
+		Sicht.loslassen(mc);
+		HolBot.tastenLos(mc);
+		double s = (x < 0 ? -6.5 : 6.5) - x;
+		Mensch.halten(mc, p, p.position().add(r.getX() * s, 0, r.getZ() * s));
+		return true;
+	}
+
 	/** Geht die Stände der Reihe nach ab und setzt von jedem aus, was von dort richtig herum geht. Zum Schluss der Weg vor der Tür. */
 	private static final class Schmuecken implements HolBot.Schritt {
 		private int ticks, standTicks, nr, fuss, leer, zielTicks, ruhig, klickAb, getan, ohneWeg, runde;
@@ -1473,6 +1491,10 @@ final class Haus {
 			if (keinWeg) {
 				keinWeg = false;
 				ohneWeg++;
+			}
+			if (vomDach(mc, p, m, turm.basis != null && turm.aufSaeule(p, m))) {
+				was = "springt vom Dach";
+				return null;
 			}
 			schluss |= ticks > 20 * 60 * 12 || ticks % 40 == 0 && insBett(mc, p);
 			if (wegTeil) {
@@ -1503,6 +1525,7 @@ final class Haus {
 				}
 				turm.basis = naechste;
 				fuss = naechsterFuss;
+				fehler.values().removeIf(x -> x < 3); // von hier aus vielleicht
 				turm.lehne = naechsteLehne;
 				turm.lehnTicks = 0;
 				naechste = null;
@@ -1573,7 +1596,16 @@ final class Haus {
 			if (!s.canBeReplaced()) {
 				return weit < 4 && (!stapel.isEmpty() || s.getBlock() instanceof TrapDoorBlock);
 			}
-			return !stapel.isEmpty() && Grossbau.wie(level, p, auge, b, zierSoll(m, z, stapel), stapel) != null;
+			return !stapel.isEmpty() && wie(level, p, auge, b, zierSoll(m, z, stapel), stapel) != null;
+		}
+
+		private static Grossbau.Ziel wie(ClientLevel level, LocalPlayer p, Vec3 auge, BlockPos b, BlockState soll, ItemStack stapel) {
+			Grossbau.nurSicher = true;
+			try {
+				return Grossbau.wie(level, p, auge, b, soll, stapel);
+			} finally {
+				Grossbau.nurSicher = false;
+			}
 		}
 
 		private Object soll(Merk m, LocalPlayer p) {
@@ -1640,7 +1672,7 @@ final class Haus {
 			}
 			BlockState soll = zierSoll(m, jetzt, stapel);
 			if (ziel == null || zielTicks % 25 == 0) {
-				ziel = Grossbau.wie(level, p, p.getEyePosition(), b, soll, stapel);
+				ziel = wie(level, p, p.getEyePosition(), b, soll, stapel);
 				if (ziel == null) {
 					gehtNicht(mc);
 					return;
@@ -2356,6 +2388,9 @@ final class Haus {
 			}
 			if (++ticks > 20 * 90 || versuche > 6) {
 				return "!Schlafen geht gerade nicht.";
+			}
+			if (vomDach(mc, p, m, false)) {
+				return null;
 			}
 			if (!tuerZu(mc, p, level, m)) {
 				return null;
@@ -3151,7 +3186,7 @@ final class Haus {
 			}
 			int jetzt = (int) Math.round(p.getY() - v.y);
 			// Weggeschubst oder schief gelandet: erst wieder genau über die Mitte, sonst wächst die Säule in der falschen Spalte
-			if (p.onGround() && weg > (lehne != null && jetzt == fuss ? 0.6 : 0.28)) {
+			if (p.onGround() && weg > (lehne == null ? 0.28 : jetzt == fuss ? 0.6 : 0.16)) {
 				sprung = 0;
 				Sicht.loslassen(mc);
 				HolBot.tastenLos(mc);

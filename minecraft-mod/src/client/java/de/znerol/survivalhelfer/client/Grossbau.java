@@ -1481,6 +1481,21 @@ final class Grossbau {
 		return false;
 	}
 
+	/** Nur Stellen, die er auch trifft, wenn er ein paar Zentimeter daneben steht (fürs Hausdach). */
+	static boolean nurSicher;
+
+	private static boolean sicher(ClientLevel level, LocalPlayer p, Vec3 auge, Vec3 q, BlockPos n, Direction seite) {
+		for (int i = 0; i < 6; i++) {
+			Direction d = Direction.values()[i];
+			Vec3 a = auge.add(d.getStepX() * 0.09, d.getStepY() * 0.04, d.getStepZ() * 0.09), r = q.subtract(auge);
+			BlockHitResult h = level.clip(new ClipContext(a, a.add(r.scale(1.05)), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
+			if (h.getType() != HitResult.Type.BLOCK || !h.getBlockPos().equals(n) || h.getDirection() != seite) {
+				return false;
+			}
+		}
+		return true;
+	}
+
 	static Ziel wie(ClientLevel level, LocalPlayer p, Vec3 oben, BlockPos b, BlockState soll, ItemStack stapel) {
 		if (sperrtEin(level, oben, b, soll)) {
 			return null;
@@ -1507,7 +1522,7 @@ final class Grossbau {
 							continue;
 						}
 						BlockHitResult h = level.clip(new ClipContext(auge, q.subtract(seite.getStepX() * 0.02, seite.getStepY() * 0.02, seite.getStepZ() * 0.02), ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, p));
-						if (h.getType() != HitResult.Type.BLOCK || !h.getBlockPos().equals(n) || h.getDirection() != seite) {
+						if (h.getType() != HitResult.Type.BLOCK || !h.getBlockPos().equals(n) || h.getDirection() != seite || nurSicher && !sicher(level, p, auge, q, n, seite)) {
 							continue;
 						}
 						Vec3 w = q.subtract(auge);
