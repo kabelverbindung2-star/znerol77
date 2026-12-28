@@ -153,10 +153,32 @@ final class Rueckzug {
 		return true;
 	}
 
+	private static BlockPos gruppe;
+	private static long gruppeUm;
+	private static int gruppeMal;
+
+	/**
+	 * Vor dieser Gruppe ist er gerade gewichen. Beim zweiten Mal in kurzer Zeit gilt auch das Erz dahinter als gesperrt: sonst liefe er minutenlang
+	 * hin, zurück und wieder hin.
+	 */
+	static void gruppeMeiden(BlockPos mitte) {
+		long jetzt = System.currentTimeMillis();
+		if (gruppe != null && jetzt - gruppeUm < 2500 && gruppe.closerThan(mitte, 10)) {
+			return; // noch dasselbe Mal
+		}
+		gruppeMal = gruppe != null && jetzt - gruppeUm < 60_000 && gruppe.closerThan(mitte, 10) ? gruppeMal + 1 : 1;
+		gruppe = mitte.immutable();
+		gruppeUm = jetzt;
+		Reise.meiden(mitte, gruppeMal >= 2 ? 18 : 9, 20 * 60 * 3);
+		if (gruppeMal == 2) {
+			HolBot.melden("An denen komme ich hier nicht vorbei. Ich suche woanders weiter.", false);
+		}
+	}
+
 	private static boolean ende(Minecraft mc, LocalPlayer p, int pause) {
 		Reise.stopp();
 		HolBot.tastenLos(mc);
-		Reise.meiden(herd, 9, 20 * 60 * 3); // danach nicht gleich wieder mitten hinein
+		gruppeMeiden(herd); // danach nicht gleich wieder mitten hinein
 		ziel = null;
 		pauseBis = p.tickCount + pause;
 		return false;

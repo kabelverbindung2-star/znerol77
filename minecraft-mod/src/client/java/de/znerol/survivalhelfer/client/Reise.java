@@ -607,8 +607,14 @@ final class Reise {
 	private static final List<Zone> ZONEN = new java.util.concurrent.CopyOnWriteArrayList<>();
 
 	static void meiden(BlockPos mitte, double radius, int ticks) {
+		double r = radius;
+		for (Zone z0 : ZONEN) {
+			if (z0.mitte.closerThan(mitte, 6) && System.currentTimeMillis() < z0.bis) {
+				r = Math.max(r, z0.radius); // eine größere Sperre nicht wieder kleiner machen
+			}
+		}
 		ZONEN.removeIf(z0 -> z0.mitte.closerThan(mitte, 6));
-		ZONEN.add(new Zone(mitte.immutable(), radius, System.currentTimeMillis() + ticks * 50L));
+		ZONEN.add(new Zone(mitte.immutable(), r, System.currentTimeMillis() + ticks * 50L));
 	}
 	/** Fertig geplant, aber der Weg führt nur ein Stück in die Richtung und nicht bis ans Ziel? */
 	static boolean nurTeilweg() {

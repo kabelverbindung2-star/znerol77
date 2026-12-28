@@ -2248,6 +2248,9 @@ final class HolBot {
 				oben(p, monster.getName().getString() + "! Ich laufe weg.", ChatFormatting.RED);
 			}
 			fliehTicks++;
+			if (fliehTicks == 1 && pulk && hoehle) {
+				Rueckzug.gruppeMeiden(monster.blockPosition());
+			}
 			kampfUm = p.tickCount;
 			boolean allein = modus == 3 && !basenLauf && !monsterJagd && !spielerJagd;
 			// Eine ganze Gruppe im engen Gang: zwei Blöcke davor. Steht schon einer in der Lücke, erst zurückschlagen
