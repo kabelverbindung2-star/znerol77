@@ -170,6 +170,11 @@ final class Sicht {
 	 * ist. Ob der Block weg ist, prüft der Aufrufer.
 	 */
 	static int abbauen(Minecraft mc, LocalPlayer p, BlockPos pos, float tempo) {
+		if (traegtMich(p, pos)) {
+			loslassen(mc);
+			imWeg = null;
+			return NICHT_ZU_SEHEN;
+		}
 		if (!pos.equals(aktuell)) {
 			loslassen(mc);
 			aktuell = pos;
@@ -243,6 +248,38 @@ final class Sicht {
 		Gemerkt.geschlagen(p, pos);
 		p.swing(InteractionHand.MAIN_HAND);
 		return LAEUFT;
+	}
+
+	/** Steht er nur auf diesem Block, und darunter geht es tief hinunter oder in Lava (z. B. auf der eigenen Brücke)? Den baut er nie ab. */
+	static boolean traegtMich(LocalPlayer p, BlockPos pos) {
+		if (!p.onGround() || p.getAbilities().flying || Math.abs(pos.getY() + 1 - p.getY()) > 0.6) {
+			return false;
+		}
+		Level level = p.level();
+		net.minecraft.world.phys.AABB b = p.getBoundingBox();
+		boolean drauf = false;
+		for (int x = net.minecraft.util.Mth.floor(b.minX + 0.01); x <= net.minecraft.util.Mth.floor(b.maxX - 0.01); x++) {
+			for (int z = net.minecraft.util.Mth.floor(b.minZ + 0.01); z <= net.minecraft.util.Mth.floor(b.maxZ - 0.01); z++) {
+				if (x == pos.getX() && z == pos.getZ()) {
+					drauf = true;
+				} else if (!HolBot.frei(level, new BlockPos(x, pos.getY(), z))) {
+					return false; // steht auch noch auf dem Nachbarn
+				}
+			}
+		}
+		if (!drauf) {
+			return false;
+		}
+		for (int i = 1; i <= 4; i++) {
+			BlockPos u = pos.below(i);
+			if (level.getFluidState(u).is(net.minecraft.tags.FluidTags.LAVA)) {
+				return true;
+			}
+			if (!HolBot.frei(level, u) || !level.getFluidState(u).isEmpty()) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Von der Mitte und den Seitenmitten sieht man nichts: vielleicht noch einen Rand (ein Block tief unten im Schacht). */
