@@ -5636,7 +5636,7 @@ final class HolBot {
 	 */
 	/** Monster, an die er nicht herankommt (und sie nicht an ihn): eine Weile nicht beachten. */
 	private static final Map<Integer, Long> IGNORIERT = new HashMap<>();
-	private static int ohneTreffer;
+	private static int ohneTreffer, kampfZuletzt;
 	private static int inLava;
 	private static int letzteErholung = -9999;
 
@@ -5649,12 +5649,29 @@ final class HolBot {
 
 	private static boolean ignoriert(Entity e) {
 		Long bis = IGNORIERT.get(e.getId());
-		return bis != null && e.level().getGameTime() < bis;
+		if (bis == null || e.level().getGameTime() >= bis) {
+			return false;
+		}
+		// Egal ist es nur, solange keiner an den anderen herankommt. Steht es jetzt vor ihm oder schlägt es zu, zählt es sofort wieder: Sonst
+		// wehrt er sich nur in der halben Sekunde nach jedem Treffer und isst dazwischen, bis er tot ist
+		LocalPlayer p = Minecraft.getInstance().player;
+		if (p != null && e.distanceTo(p) < 5 && (p.hurtTime > 0 && e.distanceTo(p) < 4 || BotKampf.trefferPunkt(p, e, p.entityInteractionRange()) != null)) {
+			IGNORIERT.remove(e.getId());
+			return false;
+		}
+		return true;
 	}
 
 	static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
+		if (Math.abs(p.tickCount - kampfZuletzt) > 60) {
+			ohneTreffer = 0; // ein neuer Kampf
+		}
+		kampfZuletzt = p.tickCount;
 		ohneTreffer = p.hurtTime > 0 || monster instanceof net.minecraft.world.entity.LivingEntity l && l.hurtTime > 0 ? 0 : ohneTreffer + 1;
-		if (ohneTreffer > 20 * 15) {
+		// Nah dran, aber keiner kommt an den anderen heran (es steht unter der Kante): nicht eine Viertelminute hinunterstarren
+		boolean patt = ohneTreffer > 20 * 5 && monster instanceof net.minecraft.world.entity.monster.zombie.Zombie && monster.distanceTo(p) < 6
+				&& BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) == null && !monsterJagd;
+		if (ohneTreffer > 20 * 15 || patt) {
 			ohneTreffer = 0;
 			if (IGNORIERT.size() > 200) {
 				IGNORIERT.clear();
