@@ -1526,6 +1526,10 @@ final class Grossbau {
 							continue;
 						}
 						Vec3 w = q.subtract(auge);
+						double quer = Math.toDegrees(Math.atan2(Math.abs(w.x), Math.abs(w.z)));
+						if (nurSicher && Math.abs(quer - 45) < 4) {
+							continue; // genau schräg: mal steht die Treppe so herum, mal so
+						}
 						p.setYRot((float) Math.toDegrees(Math.atan2(-w.x, w.z)));
 						p.setYHeadRot(p.getYRot());
 						p.setXRot((float) -Math.toDegrees(Math.atan2(w.y, w.horizontalDistance())));

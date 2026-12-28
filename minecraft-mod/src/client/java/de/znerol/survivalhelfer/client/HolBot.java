@@ -6217,6 +6217,14 @@ final class HolBot {
 			scrollZiel = -1;
 			return true;
 		}
+		if (kampfTicks > 0 && Boolean.getBoolean("holbot.debug")) {
+			StringBuilder von = new StringBuilder();
+			StackTraceElement[] st = new Throwable().getStackTrace();
+			for (int i = 1; i < Math.min(st.length, 7); i++) {
+				von.append(' ').append(st[i].getMethodName()).append(':').append(st[i].getLineNumber());
+			}
+			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("WAEHLT {} -> {} hurt={} ({}){}", jetzt, slot, p.hurtTime, inv.getItem(slot), von);
+		}
 		if (scrollZiel != slot) {
 			scrollZiel = slot;
 			scrollen = Math.abs(slot - jetzt) <= 2 && Mensch.chance(0.25);
