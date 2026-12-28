@@ -1127,6 +1127,12 @@ final class Reise {
 			was = "gräbt sich durch";
 			// Erst an den Platz gehen, von dem aus er gräbt
 			if (!passt(p, von, weite == 0 && dy < 0 ? 0.24 : 0.75) && !p.isInWater() && schrittTicks < 100) {
+				if (p.onGround() && !von.equals(p.blockPosition()) && (art(level, von).typ == FEST || art(level, von.above()).typ == FEST)) {
+					HolBot.tastenLos(mc);
+					Sicht.loslassen(mc);
+					neuPlanen(); // auf seinen Platz ist Kies gerutscht: nicht dagegenlaufen, von hier aus neu überlegen
+					return Stand.LAEUFT;
+				}
 				laufe(mc, p, Vec3.atBottomCenterOf(von), false, false);
 				return Stand.LAEUFT;
 			}
