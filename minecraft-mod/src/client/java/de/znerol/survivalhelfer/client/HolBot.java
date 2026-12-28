@@ -1124,7 +1124,8 @@ final class HolBot {
 		ausgraben = false;
 		hoehlenPlan = null;
 		hoehlenLeer = 0;
-		if (!java.util.Objects.equals(hoehlenFuer, sammelName) || System.currentTimeMillis() - hoehlenSeit > 20 * 60_000L) {
+		// (nur bei Erz: die Spitzhacke zwischendurch zählt nicht, sonst liefe er danach in dieselbe leere Höhle zurück)
+		if (art == Art.ERZ && !java.util.Objects.equals(hoehlenFuer, sammelName) || System.currentTimeMillis() - hoehlenSeit > 20 * 60_000L) {
 			// Neuer Auftrag. Zieht er beim selben nur um, weiß er noch, wo er überall schon geschaut hat
 			hoehlenFuer = sammelName;
 			hoehlenSeit = System.currentTimeMillis();

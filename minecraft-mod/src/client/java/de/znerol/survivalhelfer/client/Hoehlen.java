@@ -107,7 +107,8 @@ final class Hoehlen {
 						erzAnDerWand(b, n, gesehen);
 						// So weit, wie er sehen kann, am liebsten in Richtung der Erz-Höhe. Sonst zurück zu einer Abzweigung, die er schon gesehen hat
 						// Im Hellen ist es nur ein Felsvorsprung, keine Höhle: Dafür läuft er höchstens ein paar Schritte, nicht den halben Berg wieder zurück
-						if (n > 5 && (b.getX() + b.getZ() & 1) == 0 && (n <= 16 || level.getBrightness(LightLayer.SKY, b) <= 7)) {
+						// Unten im eigenen Gang angekommen: nicht für eine Höhle weit oben wieder alles hinauf
+						if (n > 5 && !(start.getY() <= hoehe + 10 && b.getY() > start.getY() + 14) && (b.getX() + b.getZ() & 1) == 0 && (n <= 16 || level.getBrightness(LightLayer.SKY, b) <= 7)) {
 							boolean sieht = sicht(b), bekannt = !sieht && OFFEN.contains(b);
 							double war0 = 40; // weg von da, wo er schon war: weiter hinein statt im Kreis
 							for (BlockPos x : war) {
