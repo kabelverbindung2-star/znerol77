@@ -95,10 +95,22 @@ final class Mauer {
 			rest = 0;
 			return false;
 		}
+		if (zurueck(mc, p, unten)) {
+			return true;
+		}
 		int r = setzen(mc, p, unten);
 		if (r == Griff.GEHT_NICHT || r == Griff.FEHLT) {
 			rest = 0;
 		}
+		return true;
+	}
+
+	/** Er steht selbst noch halb in der Lücke, da lässt sich nichts hinsetzen: erst in die Mitte seines Blocks zurück. true = geht gerade. */
+	private static boolean zurueck(Minecraft mc, LocalPlayer p, BlockPos b) {
+		if (!new net.minecraft.world.phys.AABB(b).intersects(p.getBoundingBox())) {
+			return false;
+		}
+		Mensch.halten(mc, p, Vec3.atBottomCenterOf(p.blockPosition()));
 		return true;
 	}
 
@@ -171,6 +183,9 @@ final class Mauer {
 		if (!zu((ClientLevel) p.level(), b.below())) {
 			unten = b.below();
 			rest = 40;
+		}
+		if (zurueck(mc, p, b)) {
+			return true;
 		}
 		int r = setzen(mc, p, b);
 		if (r == Griff.GEKLICKT) {

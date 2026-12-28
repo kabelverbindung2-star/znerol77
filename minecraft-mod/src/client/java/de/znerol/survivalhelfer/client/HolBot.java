@@ -2301,7 +2301,7 @@ final class HolBot {
 			}
 			// Unter der Erde ist kein Platz zum Hochbauen: eingraben, zumachen, essen und erholen. Nur, wo die Wände ringsum dicht sind (am Rand
 			// einer Kante schießen sie ihn auch im Loch), und unter Beschuss nur mit Schild oder genug Leben: das Graben dauert zwei Pfeile lang
-			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && naechsterSchlaeger(p) > 4.5 && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
+			if (allein && schwach && !creeper && (fliehTicks > 30 && nah > 2.5 || beschuss) && naechsterSchlaeger(p) > 4.5 && zeitZumGraben(p, Lage.tiefe(p)) && (hexe || !level.canSeeSky(p.blockPosition())) && p.onGround() && !p.isInWater()
 					&& Werkbank.hat(p, Werkbank::bauBlock) && Schutz.lochMoeglich(p) && Lage.tiefe(p) >= 0
 					&& (!beschuss || hexe || nah > 4 && (p.getHealth() > 9 || p.getOffhandItem().is(Items.SHIELD)))) {
 				Sicht.loslassen(mc);
@@ -2311,6 +2311,11 @@ final class HolBot {
 			}
 			// Weglaufen hilft nicht: hochbauen
 			if (schwach && turmPause == 0 && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
+				if (!platzNachOben(p, 3)) { // niedriger Gang: da stünde er nur wehrlos herum
+					unterbrochen = true;
+					kaempfen(mc, p, monster);
+					return;
+				}
 				turmStarten(mc, p, 3, "Weglaufen hilft nicht, ich baue mich hoch.");
 				return;
 			}
@@ -5022,12 +5027,22 @@ final class HolBot {
 			return true;
 		}
 		int t = schuetzeDa(p) || naechsterSchlaeger(p) < 4.5 || !Werkbank.hat(p, Werkbank::bauBlock) || !Schutz.lochMoeglich(p) ? -1 : Lage.tiefe(p);
-		if (t < 0) {
+		if (t < 0 || !zeitZumGraben(p, t)) {
 			return false;
 		}
 		Sicht.loslassen(mc);
 		tastenLos(mc);
 		Schutz.startenKurz(p, t);
+		return true;
+	}
+
+	/** Ist er mit Graben und Deckel fertig, bevor der nächste Verfolger da ist? Sonst springen sie ihm ins Loch hinterher. */
+	private static boolean zeitZumGraben(LocalPlayer p, int tiefe) {
+		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(16, 6, 16), x -> x instanceof Enemy && x.isAlive() && (kaempfbar(x) || x instanceof Creeper) && !schiesst(x) && p.hasLineOfSight(x))) {
+			if ((e.distanceTo(p) - 1.5) / 0.2 < 12 + Math.max(0, tiefe) * 16) {
+				return false;
+			}
+		}
 		return true;
 	}
 
@@ -6269,6 +6284,8 @@ final class HolBot {
 	/** {@code melden}: Satz für den Chat, null = still. */
 	private static void turmStarten(Minecraft mc, LocalPlayer p, int hoehe, String satz) {
 		turmHoehe = hoehe;
+		turmZuletztY = p.getBlockY();
+		turmHoeher = 0;
 		phase = Phase.TURM;
 		turmStartY = p.getBlockY();
 		ticks = 0;
@@ -6277,6 +6294,18 @@ final class HolBot {
 		if (satz != null) {
 			melden(satz, false);
 		}
+	}
+
+	private static int turmZuletztY, turmHoeher;
+
+	/** Ist über ihm Platz, um so hoch zu bauen? */
+	private static boolean platzNachOben(LocalPlayer p, int hoehe) {
+		for (int i = 2; i <= hoehe + 1; i++) {
+			if (!frei(p.level(), p.blockPosition().above(i))) {
+				return false;
+			}
+		}
+		return true;
 	}
 
 	/** Hochbauen: nach unten schauen, springen, im Sprung einen Block unter sich setzen. 3 Blöcke hoch. */
@@ -6300,7 +6329,11 @@ final class HolBot {
 			unterbrochen = true;
 			return;
 		}
-		if (ticks > 50 && p.onGround() && p.getBlockY() <= turmStartY) {
+		if (p.onGround() && p.getBlockY() > turmZuletztY) {
+			turmZuletztY = p.getBlockY();
+			turmHoeher = ticks;
+		}
+		if (p.onGround() && p.getBlockY() < turmStartY + turmHoehe && (ticks > 50 && p.getBlockY() <= turmStartY || ticks - turmHoeher > 50)) {
 			tastenLos(mc); // es klappt hier nicht (Decke, Kante): lieber etwas anderes tun, als ewig zu hüpfen
 			phase = Phase.SUCHEN;
 			ticks = 0;
