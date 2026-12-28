@@ -41,6 +41,8 @@ final class Hoehlen {
 		final List<Fund> funde = new ArrayList<>();
 		/** Der nächste Aussichtspunkt in der Höhle, wo er noch nicht war (null = keine Höhle zu sehen). */
 		BlockPos tief;
+		/** Geht es zu Fuß nicht weiter: eine Stelle, die er gesehen hat, aber nur mit Brücke, Hochbauen oder Graben erreicht (oder null). */
+		BlockPos weiter;
 		private final Vec3 auge;
 		private volatile boolean fertig;
 
@@ -152,14 +154,53 @@ final class Hoehlen {
 					}
 				}
 				funde.sort(Comparator.comparingInt(Fund::schritte));
+				drueben(schritte);
 				if (Boolean.getBoolean("holbot.debug")) {
-					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Höhlen: {} Felder, {} Erze, erstes {}, tief {}, gemerkt {}", schritte.size(), funde.size(),
+					de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE Höhlen: {} Felder, {} Erze, weiter {}, erstes {}, tief {}, gemerkt {}", schritte.size(), funde.size(), weiter,
 							funde.isEmpty() ? null : funde.get(0), tief, OFFEN.size());
 				}
 			} catch (RuntimeException e) {
 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Höhlen: abgebrochen", e);
 			} finally {
 				fertig = true;
+			}
+		}
+
+		/** Schaut rundum: Wo geht die Höhle hinter einem Abgrund, über Wasser oder weiter oben weiter? */
+		private void drueben(Long2IntOpenHashMap schritte) {
+			if (unten(BlockPos.containing(auge))) {
+				for (int i = 0; i < 500; i++) {
+					double hoch = 1 - 2 * (i + 0.5) / 500, r = Math.sqrt(1 - hoch * hoch), w = i * 2.399963; // gleichmäßig in alle Richtungen
+					Vec3 ende = auge.add(Math.cos(w) * r * 44, hoch * 44, Math.sin(w) * r * 44);
+					var h = level.clip(new ClipContext(auge, ende, ClipContext.Block.VISUAL, ClipContext.Fluid.ANY, net.minecraft.world.phys.shapes.CollisionContext.empty()));
+					if (h.getType() == net.minecraft.world.phys.HitResult.Type.MISS || h.getLocation().distanceToSqr(auge) < 49) {
+						continue;
+					}
+					BlockPos b = h.getBlockPos().relative(h.getDirection());
+					for (int t = 0; t < 4 && !steh(b) && leer(b.below()); t++) {
+						b = b.below();
+					}
+					if (steh(b) && sicht(b) && DRUEBEN.size() < 3000) {
+						DRUEBEN.add(b.immutable());
+					}
+				}
+			}
+			double beste = 70;
+			for (BlockPos b : DRUEBEN) {
+				double d = Math.sqrt(b.distSqr(start));
+				if (schritte.get(b.asLong()) >= 0 || d < 8) {
+					if (d < 8) {
+						DRUEBEN.remove(b); // da ist er jetzt
+					}
+					continue;
+				}
+				double k = d + Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 + Math.max(0, b.getY() - start.getY()) * 1.5;
+				if (d > 50 || k >= beste || !level.hasChunkAt(b) || !unten(b) || level.getBrightness(LightLayer.SKY, b) > 7 || !steh(b) || lava(b) || Gemerkt.schutz(b)
+						|| Reise.gemieden(b) || war.stream().anyMatch(x -> x.closerThan(b, 13)) || !geraeumig(b)) {
+					continue;
+				}
+				beste = k;
+				weiter = b;
 			}
 		}
 
@@ -195,8 +236,12 @@ final class Hoehlen {
 	/** Stellen in Höhlen, die er gesehen hat (Abzweigungen für später). */
 	private static final Set<BlockPos> OFFEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
+	/** Stellen, die er gesehen hat, aber zu Fuß nicht erreicht: hinter einem Abgrund, über Wasser, weiter oben. */
+	private static final Set<BlockPos> DRUEBEN = java.util.concurrent.ConcurrentHashMap.newKeySet();
+
 	static void vergessen() {
 		OFFEN.clear();
+		DRUEBEN.clear();
 	}
 
 	/** Eine echte Höhle, nicht nur ein gegrabener Gang (b = Fußboden-Luft). */

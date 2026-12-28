@@ -4225,9 +4225,23 @@ final class HolBot {
 			ticks = 0;
 			return true;
 		}
-		BlockPos ziel = hoehlenPlan.tief;
+		BlockPos ziel = hoehlenPlan.tief, drueben = hoehlenPlan.weiter;
 		hoehlenPlan = null;
 		ausTreppe &= ziel == null;
+		if (ziel == null && drueben != null && hoeheLohnt(drueben.getY()) && hoehlenBereit(p) && zaehlen(p, Werkbank::bauBlock) >= 12) {
+			// Zu Fuß ist hier alles abgesucht. Über den Abgrund geht es weiter: In Höhlen findet er viel schneller Eisen, als wenn er selbst gräbt
+			ausTreppe = false;
+			hoehlenLeer++;
+			HOEHLEN_WAR.add(drueben);
+			melden("Da drüben geht die Höhle weiter. Ich baue mir einen Weg dorthin.", false);
+			Reise.zu(drueben, 2);
+			Reise.hoechstens(220);
+			grabenLaeuft = false;
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
+			return true;
+		}
 		if (ziel != null && !hoeheLohnt(ziel.getY()) && ziel.getY() > hoehlenTiefste - 3 && ++flacheHoehlen > 5) {
 			ziel = null; // hier oben liegt kaum etwas, und tiefer kommt er auch nicht: nicht ewig herumlaufen
 		} else if (ziel != null) {
