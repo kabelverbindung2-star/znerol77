@@ -5870,7 +5870,7 @@ final class HolBot {
 		}
 		BlockPos mitte = BlockPos.containing(summe.scale(1.0 / n));
 		if (neu && !Reise.gemieden(mitte)) {
-			Reise.meiden(mitte, 10, 20 * 60 * 3);
+			Reise.meiden(mitte, 16, 20 * 60 * 3); // auch das Erz auf der anderen Seite des Raums: der Weg dorthin führt mitten durch
 			melden("Da unten sind " + n + " Monster auf einmal. Ohne Rüstung gehe ich da nicht hinein.", false);
 			if (phase == Phase.REISEN || phase == Phase.LAUFEN || phase == Phase.SUCHEN) {
 				Sicht.loslassen(mc);
@@ -6419,8 +6419,9 @@ final class HolBot {
 			return true;
 		}
 		mc.options.keyUse.setDown(false);
-		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY == 3 && ziel.distanceTo(p) < 5) {
-			// Für kleinere Monster steht er zu hoch, um sie zu treffen: einen Block tiefer
+		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY == 3 && ziel.distanceTo(p) < 5 && p.getHealth() >= 14 && unten <= 2) {
+			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
+			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter
 			oben(p, "geht einen Block tiefer", ChatFormatting.AQUA);
 			turmPlatz = f.below();
 			Sicht.abbauen(mc, p, f.below(), 30F);
