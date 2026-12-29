@@ -2376,7 +2376,9 @@ final class HolBot {
 			tastenLos(mc);
 			fliehTicks = 0;
 			unterbrochen = true;
-			phase = schwach ? Phase.ERHOLEN : Phase.SUCHEN;
+			// Ohne Essen und mit leerem Magen heilt nichts: dann nicht nach jeder Flucht drei Sekunden dastehen, der Vorsprung ist wertvoller
+			boolean heilbar = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen);
+			phase = schwach && heilbar ? Phase.ERHOLEN : Phase.SUCHEN;
 			if (modus == 3 && !monsterJagd && !spielerJagd && !basenLauf && monster == null && p.getHealth() <= 12 && zumachen(mc, p)) {
 				return; // sonst liefe er angeschlagen gleich wieder hinein
 			}
