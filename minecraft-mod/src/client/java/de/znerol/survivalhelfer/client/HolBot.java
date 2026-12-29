@@ -1483,6 +1483,9 @@ final class HolBot {
 			}
 			return;
 		}
+		if (!kampf && geplantRunter(p)) {
+			return; // der Weg führt genau hier hinunter: nicht schleichend an der Kante hängen bleiben
+		}
 		Vec3 v = new Vec3(p.getDeltaMovement().x, 0, p.getDeltaMovement().z);
 		// Beim Hüpfen zählt, wohin er springt: Ist hinter der Stufe ein Loch, lieber nicht
 		if (mc.options.keyJump.isDown() && mc.options.keyUp.isDown() && !spielerJagd && !rennt && phase != Phase.FLIEHEN) {
@@ -1516,6 +1519,21 @@ final class HolBot {
 			mc.options.keySprint.setDown(false);
 			mc.options.keyJump.setDown(false);
 		}
+	}
+
+	/** Sein nächster Wegpunkt liegt gleich vor ihm, höchstens vier Blöcke tiefer und auf festem, harmlosem Boden (ein halbes Herz, wenn überhaupt). */
+	private static boolean geplantRunter(LocalPlayer p) {
+		if (phase != Phase.LAUFEN || wegIndex >= weg.size() || p.getHealth() <= 6) {
+			return false;
+		}
+		BlockPos n = weg.get(wegIndex);
+		double tiefer = p.getY() - n.getY();
+		if (tiefer < 0.9 || tiefer > 4.1 || Vec3.atBottomCenterOf(n).subtract(p.position()).horizontalDistance() > 1.6) {
+			return false;
+		}
+		BlockState boden = p.level().getBlockState(n.below());
+		return !boden.getCollisionShape(p.level(), n.below()).isEmpty() && !boden.is(Blocks.MAGMA_BLOCK) && !boden.is(Blocks.CACTUS) && !boden.is(Blocks.POINTED_DRIPSTONE)
+				&& !p.level().getFluidState(n).is(net.minecraft.tags.FluidTags.LAVA);
 	}
 
 	private static String erzWo = "Gang";
