@@ -6879,7 +6879,8 @@ final class HolBot {
 		// Ohne Essen und mit leerem Magen heilt er auch oben nicht: Ist keiner mehr da, geht er weiter, statt eine Minute zu warten
 		boolean heilbar = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot::istEssen);
 		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240
-				: reichbar && p.getHealth() < 14 && turmGetroffen < 20 * 10 ? 20 * 180 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : eilig ? 2 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && (p.getHealth() >= 12 || !heilbar)) {
+				: reichbar && p.getHealth() < 14 && turmGetroffen < 20 * 10 ? 20 * 180
+				: p.getHealth() < 10 && unten > 0 && !schuetzeDa(p) ? 20 * 240 : 20 * 60) // angeschlagen nie freiwillig hinunter zwischen sie || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : eilig ? 2 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && (p.getHealth() >= 12 || !heilbar)) {
 			turmPlatz = null;
 			turmNutzlos = 0;
 			turmPause = nutzlos || turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
