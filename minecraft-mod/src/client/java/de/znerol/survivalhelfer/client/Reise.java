@@ -1678,6 +1678,17 @@ final class Reise {
 		return Mth.clamp((float) Math.toDegrees(Math.atan2(-hoch, weit)) * 0.6F, -20F, 30F);
 	}
 
+	private static boolean drehtUm;
+
+	/** Führt der Weg in diese Richtung noch mindestens zwei Blöcke weiter? */
+	private static boolean wegWeiter(LocalPlayer p, Vec3 d) {
+		if (i + 1 >= weg.size()) {
+			return false;
+		}
+		Vec3 w = Vec3.atBottomCenterOf(weg.get(Math.min(weg.size() - 1, i + 3))).subtract(p.position());
+		return w.horizontalDistance() > 1.8 && w.x * d.x + w.z * d.z > 0.5 * w.horizontalDistance() * d.horizontalDistance();
+	}
+
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
 		if (p.horizontalCollision && p.onGround() || genauBis - p.tickCount > 100) {
 			genauBis = p.tickCount + 20;
@@ -1696,7 +1707,9 @@ final class Reise {
 			blickWechsel = Mensch.ticks(40, 120);
 		}
 		float yaw = rest < 0.05 ? p.getYRot() : (float) Math.toDegrees(Math.atan2(-d.x, d.z));
-		if (blick == null && !genau && rest < 0.9 && !springen && !p.isInWater() && !p.onClimbable()) {
+		// Geht der Weg hinter ihm weiter, dreht ein Mensch sich erst um und läuft dann los, statt rückwärts loszugehen
+		boolean umdrehen = drehtUm = !brueckeRueckwaerts && rest > (drehtUm ? 0.05 : 0.3) && Math.abs(Mth.wrapDegrees(yaw - p.getYRot())) > (drehtUm ? 35F : 112F) && wegWeiter(p, d);
+		if (blick == null && !genau && !umdrehen && rest < 0.9 && !springen && !p.isInWater() && !p.onClimbable()) {
 			// Nur noch ein halber Schritt: dafür dreht man den Kopf nicht
 			Mensch.drehenWeich(p, p.getYRot(), gehBlick, 12F);
 			if (rest > 0.08) {
@@ -1718,7 +1731,7 @@ final class Reise {
 		}
 		Mensch.drehenWeich(p, schau, gehBlick + gefaelle(), genau ? 18F : 13F);
 		float ab = Math.abs(Mth.wrapDegrees(yaw - p.getYRot()));
-		if (blick != null && rest <= 0.9) {
+		if (blick != null && rest <= 0.9 && !umdrehen) {
 			Mensch.schritt(mc, p, yaw);
 		} else if (rest > 0.6) {
 			Mensch.laufTasten(mc, p, yaw);
