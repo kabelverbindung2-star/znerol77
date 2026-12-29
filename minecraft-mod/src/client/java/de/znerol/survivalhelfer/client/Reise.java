@@ -1133,7 +1133,9 @@ final class Reise {
 					neuPlanen(); // auf seinen Platz ist Kies gerutscht: nicht dagegenlaufen, von hier aus neu überlegen
 					return Stand.LAEUFT;
 				}
-				laufe(mc, p, Vec3.atBottomCenterOf(von), false, false);
+				// Ist er eine Stufe heruntergerutscht, muss er wieder hinaufhüpfen
+				double hoch = bodenHoehe(level, von) - p.getY();
+				laufe(mc, p, Vec3.atBottomCenterOf(von), false, p.onGround() && hoch > 0.6 && hoch < 1.3 && p.horizontalCollision);
 				return Stand.LAEUFT;
 			}
 			HolBot.tastenLos(mc);
