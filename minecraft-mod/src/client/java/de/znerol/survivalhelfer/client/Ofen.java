@@ -112,6 +112,12 @@ final class Ofen {
 		return Math.clamp(Math.round(Math.sqrt(1.6 * sachen)), 1, MEHR);
 	}
 
+	/** Mit einem einzigen Stück Kohle brennt nur ein Ofen: mehr hinzustellen kostet dann nur Zeit. */
+	static int wieViele(LocalPlayer p) {
+		int stuecke = Griff.zaehlen(p, Ofen::brennstoff) + 3 * Griff.zaehlen(p, s -> s.is(ItemTags.LOGS)) + holzkohle;
+		return Math.min(wieViele(sachen(p)), Math.max(1, stuecke));
+	}
+
 	static int sachen(LocalPlayer p) {
 		int eisen = Griff.zaehlen(p, s -> s.is(Items.RAW_IRON));
 		return Griff.zaehlen(p, Ofen::jetztSchmelzen) - (eisenRest > 0 ? eisen : 0) + Math.min(eisen, eisenRest) + holzkohle;
@@ -287,7 +293,7 @@ final class Ofen {
 			return ende(mc, false, "Ich habe keinen Brennstoff (Kohle, Holz oder Bretter).");
 		}
 		BlockPos fuss = p.blockPosition();
-		int soll = wieViele(sachen(p));
+		int soll = wieViele(p);
 		for (BlockPos b : BlockPos.betweenClosed(fuss.offset(-6, -3, -6), fuss.offset(6, 3, 6))) {
 			if (p.level().getBlockState(b).is(Blocks.FURNACE) && Sicht.sichtbar(p.level(), p, b)) {
 				if (OEFEN.size() < soll) {
