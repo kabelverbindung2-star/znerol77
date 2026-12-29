@@ -2208,6 +2208,12 @@ final class HolBot {
 		// Mit Schwert/Axt erst bei 3 Herzen schwach (vorher floh er schon bei 5 Herzen, auch vor einem einzelnen Zombie)
 		boolean bewaffnet = Werkbank.hat(p, st -> st.is(ItemTags.SWORDS) || st.is(ItemTags.AXES));
 		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10) + (monster != null && nah < 12 ? Lernen.vorsicht(monster) : 0);
+		// Ein einzelner Zombie oder eine Spinne: Mit Schwert ist Zuschlagen sicherer als Weglaufen, jeder Treffer stößt sie zurück. Je öfter er
+		// gestorben war, desto früher lief er sonst davon, und wehrte sich dann gar nicht mehr
+		if (schwach && bewaffnet && modus == 3 && !basenLauf && p.getHealth() > 4 && monster != null && nah < 12 && kaempfbar(monster) && !stark(monster) && !schiesst(monster)
+				&& !(monster instanceof net.minecraft.world.entity.monster.EnderMan) && monster.getBbHeight() < 2.1F && !grosserWuerfel(monster) && nahkaempferDa(p) <= 1 && !schuetzeDa(p) && (p.getHealth() > 6 || nah < 3.5)) {
+			schwach = false;
+		}
 		// Mehrere starke Gegner auf einmal (Witherskelette, Hoglins …): zurückziehen statt mittenrein
 		int starke = fortschritt && monster != null && nah < 10 ? starkeNahe(p, 9) : 0;
 		int wuerfel = fortschritt && monster != null && nah < 10 ? grosseWuerfel(p, 9) : 0;
@@ -6342,10 +6348,19 @@ final class HolBot {
 	}
 
 	/** Weg vom Monster: sprinten und springen (auch unter niedrigen Decken, das ist schneller). */
+	private static Vec3 fluchtStelle;
+	private static int fluchtStelleUm;
+
 	private static void fliehen(Minecraft mc, LocalPlayer p, Entity monster) {
 		Vec3 weg = p.position().subtract(monster.position());
 		Vec3 richtung = sichereFlucht(p, new Vec3(weg.x, 0, weg.z));
-		if (richtung == null) {
+		// Kommt er seit einer Sekunde nicht vom Fleck und einer steht direkt vor ihm? Dann ist Weglaufen nur noch Stillhalten
+		if (fluchtStelle == null || p.position().distanceToSqr(fluchtStelle) > 1 || p.tickCount - fluchtStelleUm > 100 || p.tickCount < fluchtStelleUm) {
+			fluchtStelle = p.position();
+			fluchtStelleUm = p.tickCount;
+		}
+		boolean haengt = p.tickCount - fluchtStelleUm > 20 && monster.distanceTo(p) < 3.5 && !(monster instanceof Creeper);
+		if (richtung == null || haengt) {
 			// Eingegraben, überall Wand: Weglaufen geht nicht, also wehren
 			kaempfen(mc, p, monster);
 			return;
