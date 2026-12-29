@@ -961,6 +961,7 @@ final class Durchspielen {
 							}
 							return null;
 						}
+						Werkbank.anhalten(mc);
 						platz = platz.above();
 					}
 					if (level.getBlockState(platz).is(Blocks.GRAVEL)) {

@@ -320,7 +320,7 @@ final class Ofen {
 
 	private static Boolean stellen(Minecraft mc, LocalPlayer p) {
 		if (unten == null) {
-			unten = Werkbank.platzFuerTisch(p);
+			unten = Werkbank.unterwegs() && (!p.onGround() || p.isInWater()) ? null : Werkbank.platzFuerTisch(p); // mitten im Sprung nicht
 			if (unten == null) {
 				if (OEFEN.size() < 4 && Werkbank.nischeGraben(mc, p)) { // für den fünften läuft er nicht extra woanders hin
 					return null;
@@ -331,6 +331,7 @@ final class Ofen {
 				return ende(mc, false, "Hier ist kein Platz für den Ofen.");
 			}
 			ticks = 0;
+			Werkbank.anhalten(mc); // unterwegs doch einen Platz gesehen: erst stehen bleiben, sonst läuft er beim Zielen blind weiter
 			punkt = Werkbank.stellPunkt(p, unten);
 			gewaehltVon = p.position();
 		}

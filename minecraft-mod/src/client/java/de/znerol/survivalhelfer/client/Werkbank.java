@@ -684,6 +684,7 @@ final class Werkbank {
 				return fertig(mc, false, "Hier ist kein Platz für die Werkbank.");
 			}
 			ticks = 0; // erst ab jetzt zählt die Zeit fürs Hinstellen
+			anhalten(mc);
 			tischPunkt = stellPunkt(p, tischUnten);
 			tischVon = p.position();
 		}
@@ -876,6 +877,19 @@ final class Werkbank {
 		Reise.stopp();
 		HolBot.tastenLos(mc);
 		return da;
+	}
+
+	static boolean unterwegs() {
+		return landTicks >= 0;
+	}
+
+	/** Er hat seinen Platz: den Weg dorthin beenden und stehen bleiben. */
+	static void anhalten(Minecraft mc) {
+		if (landTicks >= 0) {
+			landTicks = -1;
+			Reise.stopp();
+		}
+		HolBot.tastenLos(mc);
 	}
 
 	private static boolean trocken(net.minecraft.world.level.Level level, BlockPos b) {
