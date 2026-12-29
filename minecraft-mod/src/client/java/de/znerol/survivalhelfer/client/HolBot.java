@@ -6933,6 +6933,8 @@ final class HolBot {
 		turmLeer = unten == 0 && locken == null && !piglins ? turmLeer + 1 : 0;
 		boolean isstNoch = p.isUsingItem() && istEssen(p.getUseItem()) && (p.getTicksUsingItem() > 3 || p.getFoodData().getFoodLevel() < 15);
 		boolean reichbar = ziel != null && Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())) <= p.entityInteractionRange() + 0.4;
+		// Geduckt fehlen ihm auf vier Blöcken nur ein paar Zentimeter: Das gilt nicht als "gleich trifft er", sonst steht er ewig zu hoch
+		boolean zuWeit = ziel != null && Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition())) > p.entityInteractionRange() + 0.05;
 		turmOhne = piglins || reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
 		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts
 		boolean wirkt = ziel instanceof net.minecraft.world.entity.LivingEntity w && w.hurtTime > 0;
@@ -6972,7 +6974,7 @@ final class HolBot {
 		}
 		mc.options.keyUse.setDown(false);
 		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 5
-				&& p.getHealth() >= 14 && unten <= 2 || ziel != null && !gross && !reichbar && p.onGround() && f.getY() > turmStartY && f.getY() - hoechster >= 3.9
+				&& p.getHealth() >= 14 && unten <= 2 || ziel != null && !gross && zuWeit && p.onGround() && f.getY() > turmStartY && f.getY() - hoechster >= 3.9
 				&& ziel.position().subtract(p.position()).horizontalDistance() < 3 && !schuetzeDa(p) && !stufeAmTurm(p, f, hoechster)) {
 			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
 			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter. Auf vier Blöcken kommt er aber
