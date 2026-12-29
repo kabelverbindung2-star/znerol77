@@ -350,7 +350,7 @@ final class Ofen {
 			punkt = null;
 			pause = Mensch.ticks(3, 8);
 			ticks = 0;
-			if (OEFEN.size() < wieViele(sachen(p)) && Werkbank.hat(p, s -> s.is(Items.FURNACE))) {
+			if (OEFEN.size() < wieViele(p) && Werkbank.hat(p, s -> s.is(Items.FURNACE))) {
 				return null; // gleich den nächsten daneben
 			}
 			return naechster(mc, p);
