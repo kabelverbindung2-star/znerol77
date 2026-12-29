@@ -4003,6 +4003,7 @@ final class HolBot {
 		if (erkunden) {
 			hoehlenZiel = null; // angekommen, oder es geht dort nicht hin
 			if (s == Reise.Stand.KEIN_WEG) {
+				besteMal = 99; // zu Fuß kommt er nicht in die Höhle, die er kennt: nicht achtmal dasselbe versuchen
 				if (nachOben) {
 					nachObenVersuche++;
 				}
@@ -4320,12 +4321,12 @@ final class HolBot {
 				&& (p.getFoodData().getFoodLevel() > 12 || Werkbank.hat(p, HolBot::istEssen));
 	}
 
-	/** Nur mit Cheats: das nächste Erz hinter der Wand (oder null). */
+	/** Nur mit "Voll Cheats": das nächste Erz hinter der Wand (oder null). Mit "Etwas Cheats" gräbt er sich nicht zu Erz, das er nicht sieht. */
 	private static BlockPos erzDurchWand(LocalPlayer p) {
-		if (Stufen.durchWaende() == 0 || sammelBlock == null) {
+		if (!Stufen.voll() || sammelBlock == null) {
 			return null;
 		}
-		List<BlockPos> l = Griff.sofort(p, Stufen.durchWaende() / 16 + 1, Stufen.voll() ? 80 : 12, s -> sammelBlock.test(s) && !nebenbeiErz(s), (w, x) -> !UNERREICHBAR.contains(x));
+		List<BlockPos> l = Griff.sofort(p, Stufen.durchWaende() / 16 + 1, 80, s -> sammelBlock.test(s) && !nebenbeiErz(s), (w, x) -> !UNERREICHBAR.contains(x));
 		if (l.isEmpty()) {
 			return null;
 		}
@@ -4345,6 +4346,16 @@ final class HolBot {
 			}
 		}
 		return beste;
+	}
+
+	/** Voll: auf dem kürzesten Weg, auch gegraben. Etwas: nur zu Fuß. Geht das nicht, sucht er ganz normal weiter. */
+	private static void zurBestenHoehle(BlockPos b) {
+		Reise.zu(b, 2);
+		if (Stufen.voll()) {
+			Reise.hoechstens(420);
+		} else {
+			Reise.nurLaufen();
+		}
 	}
 
 	/** Nur mit Cheats: auf dem kürzesten Weg zum nächsten Erz, auch durch den Stein. false = keins bekannt. */
@@ -4383,8 +4394,7 @@ final class HolBot {
 		if (besteDran && Stufen.durchWaende() > 0 && hoehlenErlaubt(p, level)) {
 			// Unterwegs nur kurz etwas mitgenommen oder gekämpft: weiter zu derselben Höhle, nicht ständig umentscheiden
 			besteMal++;
-			Reise.zu(besteHoehle.ziel, 2);
-			Reise.hoechstens(420);
+			zurBestenHoehle(besteHoehle.ziel);
 			grabenLaeuft = false;
 			erkunden = true;
 			hoehlenLeer = 0;
@@ -4412,8 +4422,7 @@ final class HolBot {
 				String wo = (int) Math.sqrt(b.distSqr(p.blockPosition())) + " Blöcke weg, Höhe " + b.getY() + ", " + besteHoehle.erze + "x " + sammelName + " offen an der Wand";
 				melden("Die beste Höhle im Umkreis: " + wo + ". Da gehe ich hin.", false);
 				Herkunft.merken("Höhle auf Höhe " + b.getY(), "Mit Cheats: Ich habe durch den Boden alle Höhlen im Umkreis von " + (Stufen.durchWaende() + 32) + " Blöcken verglichen. Das war die beste (" + wo + ").");
-				Reise.zu(b, 2);
-				Reise.hoechstens(420);
+				zurBestenHoehle(b);
 				grabenLaeuft = false;
 				erkunden = true;
 				hoehlenLeer = 0;
@@ -4935,6 +4944,13 @@ final class HolBot {
 		if (!grabenLaeuft) {
 			grabenLaeuft = true;
 			Graben.starten(p, art == Art.ERZ ? Math.min(grabHoehe, p.getBlockY()) : p.getBlockY() - 48);
+			schachtOben = null;
+			if (art == Art.HERSTELLEN && schachtStarten(p)) {
+				melden("Ich grabe kurz gerade nach unten und hole mir ein paar Steine.", false);
+				phase = Phase.GRABEN;
+				ticks = 0;
+				return;
+			}
 			melden(art == Art.ERZ ? "Ich grabe eine Treppe nach unten bis Höhe " + grabHoehe + ", dann gerade Gänge."
 					: "Ich sehe keinen Stein. Ich grabe eine Treppe nach unten (nicht senkrecht).", false);
 		} else {
@@ -4942,6 +4958,73 @@ final class HolBot {
 		}
 		phase = Phase.GRABEN;
 		ticks = 0;
+	}
+
+	/** Steinschacht: Hier oben hat er angefangen (null = kein Schacht). Und wo es zuletzt nicht ging. */
+	private static BlockPos schachtOben, schachtNicht;
+	private static int schachtZeit;
+
+	/** Für ein paar Steine lohnt keine Treppe: gerade hinunter, Steine nehmen, mit der Erde wieder hoch. false = hier lieber nicht. */
+	private static boolean schachtStarten(LocalPlayer p) {
+		BlockPos f = p.blockPosition();
+		if (unterErde(p) || p.isInWater() || p.level().dimension() != net.minecraft.world.level.Level.OVERWORLD || schachtNicht != null && schachtNicht.closerThan(f, 6)
+				|| brauchtNoch > 24 || Haus.an || Stash.an) {
+			return false;
+		}
+		schachtOben = f;
+		schachtZeit = 0;
+		return true;
+	}
+
+	/** true = arbeitet noch im Schacht. false = der Schacht ist zu Ende (fertig, zu tief, Wasser): weiter wie sonst. */
+	private static boolean schacht(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		BlockPos f = new BlockPos(schachtOben.getX(), p.getBlockY(), schachtOben.getZ());
+		int tief = schachtOben.getY() - f.getY();
+		if (tief < 0 || tief > 9 || ++schachtZeit > 20 * 45 || p.isInWater() || !f.closerThan(p.blockPosition(), 1.1)) {
+			schachtNicht = schachtOben;
+			schachtOben = null;
+			return false;
+		}
+		Graben.was = "holt schnell ein paar Steine";
+		tastenLos(mc);
+		if (!p.onGround()) {
+			Sicht.loslassen(mc);
+			return true;
+		}
+		if (p.position().subtract(Vec3.atBottomCenterOf(f)).horizontalDistance() > 0.22) {
+			Mensch.halten(mc, p, Vec3.atBottomCenterOf(f)); // in die Mitte, sonst steht er auf zwei Blöcken
+			return true;
+		}
+		// Erst die Steine ringsum, die er von hier sieht: dafür muss er hinterher nicht höher bauen
+		for (int dy = 0; dy <= 1; dy++) {
+			for (Direction d : Direction.Plane.HORIZONTAL) {
+				BlockPos b = f.above(dy).relative(d);
+				if (sammelBlock.test(level.getBlockState(b)) && !anFluessigkeit(level, b) && Sicht.abbauen(mc, p, b, 22F) == Sicht.LAEUFT) {
+					return true;
+				}
+			}
+		}
+		BlockPos u = f.below();
+		int luft = 0;
+		for (int i = 2; i <= 5; i++) {
+			luft += frei(level, f.below(i)) ? 1 : 0;
+		}
+		if (luft >= 3 || anFluessigkeit(level, u) || !level.getFluidState(u.below()).isEmpty() || level.getBlockState(u).getDestroySpeed(level, u) < 0
+				|| Sicht.abbauen(mc, p, u, 22F) != Sicht.LAEUFT) {
+			schachtNicht = schachtOben; // Höhle, Wasser oder Lava darunter: hier lieber die Treppe
+			schachtOben = null;
+			return false;
+		}
+		return true;
+	}
+
+	private static boolean anFluessigkeit(ClientLevel level, BlockPos b) {
+		for (Direction d : Direction.values()) {
+			if (!level.getFluidState(b.relative(d)).isEmpty()) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Ein Programmfehler: alles loslassen. Im Modus "immer besser" mit dem nächsten Schritt neu anfangen, sonst anhalten. */
@@ -5671,7 +5754,7 @@ final class HolBot {
 					Herkunft.merken((nebenbeiErz(level.getBlockState(block)) ? itemName(level.getBlockState(block).getBlock().asItem()) : sammelName) + " auf Höhe " + block.getY(), "Ich habe es beim Graben oder Laufen selbst gesehen.");
 					return;
 				}
-			} else if (art == Art.HERSTELLEN && !ausgraben && ticks % 40 == 0 && !"stein".equals(herstellenPlanen(mc, p, false))) {
+			} else if (art == Art.HERSTELLEN && !ausgraben && (ticks % 40 == 0 || schachtOben != null) && !"stein".equals(herstellenPlanen(mc, p, false))) {
 				Sicht.loslassen(mc);
 				tastenLos(mc);
 				neuSuchen();
@@ -5715,6 +5798,15 @@ final class HolBot {
 			tastenLos(mc);
 			fertig(mc, "Ich baue mir zuerst einen Schild, dann schaue ich in die Höhlen.");
 			return;
+		}
+		if (schachtOben != null && art == Art.HERSTELLEN && !ausgraben) {
+			if (schacht(mc, p, level)) {
+				return;
+			}
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			Graben.neuPlanen();
+			melden("Ich sehe keinen Stein. Ich grabe eine Treppe nach unten (nicht senkrecht).", false);
 		}
 		Graben.vorsichtig = ohne && !hoehlenBereit(p);
 		String r = Graben.tick(mc, p, art == Art.ERZ && !ausgraben);

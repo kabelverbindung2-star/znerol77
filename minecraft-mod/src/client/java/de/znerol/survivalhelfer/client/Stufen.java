@@ -3,7 +3,7 @@ package de.znerol.survivalhelfer.client;
 import net.minecraft.client.Minecraft;
 
 /**
- * Wie viel der Hol-Bot schummeln darf. 0 = gar nicht (er weiß nur, was er sieht), 1 = etwas (er weiß, was in der Nähe hinter Wänden ist),
+ * Wie viel der Hol-Bot schummeln darf. 0 = gar nicht (er weiß nur, was er sieht), 1 = etwas (er kennt die Höhlen in der Nähe, geht zu Fuß hin und nimmt dort, was er sieht),
  * 2 = voll (er weiß es weit und gräbt sich auf dem kürzesten Weg hin). Laufen, Fallen und Kämpfen bleiben immer ganz normal.
  * Schummeln geht nur in der eigenen Welt und auf Servern aus der Liste "Mod-Server". Überall sonst zählt immer Stufe 0.
  */
@@ -44,7 +44,7 @@ final class Stufen {
 		tick(mc); // gilt sofort
 		String was = switch (neu) {
 			case 0 -> "Ohne Cheats: Ich weiß nur, was ich selbst sehe.";
-			case 1 -> "Etwas Cheats: Ich weiß, was in der Nähe hinter Wänden ist. Laufen, Bauen und Kämpfen bleiben normal.";
+			case 1 -> "Etwas Cheats: Ich weiß, wo in der Nähe Höhlen mit Erz sind, und laufe hin. Zu Erz hinter Wänden grabe ich mich nicht. Laufen, Bauen und Kämpfen bleiben normal.";
 			default -> "Voll Cheats: Ich weiß, wo die nächsten Diamanten und das nächste Eisen liegen, und grabe mich auf dem kürzesten Weg hin. Laufen und Kämpfen bleiben normal.";
 		};
 		return was + (neu > 0 && !Erlaubt.hier(mc) ? " Hier gilt das nicht: " + Erlaubt.warumNicht(mc) : "");

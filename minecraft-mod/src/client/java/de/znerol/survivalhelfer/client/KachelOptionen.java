@@ -295,7 +295,7 @@ public final class KachelOptionen {
 				l.add(schalter(Einstellungen.MLG_AUFHEBEN, "Wasser aufheben", "Nach der Landung das Wasser wieder in den Eimer."));
 			}
 			case "holbot" -> {
-				l.add(regler(Einstellungen.BOT_STUFE, "Cheats", "Ohne: Er weiß nur, was er selbst sieht. Etwas: Er weiß, was in der Nähe hinter Wänden ist, läuft und kämpft aber normal. "
+				l.add(regler(Einstellungen.BOT_STUFE, "Cheats", "Ohne: Er weiß nur, was er selbst sieht. Etwas: Er weiß, wo in der Nähe Höhlen mit Erz sind, und läuft hin, gräbt sich aber nicht zu Erz hinter Wänden. "
 						+ "Voll: Er weiß, wo das nächste Erz liegt, und gräbt sich direkt hin. Laufen und Kämpfen bleiben auch hier normal. Geht nur in deiner Welt und auf deinen Mod-Servern.", b -> Stufen.NAMEN[b]));
 				l.add(schalter(Einstellungen.BOT_RUHE, "Ruhige Anzeige", "Solange der Hol-Bot arbeitet, siehst du nur Basen: keine Wege, "
 						+ "Pfeile, Bauwerke, Items und Mobs."));
