@@ -438,7 +438,7 @@ final class BotKampf {
 	}
 
 	/** Von einem Turm aus zuschlagen: stehen bleiben, auf den Kopf zielen. */
-	static void vonOben(Minecraft mc, LocalPlayer p, Entity ziel) {
+	static void vonOben(Minecraft mc, LocalPlayer p, Entity ziel, net.minecraft.core.BlockPos turm) {
 		waffeNehmen(p, ziel);
 		var b = ziel.getBoundingBox();
 		Vec3 auge = p.getEyePosition();
@@ -447,9 +447,9 @@ final class BotKampf {
 		// Aus der Mitte verdeckt der eigene Turm die, die direkt daneben stehen: geduckt an den Rand, aber nur zum Zuschlagen
 		// (geduckt kann man sich etwas über die Kante lehnen, ohne zu fallen: sonst verdeckt der Block den, der ganz dicht am Turm steht)
 		// und nur, wenn sie unten nicht an ihn herankommen (bei zwei Blöcken reicht ihnen dafür ein Sprung)
-		Vec3 mitte = Vec3.atBottomCenterOf(p.blockPosition()), hin = new Vec3(ziel.getX() - mitte.x, 0, ziel.getZ() - mitte.z);
+		Vec3 mitte = Vec3.atBottomCenterOf(turm), hin = new Vec3(ziel.getX() - mitte.x, 0, ziel.getZ() - mitte.z);
 		if (p.onGround() && p.isShiftKeyDown() && hin.length() > 0.3 && hin.length() < 2.4 && p.getY() - ziel.getY() > 2.7 && auge.y - b.maxY < p.entityInteractionRange() - 0.1) {
-			double k = p.getAttackStrengthScale(0.5F) > 0.6F ? 0.62 / Math.max(Math.abs(hin.x), Math.abs(hin.z)) : 0;
+			double k = p.getAttackStrengthScale(0.5F) > 0.6F ? 0.56 / Math.max(Math.abs(hin.x), Math.abs(hin.z)) : 0;
 			Mensch.halten(mc, p, new Vec3(mitte.x + hin.x * k, p.getY(), mitte.z + hin.z * k));
 		}
 		boolean frei = p.level().clip(new net.minecraft.world.level.ClipContext(auge, punkt, net.minecraft.world.level.ClipContext.Block.COLLIDER,

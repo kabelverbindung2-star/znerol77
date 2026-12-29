@@ -6866,7 +6866,9 @@ final class HolBot {
 
 	/** Oben auf dem Turm: stehen bleiben, von oben zuschlagen, zwischendurch essen. false = fertig, wieder herunter. */
 	private static boolean turmKampf(Minecraft mc, LocalPlayer p) {
-		BlockPos f = p.blockPosition();
+		// Geduckt darf er sich über die Kante lehnen: dann steht er rechnerisch schon über dem Nachbarblock, aber noch auf dem Turm
+		double schief = Math.max(Math.abs(p.getX() - turmPlatz.getX() - 0.5), Math.abs(p.getZ() - turmPlatz.getZ() - 0.5));
+		BlockPos f = schief < 0.8 && p.isShiftKeyDown() && p.getBlockY() >= turmPlatz.getY() ? new BlockPos(turmPlatz.getX(), p.getBlockY(), turmPlatz.getZ()) : p.blockPosition();
 		if (f.getX() != turmPlatz.getX() || f.getZ() != turmPlatz.getZ() || f.getY() < turmPlatz.getY()) {
 			turmPlatz = null; // heruntergefallen
 			turmPause = 60;
@@ -6895,7 +6897,7 @@ final class HolBot {
 			turmZiel = ziel;
 			turmZielSeit = p.tickCount;
 		}
-		if (gross && f.getY() - turmStartY == 2 && p.onGround() && frei((ClientLevel) p.level(), f.above(2)) && frei((ClientLevel) p.level(), f.above(3))
+		if (gross && schief <= 0.3 && f.getY() - turmStartY == 2 && p.onGround() && frei((ClientLevel) p.level(), f.above(2)) && frei((ClientLevel) p.level(), f.above(3))
 				&& Werkbank.hat(p, Werkbank::bauBlock)) {
 			// Ein großes Monster kommt (Wither-Skelett, Enderman): einen Block höher
 			int unterst = turmStartY;
@@ -6908,6 +6910,12 @@ final class HolBot {
 		if (!gross && p.onGround() && f.getY() > turmStartY && f.getY() - turmStartY < 6 && aufStufe(p, f) && frei((ClientLevel) p.level(), f.above(2)) && frei((ClientLevel) p.level(), f.above(3))
 				&& Werkbank.hat(p, Werkbank::bauBlock)) {
 			// Einer ist auf einen Block neben dem Turm gestiegen und kommt gleich an ihn heran: einen Block höher
+			if (schief > 0.3) { // erst wieder in die Mitte, sonst baut er neben dem Turm weiter
+				tastenLos(mc);
+				mc.options.keyShift.setDown(true);
+				Mensch.halten(mc, p, Vec3.atBottomCenterOf(f));
+				return true;
+			}
 			int unterst = turmStartY;
 			int zeit = turmZeit;
 			mc.options.keyShift.setDown(false);
@@ -6968,6 +6976,10 @@ final class HolBot {
 			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter. Auf vier Blöcken kommt er aber
 			// an niemanden heran und müsste irgendwann mitten unter sie steigen: Auf drei trifft er sie, und sie ihn nicht, solange kein Block neben dem Turm steht
 			oben(p, "geht einen Block tiefer", ChatFormatting.AQUA);
+			if (schief > 0.3) {
+				Mensch.halten(mc, p, Vec3.atBottomCenterOf(f));
+				return true;
+			}
 			turmPlatz = f.below();
 			Sicht.abbauen(mc, p, f.below(), 30F);
 			return true;
@@ -6980,7 +6992,7 @@ final class HolBot {
 			// Solange man sie ansieht, bleiben sie stehen: nach unten schauen, dann kommen sie
 			Mensch.drehen(p, p.getYRot(), 72F, 14F);
 		} else if (ziel != null) {
-			BotKampf.vonOben(mc, p, ziel);
+			BotKampf.vonOben(mc, p, ziel, f);
 		} else {
 			if (turmZeit % 45 == 0) {
 				schauPunkt = Mensch.umschauPunkt(p);
