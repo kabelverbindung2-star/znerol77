@@ -4837,6 +4837,10 @@ final class HolBot {
 	/** Wo er zuletzt im Zickzack hinunter angefangen hat: ging es dort nicht, nimmt er die Treppe. */
 	private static BlockPos abstiegOrt;
 
+	/** Von wo aus er sich zuletzt schräg nach oben gegraben hat, und in welche Richtung. */
+	private static BlockPos aufstiegOrt;
+	private static double aufstiegWinkel;
+
 	private static void grabenStarten(Minecraft mc, LocalPlayer p) {
 		Graben.gespuer = art == Art.ERZ ? sammelBlock : null;
 		if (besteSpitzhacke(p) < 1) {
@@ -4863,6 +4867,23 @@ final class HolBot {
 			return;
 		}
 		if (!grabenLaeuft && insTal(p)) {
+			return;
+		}
+		// Tief unter der guten Höhe (aus einer Höhle heraus): hier liegt kaum Eisen. Schräg nach oben graben, dabei sucht er genauso wie im geraden Gang
+		if (!grabenLaeuft && art == Art.ERZ && "Eisenerz".equals(sammelName) && unterErde(p) && p.getBlockY() < grabHoehe - 14 && !p.isInWater()
+				&& (aufstiegOrt == null || !aufstiegOrt.closerThan(p.blockPosition(), 6))) {
+			if (aufstiegOrt == null || !aufstiegOrt.closerThan(p.blockPosition(), 40)) {
+				aufstiegWinkel = Mensch.zufall(0, Math.PI * 2);
+				melden("Hier unten gibt es kaum Eisen. Ich grabe mich schräg nach oben.", false);
+			}
+			aufstiegOrt = p.blockPosition();
+			int hoch = Math.min(12, grabHoehe - p.getBlockY());
+			Reise.zu(p.blockPosition().offset((int) Math.round(Math.cos(aufstiegWinkel) * (hoch + 2)), hoch, (int) Math.round(Math.sin(aufstiegWinkel) * (hoch + 2))), 2.5);
+			Reise.hoechstens(400);
+			ausTreppe = true;
+			erkunden = true;
+			phase = Phase.REISEN;
+			ticks = 0;
 			return;
 		}
 		// Schnelles Durchspielen: im engen Zickzack hinunter bis zur Erz-Höhe, das ist fast doppelt so schnell wie die lange Treppe

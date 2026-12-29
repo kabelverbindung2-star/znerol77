@@ -164,6 +164,7 @@ final class BotKampf {
 
 	private static int stossZeit;
 	private static int stossPause;
+	private static int stossWahl = -100, stossOhne = -100;
 	private static int getroffenUm = -100;
 
 	/**
@@ -196,8 +197,18 @@ final class BotKampf {
 			if (!p.hasLineOfSight(e)) {
 				continue; // eine Wand dazwischen
 			}
-			if (stossZeit == 0 && Werkbank.leisteMit(p, x -> staerke(x) > 0) >= 0) {
+			int ruht = stossOhne - p.tickCount;
+			if (stossZeit == 0 && (ruht <= 0 || ruht > 100) && Werkbank.leisteMit(p, x -> staerke(x) > 0) >= 0) {
+				int vorher = p.getInventory().getSelectedSlot();
 				waffeNehmen(p, e); // schon beim Näherkommen, sonst ist der Schlag nicht geladen
+				if (vorher != p.getInventory().getSelectedSlot()) {
+					if (Math.abs(p.tickCount - stossWahl) < 12) {
+						// Er braucht gerade sein Werkzeug oder einen Block: nicht in jedem Tick hin- und herwechseln, dann eben damit wegstoßen
+						stossOhne = p.tickCount + 40;
+						p.getInventory().setSelectedSlot(vorher);
+					}
+					stossWahl = p.tickCount;
+				}
 			}
 			Vec3 v = trefferPunkt(p, e, p.entityInteractionRange() - 0.1);
 			if (v == null || ziel != null && e.distanceTo(p) > ziel.distanceTo(p)) {
@@ -319,7 +330,8 @@ final class BotKampf {
 		}
 		// Fliegt zu hoch zum Schlagen (Lohe): Schild hoch und warten, bis es herunterkommt. Nicht ohne Schild vor einem Skelett, das oben steht:
 		// das kommt nicht herunter, es schießt nur
-		if (ziel.getY() - p.getEyeY() > 1.6 && d > p.entityInteractionRange()
+		// Kommt der Arm doch hin (es steht oben an der Kante), wird zugeschlagen und nicht mit Schild gewartet
+		if (ziel.getY() - p.getEyeY() > 1.6 && d > p.entityInteractionRange() && sichtbar == null
 				&& (p.getOffhandItem().is(Items.SHIELD) || !HolBot.schiesst(ziel) || ziel instanceof net.minecraft.world.entity.monster.Blaze)) {
 			waffeNehmen(p, ziel);
 			mc.options.keyUp.setDown(false);
