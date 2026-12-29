@@ -6733,6 +6733,8 @@ final class HolBot {
 
 	private static Entity turmZiel;
 	private static int turmZielSeit;
+	/** So lange hat von oben kein Schlag mehr getroffen. */
+	private static int turmGetroffen;
 
 	/** Oben auf dem Turm: stehen bleiben, von oben zuschlagen, zwischendurch essen. false = fertig, wieder herunter. */
 	private static boolean turmKampf(Minecraft mc, LocalPlayer p) {
@@ -6782,13 +6784,15 @@ final class HolBot {
 		turmOhne = piglins || reichbar || locken != null || isstNoch || p.getHealth() < 14 ? 0 : turmOhne + 1;
 		// In Reichweite, aber es kommt kein Treffer an (Block dazwischen)? Dann nützt der Turm nichts
 		boolean wirkt = ziel instanceof net.minecraft.world.entity.LivingEntity w && w.hurtTime > 0;
+		turmGetroffen = wirkt || turmZeit == 0 ? 0 : turmGetroffen + 1;
 		turmNutzlos = wirkt || ziel == null || isstNoch || p.getHealth() < 14 ? 0 : turmNutzlos + 1;
 		// Schnelles Durchspielen: gesund und nichts zu treffen – nicht eine halbe Minute über einem Zombie warten
 		boolean eilig = Durchspielen.nurNoetig() && p.getHealth() >= 14 && !(ziel instanceof net.minecraft.world.entity.monster.EnderMan) && !(schritt instanceof NetherSchritte.Perlen) && !(schritt instanceof NetherSchritte.Lohen);
 		boolean nutzlos = turmNutzlos > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan ? 30 : eilig ? 5 : 12);
 		boolean hunger = p.getFoodData().needsFood() && (p.getHealth() < 14 || p.getFoodData().getFoodLevel() < 15) && Werkbank.hat(p, HolBot::istEssen);
 		boolean wartetAufEndermen = art == Art.SCHRITT && schritt instanceof NetherSchritte.Perlen q && q.wartet(p);
-		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : eilig ? 2 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
+		if (++turmZeit > (piglins || locken != null || ziel != null && schritt instanceof NetherSchritte.Perlen ? 20 * 240
+				: reichbar && p.getHealth() < 14 && turmGetroffen < 20 * 10 ? 20 * 180 : 20 * 60) || nutzlos || turmOhne > 20 * (ziel instanceof net.minecraft.world.entity.monster.EnderMan && !(schritt instanceof EndSchritte.Drache) ? 25 : eilig ? 2 : 9) || turmLeer > (wartetAufEndermen ? 20 * 35 : 30) && !hunger && !isstNoch && p.getHealth() >= 12) {
 			turmPlatz = null;
 			turmNutzlos = 0;
 			turmPause = nutzlos || turmZeit > 20 * 60 || turmOhne > 20 * 8 ? 20 * 12 : 40;
@@ -6811,9 +6815,11 @@ final class HolBot {
 			return true;
 		}
 		mc.options.keyUse.setDown(false);
-		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 5 && p.getHealth() >= 14 && unten <= 2) {
+		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 6
+				&& (p.getHealth() >= 14 && unten <= 2 || f.getY() - turmStartY >= 4 && !reichbar && !schuetzeDa(p))) {
 			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
-			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter
+			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter. Auf vier Blöcken kommt er aber
+			// an niemanden heran und müsste irgendwann mitten unter sie steigen: Auf drei trifft er sie, und sie ihn nicht
 			oben(p, "geht einen Block tiefer", ChatFormatting.AQUA);
 			turmPlatz = f.below();
 			Sicht.abbauen(mc, p, f.below(), 30F);
