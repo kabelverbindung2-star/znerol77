@@ -158,15 +158,26 @@ final class Ofen {
 		if (s.is(Items.WOODEN_SWORD)) {
 			return HolBot.stufe(p, "_sword") >= 2;
 		}
+		if (s.is(ItemTags.SAPLINGS) || s.is(ItemTags.WOODEN_FENCES) || s.is(ItemTags.WOODEN_STAIRS) || s.is(ItemTags.WOODEN_SLABS)
+				|| s.is(ItemTags.WOODEN_PRESSURE_PLATES) || s.is(ItemTags.WOODEN_BUTTONS)) {
+			return Ziel.an && p.level().fuelValues().isFuel(s); // Netherholz brennt nicht. Unterwegs aufgelesen: für die Rüstung braucht er das nicht, es brennt aber
+		}
 		return s.is(Items.STICK) && Ziel.an && HolBot.stufe(p, "_pickaxe") >= 2 && !Ziel.brauche(Items.IRON_SWORD) && !Ziel.brauche(Items.IRON_AXE)
 				&& !(Ziel.brauche(Items.IRON_PICKAXE) && HolBot.stufe(p, "_pickaxe") < 3);
+	}
+
+	/** Für so viele Sachen reicht ein Stück von diesem Rest. */
+	private static double restWert(ItemStack s) {
+		return s.is(Items.STICK) || s.is(ItemTags.SAPLINGS) || s.is(ItemTags.WOODEN_BUTTONS) ? 0.5 : s.is(ItemTags.WOODEN_SLABS) ? 0.75
+				: s.is(ItemTags.WOODEN_FENCES) || s.is(ItemTags.WOODEN_STAIRS) || s.is(ItemTags.WOODEN_PRESSURE_PLATES) ? 1.5 : 1;
 	}
 
 	/** Für so viele Sachen reicht das Feuer. Stämme zählen als Bretter: die macht er vorher daraus, das brennt viermal so lange. */
 	static double feuer(LocalPlayer p) {
 		return 8 * Griff.zaehlen(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)) + 80 * Griff.zaehlen(p, s -> s.is(Items.COAL_BLOCK))
 				+ 1.5 * Griff.zaehlen(p, s -> s.is(ItemTags.PLANKS)) + 6 * Griff.zaehlen(p, s -> s.is(ItemTags.LOGS))
-				+ 0.5 * Griff.zaehlen(p, s -> rest(s) && s.is(Items.STICK)) + Griff.zaehlen(p, s -> rest(s) && !s.is(Items.STICK));
+				+ 0.5 * Griff.zaehlen(p, s -> rest(s) && restWert(s) == 0.5) + 0.75 * Griff.zaehlen(p, s -> rest(s) && restWert(s) == 0.75)
+				+ Griff.zaehlen(p, s -> rest(s) && restWert(s) == 1) + 1.5 * Griff.zaehlen(p, s -> rest(s) && restWert(s) == 1.5);
 	}
 
 	/** Aus welchen Stämmen er vorher noch Bretter machen soll (oder null, wenn es ohne reicht). */
@@ -658,7 +669,7 @@ final class Ofen {
 			}
 			ohneFeuer = false;
 			ItemStack b = menu.getSlot(q).getItem();
-			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : b.is(Items.STICK) ? 0.5 : rest(b) ? 1 : 1.5;
+			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : rest(b) ? restWert(b) : 1.5;
 			int braucht = OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64;
 			nachlegen = OEFEN.size() > 1 ? Math.max(0, braucht - b.getCount()) : 0;
 			nachlegenIn = ofen;
