@@ -6784,9 +6784,11 @@ final class HolBot {
 		Entity ziel = null;
 		int unten = 0;
 		boolean gross = false;
+		double hoechster = -1000; // so hoch steht das höchste Monster: mindestens drei Blöcke darüber bleibt er
 		for (Entity e : p.level().getEntities(p, p.getBoundingBox().inflate(9, 6, 9), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e))) {
 			unten++;
 			gross |= e.getBbHeight() > 2;
+			hoechster = Math.max(hoechster, e.getY());
 			if (ziel == null || kopfAbstand(p, e) < kopfAbstand(p, ziel)) {
 				ziel = e;
 			}
@@ -6852,8 +6854,9 @@ final class HolBot {
 			return true;
 		}
 		mc.options.keyUse.setDown(false);
-		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 6
-				&& (p.getHealth() >= 14 && unten <= 2 || f.getY() - turmStartY >= 4 && !reichbar && !schuetzeDa(p))) {
+		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 5
+				&& p.getHealth() >= 14 && unten <= 2 || ziel != null && !gross && !reichbar && p.onGround() && f.getY() > turmStartY && f.getY() - hoechster >= 3.9
+				&& ziel.position().subtract(p.position()).horizontalDistance() < 3 && !schuetzeDa(p)) {
 			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
 			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter. Auf vier Blöcken kommt er aber
 			// an niemanden heran und müsste irgendwann mitten unter sie steigen: Auf drei trifft er sie, und sie ihn nicht
