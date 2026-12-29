@@ -485,6 +485,10 @@ final class BotKampf {
 		}
 	}
 
+	/** Kommt es näher? (für wen, wann zuletzt geschaut, Abstand da, wie sicher, wie lange er schon darauf wartet) */
+	private static int nahtVon = -1, nahtUm, naht, wartet;
+	private static double nahtArm;
+
 	private static void aufAbstand(Minecraft mc, LocalPlayer p, Entity ziel, double d) {
 		double arm = Math.sqrt(ziel.getBoundingBox().distanceToSqr(p.getEyePosition()));
 		float ladung = p.getAttackStrengthScale(0.5F);
@@ -495,6 +499,18 @@ final class BotKampf {
 		hin = hin.lengthSqr() < 1.0E-4 ? Vec3.directionFromRotation(0, p.getYRot()) : hin.normalize();
 		boolean vor = arm > 2.9 && rest < 5 || arm > 4.2 && !zuendet;
 		boolean zurueck = zuendet || arm < 3.6 && rest > 3 || creeper && d < 3.05;
+		// Läuft es gerade von selbst heran, bleibt er stehen und schlägt zu, sobald der Arm reicht. Wer ihm entgegenrennt, steht im
+		// nächsten Moment in seiner Reichweite und bekommt den ersten Schlag ab
+		boolean gleiches = nahtVon == ziel.getId() && p.tickCount - nahtUm <= 2;
+		naht = gleiches && nahtArm - arm > 0.03 ? Math.min(6, naht + 2) : Math.max(0, naht - 1);
+		wartet = gleiches && naht > 0 && arm < 5.5 ? wartet + 1 : gleiches && arm < 5.5 ? Math.max(0, wartet - 2) : 0;
+		nahtVon = ziel.getId();
+		nahtUm = p.tickCount;
+		nahtArm = arm;
+		if (vor && !creeper && nahkaempfer(ziel) && wartet < 40
+				&& (naht > 0 && arm < 5.5 || Math.abs(p.tickCount - letzterSchlag) < 14)) { // eben weggestoßen: es kommt gleich wieder
+			vor = false;
+		}
 		if (zuendet) {
 			vor = false;
 		}
