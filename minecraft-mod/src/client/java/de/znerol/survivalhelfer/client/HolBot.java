@@ -2424,6 +2424,9 @@ final class HolBot {
 		if (monster == null) {
 			kampfTicks = 0;
 		}
+		if (monster == null && unterbrochen && aufDerHut(mc, p)) {
+			return;
+		}
 		if (unterbrochen) {
 			unterbrochen = false;
 			tastenLos(mc);
@@ -5973,8 +5976,37 @@ final class HolBot {
 		return true;
 	}
 
+	/** Mit wem er zuletzt gekämpft hat, wo er ihn zuletzt gesehen hat und wie lange er schon auf ihn wartet. */
+	private static Entity kampfWer;
+	private static Vec3 kampfWo = Vec3.ZERO;
+	private static int hutSeit = -100000, hutTicks;
+
+	/**
+	 * Der Gegner ist eben erst hinter einer Kante verschwunden: einen Augenblick mit dem Schwert in der Hand stehen bleiben und dorthin schauen.
+	 * Sonst wechselt er mehrmals in der Sekunde zwischen Schwert und Spitzhacke hin und her.
+	 */
+	private static boolean aufDerHut(Minecraft mc, LocalPlayer p) {
+		int weg = p.tickCount - kampfZuletzt;
+		if (kampfWer == null || !kampfWer.isAlive() || kampfWer.isRemoved() || weg < 0 || weg > 14 || IGNORIERT.containsKey(kampfWer.getId())
+				|| kampfWo.distanceTo(p.getEyePosition()) > 7 || !p.onGround() || p.isInWater() || p.hurtTime > 0) {
+			return false;
+		}
+		if (Math.abs(p.tickCount - hutSeit) > 20 * 12) {
+			hutSeit = p.tickCount;
+			hutTicks = 0;
+		}
+		if (++hutTicks > 50) {
+			return false; // kommt immer wieder und geht: dann eben weitermachen
+		}
+		tastenLos(mc);
+		Mensch.schauen(p, kampfWo, 14F);
+		return true;
+	}
+
 	static void kaempfen(Minecraft mc, LocalPlayer p, Entity monster) {
 		kampfUm = p.tickCount;
+		kampfWer = monster;
+		kampfWo = monster.getEyePosition();
 		if (Math.abs(p.tickCount - kampfZuletzt) > 60) {
 			ohneTreffer = 0; // ein neuer Kampf
 		}
