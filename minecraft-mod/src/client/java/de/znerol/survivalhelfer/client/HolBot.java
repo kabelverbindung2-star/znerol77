@@ -5910,6 +5910,9 @@ final class HolBot {
 	 */
 	/** Monster, an die er nicht herankommt (und sie nicht an ihn): eine Weile nicht beachten. */
 	private static final Map<Integer, Long> IGNORIERT = new HashMap<>();
+	/** Welches Monster seit wann wo nur herumsteht. */
+	private static int stehtWer = -1, stehtSeit;
+	private static Vec3 stehtWo = Vec3.ZERO;
 	private static int ohneTreffer, kampfZuletzt;
 	private static int inLava;
 	private static int letzteErholung = -9999;
@@ -5946,6 +5949,14 @@ final class HolBot {
 		// Nah dran, aber keiner kommt an den anderen heran (es steht unter der Kante): nicht eine Viertelminute hinunterstarren
 		boolean patt = ohneTreffer > 20 * 5 && monster instanceof net.minecraft.world.entity.monster.zombie.Zombie && monster.distanceTo(p) < 6
 				&& BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) == null && !monsterJagd;
+		// Es steht nur da (der Creeper oben auf dem Absatz, der keinen Weg herunter findet): nicht mit erhobenem Schild danebenstehen und warten
+		if (stehtWer != monster.getId() || monster.position().distanceToSqr(stehtWo) > 0.5) {
+			stehtWer = monster.getId();
+			stehtWo = monster.position();
+			stehtSeit = p.tickCount;
+		}
+		patt |= !monsterJagd && !schiesst(monster) && Math.abs(p.tickCount - stehtSeit) > 20 * 3 && ohneTreffer > 20 * 3 && monster.distanceTo(p) > 3.2 && Math.abs(monster.getY() - p.getY()) > 1.5
+				&& !(monster instanceof Creeper c && c.getSwelling(1F) > 0.05F) && BotKampf.trefferPunkt(p, monster, p.entityInteractionRange()) == null;
 		if (ohneTreffer > 20 * 15 || patt) {
 			ohneTreffer = 0;
 			if (IGNORIERT.size() > 200) {

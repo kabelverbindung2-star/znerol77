@@ -1088,7 +1088,7 @@ final class Reise {
 		// Eine Stufe hinuntergefallen: der nächste Schritt ist jetzt zu hoch, da hilft kein Hüpfen
 		if (p.onGround() && !schwimmt && !(weite == 0 && dy > 0) && art(level, nach.below()).typ == FEST && bodenHoehe(level, nach) - p.getY() > 1.3
 				|| p.onGround() && !schwimmt && weite > 0 && nach.getY() - p.getY() > 1.6) {
-			if (++zuTief > 12) {
+			if (++zuTief > (haengt() ? 2 : 12)) {
 				zuTief = 0;
 				return misslungen(mc, p, "zu tief");
 			}
@@ -1213,7 +1213,7 @@ final class Reise {
 			haengtSeit = p.tickCount;
 		}
 		// Hüpft er an einer Stufe und bleibt mit der Schulter am Block daneben hängen, ist er kaum am Boden: das zählt auch
-		boolean haengt = p.tickCount - haengtSeit > 16;
+		boolean haengt = haengt();
 		if (haengt) {
 			genauBis = Math.max(genauBis, p.tickCount + 10);
 		}
@@ -1647,6 +1647,11 @@ final class Reise {
 	/** Wo und seit wann er gegen etwas läuft, ohne vom Fleck zu kommen. */
 	private static double haengtX, haengtZ;
 	private static int haengtSeit;
+
+	private static boolean haengt() {
+		var p = Minecraft.getInstance().player;
+		return p != null && p.horizontalCollision && p.tickCount - haengtSeit > 16;
+	}
 	/** So lange drückt ihn die Strömung schon gegen eine Ecke, und bis wann er sich quer dazu ausrichtet. */
 	private static int eckeTicks, eckeBis = -100000;
 
