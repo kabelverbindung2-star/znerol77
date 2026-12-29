@@ -924,8 +924,9 @@ final class Werkbank {
 		for (BlockPos unten : BlockPos.betweenClosed(fuss.offset(-2, -2, -2), fuss.offset(2, 0, 2))) {
 			BlockPos ort = unten.above();
 			if (!p.level().getBlockState(ort).canBeReplaced() || !p.level().getBlockState(ort).getFluidState().isEmpty()
-					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP) || Sicht.geht(p.level(), unten)
-					|| SCHLECHT.contains(unten) || new AABB(ort).intersects(p.getBoundingBox())) {
+					// Laub gilt nicht als fest, aber hinstellen kann man darauf trotzdem
+					|| !p.level().getBlockState(unten).isFaceSturdy(p.level(), unten, Direction.UP) && !p.level().getBlockState(unten).is(net.minecraft.tags.BlockTags.LEAVES)
+					|| Sicht.geht(p.level(), unten) || SCHLECHT.contains(unten) || new AABB(ort).intersects(p.getBoundingBox())) {
 				continue;
 			}
 			Vec3 oben = new Vec3(unten.getX() + 0.5, unten.getY() + 1, unten.getZ() + 0.5);

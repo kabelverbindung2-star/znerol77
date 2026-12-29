@@ -3015,11 +3015,15 @@ final class HolBot {
 			if (p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen)) {
 				plan.add(essenHolen(mc, p));
 			}
-			if (bretter < 12) {
+			// Eben verjagt worden und Holz für ein Schwert dabei: das kommt noch vor dem Essen
+			boolean schwert = schwertZuerst(p, 5); // mit dem Holzschwert hält er bis zum Steinschwert durch
+			if (schwert && bretterWert(p) >= 12) {
+				plan.add(0, new Object[] {"Holzschwert", (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1), new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzschwert")});
+			}
+			if (bretterWert(p) < 12) {
 				plan.add(new Object[] {"Holz", "holz " + (holzZiel - bretter + 3) / 4});
 			}
 			// Nur die Spitzhacke, der Rest wird gleich aus Stein oder Eisen
-			boolean schwert = schwertZuerst(p); // mit dem Holzschwert hält er bis zum Steinschwert durch
 			plan.add(new Object[] {"Holzspitzhacke", (Runnable) () -> herstellen(schwert ? List.of(new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1), new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1))
 					: List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), schwert ? "Holzschwert und Spitzhacke" : "Holzspitzhacke")});
 		}
@@ -5116,11 +5120,17 @@ final class HolBot {
 
 	/** Mit bloßen Händen, angeschlagen und eben noch gejagt: dann zählt zuerst ein Schwert, nicht der ganze Holzvorrat. */
 	private static boolean schwertZuerst(LocalPlayer p) {
-		return p.getHealth() < 16 && Math.abs(p.tickCount - gejagtUm) < 20 * 60 && !Werkbank.hat(p, s -> s.is(ItemTags.SWORDS) || s.is(ItemTags.AXES));
+		return schwertZuerst(p, 1);
 	}
 
+	private static boolean schwertZuerst(LocalPlayer p, int minuten) {
+		return p.getHealth() < 16 && Math.abs(p.tickCount - gejagtUm) < 20 * 60 * minuten && !Werkbank.hat(p, s -> s.is(ItemTags.SWORDS) || s.is(ItemTags.AXES));
+	}
+
+	/** Bretter, Stämme und was daraus schon geworden ist (Werkbank, Stöcke): zwölf reichen für Werkbank, Schwert und Spitzhacke. */
 	private static int bretterWert(LocalPlayer p) {
-		return zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS));
+		return zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS)) + (Werkbank.hat(p, s -> s.is(Items.CRAFTING_TABLE)) ? 4 : 0)
+				+ Math.min(4, zaehlen(p, s -> s.is(Items.STICK))) / 2;
 	}
 
 	/** Hat er Eisen dabei, das er im Loch schmelzen und zu Rüstung machen kann? */
