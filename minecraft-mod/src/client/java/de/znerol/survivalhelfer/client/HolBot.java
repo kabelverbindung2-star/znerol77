@@ -2530,7 +2530,7 @@ final class HolBot {
 			fertig(mc, "Hier sind keine Tiere mehr. Das Fleisch reicht für die Reise.");
 			return;
 		} else if (art == Art.ERZ && nebenherLaeuft && fortschritt && (phase == Phase.SUCHEN || phase == Phase.REISEN || phase == Phase.GRABEN) && p.onGround() && !monsterNah(p)
-				&& (Ofen.zurueck(p) || !Ofen.etwasDrin(p))) {
+				&& (Ofen.zurueck(p) || !Ofen.etwasDrin(p)) && !erstNoch(p)) {
 			nebenherLaeuft = false;
 			Reise.stopp();
 			Sicht.loslassen(mc);
@@ -2929,6 +2929,20 @@ final class HolBot {
 
 	private static final String OFEN_LEEREN = "Ofen ausräumen";
 	private static final String EISEN_HOLEN = "Eisen holen";
+	/** Er ist gerade unterwegs zu Erz ganz in der Nähe und braucht es noch: das nimmt er mit, die Öfen laufen nicht weg. Höchstens 40 Sekunden lang. */
+	private static boolean erstNoch(LocalPlayer p) {
+		if (phase != Phase.REISEN || block == null || abgebaut >= sammelZiel || p.getHealth() < 12 || !block.closerThan(p.blockPosition(), 14)
+				|| !sammelBlock.test(p.level().getBlockState(block))) {
+			return false;
+		}
+		if (nochVon != begonnen) {
+			nochVon = begonnen;
+			nochSeit = p.tickCount;
+		}
+		return Math.abs(p.tickCount - nochSeit) < 20 * 40;
+	}
+
+	private static int nochVon = -1, nochSeit;
 	private static int nebenherMenge;
 	private static boolean nebenherLaeuft;
 
