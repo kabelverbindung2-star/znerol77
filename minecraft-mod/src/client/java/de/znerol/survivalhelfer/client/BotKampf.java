@@ -539,10 +539,13 @@ final class BotKampf {
 		boolean gleiches = nahtVon == ziel.getId() && p.tickCount - nahtUm <= 2;
 		naht = gleiches && nahtArm - arm > 0.03 ? Math.min(6, naht + 2) : Math.max(0, naht - 1);
 		wartet = gleiches && naht > 0 && arm < 5.5 ? wartet + 1 : gleiches && arm < 5.5 ? Math.max(0, wartet - 2) : 0;
+		if (p.tickCount >= letzterSchlag && p.tickCount - letzterSchlag < 3) {
+			wartet = 0; // eben getroffen: Das Warten hat sich gelohnt. Sonst rennt er in einem langen Kampf irgendwann doch hinein
+		}
 		nahtVon = ziel.getId();
 		nahtUm = p.tickCount;
 		nahtArm = arm;
-		if (vor && !creeper && nahkaempfer(ziel) && wartet < 40
+		if (vor && !creeper && nahkaempfer(ziel) && wartet < (p.getHealth() <= 8 ? 100 : 40) // mit wenig Leben hat er mehr Geduld
 				&& (naht > 0 && arm < 5.5 || Math.abs(p.tickCount - letzterSchlag) < 14)) { // eben weggestoßen: es kommt gleich wieder
 			vor = false;
 		}
