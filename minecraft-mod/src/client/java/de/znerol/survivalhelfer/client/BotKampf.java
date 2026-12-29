@@ -445,10 +445,11 @@ final class BotKampf {
 		Vec3 punkt = new Vec3(Mth.clamp(auge.x, b.minX + 0.1, b.maxX - 0.1), b.maxY - 0.12, Mth.clamp(auge.z, b.minZ + 0.1, b.maxZ - 0.1));
 		boolean drauf = Mensch.schauen(p, punkt, 18F);
 		// Aus der Mitte verdeckt der eigene Turm die, die direkt daneben stehen: geduckt an den Rand, aber nur zum Zuschlagen
+		// (geduckt kann man sich etwas über die Kante lehnen, ohne zu fallen: sonst verdeckt der Block den, der ganz dicht am Turm steht)
 		// und nur, wenn sie unten nicht an ihn herankommen (bei zwei Blöcken reicht ihnen dafür ein Sprung)
 		Vec3 mitte = Vec3.atBottomCenterOf(p.blockPosition()), hin = new Vec3(ziel.getX() - mitte.x, 0, ziel.getZ() - mitte.z);
 		if (p.onGround() && p.isShiftKeyDown() && hin.length() > 0.3 && hin.length() < 2.4 && p.getY() - ziel.getY() > 2.7 && auge.y - b.maxY < p.entityInteractionRange() - 0.1) {
-			double k = p.getAttackStrengthScale(0.5F) > 0.6F ? 0.38 / Math.max(Math.abs(hin.x), Math.abs(hin.z)) : 0;
+			double k = p.getAttackStrengthScale(0.5F) > 0.6F ? 0.62 / Math.max(Math.abs(hin.x), Math.abs(hin.z)) : 0;
 			Mensch.halten(mc, p, new Vec3(mitte.x + hin.x * k, p.getY(), mitte.z + hin.z * k));
 		}
 		boolean frei = p.level().clip(new net.minecraft.world.level.ClipContext(auge, punkt, net.minecraft.world.level.ClipContext.Block.COLLIDER,
@@ -731,7 +732,7 @@ final class BotKampf {
 		waffeNehmen(p, ziel);
 	}
 
-	private static void waffeNehmen(LocalPlayer p, Entity ziel) {
+	static void waffeNehmen(LocalPlayer p, Entity ziel) {
 		Inventory inv = p.getInventory();
 		boolean blockt = ziel instanceof Player s && s.isBlocking();
 		int bester = -1;

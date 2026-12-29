@@ -2365,7 +2365,7 @@ final class HolBot {
 				return;
 			}
 			// Weglaufen hilft nicht: hochbauen
-			if (schwach && turmPause == 0 && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan ? 3 : 100) && (nah < 6 || p.hurtTime > 0) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
+			if (schwach && turmPause == 0 && fliehTicks > (monster instanceof net.minecraft.world.entity.monster.EnderMan || umzingelt(p) ? 3 : 100) && (nah < 6 || p.hurtTime > 0 || umzingelt(p)) && !grosserWuerfel(monster) && !schuetzeDa(p) && Werkbank.hat(p, Werkbank::bauBlock)) {
 				if (!platzNachOben(p, 3)) { // niedriger Gang: da stünde er nur wehrlos herum
 					unterbrochen = true;
 					kaempfen(mc, p, monster);
@@ -2413,6 +2413,9 @@ final class HolBot {
 				return;
 			}
 			kaempfen(mc, p, monster);
+			return;
+		}
+		if (modus == 3 && !monsterJagd && !basenLauf && nachsetzen(mc, p, level, monster)) {
 			return;
 		}
 		// Zurückschlagen: ein Spieler hat uns gerade geschlagen (nur im Verteidigen-Modus, nie Verbündete)
@@ -6345,6 +6348,60 @@ final class HolBot {
 			d = Math.max(0.1, d + 2 * hoch - (d < 6 ? (20 - b.getHealth()) / 7 : 0) - (d < 6 && e == BotKampf.ziel() ? 1.5 : 0));
 		}
 		return d;
+	}
+
+	/** Wo er das Monster, mit dem er gerade gekämpft hat, zuletzt gesehen hat, und wann. */
+	private static Entity verloren;
+	private static Vec3 verlorenOrt;
+	private static int verlorenZeit;
+
+	/**
+	 * Tritt ein nahes Monster mitten im Kampf hinter eine Ecke, arbeitet ein Mensch nicht einfach weiter: Es kommt gleich wieder heraus und schießt.
+	 * Er behält die Waffe in der Hand, schaut dorthin, wo er es zuletzt gesehen hat, und geht einem Schützen dorthin nach (höchstens drei Sekunden).
+	 */
+	private static boolean nachsetzen(Minecraft mc, LocalPlayer p, ClientLevel level, Entity monster) {
+		if (monster != null) {
+			if (sieht(p, monster) && monster.distanceTo(p) < 6 && kaempfbar(monster) && !(monster instanceof Creeper) && !(monster instanceof net.minecraft.world.entity.monster.EnderMan)
+					&& (monster == BotKampf.ziel() || p.hurtTime > 0)) {
+				verloren = monster;
+				verlorenOrt = monster.position();
+				verlorenZeit = p.tickCount;
+			}
+			return false;
+		}
+		int her = p.tickCount - verlorenZeit;
+		if (verloren == null || her < 0 || her > 60 || !verloren.isAlive() || verloren.isRemoved() || verlorenOrt.distanceTo(p.position()) > 7 || p.getHealth() <= 8 || ohneWaffe(p)
+				|| p.isInWater() || p.isInLava() || !p.onGround() && her > 5) {
+			verloren = null;
+			return false;
+		}
+		if (her <= 1) {
+			Sicht.loslassen(mc);
+		}
+		tastenLos(mc);
+		unterbrochen = true;
+		oben(p, "wartet, wo " + verloren.getName().getString() + " herauskommt", ChatFormatting.RED);
+		BotKampf.waffeNehmen(p, verloren);
+		if (schiesst(verloren) && verlorenOrt.subtract(p.position()).horizontalDistance() > 0.8 && Reise.gerader(level, p.position(), BlockPos.containing(verlorenOrt))) {
+			gehe(mc, p, verlorenOrt, true);
+		} else {
+			Mensch.schauen(p, verlorenOrt.add(0, 1.4, 0), 16F);
+		}
+		return true;
+	}
+
+	/** Kommen mindestens drei von so vielen Seiten, dass nirgends eine Lücke zum Weglaufen bleibt? Dann dreht er sich sonst nur unentschlossen im Kreis. */
+	private static boolean umzingelt(LocalPlayer p) {
+		double[] w = p.level().getEntities(p, p.getBoundingBox().inflate(9, 3, 9), x -> x instanceof Enemy && x.isAlive() && kaempfbar(x) && !schiesst(x) && p.hasLineOfSight(x)).stream()
+				.mapToDouble(x -> Math.toDegrees(Math.atan2(x.getZ() - p.getZ(), x.getX() - p.getX()))).sorted().toArray();
+		if (w.length < 3) {
+			return false;
+		}
+		double luecke = w[0] + 360 - w[w.length - 1];
+		for (int k = 1; k < w.length; k++) {
+			luecke = Math.max(luecke, w[k] - w[k - 1]);
+		}
+		return luecke < 150;
 	}
 
 	/** Weg vom Monster: sprinten und springen (auch unter niedrigen Decken, das ist schneller). */

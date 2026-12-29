@@ -1409,6 +1409,11 @@ final class Reise {
 		return true;
 	}
 
+	/** Führt der Weg hier ohne Graben, Bauen und Wasser weiter? Zum Schauen dürfen es auch Sprünge und kleine Absätze sein. */
+	private static boolean nurSchauen(ClientLevel level, int k) {
+		return stehbar(level, weg.get(k)) && (k == 0 || Math.abs(weg.get(k).getY() - weg.get(k - 1).getY()) <= 3);
+	}
+
 	private static boolean schwimmstrecke(ClientLevel level, int a, int k) {
 		for (int x = a; x <= k; x++) {
 			if (art(level, weg.get(x)).typ != WASSER || weg.get(x).getY() != weg.get(a).getY()) {
@@ -1641,10 +1646,17 @@ final class Reise {
 
 	/** Wohin er beim Laufen schaut: ein paar Blöcke voraus auf dem Weg, nicht auf jeden einzelnen Knick. null = einfach auf den nächsten Punkt. */
 	private static Vec3 vorausBlick(ClientLevel level, LocalPlayer p) {
-		Vec3 blick = null;
-		for (int k = i; k <= Math.min(weg.size() - 1, i + 7) && nurGehen(level, i, k); k++) {
-			blick = Vec3.atBottomCenterOf(weg.get(k));
-			if (blick.subtract(p.position()).horizontalDistance() > 4) {
+		Vec3 blick = null, auge = p.getEyePosition();
+		for (int k = i; k <= Math.min(weg.size() - 1, i + 14) && nurSchauen(level, k); k++) {
+			Vec3 da = Vec3.atBottomCenterOf(weg.get(k));
+			double weit = da.subtract(p.position()).horizontalDistance();
+			// So weit den Weg entlang, wie er ihn sieht: Schaut er nur kurz voraus, schwenkt der Kopf bei jedem kleinen Knick
+			if (weit > 3 && level.clip(new net.minecraft.world.level.ClipContext(auge, da.add(0, 1.2, 0), net.minecraft.world.level.ClipContext.Block.COLLIDER,
+					net.minecraft.world.level.ClipContext.Fluid.NONE, p)).getType() != net.minecraft.world.phys.HitResult.Type.MISS) {
+				break;
+			}
+			blick = da;
+			if (weit > 8) {
 				break;
 			}
 		}
@@ -1727,7 +1739,7 @@ final class Reise {
 		if (blick != null) {
 			schau = (float) Math.toDegrees(Math.atan2(-(blick.x - p.getX()), blick.z - p.getZ()));
 			if (rest > 0.9) { // nicht weiter weg vom Laufweg schauen, als A und D ausgleichen
-				schau = yaw + Mth.clamp(Mth.wrapDegrees(schau - yaw), -60F, 60F);
+				schau = yaw + Mth.clamp(Mth.wrapDegrees(schau - yaw), -50F, 50F);
 			}
 		}
 		Mensch.drehenWeich(p, schau, gehBlick + gefaelle(), genau ? 18F : 13F);
