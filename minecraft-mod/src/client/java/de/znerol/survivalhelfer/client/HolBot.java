@@ -5254,6 +5254,9 @@ final class HolBot {
 	/** Wo er beim Weglaufen zuletzt vorankam und seit wann, und wann er zuletzt dabei hängen blieb. */
 	private static Vec3 eckeOrt = Vec3.ZERO;
 	private static int eckeStand, eckeKlemmt = -1000;
+	/** An welcher Stelle er zuletzt vor einem Schützen ausgewichen ist, seit wann und wie oft. */
+	private static BlockPos eckeStelle = BlockPos.ZERO;
+	private static int eckeStelleSeit = -1000, eckeMal;
 
 	private static boolean umDieEcke(Minecraft mc, LocalPlayer p, boolean neu) {
 		if (ecke != null && Math.abs(p.tickCount - eckeUm) > 40) {
@@ -5270,6 +5273,17 @@ final class HolBot {
 				return false;
 			}
 			Reise.meiden(s.blockPosition(), 8, 20 * 60 * 2); // sonst geht er danach denselben Weg zurück
+			// Schon das dritte Mal an derselben offenen Stelle beschossen: da geht er nicht noch einmal vorbei, sondern sucht sich einen anderen Weg
+			if (Math.abs(p.tickCount - eckeStelleSeit) > 20 * 20 || !eckeStelle.closerThan(p.blockPosition(), 4)) {
+				eckeStelle = p.blockPosition();
+				eckeStelleSeit = p.tickCount;
+				eckeMal = 0;
+			}
+			if (++eckeMal >= 3) {
+				eckeMal = 0;
+				Reise.meiden(p.blockPosition(), 2, 20 * 60);
+				melden("Da schießt immer wieder einer herein. Ich gehe anders herum.", false);
+			}
 			Sicht.loslassen(mc);
 			tastenLos(mc);
 			eckeIndex = 0;
