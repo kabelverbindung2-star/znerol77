@@ -318,6 +318,8 @@ final class Schutz {
 	}
 
 	private static boolean kurz;
+	/** So lange läuft er auf dem Weg zur Ecke schon gegen einen Block. */
+	private static int haengt;
 	/** Wann er zuletzt im zugemachten Loch lieber gearbeitet als gewartet hat. */
 	private static int drinGearbeitet = -100000;
 
@@ -335,6 +337,7 @@ final class Schutz {
 		stufe = Stufe.HIN;
 		hin = weg;
 		hinIndex = 0;
+		haengt = 0;
 		loch = weg.getLast();
 		GESETZT.clear();
 	}
@@ -417,6 +420,14 @@ final class Schutz {
 		HolBot.gehe(mc, p, ziel, true);
 		if (weit < 0.8 && hinIndex == hin.size() - 1) {
 			mc.options.keySprint.setDown(false);
+		}
+		// Hängt er an einem Block: hinaufspringen, wenn es eine Stufe ist, sonst nicht weiter dagegenlaufen, während das Monster kommt
+		haengt = p.horizontalCollision && p.onGround() && p.getDeltaMovement().horizontalDistance() < 0.05 ? haengt + 1 : Math.max(0, haengt - 1);
+		if (haengt > 2 && ziel.y > p.getY() + 0.5 && Lage.stufeVor(p, ziel.subtract(p.position()))) {
+			mc.options.keyJump.setDown(true);
+		}
+		if (haengt > 12) {
+			return aufgeben(mc);
 		}
 		return null;
 	}
