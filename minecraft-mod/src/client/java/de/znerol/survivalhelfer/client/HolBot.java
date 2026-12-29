@@ -3094,7 +3094,7 @@ final class HolBot {
 			}
 		}
 		if (steinpickenNoetig(p)) {
-			plan.add(steinpicken());
+			plan.add(0, steinpicken()); // zuerst: Sonst hört das Graben gleich wieder auf, und er plant jede Sekunde dasselbe
 		}
 		// Eisen: was fehlt noch, was kann ich schon bauen?
 		if (picke >= 3 && !Durchspielen.an && Stufen.voll() && zaehlen(p, s -> s.is(Items.RAW_IRON)) < 5 && diaInDerNaehe(p)) {
@@ -3151,12 +3151,28 @@ final class HolBot {
 		}
 	}
 
+	/** Welchen Schritt er zuletzt angefangen hat, wann, und wie oft schon direkt hintereinander. */
+	private static String schleifeName = "";
+	private static long schleifeUm;
+	private static int schleifeMal;
+
 	/** Den ersten Schritt starten, der nicht gerade gesperrt ist. */
 	private static void ausfuehren(Minecraft mc, List<Object[]> plan) {
 		Bambus.vorher(mc.player, plan);
 		for (Object[] schritt : plan) {
 			String name = (String) schritt[0];
 			if (gesperrt(mc, name)) {
+				continue;
+			}
+			// Fängt er zum sechsten Mal in wenigen Sekunden dasselbe an, hört es jedes Mal sofort wieder auf: dann ist erst etwas anderes dran
+			long jetzt = mc.level.getGameTime();
+			schleifeMal = name.equals(schleifeName) && Math.abs(jetzt - schleifeUm) < 60 ? schleifeMal + 1 : 0;
+			schleifeName = name;
+			schleifeUm = jetzt;
+			if (schleifeMal >= 5 && plan.size() > 1) {
+				schleifeMal = 0;
+				GESPERRT.put(name, jetzt + 20 * 30);
+				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("Hol-Bot: {} hört immer sofort wieder auf, erst etwas anderes", name);
 				continue;
 			}
 			fortSchritt = name;
