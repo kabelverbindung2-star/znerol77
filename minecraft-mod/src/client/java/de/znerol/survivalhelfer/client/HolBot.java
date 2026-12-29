@@ -7392,8 +7392,33 @@ final class HolBot {
 		return null;
 	}
 
+	private static boolean abbauLuft;
+
+	/** Schwimmend gräbt man fünfmal langsamer, dann reicht die Luft nie bis zum Ende: Ist Boden unter ihm, stellt er sich hin. */
+	private static void imWasserStehen(Minecraft mc, LocalPlayer p, ClientLevel level) {
+		if (!p.isInWater()) {
+			abbauLuft = false;
+			return;
+		}
+		if (p.getAirSupply() < 80) {
+			abbauLuft = true;
+		} else if (p.getAirSupply() > 220) {
+			abbauLuft = false;
+		}
+		if (abbauLuft) {
+			return; // erst auftauchen
+		}
+		for (int i = 1; i <= 2; i++) {
+			if (!frei(level, p.blockPosition().below(i)) && level.getFluidState(p.blockPosition().below(i)).isEmpty()) {
+				mc.options.keyJump.setDown(false);
+				return;
+			}
+		}
+	}
+
 	private static void abbauen(Minecraft mc, LocalPlayer p, ClientLevel level) {
 		tastenLos(mc);
+		imWasserStehen(mc, p, level);
 		BlockState zustand = level.getBlockState(block);
 		if (!sammelBlock.test(zustand)) {
 			// Weg (abgebaut oder von jemand anderem): einsammeln
@@ -7434,7 +7459,7 @@ final class HolBot {
 			spitzhackeFehlt(mc, p, zustand);
 			return;
 		}
-		if (!inReichweite(p, block) || ticks > 20 * 25) {
+		if (!inReichweite(p, block) || ticks > 20 * (p.isInWater() ? 50 : 25)) {
 			Sicht.loslassen(mc);
 			UNERREICHBAR.add(block);
 			Lernen.unerreicht(block);
