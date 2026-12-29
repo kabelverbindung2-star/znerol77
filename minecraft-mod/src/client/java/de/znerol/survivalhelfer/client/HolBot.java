@@ -2993,6 +2993,8 @@ final class HolBot {
 		boolean brennstoff = Werkbank.hat(p, Ofen::brennstoff);
 		int bretter = zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS));
 		int bruch = zaehlen(p, s -> s.is(Items.COBBLESTONE) || s.is(Items.COBBLED_DEEPSLATE));
+		// Mit dem Holzschwert hält er bis zum Steinschwert durch. Nicht erst, wenn er schon einmal weglaufen musste: Er sieht sie ja kommen
+		boolean schwert = schwertZuerst(p, 5) || p.getHealth() < 16 && ohneWaffe(p) && schlaegerInSicht(p);
 		// Hat er schon Bruchstein, geht es gleich mit einer Steinspitzhacke weiter
 		boolean gleichStein = picke < 1 && bruch >= 3 && bretter >= 6;
 		if (picke < 1 && !gleichStein) {
@@ -3019,7 +3021,6 @@ final class HolBot {
 				plan.add(essenHolen(mc, p));
 			}
 			// Eben verjagt worden und Holz für ein Schwert dabei: das kommt noch vor dem Essen
-			boolean schwert = schwertZuerst(p, 5); // mit dem Holzschwert hält er bis zum Steinschwert durch
 			if (schwert && bretterWert(p) >= 12) {
 				plan.add(0, new Object[] {"Holzschwert", (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1), new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzschwert")});
 			}
@@ -3045,13 +3046,17 @@ final class HolBot {
 			stein.add(new CraftPlan.Wunsch(Items.STONE_PICKAXE, 1));
 		}
 		if (stufe(p, "_sword") < 2 && !Durchspielen.nurNoetig()) { // zum schnellen Durchspielen reicht die Axt, die haut sogar stärker zu
-			stein.add(new CraftPlan.Wunsch(Items.STONE_SWORD, 1));
+			stein.add(schwert ? 0 : stein.size(), new CraftPlan.Wunsch(Items.STONE_SWORD, 1));
 		}
 		if (stufe(p, "_axe") < 2 && Durchspielen.nurNoetig()) { // sonst reicht das Schwert, die Axt macht er später aus Eisen
 			stein.add(new CraftPlan.Wunsch(Items.STONE_AXE, 1));
 		}
 		if (essenNoetig && p.getFoodData().getFoodLevel() <= 6) {
 			plan.add(essenHolen(mc, p)); // großer Hunger geht vor
+		}
+		if (schwert && picke >= 1 && bruch < 5 && bretterWert(p) >= 8) {
+			// Die Spitzhacke hat er schon, aber noch keinen Stein: bis dahin nicht mit bloßen Händen vor ihnen herlaufen
+			plan.add(0, new Object[] {"Holzschwert", (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1)), "Holzschwert")});
 		}
 		if ((picke >= 1 || gleichStein) && !stein.isEmpty()) {
 			plan.add(new Object[] {"Steinwerkzeug", (Runnable) () -> herstellen(stein, "Steinwerkzeug")});
@@ -5165,6 +5170,15 @@ final class HolBot {
 
 	private static boolean schwertZuerst(LocalPlayer p, int minuten) {
 		return p.getHealth() < 16 && Math.abs(p.tickCount - gejagtUm) < 20 * 60 * minuten && !Werkbank.hat(p, s -> s.is(ItemTags.SWORDS) || s.is(ItemTags.AXES));
+	}
+
+	private static boolean ohneWaffe(LocalPlayer p) {
+		return !Werkbank.hat(p, s -> s.is(ItemTags.SWORDS) || s.is(ItemTags.AXES));
+	}
+
+	/** Sieht er in der Nähe ein Monster, das auf ihn losgehen könnte? */
+	private static boolean schlaegerInSicht(LocalPlayer p) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(16, 8, 16), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e) && !schiesst(e) && p.hasLineOfSight(e)).isEmpty();
 	}
 
 	/** Bretter, Stämme und was daraus schon geworden ist (Werkbank, Stöcke): zwölf reichen für Werkbank, Schwert und Spitzhacke. */
