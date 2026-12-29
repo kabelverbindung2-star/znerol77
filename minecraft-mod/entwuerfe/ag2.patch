@@ -1,0 +1,80 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Graben.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Graben.java
+index ad566f1..1e756f2 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Graben.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Graben.java
+@@ -136,6 +136,9 @@ final class Graben {
+ 				Vec3 z = Vec3.atBottomCenterOf(naechster).subtract(p.position());
+ 				mc.options.keyUp.setDown(z.horizontalDistance() > 0.2 && Math.abs(net.minecraft.util.Mth.wrapDegrees(
+ 						(float) Math.toDegrees(Math.atan2(-z.x, z.z)) - p.getYRot())) < 50F);
++			} else if (!hoch && zubauOrt == null && naechster != null && p.fallDistance < 1.2 && p.getDeltaMovement().y < 0
++					&& Vec3.atBottomCenterOf(naechster).subtract(p.position()).horizontalDistance() < 0.6) {
++				vorausgraben(mc, p, level, Vec3.atBottomCenterOf(naechster)); // eine Stufe hinunter: die Maustaste dabei gedrückt lassen, wie im Gehen
+ 			}
+ 			return null; // erst landen
+ 		}
+@@ -318,8 +321,9 @@ final class Graben {
+ 		if (hier == null || hier.subtract(p.position()).horizontalDistanceSqr() > 0.01) { // auf der Stelle hüpfen zählt nicht als Weg
+ 			hier = p.position();
+ 			stehtTicks = 0;
+-		} else if (++stehtTicks > 30) {
+-			// Er drückt nach vorne und kommt nicht vom Fleck: irgendetwas ist im Weg
++		} else if (++stehtTicks > (p.isCrouching() ? 12 : 30)) {
++			// Er drückt nach vorne und kommt nicht vom Fleck: irgendetwas ist im Weg. Geduckt an der Kante (hinter der Stufe geht es tief hinunter)
++			// kommt er sicher nicht weiter, da nicht lange warten
+ 			if (Boolean.getBoolean("holbot.debug")) {
+ 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("GRABEN steht {} -> {} zellen {} boden {} vorne {}/{}", p.position(), naechster, zellen, b,
+ 						level.getBlockState(naechster), level.getBlockState(naechster.above()));
+@@ -379,10 +383,10 @@ final class Graben {
+ 	/** Höhlen lieber zumachen als hineingehen (setzt der Hol-Bot, solange er keine Rüstung hat). */
+ 	static boolean vorsichtig;
+ 
+-	/** Dunkle Luft, hinter der es noch weitergeht (kein einzelnes Loch). */
++	/** Dunkle Luft, hinter der es noch weitergeht (kein einzelnes Loch). Im Schatten unter einem Baum ist es keine Höhle: da kommt noch Tageslicht hin. */
+ 	private static boolean hoehle(Level level, BlockPos n, Direction d) {
+ 		return level.getBlockState(n).isAir() && level.getBlockState(n.relative(d)).isAir() && !level.canSeeSky(n)
+-				&& level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, n) < 8;
++				&& level.getBrightness(net.minecraft.world.level.LightLayer.BLOCK, n) < 8 && level.getBrightness(net.minecraft.world.level.LightLayer.SKY, n) < 8;
+ 	}
+ 
+ 	/** Was er hier schon zugebaut hat. Gräbt er es wieder auf und es läuft wieder voll (er steht selbst im Wasser), hilft nur weggehen. */
+@@ -461,13 +465,19 @@ final class Graben {
+ 		return null;
+ 	}
+ 
++	private static boolean rechtsrum;
++
+ 	private static String drehen(String grund) {
+ 		naechster = null;
+ 		zubauOrt = null;
+ 		if (++drehungen > 8) {
+ 			return grund + " Ich höre mit dem Graben auf.";
+ 		}
+-		richtung = Mensch.chance(0.5) ? richtung.getClockWise() : richtung.getCounterClockWise();
++		if (drehungen == 1) {
++			rechtsrum = Mensch.chance(0.5);
++		}
++		// Immer in derselben Drehrichtung weiter: so probiert er wirklich alle vier Seiten, statt zwischen zweien hin und her zu pendeln
++		richtung = rechtsrum ? richtung.getClockWise() : richtung.getCounterClockWise();
+ 		gang = 0;
+ 		quer = false;
+ 		return null;
+@@ -502,8 +512,8 @@ final class Graben {
+ 		double beste = 99;
+ 		for (Direction d : Direction.values()) {
+ 			BlockPos n = ort.relative(d);
+-			if (offen(level, n)) {
+-				continue;
++			if (offen(level, n) || Sicht.geht(level, n)) {
++				continue; // auch nicht an Werkbank, Ofen oder Kiste: der Klick macht sie nur auf
+ 			}
+ 			Vec3 seite = Vec3.atCenterOf(ort).add(d.getStepX() * 0.5, d.getStepY() * 0.5, d.getStepZ() * 0.5);
+ 			double abstand = p.getEyePosition().distanceTo(seite);
+@@ -518,7 +528,7 @@ final class Graben {
+ 		if (Mensch.schauen(p, klick.getLocation(), 22F)) {
+ 			BlockHitResult h = Sicht.fadenkreuz(p);
+ 			// Zeigt das Fadenkreuz auf eine Seite, an der der Block an die richtige Stelle käme? Dann die nehmen.
+-			BlockHitResult nutzen = h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) ? h : klick;
++			BlockHitResult nutzen = h != null && h.getBlockPos().relative(h.getDirection()).equals(ort) && !Sicht.geht(level, h.getBlockPos()) ? h : klick;
+ 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, nutzen);
+ 			p.swing(InteractionHand.MAIN_HAND);
+ 		}

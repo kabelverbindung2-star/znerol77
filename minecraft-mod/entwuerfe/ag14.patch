@@ -1,0 +1,134 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Grossbau.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Grossbau.java
+index b40b00b..754fda3 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Grossbau.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Grossbau.java
+@@ -1664,6 +1664,7 @@ final class Grossbau {
+ 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+ 			Stash.Merk m = Stash.merk(mc);
+ 			dauer++;
++			a.ticks++; // danach richtet sich, wann er wieder klicken darf: steht die Uhr, setzt er nur einen einzigen Block
+ 			if (pause > 0 || a.pause > 0) {
+ 				pause--;
+ 				a.pause--;
+@@ -1702,10 +1703,21 @@ final class Grossbau {
+ 				BlockPos b = p.blockPosition().below();
+ 				if (p.onGround() && !level.getBlockState(b).canBeReplaced()) {
+ 					Sicht.durch(mc, p, b, 50F, b::equals);
++				} else if (p.onGround()) {
++					// Unter ihm ist schon Luft, er hängt nur auf der Kante daneben: in die Mitte, dann fällt er weiter
++					HolBot.gehe(mc, p, Vec3.atBottomCenterOf(p.blockPosition()), false);
+ 				}
+ 				return null;
+ 			}
+ 			if (!oben) {
++				if (dauer > 20 * 150) { // so lange dauert kein Gerüst
++					geht_nicht.add(dran);
++					a.hoch = Integer.MIN_VALUE;
++					a.hochTicks = 0;
++					runter = true;
++					dauer = 0;
++					return null;
++				}
+ 				if (a.hoch != Integer.MIN_VALUE) {
+ 					a.hoch(mc, p, level);
+ 					if (a.hoch == Integer.MIN_VALUE && !a.hochGing && ++fehler > 1) {
+@@ -1716,21 +1728,25 @@ final class Grossbau {
+ 					return null;
+ 				}
+ 				if (p.onGround()) {
+-					if (p.getBlockY() >= unten.getY() + hoehe) {
++					// Auf einer Kiste oder Stufe steht er etwas tiefer als die Zelle: sonst hüpft er da ewig, ohne etwas setzen zu können
++					if (p.getY() >= unten.getY() + hoehe - 0.6) {
+ 						oben = true;
+ 						gemerkt = null;
+ 						dauer = 0;
+ 					} else {
+-						a.hoch = p.getBlockY();
++						a.hoch = stand(p).getY();
+ 					}
+ 				}
+ 				return null;
+ 			}
+ 			if (a.ziel != null) {
++				int vorher = a.getan;
+ 				a.setzen(mc, p, level);
+ 				if (a.ziel == null) {
+-					fertig++;
+-					zuletztFertig = ticks;
++					if (a.getan > vorher) { // aufgegeben zählt nicht als gesetzt
++						fertig++;
++						zuletztFertig = ticks;
++					}
+ 					gemerkt = null;
+ 				}
+ 				return null;
+@@ -1789,7 +1805,6 @@ final class Grossbau {
+ 		@Override
+ 		public void unterbrochen() {
+ 			a.unterbrochen();
+-			a.hoch = Integer.MIN_VALUE;
+ 			unten = null; // danach sucht er neu (eine Säule, die noch steht, ist dann eine falsche Stelle)
+ 		}
+ 
+@@ -1951,6 +1966,7 @@ final class Grossbau {
+ 							.sorted(Comparator.comparingDouble(b -> Vec3.atCenterOf(b).distanceTo(a))).limit(40).toList()) {
+ 						if (Sicht.sichtPunkt(level, p, b) != null) {
+ 							grab = b;
++							zielTicks = 0; // die Uhr vom letzten Setzen zählt hier nicht mit
+ 							break;
+ 						}
+ 					}
+@@ -2272,6 +2288,7 @@ final class Grossbau {
+ 				return null;
+ 			}
+ 			if (tunnelFehler < 6) {
++				notfall = false; // ein abgebrochener Notausgang gilt nicht weiter, sonst gräbt er durch fertige Wände
+ 				List<BlockPos> t = tunnel(level, m, stand(p), s -> !gewesen.contains(s) && java.util.stream.Stream.of(s, s.above(), s.north(), s.south(), s.east(), s.west(), s.above().north(), s.above().south(), s.above().east(), s.above().west(), s.above(2))
+ 						.anyMatch(l::containsKey));
+ 				log("Gang zum nächsten Stück: {}", t == null ? null : t.size());
+@@ -2620,15 +2637,26 @@ final class Grossbau {
+ 			}
+ 			if (!loch.isEmpty() && leer < 20 * 20) {
+ 				// Zum nächsten Stück Boden, das noch heraus muss
++				boolean spaeter = false;
+ 				for (BlockPos s : u.keySet()) {
+ 					Vec3 e = Vec3.atBottomCenterOf(s).add(0, 1.62, 0);
+-					if (!s.equals(stand(p)) && loch.keySet().stream().anyMatch(b -> !b.equals(s.below()) && grabNicht.getOrDefault(b, 0) < ticks && Vec3.atCenterOf(b).distanceTo(e) < WEIT - 0.7 && frei(level, p, e, b))) {
+-						weg = weg(u, s);
+-						steht = 0;
+-						return null;
++					for (BlockPos b : loch.keySet()) {
++						boolean gesperrt = grabNicht.getOrDefault(b, 0) >= ticks;
++						if (gesperrt && spaeter || !gesperrt && s.equals(stand(p)) || b.equals(s.below()) || Vec3.atCenterOf(b).distanceTo(e) >= WEIT - 0.7 || !frei(level, p, e, b)) {
++							continue;
++						}
++						if (!gesperrt) {
++							weg = weg(u, s);
++							steht = 0;
++							return null;
++						}
++						spaeter = true;
+ 					}
+ 				}
+-				return null;
++				if (spaeter) {
++					return null; // an der Stelle darf er es gleich noch einmal versuchen
++				}
++				// Von nirgends zu erreichen: da nützt Warten nichts (stand sonst jedes Mal 20 s herum)
+ 			}
+ 			if (!material && runde < 2 && glasWeg(level, m)) {
+ 				leer = 0;
+@@ -2883,6 +2911,13 @@ final class Grossbau {
+ 			grab = null;
+ 			zuerst = null;
+ 			weg.clear();
++			// Nach einem Kampf steht er woanders: was er dort mittendrin gemacht hat, gilt nicht mehr
++			hoch = Integer.MIN_VALUE;
++			hochTicks = 0;
++			raus = null;
++			tunnel = false;
++			genau = false;
++			notfall = false;
+ 			Griff.eilig = false;
+ 			Minecraft.getInstance().options.keyShift.setDown(false);
+ 			Sicht.loslassen(Minecraft.getInstance());

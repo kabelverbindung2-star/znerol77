@@ -1,0 +1,205 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Reise.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Reise.java
+index 40a3e4f..d334a87 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Reise.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Reise.java
+@@ -99,6 +99,8 @@ final class Reise {
+ 		/** Kam er bis ans Ziel, oder nur ein Stück in die Richtung? */
+ 		boolean ganz;
+ 		int knoten;
++		/** Die Zeit war um, bevor alles abgesucht war (langsamer Rechner). */
++		private boolean zeitUm;
+ 		double kostet;
+ 		private LevelChunk letzterChunk;
+ 
+@@ -223,7 +225,7 @@ final class Reise {
+ 		public void run() {
+ 			try {
+ 				suchen();
+-				if (!ganz && !abbrechen && knoten >= GRENZE) {
++				if (!ganz && !abbrechen && (knoten >= GRENZE || zeitUm && weg.isEmpty())) {
+ 					// Verzettelt (dicker Stein, riesige Höhlen, weite Hügel): nochmal, erst möglichst zu Fuß außen herum, sonst zielstrebig
+ 					nochmal(2.2, 3);
+ 					if (!ganz && !abbrechen && (weg.isEmpty() || rest(weg) > ziel.rest(start.getX(), start.getY(), start.getZ()) - 50)) {
+@@ -276,7 +278,7 @@ final class Reise {
+ 		private void dazu(long von, double g, int x, int y, int z, double k) {
+ 			double neu = g + k + aufschlag(x, y, z);
+ 			long nl = BlockPos.asLong(x, y, z);
+-			if (neu < kosten.get(nl) - 0.01) {
++			if (neu < kosten.get(nl) - 0.01 && !bodenWeg(von, x, y, z)) {
+ 				kosten.put(nl, neu);
+ 				herkunft.put(nl, von);
+ 				schluessel.add(nl);
+@@ -284,6 +286,28 @@ final class Reise {
+ 			}
+ 		}
+ 
++		/**
++		 * Ist der Boden dieses Platzes ein Block, durch den er sich auf demselben Weg gerade erst gegraben hat? In der Welt ist er noch da, bis er
++		 * hier ankommt aber weg. Sonst plante er: Stufe weggraben, einen Schritt zur Seite und dann auf genau diese Stufe hinauf.
++		 */
++		private boolean bodenWeg(long von, int x, int y, int z) {
++			if (BlockPos.getX(von) == x && BlockPos.getZ(von) == z && BlockPos.getY(von) < y || art(x, y - 1, z).typ != FEST) {
++				return false; // baut sich hoch: den Boden setzt er selbst
++			}
++			long k = von;
++			for (int n = 0; n < 5; n++) {
++				int hoch = y - 1 - BlockPos.getY(k);
++				if ((hoch == 0 || hoch == 1) && BlockPos.getX(k) == x && BlockPos.getZ(k) == z) {
++					return true;
++				}
++				if (k == start.asLong()) {
++					break;
++				}
++				k = herkunft.get(k);
++			}
++			return false;
++		}
++
+ 		private void suchen() {
+ 			offen = new PriorityQueue<>((a, b) -> Double.compare(a[0], b[0]));
+ 			kosten = new Long2DoubleOpenHashMap();
+@@ -308,6 +332,7 @@ final class Reise {
+ 					break; // alles Weitere wäre zu teuer
+ 				}
+ 				if ((++knoten & 1023) == 0 && System.currentTimeMillis() > ende) {
++					zeitUm = true;
+ 					break;
+ 				}
+ 				int x = BlockPos.getX(jetzt), y = BlockPos.getY(jetzt), z = BlockPos.getZ(jetzt);
+@@ -835,6 +860,8 @@ final class Reise {
+ 
+ 	private static BlockPos grabZelle;
+ 	private static int grabTicks;
++	/** Bei diesem Schritt: 0 = nichts gegraben, 1 = gegraben, 2 = und die Zeit dafür schon abgezogen. */
++	private static int gegraben;
+ 
+ 	private static BlockPos standort(LocalPlayer p) {
+ 		ClientLevel level = (ClientLevel) p.level();
+@@ -908,9 +935,12 @@ final class Reise {
+ 				if (!p.onGround() && !p.isInWater()) {
+ 					return Stand.LAEUFT;
+ 				}
+-				if (voraus != null && voraus.fertig && !voraus.weg.isEmpty() && voraus.weg.get(0).distManhattan(hier) <= 2) {
+-					suche = voraus;
++				if (voraus != null && (!voraus.fertig || !voraus.weg.isEmpty()) && voraus.start.distManhattan(hier) <= 2) {
++					suche = voraus; // auch wenn sie noch rechnet: eine neue müsste erst dahinter warten und finge von vorn an
+ 				} else {
++					if (voraus != null) {
++						voraus.abbrechen = true; // sonst hält sie die neue Suche auf
++					}
+ 					suche = new Suche(p, hier, ziel, darfGraben, darfBauen);
+ 					THREAD.submit(suche);
+ 				}
+@@ -923,6 +953,7 @@ final class Reise {
+ 			}
+ 			Suche s = suche;
+ 			suche = null;
++			mc.options.keyShift.setDown(false);
+ 			if (Boolean.getBoolean("holbot.debug")) {
+ 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE weg={} ganz={} knoten={} kosten={} von={} bis={}", s.weg.size(), s.ganz,
+ 						s.knoten, (int) s.kostet, s.start, s.weg.isEmpty() ? null : s.weg.get(s.weg.size() - 1));
+@@ -933,7 +964,9 @@ final class Reise {
+ 			}
+ 			if (s.weg.isEmpty()) {
+ 				fehltBau = s.bloecke <= 3;
+-				if (++fehlversuche >= 3) {
++				// Alles abgesucht, nichts gesperrt, und er steht noch am selben Platz: Nochmal suchen ergibt dasselbe
++				boolean sicher = !s.zeitUm && s.knoten < GRENZE && SPERREN.isEmpty() && s.start.equals(hier) && p.onGround();
++				if (++fehlversuche >= 3 || sicher) {
+ 					stopp();
+ 					return Stand.KEIN_WEG;
+ 				}
+@@ -960,6 +993,7 @@ final class Reise {
+ 			nassGeplant = p.isInWater();
+ 			i = Math.min(1, weg.size() - 1);
+ 			schrittTicks = 0;
++			gegraben = 0;
+ 			stecken = 0;
+ 			abseits = 0;
+ 			letztePos = p.position();
+@@ -974,7 +1008,7 @@ final class Reise {
+ 
+ 	private static void bremsen(Minecraft mc, LocalPlayer p) {
+ 		HolBot.tastenLos(mc);
+-		mc.options.keyShift.setDown(false);
++		mc.options.keyShift.setDown(p.onGround() && HolBot.haengtUeber(p)); // mitten auf der Brücke: geduckt überlegen, sonst rutscht er hinunter
+ 		if (p.tickCount % 40 == 0) {
+ 			gehBlick = (float) Mensch.zufall(5, 18);
+ 		}
+@@ -1001,6 +1035,7 @@ final class Reise {
+ 			stopp();
+ 			return Stand.KEIN_WEG;
+ 		}
++		mc.options.keyShift.setDown(p.onGround() && HolBot.haengtUeber(p)); // hängt er gerade über der Brückenkante, bleibt er geduckt
+ 		return Stand.LAEUFT;
+ 	}
+ 
+@@ -1052,6 +1087,7 @@ final class Reise {
+ 		}
+ 		if (i != vorher) {
+ 			schrittTicks = 0;
++			gegraben = 0;
+ 			stecken = 0;
+ 			turmAb = null;
+ 			Sicht.loslassen(mc);
+@@ -1143,6 +1179,7 @@ final class Reise {
+ 				return Stand.LAEUFT;
+ 			}
+ 			HolBot.tastenLos(mc);
++			gegraben = Math.max(gegraben, 1);
+ 			if (p.isInWater()) {
+ 				// Schwimmend gräbt man fünfmal langsamer: hinstellen, solange die Luft reicht
+ 				if (p.getAirSupply() < 80) {
+@@ -1175,6 +1212,11 @@ final class Reise {
+ 			return Stand.LAEUFT;
+ 		}
+ 		Sicht.loslassen(mc);
++		if (gegraben == 1) {
++			// Das Graben zählt nicht zur Zeit fürs Hochbauen oder die Brücke, sonst gibt er nach zähem Stein sofort auf (nur einmal je Schritt)
++			gegraben = 2;
++			schrittTicks = 1;
++		}
+ 
+ 		// 2. Senkrecht: hochbauen, oder unten durchgegraben und fallen
+ 		if (weite == 0 && !schwimmt) {
+@@ -1193,6 +1235,9 @@ final class Reise {
+ 			if (dy < 0) {
+ 				return misslungen(mc, p, "Boden weg");
+ 			}
++			if (p.onGround() && nach.getY() - p.getY() > 0.7) {
++				return misslungen(mc, p, "steht im Loch"); // die Stufe ist weg, oder er ist in die Lücke gerutscht: von da unten kann er dort nichts hinsetzen
++			}
+ 			was = "baut eine Brücke";
+ 			return bruecke(mc, p, level, von, nach);
+ 		}
+@@ -1263,6 +1308,17 @@ final class Reise {
+ 		} else if (p.horizontalCollision && p.onGround() && stecken > (Lage.stufeVor(p, zu) ? 0 : 1)) {
+ 			springen = true;
+ 		}
++		if (springen && !schwimmt && !luecke && dy > 0 && weite == 1) {
++			// Steht er halb unter dem Block neben der Stufe, stößt er beim Springen mit dem Kopf an und hüpft auf der Stelle: erst in die Mitte
++			boolean laengsX = von.getX() != nach.getX();
++			double quer = laengsX ? p.getZ() - von.getZ() - 0.5 : p.getX() - von.getX() - 0.5;
++			int s = quer > 0 ? 1 : -1;
++			if (Math.abs(quer) > 0.2 && Math.abs(quer) < 1 && p.getY() < nach.getY() - 0.5 && art(level, von.offset(laengsX ? 0 : s, 2, laengsX ? s : 0)).typ == FEST) {
++				springen = false;
++				weit = false;
++				punkt = Vec3.atBottomCenterOf(von);
++			}
++		}
+ 		// Hängt er in der Strömung an einer Ecke, drückt ihn das Wasser immer wieder zurück: erst quer genau vor die Öffnung, dann hinein
+ 		eckeTicks = p.isInWater() && p.horizontalCollision && weite == 1 ? eckeTicks + 1 : Math.max(0, eckeTicks - 1);
+ 		if (eckeTicks >= 5) {
+@@ -1373,8 +1429,10 @@ final class Reise {
+ 			BlockPos c = BlockPos.containing(m.x, y, m.z);
+ 			if (!stehbar(level, c)) {
+ 				if (stehbar(level, c.above()) && art(level, c.above(2)).typ == FREI) {
+-					BlockPos vor = BlockPos.containing(m.x - d.x / laenge * 0.8, y + 2, m.z - d.z / laenge * 0.8);
+-					if (art(level, vor).typ != FREI || ++hoch > 3) {
++					Vec3 vor0 = m.subtract(d.x / laenge * 0.8, 0, d.z / laenge * 0.8);
++					BlockPos vor = BlockPos.containing(vor0.x, y + 2, vor0.z);
++					if (art(level, vor).typ != FREI || ++hoch > 3 || art(level, BlockPos.containing(vor0.x + quer.x, y + 2, vor0.z + quer.z)).typ == FEST
++							|| art(level, BlockPos.containing(vor0.x - quer.x, y + 2, vor0.z - quer.z)).typ == FEST) {
+ 						return false; // kein Platz zum Springen
+ 					}
+ 					y++;

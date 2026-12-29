@@ -1,0 +1,374 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ofen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ofen.java
+index 3cc9b2a..bfdf583 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ofen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ofen.java
+@@ -415,7 +415,7 @@ final class Ofen {
+ 		if (ziel == null) {
+ 			OEFEN.clear();
+ 			// Alles herausgeholt: Ofen abbauen und mitnehmen, dann ist er aus dem Gedächtnis
+-			if (!SEINE.isEmpty() && HolBot.stufe(p, "_pickaxe") >= 1) {
++			if ((!SEINE.isEmpty() || eingepackt) && HolBot.stufe(p, "_pickaxe") >= 1) {
+ 				if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
+ 					p.closeContainer();
+ 				}
+@@ -424,11 +424,26 @@ final class Ofen {
+ 				imWegTicks = 0;
+ 				ofen = null;
+ 				ticks = 0;
+-				pause = Mensch.ticks(3, 8);
++				pause = Werkbank.takt(3, 8);
+ 				return null;
+ 			}
+ 			return ende(mc, true, "");
+ 		}
++		if (OEFEN.get(ziel) - p.tickCount > 30 && java.util.Collections.max(OEFEN.values()) - p.tickCount < NEBENHER && HolBot.stufe(p, "_pickaxe") >= 1
++				&& SEINE.stream().anyMatch(b -> OEFEN.getOrDefault(b, 0) == 0 && b.closerThan(p.blockPosition(), 4) && p.level().getBlockState(b).is(Blocks.FURNACE))) {
++			// Die anderen brauchen noch: so lange schon die leeren einpacken, statt danach
++			if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
++				p.closeContainer();
++			}
++			stufe = Stufe.MITNEHMEN;
++			eingepackt = true;
++			holt = schonGeholt = null;
++			imWegTicks = 0;
++			ofen = null;
++			ticks = 0;
++			pause = Werkbank.takt(3, 8);
++			return null;
++		}
+ 		if (!ziel.equals(ofen) || !(mc.gui.screen() instanceof AbstractFurnaceScreen<?>)) {
+ 			if (mc.gui.screen() instanceof AbstractFurnaceScreen<?>) {
+ 				p.closeContainer();
+@@ -437,13 +452,15 @@ final class Ofen {
+ 			punkt = null;
+ 			stufe = Stufe.OEFFNEN;
+ 			ticks = 0;
+-			pause = Mensch.ticks(3, 8);
++			pause = Werkbank.takt(3, 8);
+ 		}
+ 		return null;
+ 	}
+ 
+ 	/** Zu diesem Ofen läuft er gerade ein Stück, um ihn abzubauen. */
+ 	private static BlockPos holt, schonGeholt;
++	/** Beim Warten hat er schon Öfen abgebaut: die liegen vielleicht noch da und müssen am Ende mit. */
++	private static boolean eingepackt;
+ 	private static int imWegTicks;
+ 
+ 	private static Boolean mitnehmen(Minecraft mc, LocalPlayer p) {
+@@ -457,12 +474,22 @@ final class Ofen {
+ 		}
+ 		SEINE.removeIf(b -> !b.closerThan(p.blockPosition(), 8) || !p.level().getBlockState(b).is(Blocks.FURNACE));
+ 		KENNT.removeIf(b -> !nochDa(p, b));
+-		BlockPos b = SEINE.stream().min(java.util.Comparator.comparingDouble(x -> x.distSqr(p.blockPosition()))).orElse(null);
++		BlockPos b = SEINE.stream().filter(x -> OEFEN.getOrDefault(x, 0) == 0).min(java.util.Comparator.comparingDouble(x -> x.distSqr(p.blockPosition()))).orElse(null);
++		boolean nochVoll = OEFEN.values().stream().anyMatch(v -> v != 0);
++		if (nochVoll && (b == null || ticks > 20 * 30)) {
++			Sicht.loslassen(mc);
++			HolBot.tastenLos(mc);
++			if (b != null && ticks > 20 * 30) {
++				SEINE.remove(b); // an den kommt er nicht
++			}
++			return naechster(mc, p); // die leeren sind weg: auf die anderen warten
++		}
+ 		if (b == null || ticks > 20 * 30) {
+ 			Sicht.loslassen(mc);
+ 			SEINE.clear();
+ 			if (ticks > 20 * 40 || Griff.aufheben(mc, p, s -> s.is(Items.FURNACE), 5)) {
+ 				HolBot.tastenLos(mc);
++				eingepackt = false;
+ 				return ende(mc, true, "");
+ 			}
+ 			return null;
+@@ -509,7 +536,7 @@ final class Ofen {
+ 			stufe = Stufe.LEGEN;
+ 			verdecktZahl = 0;
+ 			Werkbank.fensterDa(p);
+-			pause = Mensch.ticks(4, 9);
++			pause = Werkbank.takt(4, 9);
+ 			ticks = 0;
+ 			return null;
+ 		}
+@@ -561,7 +588,7 @@ final class Ofen {
+ 		if (drauf && h != null && h.getBlockPos().equals(ofen) && Werkbank.darfKlicken(mc, p)) {
+ 			mc.gameMode.useItemOn(p, InteractionHand.MAIN_HAND, h);
+ 			p.swing(InteractionHand.MAIN_HAND);
+-			pause = Mensch.ticks(5, 10);
++			pause = Werkbank.takt(5, 10);
+ 		}
+ 		return null;
+ 	}
+@@ -649,22 +676,7 @@ final class Ofen {
+ 			return naechster(mc, p);
+ 		}
+ 		if (brenn.isEmpty() && !menu.isLit()) {
+-			Integer q = inventarSlot(menu, p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK));
+-			if (q == null) {
+-				int viel = 0; // der größte Stapel zuerst
+-				for (int i = 0; i < 36; i++) {
+-					ItemStack s = p.getInventory().getItem(i);
+-					viel = s.is(ItemTags.PLANKS) ? Math.max(viel, s.getCount()) : viel;
+-				}
+-				int n = viel;
+-				q = n == 0 ? null : inventarSlot(menu, p, s -> s.is(ItemTags.PLANKS) && s.getCount() == n);
+-			}
+-			if (q == null) {
+-				q = inventarSlot(menu, p, s -> s.is(ItemTags.LOGS));
+-			}
+-			if (q == null) {
+-				q = inventarSlot(menu, p, Ofen::rest);
+-			}
++			Integer q = feuerSlot(menu, p);
+ 			if (q == null) {
+ 				// Nichts im Ofen liegen lassen: herausnehmen, erst mit den anderen Öfen fertig werden, dann Brennstoff holen
+ 				if (Ballast.platzFuer(p, ein)) {
+@@ -676,26 +688,36 @@ final class Ofen {
+ 			}
+ 			ohneFeuer = false;
+ 			ItemStack b = menu.getSlot(q).getItem();
+-			double jedes = b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : rest(b) ? restWert(b) : 1.5;
++			double jedes = feuerWert(b);
+ 			int braucht = OEFEN.size() > 1 ? (int) Math.ceil(ein.getCount() / jedes) : 64;
+-			nachlegen = OEFEN.size() > 1 ? Math.max(0, braucht - b.getCount()) : 0;
++			nachlegen = OEFEN.size() > 1 ? Math.max(0, ein.getCount() - (int) (Math.min(braucht, b.getCount()) * jedes)) : 0;
+ 			nachlegenIn = ofen;
++			nachlegenUm = p.tickCount;
+ 			teilen(mc, p, menu, q, 1, braucht);
+ 			return null;
+ 		}
+ 		if (nachlegen > 0 && ofen.equals(nachlegenIn)) {
+-			// Der erste Stapel war zu klein (ein einzelnes Brett): gleich noch vom selben dazu, sonst geht das Feuer mittendrin aus
+-			Integer q = brenn.isEmpty() ? null : inventarSlot(menu, p, s -> ItemStack.isSameItemSameComponents(s, brenn));
++			// Der erste Stapel war zu klein (ein einzelnes Brett): gleich noch etwas dazu, sonst geht das Feuer mittendrin aus.
++			// Das einzelne Brett brennt sofort, das Feld ist dann wieder leer: Da passt auch anderes hinein
++			Integer q = brenn.isEmpty() ? feuerSlot(menu, p) : inventarSlot(menu, p, s -> ItemStack.isSameItemSameComponents(s, brenn));
+ 			if (q != null) {
+-				int da = menu.getSlot(q).getItem().getCount(), n = nachlegen;
+-				nachlegen = Math.max(0, nachlegen - da);
++				double jedes = feuerWert(menu.getSlot(q).getItem());
++				int da = menu.getSlot(q).getItem().getCount(), n = (int) Math.ceil(nachlegen / jedes);
++				nachlegen = Math.max(0, nachlegen - (int) (Math.min(da, n) * jedes));
++				nachlegenUm = p.tickCount;
+ 				teilen(mc, p, menu, q, 1, n);
+ 				return null;
+ 			}
++			if (!brenn.isEmpty() && !menu.isLit() && p.tickCount - nachlegenUm < 40) {
++				return null; // brennt gleich, dann ist das Feld frei
++			}
+ 			nachlegen = 0;
+ 		}
+ 		// Was gerade darin liegt, ist schon ein Stück weit fertig: sonst schätzt er zu lang und schaut dauernd in alle Öfen
+ 		OEFEN.put(ofen, p.tickCount + (int) ((ein.getCount() - Math.clamp(menu.getBurnProgress(), 0F, 1F)) * 200));
++		if (!Werkbank.hat(p, Ofen::jetztSchmelzen) && holzkohle <= 0 && java.util.Collections.min(OEFEN.values()) > p.tickCount && weitergraben(mc, p)) {
++			return ende(mc, true, "Die Öfen laufen."); // alles ist drin: gleich weg, statt vorher noch einmal in den ersten Ofen zu schauen
++		}
+ 		if (OEFEN.size() > 1) {
+ 			BlockPos hier = ofen;
+ 			Boolean e = naechster(mc, p);
+@@ -703,19 +725,8 @@ final class Ofen {
+ 				return e;
+ 			}
+ 		}
+-		int um = OEFEN.values().stream().max(Integer::compare).orElse(0);
+-		if (um - p.tickCount >= NEBENHER) {
+-			imFeuer = 0;
+-			for (int v : OEFEN.values()) {
+-				imFeuer += Math.max(0, (v - p.tickCount + 199) / 200);
+-			}
+-			if (HolBot.nebenherGraben(mc, p)) {
+-				// Eine Minute in den Ofen zu starren bringt nichts: weitergraben und zurückkommen, wenn alles fertig ist
+-				holUm = um;
+-				nebenher = true;
+-				return ende(mc, true, "Die Öfen laufen.");
+-			}
+-			imFeuer = 0;
++		if (weitergraben(mc, p)) {
++			return ende(mc, true, "Die Öfen laufen.");
+ 		}
+ 		stufe = Stufe.WARTEN;
+ 		if (ticks > 20 * 60 * 12) {
+@@ -725,6 +736,25 @@ final class Ofen {
+ 		return null;
+ 	}
+ 
++	/** Eine Minute in den Ofen zu starren bringt nichts: true = er gräbt weiter und kommt zurück, wenn alles fertig ist. */
++	private static boolean weitergraben(Minecraft mc, LocalPlayer p) {
++		int um = OEFEN.values().stream().max(Integer::compare).orElse(0);
++		if (um - p.tickCount < NEBENHER) {
++			return false;
++		}
++		imFeuer = 0;
++		for (int v : OEFEN.values()) {
++			imFeuer += Math.max(0, (v - p.tickCount + 199) / 200);
++		}
++		if (!HolBot.nebenherGraben(mc, p)) {
++			imFeuer = 0;
++			return false;
++		}
++		holUm = um;
++		nebenher = true;
++		return true;
++	}
++
+ 	/** Wirft den unnützesten Stapel weg. false = es gibt nichts Unnützes. */
+ 	private static boolean platzMachen(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu) {
+ 		int weg = Ballast.naechster(p);
+@@ -741,8 +771,34 @@ final class Ofen {
+ 		return true;
+ 	}
+ 
+-	/** So viel Brennstoff fehlt in diesem Ofen noch. */
+-	private static int nachlegen;
++	/** Womit er heizt: erst Kohle, dann Bretter (der größte Stapel zuerst), Stämme und Reste. null = nichts da. */
++	private static Integer feuerSlot(AbstractFurnaceMenu menu, LocalPlayer p) {
++		Integer q = inventarSlot(menu, p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL) || s.is(Items.COAL_BLOCK));
++		if (q == null) {
++			int viel = 0; // der größte Stapel zuerst
++			for (int i = 0; i < 36; i++) {
++				ItemStack s = p.getInventory().getItem(i);
++				viel = s.is(ItemTags.PLANKS) ? Math.max(viel, s.getCount()) : viel;
++			}
++			int n = viel;
++			q = n == 0 ? null : inventarSlot(menu, p, s -> s.is(ItemTags.PLANKS) && s.getCount() == n);
++		}
++		if (q == null) {
++			q = inventarSlot(menu, p, s -> s.is(ItemTags.LOGS));
++		}
++		if (q == null) {
++			q = inventarSlot(menu, p, Ofen::rest);
++		}
++		return q;
++	}
++
++	/** Für so viele Sachen reicht ein Stück davon. */
++	private static double feuerWert(ItemStack b) {
++		return b.is(Items.COAL_BLOCK) ? 80 : b.is(Items.COAL) || b.is(Items.CHARCOAL) ? 8 : rest(b) ? restWert(b) : 1.5;
++	}
++
++	/** Für so viele Sachen in diesem Ofen fehlt noch Brennstoff. */
++	private static int nachlegen, nachlegenUm;
+ 	private static BlockPos nachlegenIn;
+ 
+ 	/** Von einem Stapel {@code n} Stück hineinlegen (Rechtsklicks), der Rest geht zurück. */
+@@ -757,12 +813,12 @@ final class Ofen {
+ 			}
+ 			klick(mc, p, menu, von, ContainerInput.PICKUP);
+ 		}
+-		pause = Mensch.ticks(5, 10) + Math.min(n, da) / 3;
++		pause = Werkbank.takt(5, 10) + Math.min(n, da) / 3;
+ 	}
+ 
+ 	private static void klick(Minecraft mc, LocalPlayer p, AbstractFurnaceMenu menu, int slot, ContainerInput art) {
+ 		mc.gameMode.handleContainerInput(menu.containerId, slot, 0, art, p);
+-		pause = Math.max(pause, Math.max(Werkbank.netz(), Mensch.ticks(4, 9)));
++		pause = Math.max(pause, Werkbank.takt(4, 9));
+ 	}
+ 
+ 	private static Integer inventarSlot(AbstractFurnaceMenu menu, LocalPlayer p, Predicate<ItemStack> was) {
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Werkbank.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Werkbank.java
+index db505bf..8784cb6 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Werkbank.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Werkbank.java
+@@ -426,11 +426,13 @@ final class Werkbank {
+ 		int g = rasterGroesse(menu);
+ 		List<Object[]> l = new ArrayList<>();
+ 		if (s.breite() <= g && s.hoehe() <= g) {
++			// Schmales (Schwert, Schaufel) und Flaches (Brot) kommt in die Mitte: Da legt es auch das Rezeptbuch hin
++			int links = s.breite() * 2 < g ? (g - s.breite()) / 2 : 0, oben = s.hoehe() * 2 < g ? (g - s.hoehe()) / 2 : 0;
+ 			for (int r = 0; r < s.hoehe(); r++) {
+ 				for (int c = 0; c < s.breite(); c++) {
+ 					Optional<Ingredient> o = s.felder().get(r * s.breite() + c);
+ 					if (o.isPresent()) {
+-						l.add(new Object[] {1 + r * g + c, o.get()});
++						l.add(new Object[] {1 + (r + oben) * g + c + links, o.get()});
+ 					}
+ 				}
+ 			}
+@@ -476,8 +478,11 @@ final class Werkbank {
+ 		}
+ 		if (buchSchritt != s) {
+ 			buchSchritt = s;
+-			buchKlicks = 0;
++			buchKlicks = buchRezept(p, s) == null ? -1 : 0;
+ 			buchUm = p.tickCount;
++			if (buchKlicks < 0) {
++				return false; // steht nicht darin: gleich von Hand, ohne erst zu suchen
++			}
+ 			pause = takt(8, 16); // das Rezept im Buch suchen
+ 			return true;
+ 		}
+@@ -486,28 +491,56 @@ final class Werkbank {
+ 			return false;
+ 		}
+ 		if (buchKlicks > liegt) { // geklickt, es ist noch nicht angekommen
+-			if (p.tickCount - buchUm > 16 + 2 * netz()) {
++			// Lieber etwas länger warten: Kommt es an, während er schon von Hand legt, liegt alles doppelt da
++			if (p.tickCount - buchUm > 30 + 2 * netz()) {
+ 				buchKlicks = -1;
++				for (int i = 1; i <= rasterGroesse(menu) * rasterGroesse(menu); i++) {
++					int feld = i;
++					if (!menu.getSlot(i).getItem().isEmpty() && ziele.stream().noneMatch(z -> (Integer) z[0] == feld)) {
++						stufe = Stufe.LEEREN; // es liegt woanders, als er dachte: erst wegräumen, sonst kommt nie etwas heraus
++						return true;
++					}
++				}
+ 				return false;
+ 			}
+ 			return true;
+ 		}
++		var e = buchRezept(p, s);
++		if (e == null) {
++			buchKlicks = -1;
++			return false;
++		}
++		mc.gameMode.handlePlaceRecipe(menu.containerId, e.id(), false);
++		buchKlicks++;
++		buchUm = p.tickCount;
++		pause = takt(3, 6);
++		return true;
++	}
++
++	/**
++	 * Genau dieses Rezept im Rezeptbuch, wenn er es kennt und alles dafür hat, sonst null. Das Ergebnis allein reicht nicht:
++	 * Eisenbarren kommen auch aus dem Ofen oder aus einem Eisenblock, ein Bett auch aus einem gefärbten.
++	 */
++	private static net.minecraft.world.item.crafting.display.RecipeDisplayEntry buchRezept(LocalPlayer p, CraftPlan.Schritt s) {
+ 		var inhalt = new net.minecraft.world.entity.player.StackedItemContents();
+ 		p.getInventory().fillStackedContents(inhalt);
++		List<java.util.Set<net.minecraft.world.item.Item>> zutaten = s.felder().stream().flatMap(Optional::stream).map(Werkbank::sorten).toList();
+ 		var welt = net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(p.level());
+ 		for (var sammlung : p.getRecipeBook().getCollections()) {
+ 			for (var e : sammlung.getRecipes()) {
+-				if (e.canCraft(inhalt) && e.resultItems(welt).stream().anyMatch(x -> x.is(s.ergebnis()))) {
+-					mc.gameMode.handlePlaceRecipe(menu.containerId, e.id(), false);
+-					buchKlicks++;
+-					buchUm = p.tickCount;
+-					pause = takt(3, 6);
+-					return true;
++				if (e.display() instanceof net.minecraft.world.item.crafting.display.ShapedCraftingRecipeDisplay d && d.width() == s.breite() && d.height() == s.hoehe()
++						&& e.canCraft(inhalt) && e.resultItems(welt).stream().anyMatch(x -> x.is(s.ergebnis()))
++						&& e.craftingRequirements().orElse(List.of()).stream().map(Werkbank::sorten).toList().equals(zutaten)) {
++					return e;
+ 				}
+ 			}
+ 		}
+-		buchKlicks = -1;
+-		return false;
++		return null;
++	}
++
++	/** Alle Items, die für diese Zutat gehen. */
++	private static java.util.Set<net.minecraft.world.item.Item> sorten(Ingredient i) {
++		return i.items().map(h -> h.value()).collect(java.util.stream.Collectors.toSet());
+ 	}
+ 
+ 	private static Boolean legen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
+@@ -1180,7 +1213,7 @@ final class Werkbank {
+ 	}
+ 
+ 	/** Pause zwischen zwei Klicks. Beim Durchspielen flott, wie jemand, der es eilig hat. */
+-	private static int takt(int von, int bis) {
++	static int takt(int von, int bis) {
+ 		return Math.max(netz(), HolBot.eilig() ? Mensch.ticks(Math.max(1, von / 2), Math.max(2, bis / 2)) : Mensch.ticks(von, bis));
+ 	}
+ 

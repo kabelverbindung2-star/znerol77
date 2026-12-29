@@ -1,0 +1,287 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ausflug.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ausflug.java
+index 0d9907b..cb9f772 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ausflug.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ausflug.java
+@@ -428,7 +428,7 @@ final class Ausflug {
+ 				if (e instanceof LivingEntity l && l.isAlive() && e != p
+ 						&& (tier.isEmpty() ? e instanceof Animal : BuiltInRegistries.ENTITY_TYPE.getKey(e.getType()).getPath().endsWith(tier))
+ 						&& !(e instanceof Villager) && nie.stream().noneMatch(n -> n.closerThan(e.blockPosition(), 8))
+-						&& (beste == null || e.distanceToSqr(p) < beste.distanceToSqr(p))) {
++						&& (beste == null || e.distanceToSqr(p) < beste.distanceToSqr(p)) && Gesehen.wesen(p, e)) { // nur, was er wirklich sieht
+ 					beste = e;
+ 				}
+ 			}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ballast.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ballast.java
+index face65d..e7ab210 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ballast.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Ballast.java
+@@ -68,11 +68,13 @@ final class Ballast {
+ 	}
+ 
+ 	static boolean noetig(LocalPlayer p) {
+-		return frei(p) < 3 && p.level().getGameTime() > ruheBis && naechster(p) >= 0 && !Float.isNaN(wurfRichtung(p));
++		long ruhe = ruheBis - p.level().getGameTime(); // größer als die Pause: kommt noch aus einer anderen, älteren Welt
++		return frei(p) < 3 && (ruhe < 0 || ruhe > RUHE) && naechster(p) >= 0 && !Float.isNaN(wurfRichtung(p));
+ 	}
+ 
+ 	/** Danach eine Weile Ruhe, damit er nicht ständig dasselbe wegwirft und wieder aufhebt. */
+ 	private static long ruheBis;
++	private static final int RUHE = 20 * 45;
+ 
+ 	/** Wohin werfen? Am liebsten hinter sich, mindestens 3 Blöcke frei. NaN = überall Wand (enger Schacht). */
+ 	private static float wurfRichtung(LocalPlayer p) {
+@@ -144,6 +146,18 @@ final class Ballast {
+ 		if (Haus.an && (FUERS_HAUS.contains(id) || id.endsWith("_wool") && Haus.wolleNoetig() || id.endsWith("_bed"))) {
+ 			return 0;
+ 		}
++		// Beim Essenholen ist das kein Kram: Weizen wird Brot, mit Knochen und ein paar Samen zieht er neuen
++		if (Essen.an && (id.equals("wheat") || id.equals("bone") || id.equals("bone_meal")
++				|| id.equals("wheat_seeds") && Griff.zaehlen(p, x -> x.is(Items.WHEAT_SEEDS)) - s.getCount() < 16)) {
++			return 0;
++		}
++		// Weizen für die Tiere im Gehege, oder das Einzige, woraus er noch Essen machen kann
++		if (id.equals("wheat") && (Haus.an && Haus.besser || s.getCount() >= 3 && !Werkbank.hat(p, HolBot::istEssen))) {
++			return 0;
++		}
++		if (id.equals("bamboo") && Bambus.braucht(p, s.getCount())) {
++			return 0; // gerade geschnitten, daraus macht er noch Bretter
++		}
+ 		if (Durchspielen.an && Durchspielen.netherit == 0 && (id.equals("snowball") || id.equals("feather")) && s.getCount() > 1) {
+ 			return 0; // zum Schießen auf Lohen
+ 		}
+@@ -159,7 +173,7 @@ final class Ballast {
+ 				for (int i = 0; i < 41; i++) {
+ 					ItemStack x = p.getInventory().getItem(i);
+ 					if (x != s && !x.isEmpty() && BuiltInRegistries.ITEM.getKey(x.getItem()).getPath().endsWith(art)) {
+-						if (Werkbank.stufe(x) > Werkbank.stufe(s)) {
++						if (Werkbank.stufe(x) > Werkbank.stufe(s) && haelt(x)) {
+ 							besser++;
+ 						} else if (Werkbank.stufe(x) == Werkbank.stufe(s)) {
+ 							gleich++;
+@@ -185,6 +199,11 @@ final class Ballast {
+ 		return 0;
+ 	}
+ 
++	/** Fast kaputt zählt nicht als besser: sonst wirft er die gute aus Eisen weg, und die aus Diamant zerbricht gleich danach. */
++	private static boolean haelt(ItemStack s) {
++		return !s.isDamageableItem() || (s.getMaxDamage() - s.getDamageValue()) * 10 > s.getMaxDamage();
++	}
++
+ 	static void starten(Minecraft mc, LocalPlayer p) {
+ 		laeuft = true;
+ 		ticks = 0;
+@@ -231,7 +250,7 @@ final class Ballast {
+ 		if (!(mc.gui.screen() instanceof InventoryScreen) || i < 0 || frei(p) >= 7 || ticks > 400) {
+ 			abbrechen(mc);
+ 			laeuft = false;
+-			ruheBis = p.level().getGameTime() + 20 * 45;
++			ruheBis = p.level().getGameTime() + RUHE;
+ 			return;
+ 		}
+ 		for (Slot s : menu.slots) {
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bambus.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bambus.java
+index 378f321..d57168e 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bambus.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bambus.java
+@@ -33,6 +33,11 @@ final class Bambus {
+ 		return Griff.zaehlen(p, s -> s.is(Items.BAMBOO));
+ 	}
+ 
++	/** Reicht dieser Bambus für einen Block, und fehlen ihm noch Bretter? Dann ist er kein Kram. */
++	static boolean braucht(LocalPlayer p, int menge) {
++		return menge >= 9 && bretter(p) < 24;
++	}
++
+ 	/** Der zweite Block jeder Stange in der Nähe, der nächste zuerst. */
+ 	private static List<BlockPos> stangen(LocalPlayer p, int chunks) {
+ 		return Griff.sofort(p, chunks, 40, s -> s.is(Blocks.BAMBOO), (l, b) -> l.getBlockState(b.below()).is(Blocks.BAMBOO)
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Duenger.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Duenger.java
+index fecd9e4..4c63822 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Duenger.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Duenger.java
+@@ -23,6 +23,8 @@ final class Duenger {
+ 	private static Vec3 punkt;
+ 	private static int ticks;
+ 	private static int pause;
++	/** So lange läuft er schon auf diese Pflanze zu. */
++	private static int hin;
+ 	private static int gedüngt;
+ 
+ 	static boolean laeuft() {
+@@ -38,6 +40,7 @@ final class Duenger {
+ 		ziel = null;
+ 		ticks = 0;
+ 		pause = 0;
++		hin = 0;
+ 		gedüngt = 0;
+ 	}
+ 
+@@ -83,10 +86,16 @@ final class Duenger {
+ 			}
+ 		}
+ 		if (p.getEyePosition().distanceTo(Vec3.atCenterOf(ziel)) > p.blockInteractionRange() - 0.5) {
++			if (++hin > 20 * 10) {
++				laeuft = false; // Zaun oder Graben dazwischen: nicht anderthalb Minuten dagegenlaufen
++				HolBot.tastenLos(mc);
++				return true;
++			}
+ 			HolBot.gehe(mc, p, Vec3.atBottomCenterOf(ziel), p.horizontalCollision);
+ 			mc.options.keySprint.setDown(false);
+ 			return null;
+ 		}
++		hin = 0;
+ 		HolBot.tastenLos(mc);
+ 		if (!HolBot.nimm(p, s -> s.is(Items.BONE_MEAL))) {
+ 			return null;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Essen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Essen.java
+index 35bc2e8..a6456c0 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Essen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Essen.java
+@@ -68,6 +68,24 @@ final class Essen {
+ 		return Griff.zaehlen(p, s -> nurBrot ? s.is(Items.BREAD) : HolBot.istEssen(s));
+ 	}
+ 
++	/** Hier hat er in den letzten Minuten nichts (mehr) gefunden: Beeren und Weizen wachsen nicht so schnell nach. */
++	private static final java.util.Map<BlockPos, Long> LEER = new java.util.HashMap<>();
++
++	private static void leer(ClientLevel level, BlockPos b) {
++		LEER.put(b.immutable(), level.getGameTime());
++	}
++
++	/** Der nächste gemerkte Ort mit Essen, aber keiner, den er eben erst abgeerntet hat. */
++	private static Notizen.Ort ort(Minecraft mc, LocalPlayer p, double weit) {
++		long jetzt = mc.level.getGameTime();
++		LEER.values().removeIf(t -> t > jetzt || jetzt - t > 20 * 60 * 10);
++		String welt = mc.level.dimension().identifier().toString();
++		return Notizen.orte(mc).stream().filter(o -> o.welt.equals(welt) && passt(o.was) && !o.pos().closerThan(p.blockPosition(), 40)
++						&& o.pos().closerThan(p.blockPosition(), weit)
++						&& (o.was.equals(Notizen.TIERE) || LEER.keySet().stream().noneMatch(b -> b.closerThan(o.pos(), 40))))
++				.min(java.util.Comparator.comparingDouble(o -> o.pos().distSqr(p.blockPosition()))).orElse(null);
++	}
++
+ 	private static int weizen(LocalPlayer p) {
+ 		return Griff.zaehlen(p, s -> s.is(Items.WHEAT)) + 9 * Griff.zaehlen(p, s -> s.is(Items.HAY_BLOCK));
+ 	}
+@@ -110,6 +128,10 @@ final class Essen {
+ 	 * (Dorf, Feld, Tiere). null = er weiß nichts, was sich lohnt.
+ 	 */
+ 	static Object[] nebenbei(Minecraft mc, LocalPlayer p, int weit, boolean jagen) {
++		if (!an) {
++			nurBrot = false; // galt nur für das letzte "!hol brot": sonst sieht er danach keine Beeren und Tiere mehr
++			ziel = 0;
++		}
+ 		int brot = weizen(p) / 3;
+ 		if (brot >= 1) {
+ 			return new Object[] {"Brot backen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BREAD,
+@@ -121,7 +143,7 @@ final class Essen {
+ 		if (jagen) {
+ 			return new Object[] {"Essen", "jagen 2"}; // das reicht für lange, der Rest ergibt sich unterwegs
+ 		}
+-		Notizen.Ort o = Notizen.naechster(mc, p, weit, w -> w.equals(Notizen.DORF) || passt(w));
++		Notizen.Ort o = ort(mc, p, weit);
+ 		return o == null ? null : new Object[] {"Essen holen (" + o.was + ")", (Runnable) () -> HolBot.schrittStarten("Essen", new Suchen())};
+ 	}
+ 
+@@ -137,7 +159,7 @@ final class Essen {
+ 		boolean hunger = p.getFoodData().getFoodLevel() <= 10 && !Werkbank.hat(p, HolBot::istEssen);
+ 		Object[] backen = {"Brot backen", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.BREAD,
+ 				Griff.zaehlen(p, s -> s.is(Items.BREAD)) + Math.min(64, brot))), "Brot")};
+-		if (brot >= 1 && (hunger || brot >= 21 || ziel > 0 && hat(p) + brot >= ziel)) {
++		if (brot >= 1 && (hunger || brot >= 21 || frei(p) <= 1 || ziel > 0 && hat(p) + brot >= ziel)) {
+ 			plan.add(backen);
+ 		}
+ 		if (!da.isEmpty()) {
+@@ -195,6 +217,7 @@ final class Essen {
+ 		private int ticks, versuche, tier = -1, tierSeit;
+ 		private BlockPos tierOrt;
+ 		private Notizen.Ort gemerkt;
++		private boolean losgegangen;
+ 		private String was = "sucht Essen";
+ 
+ 		@Override
+@@ -230,7 +253,13 @@ final class Essen {
+ 			}
+ 			if (!Reise.unterwegs()) {
+ 				tier = -1;
+-				gemerkt = Notizen.naechster(mc, p, 500, Essen::passt);
++				if (gemerkt == null) { // nach einer Unterbrechung (Kampf) dahin weiter, wohin er wollte
++					gemerkt = ort(mc, p, 500);
++					if (!an && losgegangen) {
++						return "Hier ist kein Essen mehr."; // nur nebenbei: nicht weiter durch die Gegend suchen, erst neu überlegen
++					}
++				}
++				losgegangen = true;
+ 				if (gemerkt != null) {
+ 					was = "geht zu einem gemerkten Ort (" + gemerkt.was + ")";
+ 					Reise.zuOben(gemerkt.x, gemerkt.z, gemerkt.y, 12);
+@@ -245,7 +274,10 @@ final class Essen {
+ 			if (s != Reise.Stand.LAEUFT) {
+ 				Reise.stopp();
+ 				if (gemerkt != null) {
+-					Notizen.streichen(mc, gemerkt); // war er da und ist noch nicht fertig, gibt es hier nichts mehr (oder keinen Weg)
++					leer(level, gemerkt.pos()); // war er da und ist noch nicht fertig, gibt es hier nichts mehr (oder keinen Weg)
++					if (!gemerkt.was.equals(Notizen.DORF)) { // das Dorf braucht er noch zum Handeln
++						Notizen.streichen(mc, gemerkt);
++					}
+ 					gemerkt = null;
+ 				}
+ 				if (tier >= 0) {
+@@ -269,8 +301,10 @@ final class Essen {
+ 		}
+ 	}
+ 
+-	private static boolean lohnt(ItemStack s) {
+-		return HolBot.istEssen(s) || s.is(Items.WHEAT) || s.is(Items.HAY_BLOCK) || s.is(Items.WHEAT_SEEDS) || s.is(Items.BEETROOT_SEEDS);
++	/** Lohnt sich der Weg? Nicht, wenn es nicht mehr hineinpasst, und Samen nur, bis er genug zum Nachsäen hat (den Rest wirft er wieder weg). */
++	private static boolean lohnt(LocalPlayer p, ItemStack s) {
++		return (HolBot.istEssen(s) || s.is(Items.WHEAT) || s.is(Items.HAY_BLOCK)
++				|| (s.is(Items.WHEAT_SEEDS) || s.is(Items.BEETROOT_SEEDS)) && Griff.zaehlen(p, x -> x.is(s.getItem())) < 16) && Ballast.platzFuer(p, s);
+ 	}
+ 
+ 	/** Alles Reife in der Nähe abernten, Felder gleich neu bepflanzen, Beeren nur pflücken (der Busch bleibt). */
+@@ -313,11 +347,15 @@ final class Essen {
+ 				List<BlockPos> da = pflanzen(p);
+ 				BlockPos nah = da.isEmpty() ? null : da.get(0);
+ 				// Auf dem Feld erst weiter ernten, solange noch etwas in Reichweite ist: die Sachen sammelt er dabei meist im Vorbeigehen ein
+-				if ((nah == null || nah.distToCenterSqr(p.position()) > 9) && !Griff.aufheben(mc, p, Essen::lohnt, 7)) {
++				if ((nah == null || nah.distToCenterSqr(p.position()) > 9) && !Griff.aufheben(mc, p, x -> lohnt(p, x), 7)) {
+ 					was = "sammelt auf";
+ 					return null;
+ 				}
+-				if (nah == null || frei(p) == 0 || Essen.ziel > 0 && hat(p) >= Essen.ziel) {
++				if (nah == null) {
++					leer(level, p.blockPosition());
++				}
++				// Weizen zählt schon als Brot: sonst erntet er für fünf Brote das ganze Feld
++				if (nah == null || frei(p) == 0 || Essen.ziel > 0 && hat(p) + weizen(p) / 3 >= Essen.ziel) {
+ 					return "";
+ 				}
+ 				ziel = nah;
+@@ -398,10 +436,13 @@ final class Essen {
+ 			BlockState oben = acker == null ? null : level.getBlockState(acker.above());
+ 			boolean steht = oben != null && oben.is(Blocks.WHEAT);
+ 			boolean reif = steht && oben.getBlock() instanceof CropBlock c && c.isMaxAge(oben);
+-			if (!steht && !Griff.aufheben(mc, p, Essen::lohnt, 4)) {
++			if (!steht && !Griff.aufheben(mc, p, x -> lohnt(p, x), 4)) {
+ 				was = "sammelt auf";
+ 				return null;
+ 			}
++			if (!steht && Essen.ziel > 0 && hat(p) + weizen(p) / 3 >= Essen.ziel) {
++				return ""; // das reicht, jetzt nur noch backen
++			}
+ 			if (!reif && !Werkbank.hat(p, s -> s.is(Items.BONE_MEAL))) {
+ 				return ""; // neues Knochenmehl machen, backen oder etwas anderes
+ 			}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gehege.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gehege.java
+index ea7ef42..b11453c 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gehege.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gehege.java
+@@ -495,7 +495,7 @@ final class Gehege {
+ 			double wert = 1e9;
+ 			for (Entity e : level.entitiesForRendering()) {
+ 				if (!(e instanceof Animal a) || !art(a) || !a.isAlive() || a.isBaby() || schlecht.contains(a.getId()) || drin(m, a, 0) || a.isLeashed()
+-						|| !da.isEmpty() && a.getType() != da.get(0).getType()) {
++						|| !da.isEmpty() && a.getType() != da.get(0).getType() || !Gesehen.wesen(p, a)) {
+ 					continue;
+ 				}
+ 				double d = a.distanceTo(p) + Math.abs(a.getY() - p.getY()) * 3 + (a instanceof AbstractCow ? 0 : 30);

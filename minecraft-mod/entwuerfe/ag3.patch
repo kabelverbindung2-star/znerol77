@@ -1,0 +1,103 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BotKampf.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BotKampf.java
+index 44576c5..ed5e3ab 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BotKampf.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BotKampf.java
+@@ -254,6 +254,21 @@ final class BotKampf {
+ 		return tickUm == p.tickCount;
+ 	}
+ 
++	/**
++	 * Kurz stehen bleiben: Schaut er sich um oder holt er etwas in die Hand, drückt sonst noch das W vom Laufen vorher. Beim Umdrehen zum
++	 * Monster liefe er damit genau darauf zu oder blind über die Kante.
++	 */
++	private static void anhalten(Minecraft mc, LocalPlayer p) {
++		if (Reise.imSprung(p)) {
++			return; // mitten über einer Lücke: erst drüben ankommen
++		}
++		mc.options.keyUp.setDown(false);
++		mc.options.keySprint.setDown(false);
++		mc.options.keyLeft.setDown(false);
++		mc.options.keyRight.setDown(false);
++		mc.options.keyJump.setDown(p.isInWater());
++	}
++
+ 	/** Ein Tick Kampf gegen {@code ziel}. */
+ 	static void tick(Minecraft mc, LocalPlayer p, Entity ziel) {
+ 		benutzt = true;
+@@ -313,6 +328,7 @@ final class BotKampf {
+ 		}
+ 		if (reaktion > 0) {
+ 			reaktion--;
++			anhalten(mc, p);
+ 			if (d < 7) {
+ 				waffeNehmen(p, ziel); // schon beim Hinschauen, sonst steht er mit Erde in der Hand da und der erste Schlag ist nicht geladen
+ 			}
+@@ -337,6 +353,9 @@ final class BotKampf {
+ 			mc.options.keyUp.setDown(false);
+ 			mc.options.keySprint.setDown(false);
+ 			mc.options.keyJump.setDown(false);
++			mc.options.keyDown.setDown(false); // sonst geht er die ganze Zeit weiter rückwärts oder zur Seite, wie im Tick davor
++			mc.options.keyLeft.setDown(false);
++			mc.options.keyRight.setDown(false);
+ 			Mensch.schauen(p, punkt, 14F);
+ 			mc.options.keyUse.setDown(p.getOffhandItem().is(Items.SHIELD) && !HolBot.handBenutzbar(p)); // mit Erde in der Hand setzte er nur einen Block
+ 			schildFrei = 2;
+@@ -354,6 +373,9 @@ final class BotKampf {
+ 		if (ender) {
+ 			// Im Takt: Er schlägt einmal pro Sekunde. Den Schlag mit dem Schild abfangen, dann ist Zeit für ein bis zwei eigene
+ 			takt((LivingEntity) ziel, p);
++			if (schildSeit > p.tickCount) {
++				schildSeit = p.tickCount; // neue Welt (das Ende) oder gestorben: die Ticks zählen von vorn, sonst ginge der Schild nie mehr herunter
++			}
+ 			schild = p.getOffhandItem().is(Items.SHIELD) && (!(ziel instanceof net.minecraft.world.entity.monster.EnderMan em) || Endermen.boese(em)) && d < 14
+ 					&& (d > 3.6 || p.tickCount - hieb > 8);
+ 			if (schild && d < 3.6 && p.tickCount - schildSeit > 50) {
+@@ -539,17 +561,18 @@ final class BotKampf {
+ 		boolean gleiches = nahtVon == ziel.getId() && p.tickCount - nahtUm <= 2;
+ 		naht = gleiches && nahtArm - arm > 0.03 ? Math.min(6, naht + 2) : Math.max(0, naht - 1);
+ 		wartet = gleiches && naht > 0 && arm < 5.5 ? wartet + 1 : gleiches && arm < 5.5 ? Math.max(0, wartet - 2) : 0;
++		if (p.tickCount - nahtUm > 20 || p.tickCount < nahtUm) {
++			seitlich = 0; // neuer Kampf: der Schritt zur Seite galt der Wand von vorhin
++		}
+ 		if (p.tickCount >= letzterSchlag && p.tickCount - letzterSchlag < 3) {
+ 			wartet = 0; // eben getroffen: Das Warten hat sich gelohnt. Sonst rennt er in einem langen Kampf irgendwann doch hinein
+ 		}
+ 		nahtVon = ziel.getId();
+ 		nahtUm = p.tickCount;
+ 		nahtArm = arm;
+-		if (vor && !creeper && nahkaempfer(ziel) && wartet < (p.getHealth() <= 8 ? 100 : 40) // mit wenig Leben hat er mehr Geduld
+-				&& (naht > 0 && arm < 5.5 || Math.abs(p.tickCount - letzterSchlag) < 14)) { // eben weggestoßen: es kommt gleich wieder
+-			vor = false;
+-		}
+-		if (zuendet) {
++		boolean warten = !creeper && nahkaempfer(ziel) && wartet < (p.getHealth() <= 8 ? 100 : 40) // mit wenig Leben hat er mehr Geduld
++				&& (naht > 0 && arm < 5.5 || Math.abs(p.tickCount - letzterSchlag) < 14); // eben weggestoßen: es kommt gleich wieder
++		if (zuendet || warten) {
+ 			vor = false;
+ 		}
+ 		boolean gruppe = false;
+@@ -565,7 +588,7 @@ final class BotKampf {
+ 					engste = Math.min(engste, Math.sqrt(e.getBoundingBox().distanceToSqr(p.getEyePosition())));
+ 				}
+ 				zurueck = engste < 3.2 && rest > 3 || engste < 1.4;
+-				vor = !zurueck && arm > 2.9 && rest < 3;
++				vor = !zurueck && !warten && arm > 2.9 && rest < 3; // auch hier warten, wenn sie von selbst kommen
+ 				gruppe = true;
+ 			}
+ 		}
+@@ -833,6 +856,7 @@ final class BotKampf {
+ 		}
+ 		if (!isst) {
+ 			if (!HolBot.nimm(p, BotKampf::goldapfel)) {
++				anhalten(mc, p);
+ 				return true; // erst in die Hand holen
+ 			}
+ 			isst = true;
+@@ -871,6 +895,7 @@ final class BotKampf {
+ 		}
+ 		if (!spannt) {
+ 			if (!HolBot.nimm(p, s -> s.is(Items.BOW))) {
++				anhalten(mc, p);
+ 				return true;
+ 			}
+ 			spannt = true;

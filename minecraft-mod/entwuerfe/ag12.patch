@@ -1,0 +1,290 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/NetherSchritte.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/NetherSchritte.java
+index 897e18f..582d1f6 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/NetherSchritte.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/NetherSchritte.java
+@@ -31,6 +31,14 @@ final class NetherSchritte {
+ 		private int[] vermutung;
+ 		private int drin;
+ 		private int versuche;
++		/** So lange sucht er nach der Ankunft schon das Portal, aus dem er kam. */
++		private int ankunft;
++		/** Kurz vors Portal treten: Wer nach der Ankunft darin stehen bleibt, den bringt es nie zurück. */
++		private Vec3 davor;
++		private int davorZeit, ausstiege;
++		/** Hier steht der Rahmen noch, aber das Portal ist aus (z. B. nach einem Ghast): wieder anzünden. */
++		private BlockPos aus;
++		private int ausZeit, ausKlicks;
+ 
+ 		private final Fernblick blick = new Fernblick();
+ 		private int[] blickZiel;
+@@ -66,6 +74,43 @@ final class NetherSchritte {
+ 			this.hin = hin;
+ 		}
+ 
++		/** Der Platz gleich vor oder hinter dem Portal, wo fester Boden und keine Lava ist, oder null. */
++		private static Vec3 platzDavor(ClientLevel level, BlockPos b) {
++			boolean laengsZ = level.getBlockState(b).getValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.HORIZONTAL_AXIS) == Direction.Axis.Z;
++			for (Direction d : laengsZ ? new Direction[] {Direction.EAST, Direction.WEST} : new Direction[] {Direction.SOUTH, Direction.NORTH}) {
++				BlockPos x = b.relative(d);
++				boolean frei = level.getBlockState(x.below()).isFaceSturdy(level, x.below(), Direction.UP);
++				for (int h = 0; h < 2; h++) {
++					BlockState s = level.getBlockState(x.above(h));
++					frei &= s.getCollisionShape(level, x.above(h)).isEmpty() && s.getFluidState().isEmpty() && !s.is(net.minecraft.tags.BlockTags.FIRE);
++				}
++				if (frei) {
++					return Vec3.atBottomCenterOf(x);
++				}
++			}
++			return null;
++		}
++
++		/** Der Rahmen steht noch, nur das Portal ist aus: mit dem Feuerzeug wieder an. false = geht nicht. */
++		private boolean anzuenden(Minecraft mc, LocalPlayer p) {
++			was = "zündet das Portal wieder an";
++			if (++ausZeit > 20 * 60 || ausKlicks > 4) {
++				return false;
++			}
++			if (Reise.unterwegs() || !p.blockPosition().closerThan(aus, 2.6)) {
++				if (!Reise.unterwegs()) {
++					Reise.zu(aus, 2);
++				}
++				return Reise.tick(mc, p) != Reise.Stand.KEIN_WEG || ++versuche <= 4;
++			}
++			int r = Griff.klicken(mc, p, aus.below(), Direction.UP, x -> x.is(Items.FLINT_AND_STEEL) || x.is(Items.FIRE_CHARGE));
++			ausKlicks += r == Griff.GEKLICKT || r == Griff.GEHT_NICHT ? 1 : 0;
++			if (r == Griff.GEHT_NICHT) {
++				Reise.zu(aus, 1); // von hier sieht er den Boden im Rahmen nicht: näher heran
++			}
++			return r != Griff.FEHLT;
++		}
++
+ 		@Override
+ 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+ 			ticks++;
+@@ -75,15 +120,27 @@ final class NetherSchritte {
+ 				// Angekommen: das Portal hier merken
+ 				was = "schaut sich um";
+ 				HolBot.tastenLos(mc);
+-				List<BlockPos> l = finden(p, 1, s -> s.is(Blocks.NETHER_PORTAL), null);
+-				if (l == null) {
+-					return null;
++				if (ankunft++ == 0) {
++					suche = null; // läuft noch eine von drüben, wären das die Koordinaten der anderen Welt
++					Reise.stopp();
+ 				}
+-				if (!l.isEmpty()) {
++				// Meist steht er noch mitten darin
++				BlockPos hier = level.getBlockState(p.blockPosition()).is(Blocks.NETHER_PORTAL) ? p.blockPosition() : null;
++				if (hier == null) {
++					List<BlockPos> l = finden(p, 1, s -> s.is(Blocks.NETHER_PORTAL), null);
++					if (l == null || l.isEmpty() && ankunft < 20 * 4) {
++						return null; // gleich nach dem Wechsel ist die Gegend noch nicht geladen: ohne das Portal findet er später nicht zurück
++					}
++					hier = l.isEmpty() ? null : l.get(0);
++				}
++				if (hier != null) {
++					while (level.getBlockState(hier.below()).is(Blocks.NETHER_PORTAL)) {
++						hier = hier.below();
++					}
+ 					if (nether) {
+-						m.portalNether = Durchspielen.ort(l.get(0));
++						m.portalNether = Durchspielen.ort(hier);
+ 					} else {
+-						m.portalOben = Durchspielen.ort(l.get(0));
++						m.portalOben = Durchspielen.ort(hier);
+ 					}
+ 					Durchspielen.speichern();
+ 				}
+@@ -106,6 +163,24 @@ final class NetherSchritte {
+ 				Reise.stopp();
+ 				return null;
+ 			}
++			if (aus != null) {
++				if (level.getBlockState(aus).is(Blocks.NETHER_PORTAL)) {
++					portal = aus;
++					aus = null;
++					Reise.stopp();
++				} else if (!anzuenden(mc, p)) {
++					if (!nether) {
++						m.portalOben = null; // hier oben baut er ein neues
++						Durchspielen.speichern();
++					}
++					return "!Das Portal ist aus und geht nicht wieder an.";
++				}
++				return null;
++			}
++			BlockPos gemerkt = portal == null ? Durchspielen.ort(nether ? m.portalNether : m.portalOben) : null;
++			if (gemerkt != null && p.blockPosition().closerThan(gemerkt, 24) && level.getBlockState(gemerkt).is(Blocks.NETHER_PORTAL)) {
++				portal = gemerkt; // er weiß ja, wo es steht, auch wenn gerade ein Hügel davor ist
++			}
+ 			if (portal == null || !level.getBlockState(portal).is(Blocks.NETHER_PORTAL)) {
+ 				List<BlockPos> l = nebenbei(p, portal == null && vermutung == null ? 0 : 60, 1, s -> s.is(Blocks.NETHER_PORTAL),
+ 						(w, b) -> !w.getBlockState(b.below()).is(Blocks.NETHER_PORTAL));
+@@ -128,6 +203,13 @@ final class NetherSchritte {
+ 						return null;
+ 					}
+ 					if (p.blockPosition().closerThan(alt, 24)) {
++						if (level.getBlockState(alt.below()).is(Blocks.OBSIDIAN) && level.getBlockState(alt).getCollisionShape(level, alt).isEmpty() && Durchspielen.zuenden(p)) {
++							aus = alt;
++							ausZeit = 0;
++							ausKlicks = 0;
++							Reise.stopp();
++							return null;
++						}
+ 						// Es steht nicht mehr (z. B. von einem Ghast ausgeblasen)
+ 						if (nether) {
+ 							m.portalNether = null;
+@@ -156,6 +238,9 @@ final class NetherSchritte {
+ 						}
+ 						return bloecke();
+ 					}
++					if (st == Reise.Stand.KEIN_WEG && nether && ohneBloecke(mc, p)) {
++						return bloecke();
++					}
+ 					if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {
+ 						return "!Ich finde keinen Weg zum Portal.";
+ 					}
+@@ -167,11 +252,27 @@ final class NetherSchritte {
+ 				}
+ 			}
+ 			double d = Vec3.atBottomCenterOf(portal).subtract(p.position()).horizontalDistance();
++			if (davor != null) {
++				was = "geht kurz aus dem Portal";
++				HolBot.tastenLos(mc);
++				if (davor.subtract(p.position()).horizontalDistance() > 0.25) {
++					HolBot.gehe(mc, p, davor, false);
++				}
++				if (--davorZeit <= 0) {
++					davor = null;
++					drin = 0;
++				}
++				return null;
++			}
+ 			if (level.getBlockState(p.blockPosition()).is(Blocks.NETHER_PORTAL)) {
+ 				Reise.stopp();
+ 				HolBot.tastenLos(mc);
+ 				mc.options.keyJump.setDown(false);
+ 				was = "wartet im Portal";
++				if (drin == 20 * 9 && ausstiege++ < 3) { // hinüber dauert es nur vier Sekunden
++					davor = platzDavor(level, p.blockPosition());
++					davorZeit = 45;
++				}
+ 				if (++drin > 20 * 20) {
+ 					return "!Das Portal bringt mich nicht hinüber.";
+ 				}
+@@ -230,6 +331,9 @@ final class NetherSchritte {
+ 				}
+ 				return bloecke();
+ 			}
++			if (st == Reise.Stand.KEIN_WEG && nether && ohneBloecke(mc, p)) {
++				return bloecke();
++			}
+ 			if (st == Reise.Stand.KEIN_WEG && ++versuche > 4) {
+ 				return "!Ich finde keinen Weg zum Portal.";
+ 			}
+@@ -240,7 +344,17 @@ final class NetherSchritte {
+ 		public void unterbrochen() {
+ 			super.unterbrochen();
+ 			drin = 0;
++			davor = null;
++		}
++	}
++
++	/** Kein Weg, weil ihm die Blöcke zum Bauen fehlen? Dann holt er erst welche, sonst versucht er immer wieder dasselbe. */
++	private static boolean ohneBloecke(Minecraft mc, LocalPlayer p) {
++		if (!Reise.fehltBau || Griff.zaehlen(p, Werkbank::bauBlock) >= 16 || HolBot.gesperrt(mc, "Blöcke für die Brücke")) {
++			return false;
+ 		}
++		Reise.brauchtBloecke = 64;
++		return true;
+ 	}
+ 
+ 	/** Der Weg braucht mehr Blöcke, als er hat: der Plan holt sie zuerst. */
+@@ -271,7 +385,7 @@ final class NetherSchritte {
+ 	}
+ 
+ 	/** Läuft die Gebiete ab. false = nichts mehr übrig. */
+-	private static boolean gebieteAblaufen(Minecraft mc, LocalPlayer p, Durchspielen.Merk m, int[][] jetzt, Fernblick blick) {
++	private static boolean gebieteAblaufen(Minecraft mc, LocalPlayer p, Durchspielen.Merk m, int[][] jetzt, Fernblick[] blick) {
+ 		if (jetzt[0] == null) {
+ 			jetzt[0] = naechstesGebiet(m, p);
+ 			if (jetzt[0] == null) {
+@@ -283,6 +397,7 @@ final class NetherSchritte {
+ 		// Von der Mitte aus sieht er nicht alles: Die Festung kann bis zu 180 Blöcke daneben anfangen. Darum erst noch die Ecken, in denen er nicht war.
+ 		if (ecke == null || ecke[0] != jetzt[0][0] || ecke[1] != jetzt[0][1]) {
+ 			ecke = new int[] {jetzt[0][0], jetzt[0][1], mx, mz, 0};
++			blick[0] = new Fernblick(); // neues Ziel: sonst misst er den Fortschritt noch am alten und gibt nach einer Minute auf
+ 		}
+ 		boolean bastion = ticksBastion++ % 100 == 0 && !Griff.sofort(p, 5, 6, s -> s.is(net.minecraft.world.level.block.Blocks.POLISHED_BLACKSTONE_BRICKS)
+ 				|| s.is(net.minecraft.world.level.block.Blocks.CRACKED_POLISHED_BLACKSTONE_BRICKS), (w, b) -> Math.floorDiv(b.getX(), 432) == ecke[0]
+@@ -290,7 +405,7 @@ final class NetherSchritte {
+ 		if (bastion) {
+ 			HolBot.melden("Hier steht eine Bastion, dann ist die Festung in einem anderen Gebiet.", false);
+ 		}
+-		boolean haengt = blick.haengt();
++		boolean haengt = blick[0].haengt();
+ 		if (bastion || haengt || Math.hypot(ecke[2] - p.getX(), ecke[3] - p.getZ()) < 48) {
+ 			int[] naechste = null;
+ 			double best = 1e9;
+@@ -307,6 +422,7 @@ final class NetherSchritte {
+ 					SPUR.add(new int[] {ecke[2], ecke[3]}); // da kommt er nicht hin
+ 				}
+ 				ecke = new int[] {ecke[0], ecke[1], naechste[0], naechste[1], ecke[4] + 1};
++				blick[0] = new Fernblick();
+ 				return true;
+ 			}
+ 			m.gebiete.add(jetzt[0]);
+@@ -315,7 +431,7 @@ final class NetherSchritte {
+ 			ecke = null;
+ 			return true;
+ 		}
+-		blick.tick(mc, p, ecke[2], ecke[3]);
++		blick[0].tick(mc, p, ecke[2], ecke[3]);
+ 		return true;
+ 	}
+ 
+@@ -337,7 +453,7 @@ final class NetherSchritte {
+ 	/** Festung suchen, zum Lohen-Spawner gehen und Lohen töten, bis genug Ruten da sind. */
+ 	static final class Lohen extends Durchspielen.Basis {
+ 		private final int[][] gebiet = new int[1][];
+-		private final Fernblick blick = new Fernblick();
++		private final Fernblick[] blick = {new Fernblick()};
+ 		private BlockPos spawner;
+ 		private BlockPos ziegel;
+ 		private boolean zurLohe;
+@@ -389,6 +505,9 @@ final class NetherSchritte {
+ 			if (fehlen(p) <= 0) {
+ 				return "Genug Lohenruten.";
+ 			}
++			if (level.dimension() != Level.NETHER) {
++				return "Hier ist nicht der Nether, ich plane neu."; // z. B. im Kampf ins Portal geraten: hier gibt es keine Festung
++			}
+ 			if (ticks > 20 * 60 * 60) {
+ 				return "!Die Suche nach Lohen dauert zu lange.";
+ 			}
+@@ -426,8 +545,13 @@ final class NetherSchritte {
+ 					if (!Reise.unterwegs()) {
+ 						Reise.zu(spawner, 5);
+ 					}
+-					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++leer > 5) {
+-						return "!Ich komme nicht zum Lohen-Spawner.";
++					if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
++						if (ohneBloecke(mc, p)) {
++							return bloecke();
++						}
++						if (++leer > 5) {
++							return "!Ich komme nicht zum Lohen-Spawner.";
++						}
+ 					}
+ 					return null;
+ 				}
+@@ -879,6 +1003,9 @@ final class NetherSchritte {
+ 			if (hab >= Durchspielen.augenZiel()) {
+ 				return "Genug Enderperlen.";
+ 			}
++			if (level.dimension() != Level.NETHER) {
++				return "Hier ist nicht der Nether, ich plane neu.";
++			}
+ 			if (ticks > 20 * 60 * 60) {
+ 				return "!Enderperlen sammeln dauert zu lange.";
+ 			}

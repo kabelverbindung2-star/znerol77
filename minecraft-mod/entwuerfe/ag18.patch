@@ -1,0 +1,558 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bericht.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bericht.java
+index ff2a957..83e26bf 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bericht.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bericht.java
+@@ -7,7 +7,9 @@ import java.time.LocalDateTime;
+ import java.time.LocalTime;
+ import java.time.format.DateTimeFormatter;
+ import java.util.ArrayList;
++import java.util.LinkedHashMap;
+ import java.util.List;
++import java.util.Map;
+ 
+ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+ import net.fabricmc.loader.api.FabricLoader;
+@@ -40,7 +42,7 @@ final class Bericht {
+ 
+ 		@Override
+ 		public String toString() {
+-			return zeit + (mal > 1 ? "–" + zuletzt + " (" + mal + "x)" : "") + "  " + text;
++			return zeit + (mal > 1 || !zuletzt.equals(zeit) ? "–" + zuletzt : "") + (mal > 1 ? " (" + mal + "x)" : "") + "  " + text;
+ 		}
+ 	}
+ 
+@@ -52,6 +54,10 @@ final class Bericht {
+ 	}
+ 
+ 	private static void dazu(List<Zeile> l, String text) {
++		if (l == ABLAUF) {
++			eintragUm = System.currentTimeMillis();
++			GETAN.clear();
++		}
+ 		for (int i = l.size() - 1; i >= Math.max(0, l.size() - (l == FEHLER ? 12 : 1)); i--) {
+ 			if (l.get(i).text.equals(text)) {
+ 				l.get(i).mal++;
+@@ -60,8 +66,13 @@ final class Bericht {
+ 			}
+ 		}
+ 		l.add(new Zeile(text));
++		kuerzen(l);
++	}
++
++	private static void kuerzen(List<Zeile> l) {
+ 		if (l.size() > MAX) {
+ 			l.remove(0);
++			gekuerzt += l == ABLAUF ? 1 : 0;
+ 		}
+ 	}
+ 
+@@ -108,6 +119,9 @@ final class Bericht {
+ 		}
+ 		FEHLER.forEach(z -> s.append('\n').append(z));
+ 		s.append("\n\nABLAUF");
++		if (gekuerzt > 0) {
++			s.append("\n(Der Anfang fehlt, ").append(gekuerzt).append(" Zeilen: Es war zu lang.)");
++		}
+ 		ABLAUF.forEach(z -> s.append('\n').append(z));
+ 		return s.toString();
+ 	}
+@@ -124,9 +138,19 @@ final class Bericht {
+ 				art = Erlaubt.eigeneWelt(mc) ? "eigene Welt" : "Server";
+ 				FEHLER.clear();
+ 				ABLAUF.clear();
+-				zurueck = versetzt = 0;
++				zurueck = versetzt = gekuerzt = 0;
++				eintragUm = System.currentTimeMillis();
++				GETAN.clear();
++				arbeitete = geprueft = false;
++				neueWelt(mc);
++			}
++			if (!geprueft && mc.player.tickCount > 20) {
++				geprueft = true;
++				Notizen.pruefen(mc);
++				Lernen.pruefen(mc);
+ 			}
+ 			mitschreiben(mc);
++			luecke(mc);
+ 			return;
+ 		}
+ 		Screen s = mc.gui.screen();
+@@ -139,25 +163,96 @@ final class Bericht {
+ 			return;
+ 		}
+ 		warDrin = false;
++		sichern();
+ 		if (FEHLER.isEmpty() || !Einstellungen.BOT_BERICHT.an()) {
+ 			return;
+ 		}
+ 		String text = text();
+ 		Path datei = FabricLoader.getInstance().getConfigDir().resolve("survivalhelfer-bericht.txt");
+ 		try {
+-			Files.writeString(datei, text);
++			Lernen.schreiben(datei, text);
+ 		} catch (IOException e) {
+ 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht speichern", e);
+ 		}
+ 		mc.gui.setScreen(new Fenster(s, text));
+ 	}
+ 
+-	private static boolean angemeldet, nachgesehen;
++	private static boolean angemeldet, nachgesehen, geprueft;
++	private static String letzteWelt;
++
++	/** Was nur für die vorige Welt galt, gehört nicht in diese. */
++	private static void neueWelt(Minecraft mc) {
++		String w = Besucht.welt(mc);
++		if (!java.util.Objects.equals(w, letzteWelt)) {
++			letzteWelt = w;
++			Tempo.neueWelt();
++			Lernen.neueWelt();
++			Herkunft.neueWelt();
++		}
++	}
++
++	/** Welt verlassen oder Spiel zu: Gemerktes sofort auf die Platte. Sonst fehlt, was seit dem letzten Speichern dazukam. */
++	private static void sichern() {
++		if (arbeitete) {
++			arbeitete = false;
++			dazu(ABLAUF, "Welt verlassen, zuletzt: " + HolBot.wasMachtEr());
++		}
++		Notizen.speichern();
++		Lernen.speichern();
++		Tempo.speichern();
++	}
++
++	// ------------------------------------------------------------------ Lücken: Es soll immer dastehen, was er gerade tat
++
++	/** Was er seit dem letzten Eintrag getan hat (ohne Zahlen → der letzte Text dazu). */
++	private static final Map<String, String> GETAN = new LinkedHashMap<>();
++	private static long eintragUm;
++	private static boolean arbeitete;
++	private static int gekuerzt;
++
++	private static String getan(Minecraft mc) {
++		String s = String.join(", dann ", GETAN.values());
++		return (s.isEmpty() ? HolBot.wasMachtEr() : s) + (mc.gui.screen() == null ? "" : " (ein Fenster ist offen)");
++	}
++
++	private static void luecke(Minecraft mc) {
++		boolean aus = !HolBot.beschaeftigt();
++		if (HolBot.aktiv() && !mc.isPaused() && mc.player.tickCount % 10 == 0) {
++			String was = HolBot.wasMachtEr(), k = was.replaceAll("[0-9]+", "");
++			if (GETAN.containsKey(k) || GETAN.size() < 5) { // höchstens fünf, sonst wird die Zeile zu lang
++				GETAN.put(k, was);
++			}
++		}
++		if (aus && arbeitete) {
++			// Fertig oder von selbst aufgehört: Bei einem Fehler oder "!hol stop" steht es schon da
++			String l = ABLAUF.isEmpty() ? "" : ABLAUF.get(ABLAUF.size() - 1).text;
++			if (!l.startsWith("Zuletzt: ") && !l.startsWith("FEHLER ")) {
++				dazu(ABLAUF, "Hol-Bot hört auf, zuletzt: " + HolBot.wasMachtEr() + wo());
++			}
++		}
++		arbeitete = !aus;
++		// Nach der echten Uhr, nicht nach Ticks: Die stehen still, wenn das Spiel angehalten ist, und beim Wiederbeleben fangen sie neu an
++		if (ABLAUF.isEmpty() || System.currentTimeMillis() - eintragUm < 30_000) {
++			return;
++		}
++		// Gleiche Zeilen hintereinander werden zu einer, darum hier ohne Ort und ohne Zahlen
++		if (mc.isPaused()) {
++			dazu(ABLAUF, "… Das Spiel war angehalten (Pause)");
++		} else if (aus) {
++			dazu(ABLAUF, "… Der Hol-Bot war aus");
++		} else if (mc.player.isDeadOrDying()) {
++			dazu(ABLAUF, "… Tot, wartet aufs Wiederbeleben");
++		} else if (!HolBot.aktiv()) {
++			dazu(ABLAUF, "… Wartet auf den nächsten Schritt" + (mc.gui.screen() == null ? "" : " (ein Fenster ist offen)"));
++		} else {
++			dazu(ABLAUF, "… " + getan(mc) + wo());
++		}
++	}
+ 
+ 	// ------------------------------------------------------------------ Mitschreiben: wo die Zeit bleibt, und ob es am Server liegt
+ 
+ 	private static net.minecraft.world.phys.Vec3 stehtBei, vorher;
+-	private static int stehtSeit, lebtSeit, letzterTick;
++	private static int stehtSeit, letzterTick;
+ 	private static Zeile stehtZeile;
+ 	private static int zurueck, versetzt;
+ 
+@@ -186,13 +281,11 @@ final class Bericht {
+ 			stehtBei = null;
+ 			vorher = null;
+ 			stehtZeile = null;
+-			lebtSeit = p.tickCount;
+ 			return;
+ 		}
+ 		if (p.tickCount < letzterTick) { // neu gespawnt
+ 			stehtBei = null;
+ 			vorher = null;
+-			lebtSeit = p.tickCount;
+ 		}
+ 		letzterTick = p.tickCount;
+ 		var hier = p.position();
+@@ -210,19 +303,15 @@ final class Bericht {
+ 		int s = (p.tickCount - stehtSeit) / 20;
+ 		if (p.tickCount % 20 == 0 && s >= 20) {
+ 			// Am Ofen, beim Crafting und nachts im Loch steht er mit Absicht: Dann sieht man das am Text
+-			String text = "Stand " + s + " s auf derselben Stelle: " + HolBot.wasMachtEr() + ", schaut auf: " + blick(mc);
++			String text = "Stand " + s + " s auf derselben Stelle: " + getan(mc) + ", schaut auf: " + blick(mc);
+ 			if (stehtZeile == null || !ABLAUF.contains(stehtZeile)) {
+ 				stehtZeile = new Zeile("");
+ 				ABLAUF.add(stehtZeile);
+-				if (ABLAUF.size() > MAX) {
+-					ABLAUF.remove(0);
+-				}
++				kuerzen(ABLAUF);
+ 			}
+ 			stehtZeile.text = text + wo();
+-			lebtSeit = p.tickCount;
+-		} else if (p.tickCount - lebtSeit >= 20 * 30) {
+-			lebtSeit = p.tickCount;
+-			dazu(ABLAUF, "… " + HolBot.wasMachtEr() + wo());
++			stehtZeile.zuletzt = LocalTime.now().format(UHR); // sonst sieht die Zeit bis zur nächsten Zeile wie eine Lücke aus
++			eintragUm = System.currentTimeMillis();
+ 		}
+ 	}
+ 
+@@ -238,9 +327,10 @@ final class Bericht {
+ 
+ 	/** Du hast das ganze Spiel zugemacht, ohne die Welt zu verlassen: Dann gab es kein Fenster. Er zeigt es beim nächsten Start. */
+ 	private static void beimSchliessen() {
++		sichern();
+ 		if (warDrin && !FEHLER.isEmpty() && Einstellungen.BOT_BERICHT.an()) {
+ 			try {
+-				Files.writeString(offen(), text());
++				Lernen.schreiben(offen(), text());
+ 			} catch (IOException e) {
+ 				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Bericht: konnte nicht speichern", e);
+ 			}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gemerkt.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gemerkt.java
+index a231f80..0c41ba3 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gemerkt.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Gemerkt.java
+@@ -97,8 +97,16 @@ final class Gemerkt {
+ 			ZWEIFEL.clear();
+ 			ersterRest = null;
+ 		}
++		if (welt != p.level().dimension()) {
++			// Durchs Portal: Die Koordinaten von drüben sagen hier nichts, sonst hielte er den neuen Ort für schon abgesucht
++			SPUR.clear();
++			BRUECHE.clear();
++			ZWEIFEL.clear();
++			ersterRest = null;
++		}
+ 		welt = p.level().dimension();
+ 		long zeit = p.level().getGameTime();
++		SCHUTZ.removeIf(b -> b.bis < zeit && b.welt == welt);
+ 		MEIDEN.removeIf(b -> b.bis < zeit);
+ 		if (p.tickCount % 200 == 0 && (SPUR.isEmpty() || SPUR.peekLast().distSqr(p.blockPosition()) > 100)) {
+ 			SPUR.addLast(p.blockPosition());
+@@ -162,6 +170,11 @@ final class Gemerkt {
+ 			return; // einmal kann Lag sein
+ 		}
+ 		ersterRest = null;
++		if (Erlaubt.eigeneWelt(mc)) {
++			// In deiner eigenen Welt gibt es keinen Schutz, nur Ruckler: kurz einen anderen Block nehmen, nicht die ganze Gegend sperren
++			SCHUTZ.add(new Bereich(p.level().dimension(), pos.getX(), pos.getZ(), 1, p.level().getGameTime() + 20 * 60));
++			return;
++		}
+ 		BlockPos spawn = mc.level.getRespawnData().pos();
+ 		int weit = Math.max(Math.abs(spawn.getX() - pos.getX()), Math.abs(spawn.getZ() - pos.getZ()));
+ 		boolean amSpawn = weit <= 64;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Herkunft.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Herkunft.java
+index 74ad7d1..b231b7a 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Herkunft.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Herkunft.java
+@@ -16,6 +16,11 @@ final class Herkunft {
+ 	private Herkunft() {
+ 	}
+ 
++	/** Funde aus der vorigen Welt erzählt er hier nicht. */
++	static void neueWelt() {
++		FUNDE.clear();
++	}
++
+ 	static void merken(String was, String wie) {
+ 		Fund alt = FUNDE.peekFirst();
+ 		if (alt != null && alt.was.equals(was) && alt.wie.equals(wie)) {
+@@ -38,7 +43,7 @@ final class Herkunft {
+ 			return null;
+ 		}
+ 		if (FUNDE.isEmpty()) {
+-			return "Ich habe noch nichts Besonderes gefunden, seit du das Spiel gestartet hast.";
++			return "Ich habe noch nichts Besonderes gefunden, seit du in dieser Welt bist.";
+ 		}
+ 		String such = s.contains("höhle") || s.contains("hoehle") ? "höhle" : s.contains("lava") ? "lava" : s.contains("eisen") ? "eisen" : s.contains("diamant") ? "diamant" : "";
+ 		StringBuilder b = new StringBuilder();
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Lernen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Lernen.java
+index ea7e4f3..a5bd7fd 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Lernen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Lernen.java
+@@ -3,6 +3,7 @@ package de.znerol.survivalhelfer.client;
+ import java.io.IOException;
+ import java.nio.file.Files;
+ import java.nio.file.Path;
++import java.nio.file.StandardCopyOption;
+ import java.util.ArrayList;
+ import java.util.HashMap;
+ import java.util.List;
+@@ -54,6 +55,8 @@ final class Lernen {
+ 	private static int quelleZeit;
+ 	private static boolean totGezaehlt, knappGezaehlt;
+ 	private static Entity gegner;
++	/** Ticks bei der Arbeit, seit ihm zuletzt etwas anderes als ein Monster gefährlich wurde. */
++	private static int ruhig;
+ 
+ 	private Lernen() {
+ 	}
+@@ -82,13 +85,36 @@ final class Lernen {
+ 		return alle.computeIfAbsent(w == null ? "?" : w, k -> new Wissen());
+ 	}
+ 
+-	private static void speichern() {
++	/** Erst daneben schreiben, dann tauschen: Stürzt das Spiel mittendrin ab, bleibt die alte Datei ganz. */
++	static void schreiben(Path datei, String text) throws IOException {
++		Path teil = datei.resolveSibling(datei.getFileName() + ".neu");
++		Files.writeString(teil, text);
++		Files.move(teil, datei, StandardCopyOption.REPLACE_EXISTING);
++	}
++
++	/** Eine andere Welt: Der letzte Schaden und der letzte Gegner gehören nicht hierher. */
++	static void neueWelt() {
++		quelle = null;
++		gegner = null;
++		totGezaehlt = knappGezaehlt = false;
++		ruhig = 0;
++	}
++
++	/** Neue Welt mit dem Namen einer gelöschten: Stellen „aus der Zukunft“ sind von der alten. Auf Servern nicht, dort hat jede Unterwelt ihre eigene Uhr. */
++	static void pruefen(Minecraft mc) {
++		if (mc.getSingleplayerServer() != null) {
++			long jetzt = mc.getSingleplayerServer().overworld().getGameTime();
++			neu |= hier(mc).stellen.removeIf(s -> s.zeit > jetzt + 200);
++		}
++	}
++
++	static void speichern() {
+ 		if (!neu) {
+ 			return;
+ 		}
+ 		neu = false;
+ 		try {
+-			Files.writeString(datei(), new Gson().toJson(alle));
++			schreiben(datei(), new Gson().toJson(alle));
+ 		} catch (IOException e) {
+ 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Gelerntes nicht gespeichert", e);
+ 		}
+@@ -121,6 +147,19 @@ final class Lernen {
+ 		return g.equals("fall") || g.equals("lava") || g.equals("drown") || g.equals("fire");
+ 	}
+ 
++	/** Kein Monster: Das kann er nicht besiegen, also muss die Vorsicht von selbst nachlassen. */
++	private static boolean keinMonster(String g) {
++		return umgebung(g) || g.equals("starve") || sonst(g);
++	}
++
++	/** Schaden, der weder von einem Monster kommt noch zu den vier Gefahren mit eigener Regel gehört. */
++	private static boolean sonst(String g) {
++		return switch (g) {
++			case "in_wall", "stalagmite", "falling_stalactite", "cactus", "freeze", "sweet_berry_bush", "out_of_world", "lightning_bolt", "fly_into_wall", "magic" -> true;
++			default -> false;
++		};
++	}
++
+ 	private static String name(String g) {
+ 		return switch (g) {
+ 			case "fall" -> "Stürze";
+@@ -128,6 +167,14 @@ final class Lernen {
+ 			case "fire" -> "Feuer";
+ 			case "drown" -> "Ertrinken";
+ 			case "starve" -> "Hunger";
++			case "in_wall" -> "Ersticken";
++			case "stalagmite", "falling_stalactite" -> "Tropfstein";
++			case "cactus" -> "Kakteen";
++			case "freeze" -> "Erfrieren";
++			case "sweet_berry_bush" -> "Beerensträucher";
++			case "out_of_world" -> "die Leere";
++			case "fly_into_wall" -> "Flugunfälle";
++			case "magic" -> "Zauberei";
+ 			default -> net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getOptional(net.minecraft.resources.Identifier.withDefaultNamespace(g))
+ 					.map(t -> t.getDescription().getString()).orElse(g);
+ 		};
+@@ -153,6 +200,7 @@ final class Lernen {
+ 					w.tode++;
+ 					w.gefahr.merge(quelle, 1F, (a, b) -> Math.min(3, a + b));
+ 					stelle(mc, TOD, p.blockPosition(), quelle);
++					ruhig = 0;
+ 					neu = true;
+ 				} else {
+ 					quelle = null;
+@@ -169,6 +217,7 @@ final class Lernen {
+ 			Wissen w = hier(mc);
+ 			w.knapp++;
+ 			w.gefahr.merge(quelle, 0.5F, (a, b) -> Math.min(3, a + b));
++			ruhig = 0;
+ 			neu = true;
+ 			HolBot.melden("Das war knapp (" + name(quelle) + "). Beim nächsten Mal bin ich vorsichtiger.", false);
+ 		}
+@@ -185,6 +234,17 @@ final class Lernen {
+ 		} else if (z != null) {
+ 			gegner = z;
+ 		}
++		// Zehn Minuten ohne Unfall: auch hier wieder etwas mutiger. Sonst würde er nach zwei Stürzen nie mehr irgendwo hinunterspringen
++		if (++ruhig >= 20 * 60 * 10) {
++			ruhig = 0;
++			Map<String, Float> g = hier(mc).gefahr;
++			for (String k : List.copyOf(g.keySet())) {
++				if (keinMonster(k)) {
++					g.computeIfPresent(k, (n, v) -> v <= 0.2F ? null : v - 0.2F);
++					neu = true;
++				}
++			}
++		}
+ 		if (p.tickCount % 600 == 0) {
+ 			speichern();
+ 		}
+@@ -204,7 +264,7 @@ final class Lernen {
+ 			case "lava", "fire", "drown" -> "ich mache mehr Bogen darum und meide die Stelle";
+ 			case "starve" -> "ich nehme mehr Essen mit";
+ 			case "creeper" -> "ich laufe früher weg";
+-			default -> "ich ziehe mich früher zurück";
++			default -> sonst(g) ? "passiert es zweimal an einer Stelle, meide ich sie" : "ich ziehe mich früher zurück";
+ 		};
+ 	}
+ 
+@@ -263,7 +323,7 @@ final class Lernen {
+ 		String d = dim(mc);
+ 		long zeit = mc.level.getGameTime();
+ 		for (Stelle s : hier(mc).stellen) {
+-			if (Math.abs(b.getX() - s.x) > 12 || Math.abs(b.getZ() - s.z) > 12 || !s.welt.equals(d) || zeit - s.zeit > TAGE) {
++			if (Math.abs(b.getX() - s.x) > 12 || Math.abs(b.getZ() - s.z) > 12 || !s.welt.equals(d) || zeit - s.zeit > TAGE || zeit < s.zeit) {
+ 				continue;
+ 			}
+ 			if (s.art.equals(ZIEL) ? s.mal >= 2 && s.x == b.getX() && s.y == b.getY() && s.z == b.getZ()
+@@ -283,7 +343,7 @@ final class Lernen {
+ 		String d = dim(mc);
+ 		long zeit = mc.level.getGameTime();
+ 		for (Stelle s : hier(mc).stellen) {
+-			if (!s.welt.equals(d) || zeit - s.zeit > TAGE || !s.nah(d, mc.player.blockPosition(), 200)) {
++			if (!s.welt.equals(d) || zeit - s.zeit > TAGE || zeit < s.zeit || !s.nah(d, mc.player.blockPosition(), 200)) {
+ 				continue;
+ 			}
+ 			if (s.art.equals(FEST) && s.mal >= 2) {
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
+index d00ba48..b49ed7a 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
+@@ -67,6 +67,26 @@ final class Notizen {
+ 		return alle.computeIfAbsent(w == null ? "?" : w, k -> new ArrayList<>());
+ 	}
+ 
++	/** Neue Welt mit dem Namen einer gelöschten: Notizen „aus der Zukunft“ sind von der alten. Auf Servern nicht, dort hat jede Unterwelt ihre eigene Uhr. */
++	static void pruefen(Minecraft mc) {
++		if (mc.getSingleplayerServer() != null) {
++			long jetzt = mc.getSingleplayerServer().overworld().getGameTime();
++			neu |= orte(mc).removeIf(o -> o.zeit > jetzt + 200);
++		}
++	}
++
++	static void speichern() {
++		if (!neu) {
++			return;
++		}
++		neu = false;
++		try {
++			Lernen.schreiben(datei(), new Gson().toJson(alle));
++		} catch (IOException e) {
++			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Notizen: konnte nicht speichern", e);
++		}
++	}
++
+ 	private static String art(BlockState s) {
+ 		return s.is(Blocks.HAY_BLOCK) ? HEU : s.is(Blocks.MELON) ? MELONE : s.is(Blocks.SWEET_BERRY_BUSH) ? BEEREN : s.is(Blocks.BAMBOO) ? BAMBUS : s.is(Blocks.BELL) ? DORF
+ 				: s.getBlock() instanceof net.minecraft.world.level.block.CropBlock ? FELD : null;
+@@ -95,7 +115,8 @@ final class Notizen {
+ 		o.zeit = mc.level.getGameTime();
+ 		l.add(o);
+ 		while (l.size() > MAX) {
+-			l.remove(0);
++			// Was er am längsten nicht mehr gesehen hat. Dörfer zuletzt, die laufen nicht weg
++			l.stream().min(java.util.Comparator.<Ort, Boolean>comparing(x -> x.was.equals(DORF)).thenComparingLong(x -> x.zeit)).ifPresent(l::remove);
+ 		}
+ 		neu = true;
+ 	}
+@@ -128,24 +149,18 @@ final class Notizen {
+ 		}
+ 		// Stimmt nicht mehr: streichen
+ 		String welt = level.dimension().identifier().toString();
++		boolean oben = Essen.oberirdisch(level, p.blockPosition()); // aus der Höhle darunter sieht er das Feld nicht: Das heißt nicht, dass es weg ist
+ 		neu |= orte(mc).removeIf(o -> {
+-			if (!o.welt.equals(welt) || o.was.equals(DORF)) {
++			if (!o.welt.equals(welt) || o.was.equals(DORF) || !oben && !o.was.equals(TIERE)) {
+ 				return false; // ein Dorf läuft nicht weg
+ 			}
+ 			long alt = level.getGameTime() - o.zeit;
+ 			if (o.was.equals(TIERE)) {
+-				return alt > 20 * 60 * 60 || alt < 0 || alt > 0 && p.blockPosition().closerThan(o.pos(), 24);
++				return alt > 20 * 60 * 60 || alt < 0 || oben && alt > 0 && p.blockPosition().closerThan(o.pos(), 24);
+ 			}
+ 			return alt > 0 && p.blockPosition().closerThan(o.pos(), 32);
+ 		});
+-		if (neu) {
+-			neu = false;
+-			try {
+-				Files.writeString(datei(), new Gson().toJson(alle));
+-			} catch (IOException e) {
+-				de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Notizen: konnte nicht speichern", e);
+-			}
+-		}
++		speichern();
+ 	}
+ 
+ 	/** Der nächste gemerkte Ort dieser Arten, höchstens so weit weg (oder null). */
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Tempo.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Tempo.java
+index a8d56c4..aa4fef1 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Tempo.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Tempo.java
+@@ -77,13 +77,13 @@ final class Tempo {
+ 		return wissen;
+ 	}
+ 
+-	private static void speichern() {
++	static void speichern() {
+ 		if (!neu) {
+ 			return;
+ 		}
+ 		neu = false;
+ 		try {
+-			Files.writeString(datei(), new Gson().toJson(wissen()));
++			Lernen.schreiben(datei(), new Gson().toJson(wissen()));
+ 		} catch (IOException e) {
+ 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.warn("Zeiten nicht gespeichert", e);
+ 		}
+@@ -114,7 +114,9 @@ final class Tempo {
+ 		if (name.isEmpty() || !name.equals(schritt) || !Einstellungen.BOT_LERNT.an()) {
+ 			return;
+ 		}
+-		float s = (uhr - seit) / 20F;
++		// Die ganze Zeit in diesem Durchgang, so wie aufgeben() sie zählt. Nur das letzte Stück wäre viel zu kurz: Dann gäbe er nächstes Mal zu früh auf
++		int[] v = VERBRAUCHT.get(name);
++		float s = (v == null ? uhr - seit : v[0]) / 20F;
+ 		Schritt x = wissen().schritte.computeIfAbsent(name, k -> new Schritt());
+ 		x.sekunden = x.geschafft == 0 ? s : x.sekunden * 0.7F + s * 0.3F;
+ 		x.geschafft++;
+@@ -205,6 +207,13 @@ final class Tempo {
+ 		return s.isEmpty() ? "" : " Zeiten:" + s;
+ 	}
+ 
++	/** Eine andere Welt ist ein neuer Durchgang: Was er vorhin woanders aufgegeben hat, darf er hier versuchen. */
++	static void neueWelt() {
++		LASSEN.clear();
++		VERBRAUCHT.clear();
++		schritt = "";
++	}
++
+ 	static void vergessen() {
+ 		wissen = new Wissen();
+ 		LASSEN.clear();

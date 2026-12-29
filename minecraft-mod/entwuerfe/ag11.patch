@@ -1,0 +1,304 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
+index b15f00d..9702b3e 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
+@@ -569,12 +569,18 @@ final class Durchspielen {
+ 			return false; // erst die Ausrüstung (macht der normale Plan)
+ 		}
+ 		// Vorräte für den Nether
++		boolean knapp = nurNoetig();
++		boolean eimerDa = hat(p, Items.BUCKET) + hat(p, Items.WATER_BUCKET) + hat(p, Items.LAVA_BUCKET) > 0;
++		// So viel Eisen braucht er noch für Feuerzeug und Eimer
++		int eisenZiel = m.portalOben != null ? 0 : (zuenden(p) ? 0 : 1) + (eimerDa || hat(p, Items.OBSIDIAN) >= 10 ? 0 : 3);
++		// Übriges Eisen und Gold bleibt beim schnellen Durchspielen roh: dafür holt er kein Holz und stellt keinen Ofen auf
++		boolean eisenEgal = knapp && hat(p, Items.IRON_INGOT) >= eisenZiel;
+ 		int essen = Griff.zaehlen(p, HolBot::istEssen);
+-		int roh = Griff.zaehlen(p, Ofen::schmelzbar);
++		int roh = Griff.zaehlen(p, x -> Ofen.schmelzbar(x) && !(eisenEgal && x.is(Items.RAW_IRON)) && !(knapp && x.is(Items.RAW_GOLD)));
+ 		// Etwas zu schmelzen, aber keine Kohle und kein Holz mehr: erst Brennstoff (sonst sucht er dasselbe Erz nochmal)
+-		boolean goldRoh = hat(p, Items.RAW_GOLD) > 0 && hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && hat(p, Items.GOLDEN_BOOTS) == 0
++		boolean goldRoh = !knapp && hat(p, Items.RAW_GOLD) > 0 && hat(p, Items.RAW_GOLD) + hat(p, Items.GOLD_INGOT) >= 4 && hat(p, Items.GOLDEN_BOOTS) == 0
+ 				&& !p.getItemBySlot(net.minecraft.world.entity.EquipmentSlot.FEET).is(Items.GOLDEN_BOOTS);
+-		if ((roh > 3 || goldRoh || hat(p, Items.RAW_IRON) > 0) && !Werkbank.hat(p, Ofen::brennstoff)) {
++		if ((roh > 3 || goldRoh || !eisenEgal && hat(p, Items.RAW_IRON) > 0) && !Werkbank.hat(p, Ofen::brennstoff)) {
+ 			plan.add(new Object[] {"Brennstoff", "holz 8"});
+ 		}
+ 		// Gebraten macht es dreimal so satt: erst braten, dann weiterjagen (sonst isst er alles roh wieder auf)
+@@ -583,13 +589,15 @@ final class Durchspielen {
+ 		}
+ 		// Ist er gerade tief unten (nach den Diamanten), erledigt er dort erst alles andere: Eisen, Gold, Obsidian. Sonst läuft er den Weg zweimal
+ 		boolean tief = p.getY() < 5 && essen >= 4 && p.getFoodData().getFoodLevel() >= 10;
+-		boolean knapp = nurNoetig();
+ 		// Flott: unter der Erde oder nachts nicht zum Jagen hoch, solange noch etwas zu essen da ist
+ 		boolean unten = knapp && HolBot.unterErde(p);
+ 		tief |= knapp && (unten || !p.level().isBrightOutside()) && (essen >= 3 && p.getFoodData().getFoodLevel() >= 12 || p.getY() < 20 && p.getFoodData().getFoodLevel() >= 14);
+-		boolean steinZuerst = unten && Griff.zaehlen(p, Werkbank::bauBlock) < 64;
++		// Zum Gießen reichen 40 (Rückwand und Reserve): auf dem Weg hinunter zur Lava kommt von selbst Stein dazu. Vor dem Nether zählt er noch einmal
++		int bauDa = Griff.zaehlen(p, Werkbank::bauBlock), bauZiel = !knapp ? 96 : m.portalOben == null && hat(p, Items.OBSIDIAN) < 10 ? 40 : 64;
++		String bauHolen = "stein " + Math.max(12, bauZiel + (knapp ? 8 : 0) - bauDa); // nur, was fehlt
++		boolean steinZuerst = unten && bauDa < bauZiel;
+ 		if (steinZuerst) { // hier unten ist überall Stein, oben müsste er erst wieder graben
+-			plan.add(new Object[] {"Bau-Blöcke", "stein 72"});
++			plan.add(new Object[] {"Bau-Blöcke", bauHolen});
+ 		}
+ 		Object[] jagen = null;
+ 		// Ist fürs Portal schon alles da, reicht unten auch etwas weniger: hochlaufen und jagen kostet zehn Minuten
+@@ -616,8 +624,8 @@ final class Durchspielen {
+ 				plan.add(new Object[] {"Eisen für Ersatz-Schilde", "eisen " + (schildZiel - schilde)});
+ 			}
+ 		}
+-		if (!steinZuerst && Griff.zaehlen(p, Werkbank::bauBlock) < (knapp ? 64 : 96)) {
+-			plan.add(new Object[] {"Bau-Blöcke", knapp ? "stein 72" : "stein 96"});
++		if (!steinZuerst && bauDa < bauZiel) {
++			plan.add(new Object[] {"Bau-Blöcke", bauHolen});
+ 		}
+ 		// Bogen und Goldstiefel liegen noch bei seinen Sachen im Nether: nicht alles doppelt besorgen
+ 		boolean drueben = m.tod != null && m.tod[3] == 1;
+@@ -648,14 +656,14 @@ final class Durchspielen {
+ 					plan.add(Werkbank.hat(p, Ofen::brennstoff) ? new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)}
+ 							: new Object[] {"Brennstoff", "holz 6"});
+ 				} else if (hat(p, Items.IRON_INGOT) == 0) {
+-					plan.add(new Object[] {"Eisen", "eisen 2"});
++					plan.add(new Object[] {"Eisen", "eisen " + Math.max(2, eisenZiel)}); // gleich auch das für den Eimer, sonst sucht und schmilzt er zweimal
+ 				} else {
+ 					plan.add(new Object[] {"Feuerzeug", (Runnable) () -> HolBot.herstellen(List.of(new CraftPlan.Wunsch(Items.FLINT_AND_STEEL, 1)), "Feuerzeug")});
+ 				}
+ 			}
+ 			if (hat(p, Items.OBSIDIAN) < 10) {
+ 				if (hat(p, Items.WATER_BUCKET) == 0) {
+-					if (hat(p, Items.BUCKET) == 0 && hat(p, Items.IRON_INGOT) < 3) { // ohne Eimer kein Wasser, ohne Wasser kaum Obsidian
++					if (!eimerDa && hat(p, Items.IRON_INGOT) < 3) { // ohne Eimer kein Wasser, ohne Wasser kaum Obsidian
+ 						if (hat(p, Items.RAW_IRON) + hat(p, Items.IRON_INGOT) >= 3 && Werkbank.hat(p, Ofen::brennstoff)) {
+ 							plan.add(new Object[] {"Eisen schmelzen", (Runnable) () -> HolBot.schmelzenMitOfen(p)});
+ 						} else {
+@@ -851,7 +859,8 @@ final class Durchspielen {
+ 		/** Alle {@code alle} Ticks im Vorbeigehen suchen: null = gerade kein neues Ergebnis. */
+ 		protected List<BlockPos> nebenbei(LocalPlayer p, int alle, int hoechstens, Predicate<BlockState> was,
+ 				java.util.function.BiPredicate<ClientLevel, BlockPos> auch) {
+-			if (suche == null && ticks - sucheAb < alle) {
++			// Beim ersten Mal sofort: sonst lief er erst zwei, drei Sekunden blind los, bevor er sich überhaupt umsah
++			if (suche == null && umgeschaut && ticks - sucheAb < alle) {
+ 				return null;
+ 			}
+ 			return finden(p, hoechstens, was, auch);
+@@ -1033,6 +1042,39 @@ final class Durchspielen {
+ 
+ 	/** Eimer an einer Wasserquelle füllen. */
+ 	static final class WasserHolen extends Basis {
++		private int lavaSeit;
++
++		/** Lava fließt drei Blöcke weit (ohne Schrägen): nur dort ausschütten, wo sie ihn nicht erreicht. */
++		private void lavaAusleeren(Minecraft mc, LocalPlayer p, ClientLevel level) {
++			was = "schüttet die Lava aus, er braucht den Eimer für Wasser";
++			BlockPos f = p.blockPosition(), wo = null;
++			Vec3 punkt = null;
++			for (BlockPos b : BlockPos.betweenClosed(f.offset(-4, -3, -4), f.offset(4, 0, 4))) {
++				if (Math.abs(b.getX() - f.getX()) + Math.abs(b.getZ() - f.getZ()) < 5 || !level.getBlockState(b).isAir()
++						|| !level.getBlockState(b.below()).isFaceSturdy(level, b.below(), Direction.UP) || wo != null && b.distSqr(f) >= wo.distSqr(f)) {
++					continue;
++				}
++				Vec3 s = Griff.seite(level, p, b.below(), Direction.UP);
++				if (s != null) {
++					wo = b.immutable();
++					punkt = s;
++				}
++			}
++			if (wo == null || !p.onGround()) {
++				weiterziehen(mc, p, 20); // hier ist es zu eng
++				return;
++			}
++			Reise.stopp();
++			HolBot.tastenLos(mc);
++			if (HolBot.nimm(p, s -> s.is(Items.LAVA_BUCKET)) && Mensch.schauen(p, punkt, 24F) && lavaSeit % 8 == 0) {
++				var h = Sicht.fadenkreuz(p);
++				if (h != null && h.getBlockPos().relative(h.getDirection()).equals(wo)) {
++					mc.gameMode.useItem(p, net.minecraft.world.InteractionHand.MAIN_HAND);
++					p.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
++				}
++			}
++		}
++
+ 		private BlockPos quelle, bekannt;
+ 		private int versuche;
+ 		private final List<BlockPos> weg = new ArrayList<>();
+@@ -1075,6 +1117,10 @@ final class Durchspielen {
+ 				return "Wassereimer ist voll.";
+ 			}
+ 			if (hat(p, Items.BUCKET) == 0) {
++				if (hat(p, Items.LAVA_BUCKET) > 0 && ++lavaSeit < 20 * 40) {
++					lavaAusleeren(mc, p, level); // vom Gießen übrig: der Eimer ist ja da, nur voll
++					return null;
++				}
+ 				if (hat(p, Items.IRON_INGOT) < 3) {
+ 					return "!Mir fehlt Eisen für einen Eimer.";
+ 				}
+@@ -1814,13 +1860,49 @@ final class Durchspielen {
+ 		private WasserHolen wasser;
+ 		private BlockPos ufer, ecke, weg;
+ 		private Direction lang, vorn;
+-		private int fehler, pause, platzSeit, trockenSeit, zielTicks, gegossen;
++		private int fehler, pause, platzSeit, trockenSeit, zielTicks, gegossen, umzuege, obsidianFehler;
+ 
+ 		{
+ 			nachOben = false;
+ 			raum.hoehen = new int[] {6, 6, 6};
+ 		}
+ 
++		/** Hier geht es nicht: an einem anderen Lavasee noch einmal. Erst nach zwei Umzügen gibt er auf, denn dann muss er Diamanten suchen. */
++		private String hierNicht(String warum) {
++			if (ufer == null || ++umzuege > 2) {
++				return warum;
++			}
++			HolBot.melden("Hier klappt das Portal nicht, ich gehe zu einem anderen Lavasee.", false);
++			List<BlockPos> alt = suchen.schlecht;
++			suchen = neueSuche();
++			suchen.schlecht.addAll(alt);
++			for (int x = -12; x <= 12; x += 6) { // nicht gleich daneben am selben See
++				for (int z = -12; z <= 12; z += 6) {
++					suchen.schlecht.add(ufer.offset(x, 0, z));
++				}
++			}
++			ufer = ecke = weg = null;
++			fehler = platzSeit = trockenSeit = zielTicks = gegossen = obsidianFehler = 0;
++			raum.raum = null;
++			raum.graben = 0;
++			schlecht.clear();
++			Reise.stopp();
++			return null;
++		}
++
++		private String wasserHolen(Minecraft mc, LocalPlayer p, ClientLevel level) {
++			if (wasser == null) {
++				wasser = new WasserHolen();
++			}
++			String r = wasser.tick(mc, p, level);
++			was = wasser.was();
++			if (r != null) {
++				wasser = null;
++				return r.startsWith("!") ? r : null;
++			}
++			return null;
++		}
++
+ 		private static Obsidian neueSuche() {
+ 			Obsidian o = new Obsidian(99);
+ 			o.nurLava = true;
+@@ -1928,9 +2010,12 @@ final class Durchspielen {
+ 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+ 			ticks++;
+ 			pause = Math.max(0, pause - 1);
+-			if (ticks > 20 * 60 * 25 || fehler > 14) {
++			if (ticks > 20 * 60 * 25) {
+ 				return "!Das Portal zu gießen klappt hier nicht.";
+ 			}
++			if (fehler > 14) {
++				return hierNicht("!Das Portal zu gießen klappt hier nicht.");
++			}
+ 			if (ticks % 10 == 0 && p.onGround() && !p.isInWater() && (spur.isEmpty() || !spur.getLast().closerThan(p.blockPosition(), 2))) {
+ 				spur.addLast(p.blockPosition());
+ 				if (spur.size() > 60) {
+@@ -1938,13 +2023,16 @@ final class Durchspielen {
+ 				}
+ 			}
+ 			if (ufer == null) {
++				if (umzuege > 0 && hat(p, Items.WATER_BUCKET) == 0) {
++					return wasserHolen(mc, p, level); // sein Wasser steht noch am alten Platz
++				}
+ 				String r = suchen.tick(mc, p, level);
+ 				was = suchen.was();
+ 				if (r == null) {
+ 					return null;
+ 				}
+-				if (r.startsWith("!")) {
+-					return r;
++				if (!r.equals("Lava gefunden.")) {
++					return r; // auch "Zuerst eine neue Spitzhacke.": da hat er noch gar keinen See
+ 				}
+ 				ufer = suchen.rand;
+ 				Reise.stopp();
+@@ -1971,7 +2059,7 @@ final class Durchspielen {
+ 				}
+ 				int r = Griff.setzen(mc, p, b, Werkbank::bauBlock);
+ 				if (r == Griff.FEHLT) {
+-					return "!Mir fehlen Bau-Blöcke.";
++					return "Zuerst brauche ich mehr Bau-Blöcke."; // ohne "!": sonst ist das Gießen gesperrt, und er sucht Diamanten
+ 				}
+ 				if (r == Griff.GEHT_NICHT) {
+ 					fehler++;
+@@ -2023,16 +2111,7 @@ final class Durchspielen {
+ 			}
+ 			if (!laeuft) {
+ 				if (hat(p, Items.WATER_BUCKET) == 0) {
+-					if (wasser == null) {
+-						wasser = new WasserHolen();
+-					}
+-					String r = wasser.tick(mc, p, level);
+-					was = wasser.was();
+-					if (r != null) {
+-						wasser = null;
+-						return r.startsWith("!") ? r : null;
+-					}
+-					return null;
++					return wasserHolen(mc, p, level);
+ 				}
+ 				was = "lässt Wasser an der Rückwand herunterlaufen";
+ 				if (geh(mc, p, podest, 0.4)) {
+@@ -2052,7 +2131,7 @@ final class Durchspielen {
+ 				if (naechster == null) {
+ 					trockenSeit++;
+ 					HolBot.tastenLos(mc);
+-					return trockenSeit > 20 * 12 ? "!Das Wasser läuft hier nicht richtig." : null;
++					return trockenSeit > 20 * 12 ? hierNicht("!Das Wasser läuft hier nicht richtig.") : null;
+ 				}
+ 				trockenSeit = 0;
+ 				BlockState da = level.getBlockState(naechster);
+@@ -2068,6 +2147,15 @@ final class Durchspielen {
+ 				}
+ 				return null;
+ 			}
++			if (naechster != null && obsidianFehler < 2 && hat(p, Items.OBSIDIAN) > 0) { // aus der Kiste einer Ruine: spart je Stück einen Weg zur Lava
++				if (!geh(mc, p, podest, 0.4)) {
++					return null;
++				}
++				int r = Griff.setzen(mc, p, naechster, x -> x.is(Items.OBSIDIAN));
++				gegossen += r == Griff.GEKLICKT ? 1 : 0;
++				obsidianFehler += r == Griff.GEHT_NICHT ? 1 : 0;
++				return null;
++			}
+ 			return lavaHolen(mc, p, level);
+ 		}
+ 
+@@ -2107,13 +2195,13 @@ final class Durchspielen {
+ 					}
+ 				}
+ 				if (neu == null) {
+-					return "!Hier ist nicht genug Lava.";
++					return hierNicht("!Hier ist nicht genug Lava.");
+ 				}
+ 				ufer = neu;
+ 				return null;
+ 			}
+ 			if (!HolBot.nimm(p, s -> s.is(Items.BUCKET))) {
+-				return hat(p, Items.BUCKET) == 0 ? "!Mir fehlt der Eimer." : null;
++				return hat(p, Items.BUCKET) == 0 ? "Zuerst brauche ich wieder einen Eimer." : null;
+ 			}
+ 			Mensch.schauen(p, Vec3.atCenterOf(nimm).add(0, 0.3, 0), 24F);
+ 			BlockPos vorne = getroffeneQuelle(p, p.getViewVector(1F));
+@@ -2138,7 +2226,7 @@ final class Durchspielen {
+ 				}
+ 			}
+ 			if (ticks - platzSeit > 20 * 240) {
+-				return "!Hier ist kein Platz für ein Portal.";
++				return hierNicht("!Hier ist kein Platz für ein Portal.");
+ 			}
+ 			BlockPos f = p.blockPosition();
+ 			if (raum.raum == null) {
+@@ -2173,7 +2261,7 @@ final class Durchspielen {
+ 				return null;
+ 			}
+ 			weg = null;
+-			return weiterziehen(mc, p, 14) ? null : "!Hier ist kein Platz für ein Portal.";
++			return weiterziehen(mc, p, 14) ? null : hierNicht("!Hier ist kein Platz für ein Portal.");
+ 		}
+ 	}
+ }

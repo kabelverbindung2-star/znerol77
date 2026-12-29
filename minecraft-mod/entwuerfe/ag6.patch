@@ -1,0 +1,123 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
+index 417f756..fc3030a 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
+@@ -2922,7 +2922,10 @@ final class HolBot {
+ 				nebenherLaeuft = true;
+ 				plan.add(0, new Object[] {EISEN_HOLEN, "eisen " + nebenherMenge});
+ 			} else {
+-				plan.add(0, new Object[] {OFEN_LEEREN, (Runnable) HolBot::schmelzenStarten});
++				plan.add(0, new Object[] {OFEN_LEEREN, (Runnable) () -> {
++					eisenVorOfen = eisenDabei(p) + imOfen();
++					schmelzenStarten();
++				}});
+ 			}
+ 			Ofen.nebenher = false; // nur einmal: kommt er früher zurück, wartet er am Ofen
+ 		}
+@@ -2964,6 +2967,18 @@ final class HolBot {
+ 
+ 	private static int nochVon = -1, nochSeit;
+ 	private static int nebenherMenge;
++	/** Alles Eisen (roh und Barren), als er zu den Öfen kam, und was davon noch darin liegt. */
++	private static int eisenVorOfen, eisenDrin;
++
++	private static int eisenDabei(LocalPlayer p) {
++		return zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT));
++	}
++
++	/** Eisen in den Öfen, auch die fertigen Barren: Ofen.imFeuer zählt nur, was noch schmilzt, sonst sucht er Eisen, das er schon hat. */
++	private static int imOfen() {
++		return Ofen.imFeuer == 0 ? 0 : Math.max(Ofen.imFeuer, eisenDrin);
++	}
++
+ 	private static boolean nebenherLaeuft;
+ 
+ 	/** Fehlt noch Eisen, obwohl die Öfen voll sind, und ist er schon unten? Dann gräbt er weiter, solange es schmilzt. */
+@@ -2975,6 +2990,7 @@ final class HolBot {
+ 		if (!p.getOffhandItem().is(Items.SHIELD) && !Werkbank.hat(p, s -> s.is(Items.SHIELD))) {
+ 			return false; // auf das Eisen für den Schild wartet er: ohne ihn geht er sowieso nicht in die Höhlen
+ 		}
++		eisenDrin = eisenVorOfen - eisenDabei(p); // er steht noch am Ofen: der Rest liegt darin
+ 		List<Object[]> l = new ArrayList<>();
+ 		metallPlanen(mc, p, l, EISEN, 3, Items.IRON_INGOT, "Eisen", true);
+ 		for (Object[] s : l) {
+@@ -3375,7 +3391,7 @@ final class HolBot {
+ 		if (!bauen.isEmpty()) {
+ 			plan.add(new Object[] {name + "-Ausrüstung", (Runnable) () -> herstellen(bauen, name + "-Ausrüstung")});
+ 		}
+-		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) + Ofen.imFeuer : 0);
++		int fehltMetall = brauche - hab - (eisen ? zaehlen(p, s -> s.is(Items.RAW_IRON)) + imOfen() : 0);
+ 		if (eisen && Durchspielen.an && fehltMetall > 0) {
+ 			// Gleich mit: Feuerzeug und zwei Ersatz-Schilde, sonst sucht er später nochmal extra. Aber nur, was er nicht schon hat
+ 			int schilde = zaehlen(p, x -> x.is(Items.SHIELD)) + (p.getOffhandItem().is(Items.SHIELD) ? 1 : 0);
+@@ -3412,7 +3428,7 @@ final class HolBot {
+ 		if (!fortschritt || !Ziel.an || Haus.an || Stash.an || Durchspielen.an || Stufen.voll() || Ziel.brauche(Items.IRON_PICKAXE) || stufe(p, "_pickaxe") >= 3) {
+ 			return false;
+ 		}
+-		int offen = -zaehlen(p, s -> s.is(Items.RAW_IRON) || s.is(Items.IRON_INGOT));
++		int offen = -eisenDabei(p) - imOfen(); // liegt das meiste schon im Ofen, braucht er die Spitzhacke nicht mehr
+ 		for (Teil t : EISEN) {
+ 			offen += stufe(p, endung(t.item())) < 3 && Ziel.brauche(t.item()) ? t.kosten() : 0;
+ 		}
+@@ -3448,6 +3464,7 @@ final class HolBot {
+ 
+ 	/** Schmelzen; fehlt ein Ofen (auch keiner in der Nähe), erst einen bauen. */
+ 	static void schmelzenMitOfen(LocalPlayer p) {
++		eisenVorOfen = eisenDabei(p) + imOfen();
+ 		Ofen.nurFuerSchild(p, nurFuerSchild(p), fortschritt && schildZuerst(p) && !Werkbank.hat(p, s -> s.is(Items.IRON_INGOT)));
+ 		int da = zaehlen(p, s -> s.is(Items.FURNACE)), dabei = da;
+ 		BlockPos fuss = p.blockPosition();
+@@ -3459,6 +3476,10 @@ final class HolBot {
+ 		da = Math.max(da, dabei + Ofen.bekannte(p)); // vorhin schon einen hingestellt: dahin zurück
+ 		// Viel zu schmelzen: mehrere Öfen, wenn genug Stein übrig ist
+ 		int soll = Ofen.wieViele(p), stein = (zaehlen(p, s -> s.is(ItemTags.STONE_CRAFTING_MATERIALS)) - (Durchspielen.nurNoetig() || unterErde(p) ? 6 : 24)) / 8;
++		int sachen = Ofen.sachen(p);
++		while (soll > 1 && (sachen + soll - 2) / (soll - 1) == (sachen + soll - 1) / soll) {
++			soll--; // vier Eisen sind in zwei Öfen genauso schnell fertig wie in dreien: der dritte kostet nur Aufstellen und Einpacken
++		}
+ 		if (unterErde(p) && stufe(p, "_pickaxe") >= 1 && Ofen.sachen(p) >= 6) {
+ 			// Hier ist überall Stein, aber acht Stück abbauen dauert auch zehn Sekunden: dafür lohnt sich nur ein zweiter oder dritter Ofen
+ 			stein = Math.max(stein, (Ofen.sachen(p) >= 12 ? 3 : 2) - da);
+@@ -3608,6 +3629,10 @@ final class HolBot {
+ 		return true;
+ 	}
+ 
++	/** Hatte er schon einen Schild in der zweiten Hand, als er mit dieser Liste anfing? */
++	private static boolean schildVorher;
++	private static List<CraftPlan.Wunsch> schildListe;
++
+ 	/**
+ 	 * Was fehlt für die Wünsche? "craft" (Werkbank gestartet), "fertig", "holz", "stein", "spitzhacke" (für Stein
+ 	 * erst eine Holzspitzhacke) oder ein Fehlertext.
+@@ -3626,6 +3651,14 @@ final class HolBot {
+ 		}
+ 		Item holz = holzArt;
+ 		List<CraftPlan.Wunsch> w = wuensche;
++		boolean schildAn = p.getOffhandItem().is(Items.SHIELD);
++		if (w != schildListe) {
++			schildListe = w;
++			schildVorher = schildAn;
++		}
++		if (schildAn && !schildVorher) {
++			inv.merge(Items.SHIELD, 1, Integer::sum); // eben gebaut und im Kampf in die zweite Hand genommen: nicht noch einen bauen
++		}
+ 		if (Werkbank.gemerkte(p) != null && w.stream().noneMatch(x -> x.item() == Items.CRAFTING_TABLE)) {
+ 			inv.merge(Items.CRAFTING_TABLE, 1, Integer::sum); // seine steht noch hier: keine neue machen
+ 		}
+@@ -4289,7 +4322,15 @@ final class HolBot {
+ 			return false;
+ 		}
+ 		int eisen = zaehlen(p, s -> s.is(Items.RAW_IRON));
+-		return eisen >= (schlapp(p) ? schmelzAb(p) : 15);
++		return eisen >= (schlapp(p) ? schmelzAb(p) : 15) && !eisenDaneben(p);
++	}
++
++	/** Gesund, mit Schild, und gleich daneben hat er noch Eisenerz gesehen: das nimmt er erst mit. Die Öfen ein zweites Mal aufzustellen kostet eine Minute. */
++	private static boolean eisenDaneben(LocalPlayer p) {
++		List<int[]> erze = Durchspielen.merk(Minecraft.getInstance()).erze;
++		return erze != null && p.getHealth() >= 16 && p.getOffhandItem().is(Items.SHIELD) && erze.stream().map(Durchspielen::ort)
++				.anyMatch(b -> b.closerThan(p.blockPosition(), 8) && !UNERREICHBAR.contains(b) && !Reise.gemieden(b)
++						&& (p.level().getBlockState(b).is(Blocks.IRON_ORE) || p.level().getBlockState(b).is(Blocks.DEEPSLATE_IRON_ORE)));
+ 	}
+ 
+ 	/** Angeschlagen und nichts, womit er heilen könnte. */

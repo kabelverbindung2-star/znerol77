@@ -1,0 +1,63 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Griff.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Griff.java
+index ef461f6..3c4a428 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Griff.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Griff.java
+@@ -318,6 +318,7 @@ final class Griff {
+ 		if (e.getId() != aufhebenId) {
+ 			aufhebenId = e.getId();
+ 			aufhebenTicks = 0;
++			nahSeit = 0; // neues Ding: erst einfach hinlaufen (die Zeit vom vorigen zählte sonst mit, und er plante sofort einen Weg)
+ 			Reise.stopp();
+ 		}
+ 		aufhebenTicks++;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Mensch.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Mensch.java
+index ae03890..63d3eb8 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Mensch.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Mensch.java
+@@ -44,8 +44,8 @@ final class Mensch {
+ 		float sollP = Mth.clamp(dp * bremsen, -max * pitchAnteil, max * pitchAnteil);
+ 		// Tempo ändert sich nur allmählich (Beschleunigen und Abbremsen brauchen Zeit)
+ 		float a = Math.max(0.6F, max * anfahren);
+-		tempoYaw += Mth.clamp(sollY - tempoYaw, -a, a);
+-		tempoPitch += Mth.clamp(sollP - tempoPitch, -a, a);
++		tempoYaw = angleichen(tempoYaw, sollY, a);
++		tempoPitch = angleichen(tempoPitch, sollP, a);
+ 		wanderYaw = Mth.clamp(wanderYaw + (float) zufall(-0.08, 0.08), -0.6F, 0.6F);
+ 		wanderPitch = Mth.clamp(wanderPitch + (float) zufall(-0.06, 0.06), -0.4F, 0.4F);
+ 		// beim schnellen Drehen etwas ungenauer
+@@ -55,8 +55,19 @@ final class Mensch {
+ 	}
+ 
+ 	/**
+-	 * Dreht ein Stück zum Ziel: anfahren, schnell, vor dem Ziel abbremsen; bei großen Drehungen manchmal
+-	 * leicht drüber und zurück. Gibt true zurück, wenn der Blick ungefähr da ist.
++	 * Bremsen geht schneller als Anfahren: Dreht er noch schnell vom Zielen und soll jetzt nur gemütlich weiterlaufen,
++	 * schoss der Blick sonst weit übers Ziel hinaus und kam wieder zurück.
++	 */
++	private static float angleichen(float tempo, float soll, float a) {
++		if (Math.abs(soll) < Math.abs(tempo) || soll * tempo < 0) {
++			a = Math.max(a, Math.abs(tempo) * 0.45F);
++		}
++		return tempo + Mth.clamp(soll - tempo, -a, a);
++	}
++
++	/**
++	 * Dreht ein Stück zum Ziel: anfahren, schnell, vor dem Ziel abbremsen, ohne darüber hinaus zu drehen.
++	 * Gibt true zurück, wenn der Blick ungefähr da ist.
+ 	 */
+ 	static boolean drehen(LocalPlayer p, float zielYaw, float zielPitch, float maxProTick) {
+ 		zielPitch = ohneEnderman(p, zielYaw, zielPitch);
+@@ -68,11 +79,8 @@ final class Mensch {
+ 			tempoPitch *= 0.4F;
+ 			return true;
+ 		}
+-		float bremsen = 0.35F;
+-		if (Math.abs(dy) > 45F && ZUFALL.nextInt(6) == 0) {
+-			bremsen = 0.5F; // etwas zu schwungvoll: dreht kurz drüber und kommt zurück
+-		}
+-		schwung(p, dy, dp, maxProTick, 0.35F, bremsen, 1F);
++		// Immer gleich bremsen (mal so, mal so ruckelte es); kräftiger als beim Laufen, die letzten Grade krochen sonst nur
++		schwung(p, dy, dp, maxProTick, 0.35F, 0.45F, 1F);
+ 		return Math.abs(dy) < 5F && Math.abs(dp) < 5F;
+ 	}
+ 

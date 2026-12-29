@@ -1,0 +1,125 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BaseEsp.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BaseEsp.java
+index 447666f..c004284 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BaseEsp.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/BaseEsp.java
+@@ -966,17 +966,18 @@ public final class BaseEsp {
+ 			List<Struktur> schilder = sichtbareStrukturen();
+ 			Struktur nah = null;
+ 			for (Struktur s : schilder) {
++				boolean besucht = Besucht.weglassen(s.name(), s.mitte()); // einmal je Bild reicht, es geht jedes Mal alle Orte durch
+ 				int sf = s.name().startsWith("Vergrabener") ? 0xFFFFD700 : s.name().startsWith("Verlies") ? 0xFF55CCCC
+ 						: s.sicher() ? 0xFFAAAAAA : 0xFFDDCC88;
+ 				if (BaseWeg.istZiel(s.mitte())) {
+ 					// das Weg-Schild zeigt es schon
+-				} else if (s.mitte().distanceToSqr(ich) > 100 * 100 || HelferHud.einfach() && Besucht.weglassen(s.name(), s.mitte())) {
++				} else if (s.mitte().distanceToSqr(ich) > 100 * 100 || HelferHud.einfach() && besucht) {
+ 					HelferHud.schildKlein(g, mc, font, s.mitte(), sf, s.name()); // weit weg: nur klein, sonst wird es zu voll
+ 				} else {
+ 					HelferHud.schild(g, mc, font, s.mitte(), sf, immerZeigen(s.name()) || s.sicher() ? s.name() : s.name() + " · Spieler-Spuren?",
+-							(int) Math.sqrt(s.mitte().distanceToSqr(ich)) + " m" + (Besucht.weglassen(s.name(), s.mitte()) ? " · besucht" : s.sicher() && !immerZeigen(s.name()) ? " · keine Base" : ""));
++							(int) Math.sqrt(s.mitte().distanceToSqr(ich)) + " m" + (besucht ? " · besucht" : s.sicher() && !immerZeigen(s.name()) ? " · keine Base" : ""));
+ 				}
+-				if (Besucht.weglassen(s.name(), s.mitte())) {
++				if (besucht) {
+ 					continue; // da warst du schon: kein Pfeil
+ 				}
+ 				if (nah == null || s.mitte().distanceToSqr(ich) < nah.mitte().distanceToSqr(ich)) {
+@@ -992,11 +993,11 @@ public final class BaseEsp {
+ 		for (Base b : gruppen()) {
+ 			int farbe = farbe(b);
+ 			String zusatz = sorte(b).isEmpty() ? "" : " · " + sorte(b);
+-			if (HelferHud.einfach() && Besucht.weglassen("Base", b.mitte())) {
++			boolean war = Besucht.weglassen("Base", b.mitte());
++			if (HelferHud.einfach() && war) {
+ 				HelferHud.schildKlein(g, mc, font, b.mitte(), farbe, "Base · besucht");
+ 			} else if (!BaseWeg.istZiel(b.mitte())) HelferHud.schild(g, mc, font, b.mitte(), farbe, b.punkte() >= Math.max(Einstellungen.BASE_PUNKTE.wert() * 2, 25) ? "BASE" + zusatz : "Base?" + zusatz,
+-					(int) Math.sqrt(b.mitte().distanceToSqr(ich)) + " m · " + b.punkte() + " Punkte" + (Besucht.weglassen("Base", b.mitte()) ? " · besucht" : ""));
+-			boolean war = Besucht.weglassen("Base", b.mitte());
++					(int) Math.sqrt(b.mitte().distanceToSqr(ich)) + " m · " + b.punkte() + " Punkte" + (war ? " · besucht" : ""));
+ 			if (!war && (naechste == null || b.mitte().distanceToSqr(ich) < naechste.mitte().distanceToSqr(ich))) {
+ 				naechste = b;
+ 			}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Besucht.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Besucht.java
+index 69ef670..e07156c 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Besucht.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Besucht.java
+@@ -51,10 +51,23 @@ final class Besucht {
+ 		return art.equals("Verlies") ? 10 : art.equals("Base") ? 32 : 64;
+ 	}
+ 
++	/** Name der eigenen Welt, schon ausgerechnet. Der Verweis ist schwach, damit eine verlassene Welt nicht im Speicher bleibt. */
++	private record Eigene(java.lang.ref.WeakReference<Object> server, String name) {
++	}
++
++	private static volatile Eigene eigene;
++
+ 	static String welt(Minecraft mc) {
+-		if (mc.getSingleplayerServer() != null) {
+-			Path ordner = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+-			return "welt:" + ordner.getFileName();
++		Object server = mc.getSingleplayerServer();
++		if (server != null) {
++			// Wird für jedes Schild in jedem Bild gefragt: den Ordner nur einmal je Welt auflösen
++			Eigene e = eigene;
++			if (e == null || e.server().get() != server) {
++				Path ordner = mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
++				e = new Eigene(new java.lang.ref.WeakReference<>(server), "welt:" + ordner.getFileName());
++				eigene = e;
++			}
++			return e.name();
+ 		}
+ 		return mc.getCurrentServer() == null ? null : "server:" + Einstellungen.serverAdresse(mc.getCurrentServer().ip);
+ 	}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HelferHud.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HelferHud.java
+index 89a5519..4107b0c 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HelferHud.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HelferHud.java
+@@ -241,6 +241,9 @@ public final class HelferHud {
+ 		return zeilen;
+ 	}
+ 
++	private static List<String> namenVorher = List.of(), sortiert = List.of();
++	private static long sortiertUm;
++
+ 	/** Die Namen der Hilfen, die gerade an sind. */
+ 	public static List<String> listeZeilen() {
+ 		List<String> zeilen = new ArrayList<>();
+@@ -249,7 +252,15 @@ public final class HelferHud {
+ 				zeilen.add(hack.name());
+ 			}
+ 		}
+-		zeilen.sort(java.util.Comparator.comparingInt((String z) -> -Stil.breite(z)));
++		// Beim Sortieren wird jeder Name viele Male ausgemessen: nur neu, wenn sich etwas geändert hat (und jede Sekunde wegen der Schrift)
++		long jetzt = System.currentTimeMillis();
++		if (!zeilen.equals(namenVorher) || jetzt - sortiertUm > 1000) {
++			namenVorher = List.copyOf(zeilen);
++			zeilen.sort(java.util.Comparator.comparingInt((String z) -> -Stil.breite(z)));
++			sortiert = List.copyOf(zeilen);
++			sortiertUm = jetzt;
++		}
++		zeilen = new ArrayList<>(sortiert);
+ 		if (Einstellungen.UEBERSICHT.wert() == 0 && zeilen.size() > 6) { // einfach: nicht den halben Rand vollschreiben
+ 			int mehr = zeilen.size() - 5;
+ 			zeilen = new ArrayList<>(zeilen.subList(0, 5));
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/MaceHelfer.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/MaceHelfer.java
+index fba5c40..f993338 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/MaceHelfer.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/MaceHelfer.java
+@@ -300,14 +300,15 @@ final class MaceHelfer {
+ 	}
+ 
+ 	private static boolean passt(LocalPlayer p, LivingEntity e, double winkel) {
+-		if (e == p || !e.isAlive() || p.distanceTo(e) > 40 || !p.hasLineOfSight(e) || !Ziele.passt("mace_helfer", p, e)) {
++		if (e == p || !e.isAlive() || p.distanceTo(e) > 40 || !Ziele.passt("mace_helfer", p, e)) {
+ 			return false;
+ 		}
+ 		if (e.getY() > p.getY() + 1) {
+ 			return false; // nur Gegner unter dir
+ 		}
+ 		Vec3 zu = e.getBoundingBox().getCenter().subtract(p.getEyePosition()).normalize();
+-		return zu.dot(p.getViewVector(1.0F)) >= Math.cos(Math.toRadians(winkel));
++		// Der Sichtstrahl ist das Teuerste: erst zuletzt, nur für die, die sonst passen
++		return zu.dot(p.getViewVector(1.0F)) >= Math.cos(Math.toRadians(winkel)) && p.hasLineOfSight(e);
+ 	}
+ 
+ 	/** Sagt beim nächsten Wesen, warum es nicht genommen wird – damit man weiß, was los ist. */

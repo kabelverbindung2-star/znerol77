@@ -1,0 +1,163 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EndSchritte.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EndSchritte.java
+index 6e36bf2..bb1115f 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EndSchritte.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EndSchritte.java
+@@ -161,6 +161,7 @@ final class EndSchritte {
+ 		private int hin;
+ 		private int stufe;
+ 		private int fehler;
++		private int nass;
+ 
+ 		boolean taucht() {
+ 			return tauchen != null;
+@@ -186,6 +187,10 @@ final class EndSchritte {
+ 				stufe = 0;
+ 				ufer = null;
+ 				hin = 3;
++				if (++nass > 1) { // schon wieder: am selben Ufer käme er immer in dasselbe Wasser, also ein anderes nehmen
++					fehler++;
++					return true;
++				}
+ 			}
+ 			if (!Reise.unterwegs()) {
+ 				if (!tief) {
+@@ -351,6 +356,7 @@ final class EndSchritte {
+ 		private int geworfen = -999;
+ 		private boolean amZiel;
+ 		private BlockPos rahmen;
++		private int rahmenVoll;
+ 		private int versuche;
+ 		private int rein;
+ 		private int seiten;
+@@ -380,6 +386,7 @@ final class EndSchritte {
+ 			List<BlockPos> l = nebenbei(p, 60, 1, s -> s.is(Blocks.END_PORTAL_FRAME), null);
+ 			if (l != null && !l.isEmpty()) {
+ 				m.endportal = Durchspielen.ort(l.get(0));
++				versuche = 0; // die vom Weg hierher zählen für das Portal nicht mit
+ 				Durchspielen.speichern();
+ 				Reise.stopp();
+ 				HolBot.melden("Das Endportal ist in der Nähe!", false);
+@@ -416,6 +423,8 @@ final class EndSchritte {
+ 				}
+ 				tief = 0;
+ 				suchZeit = 0;
++				durchbruch = 0; // sonst gibt er bei der nächsten Suche sofort wieder auf
++				ecke = null;
+ 				drinnen = false;
+ 				trocken = false;
+ 				tauchen = null;
+@@ -627,6 +636,10 @@ final class EndSchritte {
+ 			}
+ 			if (portal != null) {
+ 				was = "springt ins Endportal";
++				if (m.leereRahmen != 0) {
++					m.leereRahmen = 0; // offen bleibt offen: stirbt er im Ende, sucht er sonst erst noch ein Enderauge
++					Durchspielen.speichern();
++				}
+ 				if ((d < 9 ? ++rein : ++versuche / 40) > 20 * 90) {
+ 					return "!Ich komme nicht ins Endportal.";
+ 				}
+@@ -653,6 +666,11 @@ final class EndSchritte {
+ 				return null;
+ 			}
+ 			if (offen == null) {
++				// Gleich nach dem letzten Auge: das Portal kommt vom Server manchmal einen Moment nach dem Rahmen
++				if (++rahmenVoll < 40) {
++					HolBot.tastenLos(mc);
++					return null;
++				}
+ 				return "!Der Portalrahmen ist nicht vollständig.";
+ 			}
+ 			if (d < 12 && m.leereRahmen != leer) {
+@@ -702,6 +720,10 @@ final class EndSchritte {
+ 		private final java.util.Set<Integer> spaeter = new java.util.HashSet<>();
+ 		private int schuesse;
+ 		private int pause;
++		private int inselFehler;
++		/** Ab wann er die aufgegebenen Kristalle noch einmal versucht (0 = nichts vorgemerkt). */
++		private int nochmalAb;
++		private Reise.Ziel kopfZiel;
+ 
+ 		@Override
+ 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+@@ -741,7 +763,12 @@ final class EndSchritte {
+ 						portal = b.immutable();
+ 					}
+ 				}
+-				if (portal != null && m.gewonnen) {
++				if (portal != null && !m.gewonnen) { // hat ihn gesehen und jetzt ist das Portal offen: er ist tot, nur das Sterben hat er verpasst
++					m.gewonnen = true;
++					Durchspielen.speichern();
++					HolBot.melden("DER ENDERDRACHE IST BESIEGT!", true);
++				}
++				if (portal != null) {
+ 					was = "geht durch das Portal nach Hause";
+ 					double d = Vec3.atBottomCenterOf(portal).subtract(p.position()).horizontalDistance();
+ 					if (d < 2.5 && Math.abs(p.getY() - portal.getY()) < 2.5) {
+@@ -773,7 +800,9 @@ final class EndSchritte {
+ 					}
+ 					Reise.zu(ziel != null ? ziel : new BlockPos(20, Math.max(60, insel(level, 20, 0)), 0), 5);
+ 				}
+-				Reise.tick(mc, p);
++				if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG && ++inselFehler == 5) {
++					HolBot.melden("Ich komme nicht auf die Hauptinsel" + (Reise.fehltBau ? ", mir fehlen Blöcke für die Brücke (Bruchstein oder Erde)." : "."), true);
++				}
+ 				return null;
+ 			}
+ 			boolean bogen = Werkbank.hat(p, s -> s.is(Items.BOW)) && Werkbank.hat(p, s -> s.is(ItemTags.ARROWS));
+@@ -961,6 +990,14 @@ final class EndSchritte {
+ 				}
+ 				schuesse = 0;
+ 				if (kristall == null) {
++					if (!spaeter.isEmpty()) { // aufgegebene heilen den Drachen weiter: nach zwei Minuten Kampf noch einmal versuchen
++						if (nochmalAb == 0) {
++							nochmalAb = ticks + 20 * 120;
++						} else if (ticks > nochmalAb) {
++							nochmalAb = 0;
++							spaeter.clear();
++						}
++					}
+ 					return null; // keiner mehr da: der Weg zum Brunnen läuft einfach weiter
+ 				}
+ 				Reise.stopp();
+@@ -1232,12 +1269,13 @@ final class EndSchritte {
+ 				return null;
+ 			}
+ 			if (mitte.subtract(p.position()).horizontalDistance() > 6) {
+-				if (!Reise.unterwegs() || ticks % 50 == 0) {
++				if (!Reise.unterwegs() || Reise.ziel() != kopfZiel || ticks % 50 == 0) { // nicht erst noch den alten Weg zu Ende gehen, er sitzt nur kurz
+ 					// Von vorne an den Kopf: Punkt zwischen Kopf und ihm, knapp vier Blöcke davor
+ 					Vec3 r = new Vec3(mitte.x, 0, mitte.z);
+ 					r = r.lengthSqr() < 0.5 ? new Vec3(1, 0, 0) : r.normalize();
+ 					BlockPos b = BlockPos.containing(mitte.x + r.x * 3.5, p.getY(), mitte.z + r.z * 3.5);
+ 					Reise.zu(new BlockPos(b.getX(), p.level().getHeight(Heightmap.Types.MOTION_BLOCKING, b.getX(), b.getZ()), b.getZ()), 1.8);
++					kopfZiel = Reise.ziel();
+ 				}
+ 				Reise.tick(mc, p);
+ 				return null;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EnderDach.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EnderDach.java
+index 3e4a7e4..12b942a 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EnderDach.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/EnderDach.java
+@@ -145,7 +145,7 @@ final class EnderDach {
+ 		ClientLevel level = (ClientLevel) p.level();
+ 		if (mitte == null) {
+ 			// Wütender Enderman und ein altes Dach in der Nähe: schnell darunter
+-			BlockPos alt = p.onGround() && (level.getGameTime() > ruheBis || p.hurtTime > 0) && !boese(p, 12).isEmpty() ? nahes(p, 13, 0) : null;
++			BlockPos alt = p.onGround() && (level.getGameTime() > ruheBis || ruheBis - level.getGameTime() > 20 * 40 /* andere Welt, andere Uhr */ || p.hurtTime > 0) && !boese(p, 12).isEmpty() ? nahes(p, 13, 0) : null;
+ 			if (alt == null) {
+ 				return false;
+ 			}
+@@ -370,7 +370,11 @@ final class EnderDach {
+ 			Reise.hoechstens(40);
+ 		}
+ 		heim = true;
+-		Reise.tick(mc, p);
++		if (Reise.tick(mc, p) == Reise.Stand.KEIN_WEG) {
++			// Kein Weg zurück (z. B. hinuntergefallen): normal kämpfen, sonst sucht er ewig weiter und wehrt sich nicht
++			DAECHER.remove(mitte);
++			ende("kein Weg zurück");
++		}
+ 	}
+ 
+ 	private static boolean heim;

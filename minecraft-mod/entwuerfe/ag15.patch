@@ -1,0 +1,262 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bestellung.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bestellung.java
+index 2e3b810..fc508c5 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bestellung.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Bestellung.java
+@@ -38,6 +38,7 @@ final class Bestellung implements HolBot.Schritt {
+ 	private String befehl;
+ 	private boolean geoeffnet, neuGeklickt, gewaehlt, mengeDa, preisDa, bestaetigt;
+ 	private double geldVorher;
++	private int nachsehen;
+ 	/** Was gerade eingetippt werden soll: suche, menge, preis. */
+ 	private String erwarte;
+ 	private long erwarteUm;
+@@ -99,7 +100,7 @@ final class Bestellung implements HolBot.Schritt {
+ 			warten = 80;
+ 			return null;
+ 		}
+-		if (!geoeffnet) {
++		if (!geoeffnet && !bestaetigt) {
+ 			geoeffnet = true;
+ 			befehl = Markt.bestellen(mc);
+ 			Markt.zu(mc, p);
+@@ -124,6 +125,17 @@ final class Bestellung implements HolBot.Schritt {
+ 				return null;
+ 			}
+ 		}
++		if (bestaetigt) {
++			double g = Markt.geld(mc), weg = geldVorher - g;
++			boolean gut = Markt.meldung.matches(".*(order|bestellung).*(created|placed|erstellt|aufgegeben|success\\w*|erfolgreich).*|.*(created|placed|erstellt).*(order|bestellung).*")
++					&& System.currentTimeMillis() - Markt.meldungUm < 8000 || g >= 0 && weg > 0;
++			if (!gut) {
++				// Meldung und Kontostand kommen oft erst nach dem Menü: zu früh aufgeben hieße, dasselbe noch einmal zu bestellen
++				return ++nachsehen < 140 ? null : ende(mc, p, "!Die Bestellung kam nicht an.");
++			}
++			bezahlt.accept(stueckpreis * anzahl);
++			return ende(mc, p, "Bestellt: " + anzahl + "x " + name() + " für " + Markt.kurz(stueckpreis * anzahl) + ".");
++		}
+ 		int a = Markt.abdruck(mc, p);
+ 		ruhig = a == zuletzt ? ruhig + 1 : 0;
+ 		zuletzt = a;
+@@ -136,16 +148,6 @@ final class Bestellung implements HolBot.Schritt {
+ 			pause = Mensch.ticks(3, 8);
+ 			return null;
+ 		}
+-		if (bestaetigt) {
+-			double g = Markt.geld(mc), weg = geldVorher - g;
+-			boolean gut = Markt.meldung.matches(".*(order|bestellung).*(created|placed|erstellt|aufgegeben|success\\w*|erfolgreich).*|.*(created|placed|erstellt).*(order|bestellung).*")
+-					&& System.currentTimeMillis() - Markt.meldungUm < 8000 || g >= 0 && weg > 0;
+-			if (!gut) {
+-				return ende(mc, p, "!Die Bestellung kam nicht an.");
+-			}
+-			bezahlt.accept(stueckpreis * anzahl);
+-			return ende(mc, p, "Bestellt: " + anzahl + "x " + name() + " für " + Markt.kurz(stueckpreis * anzahl) + ".");
+-		}
+ 		if (!Markt.offen(mc, p)) {
+ 			if (abholen && Griff.zaehlen(p, s -> s.is(item)) > vorher) {
+ 				return ende(mc, p, "Abgeholt: " + (Griff.zaehlen(p, s -> s.is(item)) - vorher) + "x " + name() + ".");
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Einkauf.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Einkauf.java
+index 7afa276..63e2999 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Einkauf.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Einkauf.java
+@@ -197,6 +197,13 @@ final class Einkauf implements HolBot.Schritt {
+ 	private Angebot angebot;
+ 	private int vorher, ziel;
+ 	private double erwartet;
++	/** Die Seite ist noch genau die von vor dem letzten Klick (der Server hängt): hier nichts weiter anklicken. */
++	private boolean gleich;
++	/** Bezahlt, aber bei Lag noch nichts bekommen: Kommt es später doch, zählt es noch zum Ausgegebenen. */
++	private Item spaetItem;
++	private int spaetVorher, spaetStueck;
++	private double spaetKosten;
++	private long bestaetigtUm;
+ 
+ 	Einkauf(List<Wunsch> liste, double budget, java.util.function.DoubleConsumer bezahlt) {
+ 		this.liste = new ArrayList<>(liste);
+@@ -221,6 +228,7 @@ final class Einkauf implements HolBot.Schritt {
+ 			LAGE.clear();
+ 		}
+ 		if (++ticks > 20 * 60 * 15) {
++			nachtrag(p);
+ 			Markt.zu(mc, p);
+ 			return ergebnis();
+ 		}
+@@ -248,6 +256,10 @@ final class Einkauf implements HolBot.Schritt {
+ 			pause = Mensch.ticks(3, 8); // hinsehen, bevor er klickt
+ 			return null;
+ 		}
++		gleich = alt != 0 && (a == alt || a == alt2);
++		if (was != Was.MENGE && was != Was.GEKAUFT) {
++			nachtrag(p);
++		}
+ 		switch (was) {
+ 			case OEFFNEN -> oeffnen(mc, p);
+ 			case KATALOG -> katalog(mc, p);
+@@ -392,6 +404,7 @@ final class Einkauf implements HolBot.Schritt {
+ 				was = Was.OEFFNEN;
+ 				return;
+ 			}
++			weg = new ArrayList<>(); // sonst hält er die erste Seite für die Kategorie und überspringt sie
+ 			senden(mc, p, Markt.shop(mc), Was.KATALOG);
+ 			return;
+ 		}
+@@ -534,7 +547,7 @@ final class Einkauf implements HolBot.Schritt {
+ 	// ------------------------------------------------------------------ Shop: hinklicken
+ 
+ 	private void anklicken(Minecraft mc, LocalPlayer p) {
+-		if (!Markt.offen(mc, p)) {
++		if (!Markt.offen(mc, p) || wegNr > 0 && gleich) { // bei Lag noch die alte Seite: der nächste Klick träfe etwas Falsches
+ 			versuche += 2;
+ 			was = Was.OEFFNEN;
+ 			return;
+@@ -578,6 +591,14 @@ final class Einkauf implements HolBot.Schritt {
+ 		}
+ 		if (!Markt.offen(mc, p)) {
+ 			log("Menü zu, nichts gekauft: {}", Markt.meldung);
++			spaeter();
++			fehlschlag();
++			return;
++		}
++		if (gleich && knoepfe == 0) {
++			// Der Klick kam noch nicht an. Im Auktionshaus könnte hier sonst die Ware eines anderen "kaufen" heißen
++			log("Seite \"{}\" ist noch die alte", Markt.titel(mc));
++			spaeter();
+ 			fehlschlag();
+ 			return;
+ 		}
+@@ -640,7 +661,7 @@ final class Einkauf implements HolBot.Schritt {
+ 			fehlschlag();
+ 			return;
+ 		}
+-		if (gesamt > rest || !imShop && ware.getItem().getCount() != angebot.stueck) {
++		if (gesamt > rest || gesamt > jetzt.hoechstens + 0.01 || !imShop && ware.getItem().getCount() != angebot.stueck) {
+ 			log("Nicht gekauft: {} von {}, {} Stück", gesamt, rest, ware.getItem().getCount());
+ 			Markt.zu(mc, p);
+ 			fehlschlag();
+@@ -652,12 +673,46 @@ final class Einkauf implements HolBot.Schritt {
+ 		klick(mc, p, ja.index);
+ 		warten = 0;
+ 		pause = Mensch.ticks(6, 10);
+-		nachsehen = 60;
++		nachsehen = 160;
++		bestaetigtUm = System.currentTimeMillis();
+ 		was = Was.GEKAUFT;
+ 	}
+ 
+ 	private int nachsehen;
+ 
++	/** Vielleicht ist es schon bezahlt und kommt nur später an: merken. */
++	private void spaeter() {
++		spaetItem = jetzt.item;
++		spaetVorher = vorher;
++		spaetStueck = imShop ? ziel : 1; // im Auktionshaus gilt der Preis für alles zusammen
++		spaetKosten = erwartet;
++	}
++
++	/** Ist verspätet doch noch etwas angekommen? Dann gehört es zum Ausgegebenen, sonst gäbe er mehr aus als erlaubt. */
++	private void nachtrag(LocalPlayer p) {
++		if (spaetItem == null) {
++			return;
++		}
++		Item i = spaetItem;
++		int n = Griff.zaehlen(p, s -> s.is(i)) - spaetVorher;
++		if (n > 0) {
++			spaetItem = null;
++			buchen(i, n, Math.min(spaetKosten, spaetKosten / Math.max(1, spaetStueck) * n));
++		}
++	}
++
++	private void buchen(Item i, int n, double kosten) {
++		rest -= kosten;
++		ausgegeben += kosten;
++		bezahlt.accept(kosten);
++		gekauft.add(n + "x " + i.getName(i.getDefaultInstance()).getString());
++		log("gekauft: {} {} für {}, Rest {}", n, i, kosten, rest);
++		if (jetzt != null && jetzt.item == i) {
++			jetzt = new Wunsch(i, jetzt.anzahl, jetzt.hoechstens - kosten);
++			liste.set(0, jetzt);
++		}
++	}
++
+ 	private void fehlschlag() {
+ 		knoepfe = 0;
+ 		versuche += 2;
+@@ -666,7 +721,8 @@ final class Einkauf implements HolBot.Schritt {
+ 				was = Was.FERTIG; // nichts passt mehr hinein
+ 				return;
+ 			}
+-			rest = Math.min(rest, Math.max(0, Markt.geld(Minecraft.getInstance())));
++			double geld = Markt.geld(Minecraft.getInstance());
++			rest = Math.min(rest, geld >= 0 ? geld : erwartet * 0.99); // Kontostand unbekannt: Billigeres kann trotzdem noch gehen
+ 			abhaken(true);
+ 			return;
+ 		}
+@@ -676,10 +732,12 @@ final class Einkauf implements HolBot.Schritt {
+ 	private void gekauft(Minecraft mc, LocalPlayer p) {
+ 		int n = Griff.zaehlen(p, s -> s.is(jetzt.item)) - vorher;
+ 		if (n <= 0) {
+-			if (nachsehen-- > 0) {
++			// Hat der Server noch gar nichts gesagt, hängt er eher: länger warten, statt dasselbe noch einmal zu kaufen
++			if (nachsehen-- > (Markt.meldungUm > bestaetigtUm ? 100 : 0)) {
+ 				return;
+ 			}
+ 			log("nichts bekommen: {}", Markt.meldung);
++			spaeter();
+ 			Markt.zu(mc, p);
+ 			fehlschlag();
+ 			return;
+@@ -689,13 +747,10 @@ final class Einkauf implements HolBot.Schritt {
+ 		}
+ 		// Ohne Mengen-Seite kommt manchmal nur ein Stück: dann auch nur das anrechnen
+ 		double kosten = imShop ? Math.min(erwartet, erwartet / Math.max(1, ziel) * n) : erwartet;
+-		rest -= kosten;
+-		ausgegeben += kosten;
+-		bezahlt.accept(kosten);
+-		gekauft.add(n + "x " + jetzt.item.getName(jetzt.item.getDefaultInstance()).getString());
+-		log("gekauft: {} {} für {}, Rest {}", n, jetzt.item, kosten, rest);
+-		jetzt = new Wunsch(jetzt.item, jetzt.anzahl, jetzt.hoechstens - kosten);
+-		liste.set(0, jetzt);
++		buchen(jetzt.item, n, kosten);
++		if (spaetItem == jetzt.item) {
++			spaetVorher = vorher + n; // das hier ist schon gezählt
++		}
+ 		versuche = Math.max(0, versuche - 1);
+ 		was = Was.OEFFNEN;
+ 		pause = Mensch.ticks(5, 12);
+@@ -705,6 +760,10 @@ final class Einkauf implements HolBot.Schritt {
+ 	public void unterbrochen() {
+ 		Minecraft mc = Minecraft.getInstance();
+ 		if (mc.player != null) {
++			if (was == Was.GEKAUFT) { // schon bestätigt: das Geld ist weg, auch wenn gerade ein Monster kommt
++				spaeter();
++				nachtrag(mc.player);
++			}
+ 			Markt.zu(mc, mc.player);
+ 		}
+ 		warten = 0;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Handel.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Handel.java
+index 0df9834..2384a54 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Handel.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Handel.java
+@@ -257,6 +257,9 @@ final class Handel {
+ 				break;
+ 			}
+ 			int w = wunsch(p, o);
++			if (w > 0 && p.getInventory().getFreeSlot() < 0 && p.getInventory().getSlotWithRemainingSpace(o.getResult()) < 0) {
++				w = 0; // kein Platz: er würde das Gekaufte gleich wegwerfen
++			}
+ 			if (w > 0 && smaragde(p) < o.getCostA().getCount()) {
+ 				r.spaeter.merge(r.dran.getId(), o.getCostA().getCount(), Math::min); // jetzt zu teuer: am Ende nochmal schauen
+ 				w = 0;
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Stash.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Stash.java
+index e200c22..d80bcc5 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Stash.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Stash.java
+@@ -723,7 +723,7 @@ final class Stash {
+ 					plan.add(new Object[] {"Einkaufen", (Runnable) () -> {
+ 						einkaeufe++;
+ 						HolBot.schrittStarten("Einkaufen", new Einkauf(l, m.budget, d -> {
+-							m.budget -= d;
++							m.budget = Math.max(0, m.budget - d); // unter 0 hieße: noch nicht gefragt
+ 							m.ausgegeben += d;
+ 							speichern();
+ 						}));

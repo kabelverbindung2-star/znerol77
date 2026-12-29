@@ -1,0 +1,154 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
+index b15f00d..2972669 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Durchspielen.java
+@@ -187,7 +187,8 @@ final class Durchspielen {
+ 		for (int[] x : m.erze) {
+ 			BlockPos b = ort(x);
+ 			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) * (graebt ? 1.8 : 1) + (x[1] > p.getY() ? 2.5 : 1.5) * Math.abs(x[1] - p.getY());
+-			if (k < best && level.hasChunkAt(b) && passt.test(level.getBlockState(b)) && (sicher || draussen(level, b))) {
++			// Kommt er an das nächste nicht heran, nimmt er das zweitnächste, statt alle gemerkten zu vergessen
++			if (k < best && !HolBot.unerreichbar(b) && !Reise.gemieden(b) && level.hasChunkAt(b) && passt.test(level.getBlockState(b)) && (sicher || draussen(level, b))) {
+ 				best = k;
+ 				beste = x;
+ 			}
+@@ -245,6 +246,11 @@ final class Durchspielen {
+ 
+ 	/** Die beste gemerkte Höhle in der Nähe, wenn er auf dieser Höhe Erz sucht. Jede nur einmal. null = keine. */
+ 	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe, boolean nehmen) {
++		return naechsteHoehle(mc, p, hoehe, nehmen, y -> HolBot.hoehleGut(p, y));
++	}
++
++	/** {@code gut}: welche Höhen überhaupt zählen. Schon hier, sonst verdeckt eine nahe schlechte Höhle die gute dahinter. */
++	static BlockPos naechsteHoehle(Minecraft mc, LocalPlayer p, int hoehe, boolean nehmen, java.util.function.IntPredicate gut) {
+ 		Merk m = merk(mc);
+ 		if (m.hoehlen == null) {
+ 			return null;
+@@ -252,6 +258,9 @@ final class Durchspielen {
+ 		int[] beste = null;
+ 		double best = 110;
+ 		for (int[] x : m.hoehlen) {
++			if (!gut.test(x[1])) {
++				continue;
++			}
+ 			double k = Math.hypot(x[0] - p.getX(), x[2] - p.getZ()) + (x[1] > p.getY() + 4 ? 2 : 1) * Math.abs(x[1] - p.getY()) + Math.max(0, Math.abs(x[1] - hoehe) - 15);
+ 			// Die beste, nicht nur die nächste: große Höhlen und solche, in denen er schon Erz gesehen hat
+ 			k -= Math.min(25, GROSS.getOrDefault(ort(x).asLong(), 0) / 2.0);
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Hoehlen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Hoehlen.java
+index 26767fa..e5bcb8c 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Hoehlen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Hoehlen.java
+@@ -44,6 +44,7 @@ final class Hoehlen {
+ 		/** Geht es zu Fuß nicht weiter: eine Stelle, die er gesehen hat, aber nur mit Brücke, Hochbauen oder Graben erreicht (oder null). */
+ 		BlockPos weiter;
+ 		private final Vec3 auge;
++		private Long2IntOpenHashMap felder;
+ 		private volatile boolean fertig;
+ 
+ 		Plan(LocalPlayer p, BlockPos start, Predicate<BlockState> erz, int hoehe, Set<BlockPos> war, Set<BlockPos> weg) {
+@@ -64,6 +65,11 @@ final class Hoehlen {
+ 			return fertig;
+ 		}
+ 
++		/** So viele Schritte sind es zu Fuß bis dorthin (-1 = zu Fuß geht es nicht). Erst fragen, wenn er fertig ist. */
++		int schritte(BlockPos b) {
++			return felder == null ? -1 : felder.get(b.asLong());
++		}
++
+ 		private boolean leer(BlockPos b) {
+ 			BlockState s = level.getBlockState(b);
+ 			return s.isAir() || s.getFluidState().isEmpty() && s.getCollisionShape(level, b).isEmpty() && !s.is(Blocks.FIRE) && !s.is(Blocks.COBWEB)
+@@ -110,13 +116,14 @@ final class Hoehlen {
+ 						// So weit, wie er sehen kann, am liebsten in Richtung der Erz-Höhe. Sonst zurück zu einer Abzweigung, die er schon gesehen hat
+ 						// Im Hellen ist es nur ein Felsvorsprung, keine Höhle: Dafür läuft er höchstens ein paar Schritte, nicht den halben Berg wieder zurück
+ 						// Unten im eigenen Gang angekommen: nicht für eine Höhle weit oben wieder alles hinauf
+-						if (n > 5 && !(start.getY() <= hoehe + 10 && b.getY() > start.getY() + 14) && (b.getX() + b.getZ() & 1) == 0 && (n <= 16 || level.getBrightness(LightLayer.SKY, b) <= 7)) {
++						// Eine Stelle auf der anderen Seite, zu der er weit außen herum müsste, nur wenn sie tief genug liegt oder es dort weiter hinuntergeht
++						if (n > 5 && !(n > 60 && b.getY() > start.getY() - 6 && !HolBot.hoeheLohnt(b.getY())) && !(start.getY() <= hoehe + 10 && b.getY() > start.getY() + 14) && (b.getX() + b.getZ() & 1) == 0 && (n <= 16 || level.getBrightness(LightLayer.SKY, b) <= 7)) {
+ 							boolean sieht = sicht(b), bekannt = !sieht && OFFEN.contains(b);
+ 							double war0 = 40; // weg von da, wo er schon war: weiter hinein statt im Kreis
+ 							for (BlockPos x : war) {
+ 								war0 = Math.min(war0, Math.sqrt(x.distSqr(b)));
+ 							}
+-							double w = Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 - war0 + (sieht ? -Math.min(n, 30) : 40 + n)
++							double w = Math.max(0, Math.abs(b.getY() - hoehe) - 12) * 1.5 - war0 + (sieht ? Math.max(0, n - 45) - Math.min(n, 30) : 40 + n)
+ 									+ (weg.stream().anyMatch(x -> x.closerThan(b, 8)) ? 40 : 0); // da ist er schon vorbeigekommen: erst das Neue
+ 							if ((sieht || bekannt) && w < beste + 60 && war.stream().noneMatch(x -> x.closerThan(b, 13)) && geraeumig(b)) {
+ 								if (sieht && (b.getX() & 3) == 0 && OFFEN.size() < 4000) {
+@@ -153,6 +160,7 @@ final class Hoehlen {
+ 						}
+ 					}
+ 				}
++				felder = schritte;
+ 				funde.sort(Comparator.comparingInt(Fund::schritte));
+ 				drueben(schritte);
+ 				if (Boolean.getBoolean("holbot.debug")) {
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
+index 417f756..d0e2794 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/HolBot.java
+@@ -4198,9 +4198,14 @@ final class HolBot {
+ 	 * Gibt es dieses Erz auf dieser Höhe überhaupt oft genug? Eisen: unter 42 und ganz oben in den Bergen. Gemessen in den eigenen Läufen: in Höhlen
+ 	 * auf Höhe 50 bis 70 drei Stück in neun Minuten, unter Höhe 40 fünf bis fünfzehn in der Minute.
+ 	 */
+-	private static boolean hoeheLohnt(int y) {
++	static boolean hoeheLohnt(int y) {
+ 		return grabHoehe >= 40 || y <= grabHoehe + ("Eisenerz".equals(sammelName) ? 26 : 40) || "Eisenerz".equals(sammelName) && y >= 95;
+ 	}
++
++	/** Lohnt es sich, zu einer gemerkten Höhle auf dieser Höhe zu gehen? Von unten nicht hinauf zu einer, die selbst zu weit oben liegt. */
++	static boolean hoehleGut(LocalPlayer p, int y) {
++		return art != Art.ERZ || hoeheLohnt(y) || flacheHoehlen <= FLACH && !(y > p.getBlockY() + 4 && unterErde(p));
++	}
+ 	private static final List<BlockPos> LAUF_WAR = new ArrayList<>();
+ 	private static int laufZuletzt;
+ 	/** Er schaut nur kurz vom Graben auf (nicht: kommt aus einer Höhle zurück). */
+@@ -4220,7 +4225,7 @@ final class HolBot {
+ 		}
+ 		int strecken = Tempo.hoehleBesser(sammelName) < 0.7F ? 2 : Zuschauen.lieberHoehle(sammelName) ? 8 : 4;
+ 		if (hoehlenLauf >= strecken || flacheHoehlen > FLACH || LAUF_WAR.size() > 30 || p.isInWater()
+-				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 ? 32 : 14) || !hoehlenErlaubt(p, level)
++				|| unterErde(p) && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, p.getBlockX(), p.getBlockZ()) - p.getY() > (p.getY() > grabHoehe + 30 && HOEHLEN_WAR.isEmpty() ? 32 : 14) || !hoehlenErlaubt(p, level) // war er schon in einer Höhle: von dort weitergraben, nicht wieder ganz hinauf
+ 				|| !level.isBrightOutside() && stufe(p, "_chestplate") < 3) {
+ 			return false;
+ 		}
+@@ -4463,8 +4468,11 @@ final class HolBot {
+ 			return true;
+ 		}
+ 		BlockPos ziel = hoehlenPlan.tief, drueben = hoehlenPlan.weiter;
+-		hoehlenPlan = null;
+ 		BlockPos altes = hoehlenZiel;
++		if (altes != null && !hoehlenZielBauen && ziel != null && hoehlenPlan.schritte(altes) > 40) {
++			altes = null; // nach Luftlinie nah, zu Fuß ein langer Umweg: hier geht es ja auch weiter
++		}
++		hoehlenPlan = null;
+ 		hoehlenZiel = null;
+ 		if (altes != null && ++hoehlenZielNeu <= 3 && System.currentTimeMillis() - hoehlenZielSeit < 90_000 && unterErde(p) && !Reise.gemieden(altes)
+ 				&& !altes.closerThan(p.blockPosition(), 7) && altes.closerThan(p.blockPosition(), 60)) {
+@@ -4523,12 +4531,8 @@ final class HolBot {
+ 			return true;
+ 		}
+ 		BlockPos gemerkt = ziel == null ? Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, false) : null;
+-		if (gemerkt != null && (hoeheLohnt(gemerkt.getY()) || flacheHoehlen <= FLACH)) {
+-			Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true);
+-		} else {
+-			gemerkt = null;
+-		}
+ 		if (gemerkt != null) {
++			Durchspielen.naechsteHoehle(Minecraft.getInstance(), p, grabHoehe, true);
+ 			melden("Ich habe vorhin eine Höhle gesehen. Da gehe ich jetzt hin und suche Erz.", false);
+ 			Herkunft.merken("Höhle auf Höhe " + gemerkt.getY(), "Ich habe vorher selbst in das dunkle Loch hineingeschaut und mir die Stelle gemerkt. Von allen gemerkten war das die beste: nah, tief und groß.");
+ 			Reise.zu(gemerkt, 1.3);
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
+index d00ba48..784f3f8 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Notizen.java
+@@ -171,7 +171,7 @@ final class Notizen {
+ 	/** Was er sich beim Holzholen angeschaut hat und was er damit vorhat. */
+ 	static String plan(Minecraft mc, LocalPlayer p) {
+ 		Ort e = naechster(mc, p, 250, w -> !w.equals(BAMBUS));
+-		BlockPos h = Durchspielen.naechsteHoehle(mc, p, 16, false);
++		BlockPos h = Durchspielen.naechsteHoehle(mc, p, 16, false, y -> true);
+ 		return "Ich habe mich umgeschaut. Essen: " + (e == null ? "noch nichts gesehen, ich nehme mit, was am Weg liegt" : e.was + ", " + (int) Math.sqrt(e.pos().distSqr(p.blockPosition())) + " Blöcke weg")
+ 				+ ". Höhle: " + (h == null ? "noch keine gesehen, ich grabe mich hin" : (int) Math.sqrt(h.distSqr(p.blockPosition())) + " Blöcke weg") + ".";
+ 	}

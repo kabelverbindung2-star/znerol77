@@ -1,0 +1,133 @@
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Dorf.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Dorf.java
+index 0a3fd96..0eb6b8f 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Dorf.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Dorf.java
+@@ -125,6 +125,8 @@ final class Dorf {
+ 		private BlockPos ziel;
+ 		private Notizen.Ort bekannt;
+ 		private boolean gefragt;
++		/** Dörfer, zu denen es von hier keinen Weg gibt: Sonst fände er dieselbe Glocke gleich wieder und liefe im Kreis. */
++		private final Set<BlockPos> schlecht = new HashSet<>();
+ 
+ 		@Override
+ 		public String tick(Minecraft mc, LocalPlayer p, ClientLevel level) {
+@@ -152,6 +154,8 @@ final class Dorf {
+ 				}
+ 				Reise.stopp();
+ 				if (r == Reise.Stand.KEIN_WEG && !p.blockPosition().closerThan(ziel, 50)) {
++					schlecht.add(ziel);
++					bekannt = null;
+ 					ziel = null; // hier kommt er nicht hin, weitersuchen
+ 					return null;
+ 				}
+@@ -175,6 +179,9 @@ final class Dorf {
+ 			}
+ 			was = "sucht ein Dorf";
+ 			List<BlockPos> l = nebenbei(p, 60, 8, s -> s.is(Blocks.BELL), (w, b) -> true);
++			if (l != null) {
++				l.removeIf(b -> schlecht.stream().anyMatch(s -> s.closerThan(b, 64)));
++			}
+ 			if (l != null && !l.isEmpty()) {
+ 				ziel = l.get(0);
+ 				Reise.stopp();
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Haus.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Haus.java
+index 46c81ba..6009e00 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Haus.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Haus.java
+@@ -555,6 +555,10 @@ final class Haus {
+ 			return true;
+ 		}
+ 		if (!geladen(m, p)) {
++			if (plan.isEmpty()) { // ein paar Blöcke gingen nicht und das Material dafür fehlt: trotzdem heim, sonst steht er hier für immer
++				BlockPos heim = ort(m.mitte);
++				plan.add(new Object[] {"Zurück zum Haus", (Runnable) () -> HolBot.geheZu(heim.above(), 12, "zum Haus")});
++			}
+ 			return true;
+ 		}
+ 		if (insBett(mc, p)) {
+@@ -615,6 +619,17 @@ final class Haus {
+ 				}
+ 			}
+ 		}
++		// Ist er tagsüber sowieso draußen, erst alles holen, was noch fehlt (Holz, Sand, Stein), statt für jedes einzeln heim und wieder los zu laufen
++		if (besser && !plan.isEmpty() && p.level().isBrightOutside() && !p.blockPosition().closerThan(o, 16)
++				&& (AM_HAUS.contains((String) plan.get(0)[0]) || ZUHAUSE.contains((String) plan.get(0)[0]))) {
++			for (Object[] x : plan) {
++				if (x[1] instanceof String s && s.matches("(holz|sand|stein) .*")) {
++					plan.remove(x);
++					plan.add(0, x);
++					break;
++				}
++			}
++		}
+ 		// Nachts ohne Bett und ohne Rüstung nicht draußen herumlaufen: im Haus warten, bis es hell ist
+ 		if (!plan.isEmpty() && nachtWarten(p, m) && !(plan.get(0)[1] instanceof String s && s.startsWith("eisen")) && !IM_HAUS.contains((String) plan.get(0)[0])
+ 				&& !ZUHAUSE.contains((String) plan.get(0)[0]) && !HolBot.gesperrt(mc, "Nacht abwarten")) {
+@@ -2696,8 +2711,8 @@ final class Haus {
+ 			for (int i = -5; i <= 5; i++) {
+ 				for (int k = -5; k <= 5; k++) {
+ 					for (int h = 0; h <= 3; h++) {
+-						if (Dorf.gehoert(new BlockPos(x + i, y + h, z + k))) {
+-							return; // zu dicht an einem Dorfhaus oder Weg
++						if (gehoert(new BlockPos(x + i, y + h, z + k))) {
++							return; // zu dicht an einem Dorfhaus oder Weg, am alten Haus oder an der Base
+ 						}
+ 					}
+ 				}
+@@ -3081,6 +3096,12 @@ final class Haus {
+ 				String a = abbauenSaeule(mc, p, level, m);
+ 				return a == null ? null : "Mir fehlt noch Material (" + (teil == Teil.STAMM ? "Stämme" : teil == Teil.WAND ? "Bruchstein" : "Bretter") + ").";
+ 			}
++			if (ohneGeruest || naechster.fuss > 1 && p.onGround() && naechster.fuss > Math.round(p.getY() - m.mitte[1]) && !Werkbank.hat(p, Werkbank::bauBlock)) {
++				// Nichts mehr da, um höher zu kommen: ganz herunter und Stein holen, sonst steht er bis zum Ende der Bauzeit da
++				ohneGeruest = true;
++				String a = abbauenSaeule(mc, p, level, m);
++				return a == null ? null : "Mir fehlen Blöcke für das Gerüst.";
++			}
+ 			was = naechster.h <= 4 ? "baut die Wände (Reihe " + naechster.h + " von 4)" : "baut das Dach";
+ 			if (!hoehe(mc, p, level, m, naechster.fuss)) {
+ 				return null;
+@@ -3117,6 +3138,8 @@ final class Haus {
+ 		}
+ 
+ 		private BlockPos platzMachen;
++		/** Zum Hochbauen fehlen Blöcke: bleibt an, bis er unten ist, sonst ginge es mit jedem Block aus der Säule wieder hinauf. */
++		private boolean ohneGeruest;
+ 
+ 		private int saeuleHoehe(ClientLevel level, Merk m) {
+ 			int n = 0;
+@@ -3172,7 +3195,8 @@ final class Haus {
+ 					hin(mc, p, mitte.above(), 0.2); // der Rest hängt zu hoch: von genau darunter
+ 					return false;
+ 				}
+-				if (p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) < 4 && Sicht.durch(mc, p, b, 20F, x -> false) != Sicht.NICHT_ZU_SEHEN) {
++				int r = p.getEyePosition().distanceTo(Vec3.atCenterOf(b)) < 4 ? Sicht.durch(mc, p, b, 20F, x -> false) : Sicht.NICHT_ZU_SEHEN;
++				if (r != Sicht.NICHT_ZU_SEHEN && r != Sicht.IM_WEG) { // ist die Wand dazwischen (er steht draußen), muss er erst hinein
+ 					HolBot.tastenLos(mc);
+ 					return false;
+ 				}
+diff --git a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Siedler.java b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Siedler.java
+index 29d243a..791eba8 100644
+--- a/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Siedler.java
++++ b/minecraft-mod/src/client/java/de/znerol/survivalhelfer/client/Siedler.java
+@@ -271,6 +271,10 @@ final class Siedler {
+ 				wer = level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(72, 32, 72), v -> passt(m, v) && Gesehen.wesen(p, v, 600)).stream()
+ 						.min(Comparator.comparingDouble(v -> v.distanceTo(p) + (v.getVillagerData().profession().is(VillagerProfession.NONE) ? 0 : 12))).orElse(null);
+ 				folgt = false;
++				if (wer != null) {
++					zeit = 0; // die 90 Sekunden zählen ab hier: nach einem langen Weg zum Dorf wäre der erste sonst gleich abgehakt
++					warte = 0;
++				}
+ 			}
+ 			if (wer == null) {
+ 				if (dorf != null) {
+@@ -301,6 +305,9 @@ final class Siedler {
+ 					HolBot.tastenLos(mc);
+ 					return null; // die Bewohner kommen erst nach und nach heraus
+ 				}
++				if (!level.isBrightOutside() || !level.getEntitiesOfClass(Villager.class, p.getBoundingBox().inflate(72, 32, 72), Villager::isSleeping).isEmpty()) {
++					return "Im Dorf schlafen alle. Ich komme wieder, wenn es hell ist."; // das Dorf nicht vergessen, es ist nur Nacht
++				}
+ 				m.dorf = null;
+ 				Haus.speichern();
+ 				return "!Im Dorf sehe ich keinen Dorfbewohner, der mitkommen kann.";
