@@ -574,6 +574,8 @@ final class Reise {
 	});
 
 	private static Ziel ziel;
+	/** Wohin er zuletzt wollte, wenn es eine bestimmte Stelle war, sonst null. */
+	static BlockPos zielPunkt;
 	private static boolean darfGraben = true;
 	private static boolean darfBauen = true;
 	/** Teurer als das (1 = ein Block laufen): lieber lassen. */
@@ -655,6 +657,7 @@ final class Reise {
 				return dx * dx + dy * dy + dz * dz <= nah * nah && !(trocken && welt.getFluidState(new BlockPos(x, y, zz)).is(FluidTags.WATER));
 			}
 		});
+		zielPunkt = z.immutable();
 	}
 
 	/** Zu einer Stelle an der Oberfläche: von unten erst hinauf und dann hin, statt tief durch die Höhlen. {@code hoehe} = ungefähr so hoch liegt sie. */
@@ -724,6 +727,7 @@ final class Reise {
 
 	static void starten(Ziel z) {
 		stopp();
+		zielPunkt = null;
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("REISE los nach {} von {}", z.fern(), StackWalker.getInstance().walk(st -> st.skip(1).limit(4).map(x -> x.getMethodName() + ":" + x.getLineNumber()).toList()));
 		}

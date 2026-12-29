@@ -5274,15 +5274,20 @@ final class HolBot {
 			}
 			Reise.meiden(s.blockPosition(), 8, 20 * 60 * 2); // sonst geht er danach denselben Weg zurück
 			// Schon das dritte Mal an derselben offenen Stelle beschossen: da geht er nicht noch einmal vorbei, sondern sucht sich einen anderen Weg
-			if (Math.abs(p.tickCount - eckeStelleSeit) > 20 * 20 || !eckeStelle.closerThan(p.blockPosition(), 4)) {
+			if (Math.abs(p.tickCount - eckeStelleSeit) > 20 * 20 || !eckeStelle.closerThan(p.blockPosition(), 5)) {
 				eckeStelle = p.blockPosition();
-				eckeStelleSeit = p.tickCount;
 				eckeMal = 0;
 			}
+			eckeStelleSeit = p.tickCount;
 			if (++eckeMal >= 3) {
-				eckeMal = 0;
-				Reise.meiden(p.blockPosition(), 2, 20 * 60);
-				melden("Da schießt immer wieder einer herein. Ich gehe anders herum.", false);
+				// Nur die Stelle zu meiden reicht nicht: Der Weg zum selben Ziel führt wieder hier vorbei. Also ein anderes Ziel
+				if (eckeMal == 3) {
+					melden("Da schießt immer wieder einer herein. Ich suche mir einen anderen Weg.", false);
+				}
+				Reise.meiden(p.blockPosition(), 3, 20 * 90);
+				if (Reise.zielPunkt != null && !Reise.zielPunkt.closerThan(p.blockPosition(), 4)) {
+					Reise.meiden(Reise.zielPunkt, 6, 20 * 90);
+				}
 			}
 			Sicht.loslassen(mc);
 			tastenLos(mc);
