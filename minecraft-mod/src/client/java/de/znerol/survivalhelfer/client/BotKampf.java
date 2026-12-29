@@ -425,6 +425,7 @@ final class BotKampf {
 		mc.gameMode.attack(p, ziel);
 		Endermen.geschlagen(p);
 		letzterSchlag = p.tickCount;
+		schlagZaehlen(p, ziel);
 		if (Boolean.getBoolean("holbot.debug")) {
 			de.znerol.survivalhelfer.SurvivalHelfer.LOGGER.info("SCHLAG id={} zhp={} d={} hurt={} ladung={} hand={}", ziel.getId(), ziel instanceof LivingEntity zl ? zl.getHealth() : 0, String.format("%.1f", d), ziel instanceof LivingEntity zl2 ? zl2.hurtTime : 0, p.getAttackStrengthScale(0.5F), p.getMainHandItem().getItem());
 		}
@@ -435,6 +436,19 @@ final class BotKampf {
 		if (Mensch.chance(0.15)) {
 			links = !links; // ab und zu die Seite wechseln
 		}
+	}
+
+	private static int duellId = -1, duellSchlaege, duellZeit;
+
+	private static void schlagZaehlen(LocalPlayer p, Entity ziel) {
+		duellSchlaege = ziel.getId() == duellId && p.tickCount - duellZeit < 20 * 12 && p.tickCount >= duellZeit ? duellSchlaege + 1 : 1;
+		duellId = ziel.getId();
+		duellZeit = p.tickCount;
+	}
+
+	/** Wie oft hat er dieses Monster in den letzten Sekunden schon selbst getroffen? */
+	static int schlaegeAuf(LocalPlayer p, Entity e) {
+		return e.getId() == duellId && p.tickCount >= duellZeit && p.tickCount - duellZeit < 20 * 8 ? duellSchlaege : 0;
 	}
 
 	/** Von einem Turm aus zuschlagen: stehen bleiben, auf den Kopf zielen. */
@@ -468,6 +482,7 @@ final class BotKampf {
 		mc.gameMode.attack(p, ziel);
 		Endermen.geschlagen(p);
 		letzterSchlag = p.tickCount;
+		schlagZaehlen(p, ziel);
 		p.swing(InteractionHand.MAIN_HAND);
 	}
 

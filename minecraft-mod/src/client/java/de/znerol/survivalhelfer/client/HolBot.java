@@ -2210,8 +2210,10 @@ final class HolBot {
 		boolean schwach = p.getHealth() <= (bewaffnet && (modus == 3) ? 6 : 10) + (monster != null && nah < 12 ? Lernen.vorsicht(monster) : 0);
 		// Ein einzelner Zombie oder eine Spinne: Mit Schwert ist Zuschlagen sicherer als Weglaufen, jeder Treffer stößt sie zurück. Je öfter er
 		// gestorben war, desto früher lief er sonst davon, und wehrte sich dann gar nicht mehr
-		if (schwach && bewaffnet && modus == 3 && !basenLauf && p.getHealth() > 4 && monster != null && nah < 12 && kaempfbar(monster) && !stark(monster) && !schiesst(monster)
-				&& !(monster instanceof net.minecraft.world.entity.monster.EnderMan) && monster.getBbHeight() < 2.1F && !grosserWuerfel(monster) && nahkaempferDa(p) <= 1 && !schuetzeDa(p) && (p.getHealth() > 6 || nah < 3.5)) {
+		// Hat er es schon getroffen, bringt er es auch zu Ende: Beim Weglaufen schlägt es ihm sonst nur in den Rücken
+		int getroffen = monster == null ? 0 : BotKampf.schlaegeAuf(p, monster);
+		if (schwach && bewaffnet && modus == 3 && !basenLauf && p.getHealth() > (getroffen >= 2 ? 3 : 4) && monster != null && nah < 12 && kaempfbar(monster) && !stark(monster) && !schiesst(monster)
+				&& !(monster instanceof net.minecraft.world.entity.monster.EnderMan) && monster.getBbHeight() < 2.1F && !grosserWuerfel(monster) && nahkaempferDa(p) <= 1 && !schuetzeDa(p) && (p.getHealth() > 6 || nah < (getroffen > 0 ? 8 : 3.5))) {
 			schwach = false;
 		}
 		// Mehrere starke Gegner auf einmal (Witherskelette, Hoglins …): zurückziehen statt mittenrein
