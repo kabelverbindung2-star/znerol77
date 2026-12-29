@@ -1313,7 +1313,10 @@ final class Reise {
 		boolean watet = schwimmt && p.onGround() && nach.getY() <= p.getY() + 0.3 && art(level, p.blockPosition().above()).typ == FREI;
 		if (schwimmt && !watet) {
 			boolean runter = nach.getY() < p.getY() - 0.8 && (weite == 0 || zu.horizontalDistance() < 0.6);
-			boolean tiefer = runter || dy < 0 && nach.getY() < p.getY() - 0.1; // eine Stufe tiefer: nicht oben treiben
+			// Niedrige Öffnung vor ihm: Treibt er zu hoch, stößt er mit dem Kopf an die Kante und kommt nie hinein. Dann erst sinken lassen
+			boolean kopfAn = weite == 1 && p.getY() > nach.getY() + 0.12 && p.getY() < nach.getY() + 1.5 && zu.horizontalDistance() < 1.4 && art(level, nach.above(2)).typ == FEST
+					&& (p.horizontalCollision || p.getY() + 1.8 > nach.getY() + 2.05);
+			boolean tiefer = runter || dy < 0 && nach.getY() < p.getY() - 0.1 || kopfAn; // eine Stufe tiefer: nicht oben treiben
 			mc.options.keyJump.setDown(!tiefer);
 			mc.options.keyShift.setDown(runter);
 		}
