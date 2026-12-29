@@ -462,6 +462,54 @@ final class Werkbank {
 		return je >= 2 && je <= fehlt ? l : List.of();
 	}
 
+	/** Für welchen Schritt er schon ins Rezeptbuch geklickt hat, wie oft, und wann zuletzt. */
+	private static CraftPlan.Schritt buchSchritt;
+	private static int buchKlicks, buchUm;
+
+	/**
+	 * Rezeptbuch: ein Klick legt alle Zutaten hinein, wie es jeder geübte Spieler macht. true = wartet noch darauf.
+	 * Kennt er das Rezept noch nicht oder antwortet der Server nicht, legt er von Hand.
+	 */
+	private static boolean rezeptbuch(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu, CraftPlan.Schritt s, List<Object[]> ziele) {
+		if (ziele.size() < 3 || s.mal() > 4 || !(menu instanceof net.minecraft.world.inventory.RecipeBookMenu)) {
+			return false; // zwei Felder sind von Hand genauso schnell
+		}
+		if (buchSchritt != s) {
+			buchSchritt = s;
+			buchKlicks = 0;
+			buchUm = p.tickCount;
+			pause = takt(8, 16); // das Rezept im Buch suchen
+			return true;
+		}
+		int liegt = ziele.stream().mapToInt(z -> menu.getSlot((Integer) z[0]).getItem().getCount()).min().orElse(0);
+		if (liegt >= s.mal() || buchKlicks < 0) {
+			return false;
+		}
+		if (buchKlicks > liegt) { // geklickt, es ist noch nicht angekommen
+			if (p.tickCount - buchUm > 16 + 2 * netz()) {
+				buchKlicks = -1;
+				return false;
+			}
+			return true;
+		}
+		var inhalt = new net.minecraft.world.entity.player.StackedItemContents();
+		p.getInventory().fillStackedContents(inhalt);
+		var welt = net.minecraft.world.item.crafting.display.SlotDisplayContext.fromLevel(p.level());
+		for (var sammlung : p.getRecipeBook().getCollections()) {
+			for (var e : sammlung.getRecipes()) {
+				if (e.canCraft(inhalt) && e.resultItems(welt).stream().anyMatch(x -> x.is(s.ergebnis()))) {
+					mc.gameMode.handlePlaceRecipe(menu.containerId, e.id(), false);
+					buchKlicks++;
+					buchUm = p.tickCount;
+					pause = takt(3, 6);
+					return true;
+				}
+			}
+		}
+		buchKlicks = -1;
+		return false;
+	}
+
 	private static Boolean legen(Minecraft mc, LocalPlayer p, AbstractContainerMenu menu) {
 		if (rasterGroesse(menu) == 0) {
 			stufe = Stufe.START;
@@ -470,6 +518,9 @@ final class Werkbank {
 		CraftPlan.Schritt s = schritte.get(index);
 		List<Object[]> ziele = ziele(menu);
 		ItemStack maus = menu.getCarried();
+		if (maus.isEmpty() && rezeptbuch(mc, p, menu, s, ziele)) {
+			return null;
+		}
 		if (maus.isEmpty()) {
 			for (Object[] z : ziele) {
 				Slot slot = menu.getSlot((Integer) z[0]);
