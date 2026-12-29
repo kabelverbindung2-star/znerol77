@@ -318,6 +318,8 @@ final class Schutz {
 	}
 
 	private static boolean kurz;
+	/** Wann er zuletzt im zugemachten Loch lieber gearbeitet als gewartet hat. */
+	private static int drinGearbeitet = -100000;
 
 	/** Er steht schon in einem Loch: nur so tief graben wie nötig, Deckel drauf. */
 	static void startenKurz(LocalPlayer p, int graben) {
@@ -578,6 +580,13 @@ final class Schutz {
 			boolean fit = p.getHealth() >= p.getMaxHealth() - 2;
 			boolean heilt = p.getFoodData().getFoodLevel() >= 18 || Werkbank.hat(p, HolBot.heilEssen(p));
 			fitSeit = fit ? fitSeit + 1 : 0;
+			// Mit leerem Magen heilt hier nichts, Warten bringt also nichts. Aber hier drin ist er sicher: gleich das Eisen schmelzen und anziehen
+			if (!fit && !heilt && hin == null && ticks > 20 * 4 && Math.abs(p.tickCount - drinGearbeitet) > 20 * 60 && HolBot.kannDrinArbeiten(mc, p)) {
+				drinGearbeitet = p.tickCount;
+				laeuft = false;
+				HolBot.melden("Ohne Essen heile ich hier nicht. Ich mache mir hier drin erst einmal die Rüstung.", false);
+				return false;
+			}
 			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
 			// Oben warten mehrere: nicht zu ihnen hinaus, sondern unter der Erde von ihnen weg graben
 			if (fit && fitSeit > 20 && ticks % 10 == 5 && !tunnelZu && HolBot.unterErde(p) && tunnelRichtung(p)) {

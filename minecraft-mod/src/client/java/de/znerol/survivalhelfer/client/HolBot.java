@@ -5089,6 +5089,11 @@ final class HolBot {
 		return true;
 	}
 
+	/** Hat er Eisen dabei, das er im Loch schmelzen und zu Rüstung machen kann? */
+	static boolean kannDrinArbeiten(Minecraft mc, LocalPlayer p) {
+		return fortschritt && Ziel.an && (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 && !gesperrt(mc, "Eisen schmelzen") || zaehlen(p, s -> s.is(Items.IRON_INGOT)) >= 4 && !gesperrt(mc, "Eisen-Ausrüstung"));
+	}
+
 	private static int hinausgebaut = -9999;
 	private static int verschanzt = -9999;
 
