@@ -6771,6 +6771,27 @@ final class HolBot {
 	/** So lange hat von oben kein Schlag mehr getroffen. */
 	private static int turmGetroffen;
 
+	/** Steht gleich neben dem Turm ein Block, auf den die Monster steigen und ihn dann einen Block tiefer erreichen könnten? */
+	private static boolean stufeAmTurm(LocalPlayer p, BlockPos f, double hoechster) {
+		ClientLevel l = (ClientLevel) p.level();
+		for (int dx = -2; dx <= 2; dx++) {
+			for (int dz = -2; dz <= 2; dz++) {
+				for (int y = -4; y <= -2 && (dx != 0 || dz != 0); y++) {
+					BlockPos b = f.offset(dx, y, dz);
+					if (b.getY() + 1 <= hoechster + 1.3 && !frei(l, b) && frei(l, b.above()) && frei(l, b.above(2))) {
+						return true;
+					}
+				}
+			}
+		}
+		return false;
+	}
+
+	/** Steht einer dicht am Turm so hoch, dass er ihn mit einem Sprung erreicht? */
+	private static boolean aufStufe(LocalPlayer p, BlockPos f) {
+		return !p.level().getEntities(p, p.getBoundingBox().inflate(1.5, 3, 1.5), e -> e instanceof Enemy && e.isAlive() && kaempfbar(e) && !schiesst(e) && e.onGround() && e.getY() > f.getY() - 2.7 && e.getY() < f.getY() - 0.5).isEmpty();
+	}
+
 	/** Oben auf dem Turm: stehen bleiben, von oben zuschlagen, zwischendurch essen. false = fertig, wieder herunter. */
 	private static boolean turmKampf(Minecraft mc, LocalPlayer p) {
 		BlockPos f = p.blockPosition();
@@ -6810,6 +6831,18 @@ final class HolBot {
 			mc.options.keyUse.setDown(false);
 			turmStarten(mc, p, 3, null);
 			turmStartY = unterst;
+			return true;
+		}
+		if (!gross && p.onGround() && f.getY() > turmStartY && f.getY() - turmStartY < 6 && aufStufe(p, f) && frei((ClientLevel) p.level(), f.above(2)) && frei((ClientLevel) p.level(), f.above(3))
+				&& Werkbank.hat(p, Werkbank::bauBlock)) {
+			// Einer ist auf einen Block neben dem Turm gestiegen und kommt gleich an ihn heran: einen Block höher
+			int unterst = turmStartY;
+			int zeit = turmZeit;
+			mc.options.keyShift.setDown(false);
+			mc.options.keyUse.setDown(false);
+			turmStarten(mc, p, f.getY() - unterst + 1, null);
+			turmStartY = unterst;
+			turmZeit = zeit;
 			return true;
 		}
 		// Enderperlen: Endermen von hier oben ansehen, damit sie wütend herkommen
@@ -6856,10 +6889,10 @@ final class HolBot {
 		mc.options.keyUse.setDown(false);
 		if (ziel != null && !gross && p.onGround() && f.getY() - turmStartY >= 3 && ziel.distanceTo(p) < 5
 				&& p.getHealth() >= 14 && unten <= 2 || ziel != null && !gross && !reichbar && p.onGround() && f.getY() > turmStartY && f.getY() - hoechster >= 3.9
-				&& ziel.position().subtract(p.position()).horizontalDistance() < 3 && !schuetzeDa(p)) {
+				&& ziel.position().subtract(p.position()).horizontalDistance() < 3 && !schuetzeDa(p) && !stufeAmTurm(p, f, hoechster)) {
 			// Für kleinere Monster steht er zu hoch, um sie gut zu treffen: einen Block tiefer. Angeschlagen oder über einer Gruppe
 			// bleibt er oben: Springt ein Zombie, trifft er ihn auf zwei Blöcken Höhe und stößt ihn hinunter. Auf vier Blöcken kommt er aber
-			// an niemanden heran und müsste irgendwann mitten unter sie steigen: Auf drei trifft er sie, und sie ihn nicht
+			// an niemanden heran und müsste irgendwann mitten unter sie steigen: Auf drei trifft er sie, und sie ihn nicht, solange kein Block neben dem Turm steht
 			oben(p, "geht einen Block tiefer", ChatFormatting.AQUA);
 			turmPlatz = f.below();
 			Sicht.abbauen(mc, p, f.below(), 30F);
