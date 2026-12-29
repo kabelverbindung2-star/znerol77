@@ -1690,7 +1690,8 @@ final class Reise {
 	}
 
 	private static void laufe(Minecraft mc, LocalPlayer p, Vec3 punkt, boolean sprint, boolean springen, Vec3 blick) {
-		if (p.horizontalCollision && p.onGround() || genauBis - p.tickCount > 100) {
+		// An einer Stufe, auf die er gleich springt, stößt jeder kurz an: dafür schaut er weiter nach vorn
+		if (p.horizontalCollision && p.onGround() && (!springen || stoesstAn >= 4) || genauBis - p.tickCount > 100) {
 			genauBis = p.tickCount + 20;
 		}
 		boolean genau = p.tickCount < genauBis; // an einer engen Ecke: mit W, A und D allein rutscht er daran vorbei
