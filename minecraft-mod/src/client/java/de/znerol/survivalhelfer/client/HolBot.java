@@ -2372,6 +2372,7 @@ final class HolBot {
 			return;
 		}
 		if (phase == Phase.FLIEHEN) {
+			gejagtUm = p.tickCount;
 			tastenLos(mc);
 			fliehTicks = 0;
 			unterbrochen = true;
@@ -2557,6 +2558,9 @@ final class HolBot {
 			Reise.stopp();
 			tastenLos(mc);
 			fertig(mc, "Hier ist gerade kein Eisen mehr. Aus den " + zaehlen(p, s -> s.is(Items.RAW_IRON)) + " mache ich erst einmal, was geht.");
+		} else if (art == Art.SAMMELN && fortschritt && "Holz".equals(fortSchritt) && phase == Phase.SUCHEN && p.onGround() && bretterWert(p) >= 12 && schwertZuerst(p) && !monsterNah(p)) {
+			fertig(mc, "Das Holz reicht für ein Schwert. Das mache ich mir jetzt zuerst.");
+			return;
 		} else if (art == Art.JAGEN && Haus.an && Haus.nurSchafe && erlegt >= jagdZiel && jagdZiel < 10 && phase == Phase.SUCHEN && Haus.wolleFehlt(p) > 0) {
 			jagdZiel = Math.min(10, erlegt + Haus.wolleFehlt(p)); // verschiedene Farben: gleich hier weiter, nicht erst heim und noch einmal los
 		} else if (art == Art.JAGEN && erlegt >= jagdZiel && phase == Phase.SUCHEN) {
@@ -3013,7 +3017,9 @@ final class HolBot {
 				plan.add(new Object[] {"Holz", "holz " + (holzZiel - bretter + 3) / 4});
 			}
 			// Nur die Spitzhacke, der Rest wird gleich aus Stein oder Eisen
-			plan.add(new Object[] {"Holzspitzhacke", (Runnable) () -> herstellen(List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), "Holzspitzhacke")});
+			boolean schwert = schwertZuerst(p); // mit dem Holzschwert hält er bis zum Steinschwert durch
+			plan.add(new Object[] {"Holzspitzhacke", (Runnable) () -> herstellen(schwert ? List.of(new CraftPlan.Wunsch(Items.WOODEN_SWORD, 1), new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1))
+					: List.of(new CraftPlan.Wunsch(Items.WOODEN_PICKAXE, 1)), schwert ? "Holzschwert und Spitzhacke" : "Holzspitzhacke")});
 		}
 		// Das Metall für ein bestimmtes Teil ist schon da: gleich schmelzen und bauen, ohne Umwege
 		// (Ist nur die Steinspitzhacke hin und Stein und Holz da, zuerst schnell eine neue, dann ist er beim Schmelzen nicht ohne)
@@ -5103,8 +5109,24 @@ final class HolBot {
 		return true;
 	}
 
+	/** Wann ihn zuletzt ein Monster verjagt hat. */
+	private static int gejagtUm = -100000;
+
+	/** Mit bloßen Händen, angeschlagen und eben noch gejagt: dann zählt zuerst ein Schwert, nicht der ganze Holzvorrat. */
+	private static boolean schwertZuerst(LocalPlayer p) {
+		return p.getHealth() < 16 && Math.abs(p.tickCount - gejagtUm) < 20 * 60 && !Werkbank.hat(p, s -> s.is(ItemTags.SWORDS) || s.is(ItemTags.AXES));
+	}
+
+	private static int bretterWert(LocalPlayer p) {
+		return zaehlen(p, s -> s.is(ItemTags.LOGS)) * 4 + zaehlen(p, s -> s.is(ItemTags.PLANKS));
+	}
+
 	/** Hat er Eisen dabei, das er im Loch schmelzen und zu Rüstung machen kann? */
 	static boolean kannDrinArbeiten(Minecraft mc, LocalPlayer p) {
+		if (fortschritt && schwertZuerst(p) && bretterWert(p) >= 12) {
+			gejagtUm = p.tickCount;
+			return true;
+		}
 		return fortschritt && Ziel.an && (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 && !gesperrt(mc, "Eisen schmelzen") || zaehlen(p, s -> s.is(Items.IRON_INGOT)) >= 4 && !gesperrt(mc, "Eisen-Ausrüstung"));
 	}
 

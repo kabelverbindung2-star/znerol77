@@ -584,7 +584,7 @@ final class Schutz {
 			if (!fit && !heilt && hin == null && ticks > 20 * 4 && Math.abs(p.tickCount - drinGearbeitet) > 20 * 60 && HolBot.kannDrinArbeiten(mc, p)) {
 				drinGearbeitet = p.tickCount;
 				laeuft = false;
-				HolBot.melden("Ohne Essen heile ich hier nicht. Ich mache mir hier drin erst einmal die Rüstung.", false);
+				HolBot.melden("Ohne Essen heile ich hier nicht. Ich mache mir hier drin erst einmal, was ich brauche.", false);
 				return false;
 			}
 			boolean waffe = Werkbank.hat(p, s -> s.is(net.minecraft.tags.ItemTags.SWORDS) || s.is(net.minecraft.tags.ItemTags.AXES));
