@@ -1207,7 +1207,17 @@ final class Reise {
 		mc.options.keyShift.setDown(false);
 		int zielIndex = i;
 		stoesstAn = p.horizontalCollision && p.onGround() ? stoesstAn + 1 : Math.max(0, stoesstAn - 1);
-		if (!luecke && !gefahr && stoesstAn < 6) { // hängt er an einer Ecke: erst genau den nächsten Schritt machen
+		if (!p.horizontalCollision || Math.hypot(p.getX() - haengtX, p.getZ() - haengtZ) > 0.25) {
+			haengtX = p.getX();
+			haengtZ = p.getZ();
+			haengtSeit = p.tickCount;
+		}
+		// Hüpft er an einer Stufe und bleibt mit der Schulter am Block daneben hängen, ist er kaum am Boden: das zählt auch
+		boolean haengt = p.tickCount - haengtSeit > 16;
+		if (haengt) {
+			genauBis = Math.max(genauBis, p.tickCount + 10);
+		}
+		if (!luecke && !gefahr && stoesstAn < 6 && !haengt) { // hängt er an einer Ecke: erst genau den nächsten Schritt machen
 			for (int k = i; k <= Math.min(weg.size() - 1, i + 14); k++) {
 				if (!nurGehen(level, i, k)) {
 					break;
@@ -1634,6 +1644,9 @@ final class Reise {
 
 	/** Bis dahin läuft er genau auf den Punkt zu: Er ist gerade irgendwo angestoßen. */
 	private static int genauBis, stoesstAn;
+	/** Wo und seit wann er gegen etwas läuft, ohne vom Fleck zu kommen. */
+	private static double haengtX, haengtZ;
+	private static int haengtSeit;
 	/** So lange drückt ihn die Strömung schon gegen eine Ecke, und bis wann er sich quer dazu ausrichtet. */
 	private static int eckeTicks, eckeBis = -100000;
 

@@ -41,6 +41,7 @@ final class Werkbank {
 	}
 
 	private static int aufheben;
+	private static boolean aufhebenWeg;
 
 	private enum Stufe { AUS, START, LEEREN, LEGEN, NEHMEN, SORTIEREN, TISCH_STELLEN, TISCH_OEFFNEN, TISCH_ABBAUEN, TISCH_AUFHEBEN }
 
@@ -272,10 +273,30 @@ final class Werkbank {
 				// Immer noch voll (der Kram prallt im engen Gang zurück): die Werkbank liegen lassen, sie kostet nur vier Bretter
 				if (item == null || voll || ticks > 20 * 85 || ++aufheben > 20 * 4) { // vier Sekunden reichen: länger dauert auch eine neue nicht
 					aufheben = 0;
+					if (aufhebenWeg) {
+						aufhebenWeg = false;
+						Reise.stopp();
+					}
 					HolBot.tastenLos(mc);
 					tisch = null;
 					stufe = Stufe.START;
 					return null;
+				}
+				if (aufheben == 1) {
+					aufhebenWeg = false;
+				}
+				if (aufhebenWeg || aufheben > 14 && p.horizontalCollision && !Reise.unterwegs()) {
+					// Sie liegt in einem Loch oder hinter einer Ecke: den Weg freimachen, statt dagegen zu laufen
+					if (!aufhebenWeg) {
+						aufhebenWeg = true;
+						Reise.zu(item.blockPosition(), 0.7);
+						Reise.hoechstens(25);
+					}
+					if (Reise.tick(mc, p) == Reise.Stand.LAEUFT) {
+						return null;
+					}
+					aufhebenWeg = false;
+					Reise.stopp();
 				}
 				HolBot.gehe(mc, p, item.position(), p.horizontalCollision);
 			}
