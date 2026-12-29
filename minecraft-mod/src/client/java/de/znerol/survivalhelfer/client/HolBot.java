@@ -1102,7 +1102,11 @@ final class HolBot {
 		DANACH.poll().run();
 	}
 
+	/** Seit wann der jetzige Teil-Auftrag läuft. */
+	private static int begonnen;
+
 	private static void beginnen() {
+		begonnen = Minecraft.getInstance().player == null ? 0 : Minecraft.getInstance().player.tickCount;
 		if (art == Art.ERZ) {
 			grabHoehe = Zuschauen.hoehe(sammelName, grabHoehe);
 		}
@@ -2515,6 +2519,15 @@ final class HolBot {
 			tastenLos(mc);
 			fertig(mc, "Das Eisen in den Öfen ist gleich fertig. Ich gehe zurück.");
 			return;
+		} else if (art == Art.ERZ && fortschritt && "Kohleerz".equals(sammelName) && "Brennstoff".equals(fortSchritt) && abgebaut == 0 && Math.abs(p.tickCount - begonnen) > 20 * 35
+				&& (phase == Phase.SUCHEN || phase == Phase.REISEN || phase == Phase.GRABEN) && p.onGround() && !monsterNah(p)) {
+			// Wegen einem Stück Kohle nicht minutenlang graben: oben steht Holz, das findet er sicher
+			Reise.stopp();
+			Sicht.loslassen(mc);
+			tastenLos(mc);
+			GESPERRT.put("Brennstoff", mc.level.getGameTime() + 20 * 180);
+			fertig(mc, "Hier ist keine Kohle zu sehen. Ich hole lieber Holz.");
+			return;
 		} else if (art == Art.ERZ && fortschritt && phase == Phase.SUCHEN && abgebaut > 0 && !gesperrt(mc, "Eisen schmelzen") && schildZuerst(p) && unterErde(p) && !monsterNah(p)
 				&& (zaehlen(p, s -> s.is(Items.RAW_IRON)) >= 4 || !hilfsPicke(p) || letzterFund < 0 || Math.abs(p.tickCount - letzterFund) > 20 * 15)) { // gleich noch drei für die Spitzhacke, wenn sie daneben liegen
 			fertig(mc, "Das erste Eisen. Damit baue ich mir einen Schild, dann geht es weiter.");
@@ -2952,6 +2965,14 @@ final class HolBot {
 			// Zum schnellen Durchspielen nur die Spitzhacke, der Rest wird gleich aus Stein
 			// Gleich genug Holz auf einmal, dann muss er nicht zweimal zum Baum: Werkbank, Spitzhacken, Stöcke und etwas zum Schmelzen
 			int holzZiel = Durchspielen.nurNoetig() ? 28 : 40;
+			if (Ziel.an && !Durchspielen.nurNoetig()) {
+				// Für eine ganze Rüstung muss viel Eisen in den Ofen: vier Stämme mehr kosten hier eine Viertelminute, unten fehlt das Holz am Ende
+				int eisen = 0;
+				for (Teil t : EISEN) {
+					eisen += stufe(p, endung(t.item())) < 3 && Ziel.brauche(t.item()) ? t.kosten() : 0;
+				}
+				holzZiel += Math.clamp(eisen * 2 / 3 - 6 * zaehlen(p, s -> s.is(Items.COAL) || s.is(Items.CHARCOAL)), 0, 16);
+			}
 			// Mit leerem Magen kann er nicht rennen und heilt nicht: dann zuerst essen, auch ohne Werkzeug
 			if (p.getFoodData().getFoodLevel() <= 6 && !Werkbank.hat(p, HolBot::notEssen)) {
 				plan.add(essenHolen(mc, p));
